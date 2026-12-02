@@ -1,0 +1,120 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { renderApp } from './renderApp';
+import { DemoRepository } from '../data/repository';
+
+describe('navigation', () => {
+  it('shows the splash, preloads, then lands on Home', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { router } = renderApp('/');
+    expect(screen.getByRole('img', { name: 'NEXUS' })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    vi.useRealTimers();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    expect(await screen.findByRole('heading', { name: 'The Gilded Hour' })).toBeInTheDocument();
+  });
+
+  it('shows an error state on the splash and recovers on retry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const opts = { latency: 0, fail: true };
+    const { router } = renderApp('/', new DemoRepository(opts));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(await screen.findByText("Couldn't load your library")).toBeInTheDocument();
+    opts.fail = false;
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Try again' }));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    vi.useRealTimers();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+  });
+
+  it('switches between Home, Live TV and Cinema with the tab bar', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/home');
+    const tabs = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(tabs).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+
+    await user.click(within(tabs).getByRole('link', { name: 'Live TV' }));
+    expect(router.state.location.pathname).toBe('/live');
+    expect(await screen.findByRole('heading', { name: 'Live TV' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('link', { name: 'Live TV' })).toHaveAttribute('aria-current', 'page');
+
+    await user.click(within(tabs).getByRole('link', { name: 'Cinema' }));
+    expect(router.state.location.pathname).toBe('/cinema');
+    expect(await screen.findByRole('heading', { name: 'Cinema' })).toBeInTheDocument();
+  });
+
+  it('redirects unknown routes to Home', async () => {
+    const { router } = renderApp('/nope');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+  });
+});
+
+describe('Live TV', () => {
+  it('lists channels with now/next guide data', async () => {
+    renderApp('/live');
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    expect(within(list).getByRole('button', { name: /^Aurora News, now: / })).toBeInTheDocument();
+    expect(within(list).getAllByText(/^Next: /).length).toBeGreaterThan(5);
+  });
+
+  it('favourites a channel and filters by Favorites (persisted)', async () => {
+    const user = userEvent.setup();
+    renderApp('/live');
+    await user.click(await screen.findByRole('button', { name: 'Add Meridian 24 to favorites' }));
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    const list = screen.getByRole('list', { name: 'Channels' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByText('Meridian 24')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('nexus.library.v1')!).favoriteChannels).toEqual(['demo:meridian-24']);
+  });
+
+  it('shows empty states for search and empty favourites', async () => {
+    const user = userEvent.setup();
+    renderApp('/live');
+    await user.type(await screen.findByRole('searchbox', { name: 'Search channels' }), 'zzzz');
+    expect(screen.getByText('No matches')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    expect(screen.getByText('No favourites yet')).toBeInTheDocument();
+  });
+
+  it('shows an error state with retry when channels fail to load', async () => {
+    renderApp('/live', new DemoRepository({ latency: 0, fail: true }));
+    expect(await screen.findByText("Couldn't load channels")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});
+
+describe('Cinema → Player', () => {
+  it('filters by tab, opens a detail sheet and starts playback', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/cinema');
+    const grid = await screen.findByRole('list', { name: 'Movies' });
+    await user.click(within(grid).getByRole('button', { name: /^Obsidian Coast/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Obsidian Coast' });
+    await user.click(within(sheet).getByRole('button', { name: 'Play' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/player/movie/mv-obsidian-coast'));
+    expect(await screen.findByText('Obsidian Coast')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Playback settings' }));
+    const settings = await screen.findByRole('dialog', { name: 'Playback settings' });
+    const aspect = within(settings).getByRole('radiogroup', { name: 'Aspect ratio' });
+    await user.click(within(aspect).getByRole('radio', { name: 'Fill (crop)' }));
+    expect(within(aspect).getByRole('radio', { name: 'Fill (crop)' })).toHaveAttribute('aria-checked', 'true');
+    expect(localStorage.getItem('nexus.player.aspect')).toBe('fill');
+  });
+
+  it('lists series episodes by season', async () => {
+    const user = userEvent.setup();
+    renderApp('/cinema?tab=series&item=sr-meridian-house');
+    const sheet = await screen.findByRole('dialog', { name: 'Meridian House' });
+    expect(within(sheet).getAllByRole('listitem')).toHaveLength(6);
+    await user.click(within(sheet).getByRole('button', { name: 'Season 2' }));
+    expect(within(sheet).getByText('Chapter 7')).toBeInTheDocument();
+  });
+
+  it('shows "Not available" for unknown items', async () => {
+    renderApp('/player/movie/does-not-exist');
+    expect(await screen.findByText('Not available')).toBeInTheDocument();
+  });
+});
