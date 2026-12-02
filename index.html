@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IPTV Player</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <button id="toggleSidebar" class="icon-btn" title="Toggle channel list" aria-label="Toggle channel list">☰</button>
+    <h1>IPTV Player</h1>
+    <div class="spacer"></div>
+    <button id="openSources" class="btn">Playlists</button>
+  </header>
+
+  <main class="layout">
+    <aside id="sidebar" class="sidebar">
+      <div class="search">
+        <input id="search" type="search" placeholder="Search channels (/)" autocomplete="off" />
+      </div>
+      <select id="groupSelect" aria-label="Group"></select>
+      <div id="count" class="count"></div>
+      <div id="list" class="list" tabindex="0" role="listbox" aria-label="Channels">
+        <div id="listSpacer" class="list-spacer"></div>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="video-wrap">
+        <video id="video" controls playsinline autoplay></video>
+        <div id="overlay" class="overlay">
+          <p>Load a playlist to get started.</p>
+          <button class="btn primary" id="overlayLoad">Add playlist</button>
+        </div>
+        <div id="status" class="status" hidden></div>
+      </div>
+      <div class="now-playing">
+        <img id="npLogo" alt="" hidden />
+        <div>
+          <div id="npName" class="np-name">Nothing playing</div>
+          <div id="npGroup" class="np-group"></div>
+        </div>
+        <div class="spacer"></div>
+        <button id="favBtn" class="icon-btn" title="Favorite (F)" aria-label="Favorite" disabled>☆</button>
+        <button id="prevBtn" class="icon-btn" title="Previous channel (PageUp)" aria-label="Previous">⏮</button>
+        <button id="nextBtn" class="icon-btn" title="Next channel (PageDown)" aria-label="Next">⏭</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="sourcesDialog">
+    <form method="dialog" class="dialog">
+      <h2>Playlists</h2>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="url">M3U URL</button>
+        <button type="button" class="tab" data-tab="xtream">Xtream Codes</button>
+        <button type="button" class="tab" data-tab="file">File</button>
+      </div>
+
+      <div class="tab-panel" data-panel="url">
+        <label>Name <input id="urlName" placeholder="My playlist" /></label>
+        <label>Playlist URL <input id="urlInput" type="url" placeholder="https://example.com/playlist.m3u" /></label>
+      </div>
+      <div class="tab-panel" data-panel="xtream" hidden>
+        <label>Name <input id="xtName" placeholder="My provider" /></label>
+        <label>Server <input id="xtServer" placeholder="http://provider.tld:8080" /></label>
+        <label>Username <input id="xtUser" autocomplete="off" /></label>
+        <label>Password <input id="xtPass" type="password" autocomplete="off" /></label>
+      </div>
+      <div class="tab-panel" data-panel="file" hidden>
+        <label>M3U file <input id="fileInput" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" /></label>
+      </div>
+
+      <div class="dialog-actions">
+        <span id="dialogError" class="error"></span>
+        <button value="cancel" class="btn">Close</button>
+        <button type="button" id="addSource" class="btn primary">Add &amp; load</button>
+      </div>
+
+      <h3>Saved</h3>
+      <ul id="savedList" class="saved"></ul>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
