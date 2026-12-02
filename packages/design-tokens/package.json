@@ -1,0 +1,15 @@
+{
+  "name": "@nexus/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NEXUS design tokens — single source (tokens.json) generating CSS, TypeScript, Kotlin (Compose) and Swift (SwiftUI).",
+  "exports": {
+    ".": "./dist/tokens.ts",
+    "./css": "./dist/tokens.css",
+    "./tokens.json": "./tokens.json"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  }
+}

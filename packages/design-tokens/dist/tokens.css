@@ -1,0 +1,154 @@
+/* Generated from packages/design-tokens/tokens.json — DO NOT EDIT. Run `npm run tokens`. */
+:root {
+  --nx-color-brand-obsidian: #090909;
+  --nx-color-brand-carbon: #141414;
+  --nx-color-brand-champagne: #D6B56E;
+  --nx-color-brand-antique: #927442;
+  --nx-color-brand-ivory: #F4F0E7;
+  --nx-color-brand-muted: #898989;
+  --nx-color-semantic-background: var(--nx-color-brand-obsidian);
+  --nx-color-semantic-surface: var(--nx-color-brand-carbon);
+  --nx-color-semantic-surface-raised: #1C1C1C;
+  --nx-color-semantic-border: #262626;
+  --nx-color-semantic-text-primary: var(--nx-color-brand-ivory);
+  --nx-color-semantic-text-secondary: var(--nx-color-brand-muted);
+  --nx-color-semantic-text-on-accent: var(--nx-color-brand-obsidian);
+  --nx-color-semantic-accent: var(--nx-color-brand-champagne);
+  --nx-color-semantic-accent-pressed: var(--nx-color-brand-antique);
+  --nx-color-semantic-focus-ring: var(--nx-color-brand-champagne);
+  --nx-color-semantic-scrim: #090909CC;
+  --nx-color-functional-live: #C8503C;
+  --nx-color-functional-danger: #E06C5A;
+  --nx-color-functional-success: #7FA77A;
+  --nx-font-family-heading: "Manrope", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --nx-font-family-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --nx-font-weight-regular: 400;
+  --nx-font-weight-medium: 500;
+  --nx-font-weight-semibold: 600;
+  --nx-font-weight-bold: 700;
+  --nx-font-weight-extrabold: 800;
+  --nx-typography-display-family: var(--nx-font-family-heading);
+  --nx-typography-display-weight: 700;
+  --nx-typography-display-size: 32px;
+  --nx-typography-display-line-height: 38px;
+  --nx-typography-display-letter-spacing: -0.4px;
+  --nx-typography-title1-family: var(--nx-font-family-heading);
+  --nx-typography-title1-weight: 700;
+  --nx-typography-title1-size: 24px;
+  --nx-typography-title1-line-height: 30px;
+  --nx-typography-title1-letter-spacing: -0.2px;
+  --nx-typography-title2-family: var(--nx-font-family-heading);
+  --nx-typography-title2-weight: 600;
+  --nx-typography-title2-size: 19px;
+  --nx-typography-title2-line-height: 24px;
+  --nx-typography-title2-letter-spacing: 0px;
+  --nx-typography-title3-family: var(--nx-font-family-heading);
+  --nx-typography-title3-weight: 600;
+  --nx-typography-title3-size: 16px;
+  --nx-typography-title3-line-height: 22px;
+  --nx-typography-title3-letter-spacing: 0px;
+  --nx-typography-body-family: var(--nx-font-family-body);
+  --nx-typography-body-weight: 400;
+  --nx-typography-body-size: 15px;
+  --nx-typography-body-line-height: 22px;
+  --nx-typography-body-letter-spacing: 0px;
+  --nx-typography-body-strong-family: var(--nx-font-family-body);
+  --nx-typography-body-strong-weight: 600;
+  --nx-typography-body-strong-size: 15px;
+  --nx-typography-body-strong-line-height: 22px;
+  --nx-typography-body-strong-letter-spacing: 0px;
+  --nx-typography-caption-family: var(--nx-font-family-body);
+  --nx-typography-caption-weight: 500;
+  --nx-typography-caption-size: 12px;
+  --nx-typography-caption-line-height: 16px;
+  --nx-typography-caption-letter-spacing: 0.2px;
+  --nx-typography-overline-family: var(--nx-font-family-heading);
+  --nx-typography-overline-weight: 700;
+  --nx-typography-overline-size: 11px;
+  --nx-typography-overline-line-height: 14px;
+  --nx-typography-overline-letter-spacing: 1.6px;
+  --nx-space-xxs: 2px;
+  --nx-space-xs: 4px;
+  --nx-space-sm: 8px;
+  --nx-space-md: 12px;
+  --nx-space-lg: 16px;
+  --nx-space-xl: 24px;
+  --nx-space-xxl: 32px;
+  --nx-space-xxxl: 48px;
+  --nx-radius-sm: 6px;
+  --nx-radius-md: 10px;
+  --nx-radius-lg: 16px;
+  --nx-radius-pill: 999px;
+  --nx-size-touch-target: 44px;
+  --nx-size-tab-bar: 64px;
+  --nx-size-poster-width: 128px;
+  --nx-size-channel-logo: 44px;
+  --nx-border-hairline: 1px;
+  --nx-border-focus: 2px;
+  --nx-motion-duration-fast: 120ms;
+  --nx-motion-duration-base: 220ms;
+  --nx-motion-duration-slow: 420ms;
+  --nx-motion-duration-splash: 1600ms;
+  --nx-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --nx-motion-easing-decelerate: cubic-bezier(0, 0, 0, 1);
+  --nx-motion-easing-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --nx-opacity-disabled: 0.38;
+  --nx-opacity-pressed: 0.12;
+}
+
+.nx-display {
+  font-family: var(--nx-typography-display-family);
+  font-weight: var(--nx-typography-display-weight);
+  font-size: var(--nx-typography-display-size);
+  line-height: var(--nx-typography-display-line-height);
+  letter-spacing: var(--nx-typography-display-letter-spacing);
+}
+.nx-title1 {
+  font-family: var(--nx-typography-title1-family);
+  font-weight: var(--nx-typography-title1-weight);
+  font-size: var(--nx-typography-title1-size);
+  line-height: var(--nx-typography-title1-line-height);
+  letter-spacing: var(--nx-typography-title1-letter-spacing);
+}
+.nx-title2 {
+  font-family: var(--nx-typography-title2-family);
+  font-weight: var(--nx-typography-title2-weight);
+  font-size: var(--nx-typography-title2-size);
+  line-height: var(--nx-typography-title2-line-height);
+  letter-spacing: var(--nx-typography-title2-letter-spacing);
+}
+.nx-title3 {
+  font-family: var(--nx-typography-title3-family);
+  font-weight: var(--nx-typography-title3-weight);
+  font-size: var(--nx-typography-title3-size);
+  line-height: var(--nx-typography-title3-line-height);
+  letter-spacing: var(--nx-typography-title3-letter-spacing);
+}
+.nx-body {
+  font-family: var(--nx-typography-body-family);
+  font-weight: var(--nx-typography-body-weight);
+  font-size: var(--nx-typography-body-size);
+  line-height: var(--nx-typography-body-line-height);
+  letter-spacing: var(--nx-typography-body-letter-spacing);
+}
+.nx-body-strong {
+  font-family: var(--nx-typography-body-strong-family);
+  font-weight: var(--nx-typography-body-strong-weight);
+  font-size: var(--nx-typography-body-strong-size);
+  line-height: var(--nx-typography-body-strong-line-height);
+  letter-spacing: var(--nx-typography-body-strong-letter-spacing);
+}
+.nx-caption {
+  font-family: var(--nx-typography-caption-family);
+  font-weight: var(--nx-typography-caption-weight);
+  font-size: var(--nx-typography-caption-size);
+  line-height: var(--nx-typography-caption-line-height);
+  letter-spacing: var(--nx-typography-caption-letter-spacing);
+}
+.nx-overline {
+  font-family: var(--nx-typography-overline-family);
+  font-weight: var(--nx-typography-overline-weight);
+  font-size: var(--nx-typography-overline-size);
+  line-height: var(--nx-typography-overline-line-height);
+  letter-spacing: var(--nx-typography-overline-letter-spacing);
+}
