@@ -1,0 +1,9 @@
+{
+  "name": "@nexus/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform-neutral NEXUS domain logic: playlist/EPG parsing, Xtream Codes API helpers, stream detection, playback recovery policy.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" }
+}
