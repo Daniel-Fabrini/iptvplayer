@@ -1,0 +1,157 @@
+import type { ReactNode } from 'react';
+import { Icon } from './Icon';
+import { ProgressBar, Badge } from './Feedback';
+
+/** Deterministic hash for generated artwork. */
+export function hashString(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+// Content-art tones (not UI brand colours): restrained, cinematic, sit under gold type.
+const TONES = [
+  ['#2B1F14', '#0B0907'], ['#1C2430', '#08090C'], ['#2A1518', '#0A0708'], ['#1B2621', '#070908'],
+  ['#272219', '#0A0908'], ['#221B2B', '#09080B'], ['#13232A', '#060A0B'], ['#2C2417', '#0B0A07'],
+] as const;
+
+export interface ArtworkProps {
+  seed: string;
+  title: string;
+  shape?: 'poster' | 'landscape' | 'square';
+  showTitle?: boolean;
+  className?: string;
+}
+
+/**
+ * Generated placeholder artwork. Real artwork comes from source metadata (tvg-logo, Xtream cover)
+ * or licensed metadata providers — the demo deliberately ships no third-party images.
+ */
+export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '' }: ArtworkProps) {
+  const h = hashString(seed);
+  const [a, b] = TONES[h % TONES.length]!;
+  const angle = 120 + (h % 90);
+  const variant = (h >> 4) % 3;
+  return (
+    <div className={`nx-art nx-art--${shape} nx-art--v${variant} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
+      <span className="nx-art__geo" />
+      {showTitle && <span className="nx-art__title">{title}</span>}
+    </div>
+  );
+}
+
+export interface PosterCardProps {
+  id: string;
+  title: string;
+  meta?: string;
+  progress?: number;
+  shape?: 'poster' | 'landscape';
+  badge?: ReactNode;
+  onSelect?: () => void;
+}
+
+export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect }: PosterCardProps) {
+  return (
+    <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={meta ? `${title}, ${meta}` : title}>
+      <span className="nx-card__media">
+        <Artwork seed={id} title={title} shape={shape} />
+        {badge && <span className="nx-card__badge">{badge}</span>}
+        {progress !== undefined && progress > 0 && <ProgressBar value={progress} className="nx-card__progress" />}
+      </span>
+      <span className="nx-card__title">{title}</span>
+      {meta && <span className="nx-card__meta">{meta}</span>}
+    </button>
+  );
+}
+
+export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: string; size?: number }) {
+  const initials = name.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  return (
+    <span className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
+      {src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" /> : initials}
+    </span>
+  );
+}
+
+export interface ChannelRowProps {
+  number?: number;
+  name: string;
+  logo?: string;
+  nowTitle?: string;
+  nextTitle?: string;
+  timeRange?: string;
+  progress?: number;
+  favorite?: boolean;
+  active?: boolean;
+  onSelect?: () => void;
+  onToggleFavorite?: () => void;
+}
+
+export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, onSelect, onToggleFavorite }: ChannelRowProps) {
+  return (
+    <div className={`nx-channel${active ? ' is-active' : ''}`}>
+      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${nowTitle ? `, now: ${nowTitle}` : ''}`}>
+        {number !== undefined && <span className="nx-channel__num">{number}</span>}
+        <ChannelLogo name={name} src={logo} />
+        <span className="nx-channel__text">
+          <span className="nx-channel__name">{name}</span>
+          {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
+          {progress !== undefined && <ProgressBar value={progress} className="nx-channel__progress" />}
+          {nextTitle && <span className="nx-channel__next">Next: {nextTitle}</span>}
+        </span>
+      </button>
+      {onToggleFavorite && (
+        <button type="button" className={`nx-channel__fav${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
+          aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`} onClick={onToggleFavorite}>
+          <Icon name="star" size={20} filled={favorite} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function SectionHeader({ title, action, overline }: { title: string; overline?: string; action?: ReactNode }) {
+  return (
+    <div className="nx-section-header">
+      <div>
+        {overline && <p className="nx-overline">{overline}</p>}
+        <h2 className="nx-title2">{title}</h2>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** Horizontal, snap-scrolling content rail. */
+export function Rail({ children, label }: { children: ReactNode; label: string }) {
+  return <div className="nx-rail" role="list" aria-label={label}>{children}</div>;
+}
+
+export interface HeroProps {
+  id: string;
+  overline?: string;
+  title: string;
+  meta?: string;
+  synopsis?: string;
+  badge?: ReactNode;
+  actions?: ReactNode;
+}
+
+export function Hero({ id, overline, title, meta, synopsis, badge, actions }: HeroProps) {
+  return (
+    <section className="nx-hero" aria-label={title}>
+      <Artwork seed={id} title={title} shape="landscape" showTitle={false} className="nx-hero__art" />
+      <div className="nx-hero__scrim" />
+      <div className="nx-hero__body">
+        {badge}
+        {overline && <p className="nx-overline">{overline}</p>}
+        <h1 className="nx-display">{title}</h1>
+        {meta && <p className="nx-hero__meta">{meta}</p>}
+        {synopsis && <p className="nx-hero__synopsis">{synopsis}</p>}
+        {actions && <div className="nx-hero__actions">{actions}</div>}
+      </div>
+    </section>
+  );
+}
+
+export { Badge };
