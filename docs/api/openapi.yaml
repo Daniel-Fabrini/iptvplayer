@@ -1,0 +1,745 @@
+openapi: 3.1.0
+info:
+  title: NEXUS Cloud API
+  version: 0.1.0-draft
+  summary: Accounts, licensing, devices, sync and AI for NEXUS clients.
+  description: |
+    **Status: DRAFT — not implemented.** Contract proposal for the NEXUS backend (NestJS).
+    The API never serves, proxies or stores media or source credentials in plaintext.
+    Errors use RFC 9457 `application/problem+json`. Rate-limit headers are returned on every response.
+servers:
+  - url: https://api.nexus.example/v1
+    description: Placeholder host
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: account
+  - name: devices
+  - name: license
+  - name: webhooks
+  - name: sync
+  - name: ai
+
+paths:
+  /auth/register:
+    post:
+      operationId: postAuthRegister
+      tags: [auth]
+      security: []
+      summary: Create an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/Session' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/login:
+    post:
+      operationId: postAuthLogin
+      tags: [auth]
+      security: []
+      summary: Log in with email/password or an identity provider token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403':
+          description: Active-device limit reached; response lists devices to revoke.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/refresh:
+    post:
+      operationId: postAuthRefresh
+      tags: [auth]
+      security: []
+      summary: Rotate a device-bound refresh token
+      description: Reuse of a rotated token revokes the whole token family.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token, device_id]
+              properties:
+                refresh_token: { type: string }
+                device_id: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /auth/logout:
+    post:
+      operationId: postAuthLogout
+      tags: [auth]
+      summary: Revoke the current device session
+      responses:
+        '204': { description: Logged out }
+
+  /me:
+    get:
+      operationId: getMe
+      tags: [account]
+      summary: Current user profile
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteMe
+      tags: [account]
+      summary: Delete account and all associated data (GDPR)
+      description: Irreversible. Store purchases remain with the store; the NEXUS license is destroyed.
+      responses:
+        '202': { description: Deletion scheduled }
+
+  /devices:
+    get:
+      operationId: getDevices
+      tags: [devices]
+      summary: List registered devices
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  limit: { type: integer, example: 5 }
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Device' }
+    post:
+      operationId: postDevices
+      tags: [devices]
+      summary: Register this device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRegistration' }
+      responses:
+        '201':
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /devices/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: patchDevicesIdById
+      tags: [devices]
+      summary: Rename a device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteDevicesIdById
+      tags: [devices]
+      summary: Revoke a device (kills its sessions and entitlement token)
+      responses:
+        '204': { description: Revoked }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /license:
+    get:
+      operationId: getLicense
+      tags: [license]
+      summary: Effective entitlement and signed entitlement token
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/License' }
+  /license/trial/start:
+    post:
+      operationId: postLicenseTrialStart
+      tags: [license]
+      summary: Start the 3-day Premium trial (server time)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id: { type: string, format: uuid }
+                attestation:
+                  $ref: '#/components/schemas/Attestation'
+      responses:
+        '201':
+          description: Trial started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/License' }
+        '409':
+          description: Trial already used for this account or device
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /license/apple/transactions:
+    post:
+      operationId: postLicenseAppleTransactions
+      tags: [license]
+      summary: Submit a StoreKit 2 signed transaction (JWS)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signed_transaction]
+              properties:
+                signed_transaction: { type: string, description: JWS from StoreKit 2 }
+      responses:
+        '200': { $ref: '#/components/responses/LicenseOk' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /license/google/purchases:
+    post:
+      operationId: postLicenseGooglePurchases
+      tags: [license]
+      summary: Submit a Play Billing purchase token
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, purchase_token]
+              properties:
+                product_id: { type: string, example: nexus_lifetime }
+                purchase_token: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/LicenseOk' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /license/amazon/receipts:
+    post:
+      operationId: postLicenseAmazonReceipts
+      tags: [license]
+      summary: Submit an Amazon Appstore receipt (verified via RVS)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [receipt_id, amazon_user_id]
+              properties:
+                receipt_id: { type: string }
+                amazon_user_id: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/LicenseOk' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /license/web/checkout-session:
+    post:
+      operationId: postLicenseWebCheckoutSession
+      tags: [license]
+      summary: Create a web checkout session (Stripe or MoR)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                success_url: { type: string, format: uri }
+                cancel_url: { type: string, format: uri }
+                locale: { type: string, example: pt-PT }
+      responses:
+        '201':
+          description: Redirect the user to `url`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+        '409':
+          description: Account already licensed
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /license/restore:
+    post:
+      operationId: postLicenseRestore
+      tags: [license]
+      summary: Re-link store purchases to the signed-in account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [store]
+              properties:
+                store: { $ref: '#/components/schemas/Store' }
+                signed_transactions: { type: array, items: { type: string } }
+                purchase_tokens: { type: array, items: { type: string } }
+                receipt_ids: { type: array, items: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/LicenseOk' }
+        '409':
+          description: Purchase already linked to another account
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /webhooks/apple:
+    post:
+      operationId: postWebhooksApple
+      tags: [webhooks]
+      security: []
+      summary: App Store Server Notifications V2
+      description: Body is `{ signedPayload }`; verified against Apple's certificate chain.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signedPayload]
+              properties:
+                signedPayload: { type: string }
+      responses:
+        '200': { description: Accepted }
+        '400': { $ref: '#/components/responses/Problem' }
+  /webhooks/google:
+    post:
+      operationId: postWebhooksGoogle
+      tags: [webhooks]
+      security: []
+      summary: Play Real-time developer notifications (Pub/Sub push)
+      description: Authenticated with a Pub/Sub OIDC token in the Authorization header.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: object
+                  properties:
+                    data: { type: string, contentEncoding: base64 }
+                    messageId: { type: string }
+                subscription: { type: string }
+      responses:
+        '204': { description: Accepted }
+  /webhooks/stripe:
+    post:
+      operationId: postWebhooksStripe
+      tags: [webhooks]
+      security: []
+      summary: Stripe (or MoR) webhook
+      description: Verified with the `Stripe-Signature` header; processed idempotently by event id.
+      parameters:
+        - { name: Stripe-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Accepted }
+        '400': { $ref: '#/components/responses/Problem' }
+
+  /sync/favorites:
+    get:
+      operationId: getSyncFavorites
+      tags: [sync]
+      summary: Pull favorites changes
+      parameters: [{ $ref: '#/components/parameters/Since' }, { $ref: '#/components/parameters/Limit' }]
+      responses:
+        '200': { $ref: '#/components/responses/SyncPage' }
+    put:
+      operationId: putSyncFavorites
+      tags: [sync]
+      summary: Push favorites changes
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { $ref: '#/components/requestBodies/SyncPush' }
+      responses:
+        '200': { $ref: '#/components/responses/SyncPushResult' }
+        '412': { $ref: '#/components/responses/Problem' }
+  /sync/progress:
+    get:
+      operationId: getSyncProgress
+      tags: [sync]
+      summary: Pull viewing progress changes
+      parameters: [{ $ref: '#/components/parameters/Since' }, { $ref: '#/components/parameters/Limit' }]
+      responses:
+        '200': { $ref: '#/components/responses/SyncPage' }
+    put:
+      operationId: putSyncProgress
+      tags: [sync]
+      summary: Push viewing progress (max-position merge unless finished)
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { $ref: '#/components/requestBodies/SyncPush' }
+      responses:
+        '200': { $ref: '#/components/responses/SyncPushResult' }
+        '412': { $ref: '#/components/responses/Problem' }
+  /sync/preferences:
+    get:
+      operationId: getSyncPreferences
+      tags: [sync]
+      summary: Pull preferences
+      parameters: [{ $ref: '#/components/parameters/Since' }]
+      responses:
+        '200': { $ref: '#/components/responses/SyncPage' }
+    put:
+      operationId: putSyncPreferences
+      tags: [sync]
+      summary: Push preferences
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { $ref: '#/components/requestBodies/SyncPush' }
+      responses:
+        '200': { $ref: '#/components/responses/SyncPushResult' }
+        '412': { $ref: '#/components/responses/Problem' }
+
+  /ai/search:
+    post:
+      operationId: postAiSearch
+      tags: [ai]
+      summary: Natural-language search over the user's catalog digest
+      description: Requires AI consent and an active trial or license. No stream URLs or credentials may be sent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string, maxLength: 500 }
+                locale: { type: string }
+                digest: { $ref: '#/components/schemas/CatalogDigest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  filter: { $ref: '#/components/schemas/SearchFilter' }
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/RankedItem' }
+                  degraded: { type: boolean, description: True if keyword fallback was used }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /ai/recommendations:
+    post:
+      operationId: postAiRecommendations
+      tags: [ai]
+      summary: Personalized recommendations with short explanations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                context: { type: string, enum: [home, live, cinema, after_playback] }
+                limit: { type: integer, minimum: 1, maximum: 50, default: 20 }
+                digest: { $ref: '#/components/schemas/CatalogDigest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RankedItem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  headers:
+    RateLimit-Limit: { schema: { type: integer }, description: Requests allowed in the window }
+    RateLimit-Remaining: { schema: { type: integer } }
+    RateLimit-Reset: { schema: { type: integer }, description: Seconds until the window resets }
+    Retry-After: { schema: { type: integer } }
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    Since:
+      name: since
+      in: query
+      description: Opaque cursor from a previous `next_cursor`; omit for a full pull.
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
+    IfMatch:
+      name: If-Match
+      in: header
+      description: Collection version (ETag) the client last saw.
+      schema: { type: string }
+
+  requestBodies:
+    SyncPush:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [device_id, changes]
+            properties:
+              device_id: { type: string, format: uuid }
+              changes:
+                type: array
+                maxItems: 500
+                items: { $ref: '#/components/schemas/SyncChange' }
+
+  responses:
+    Problem:
+      description: Error
+      headers:
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Rate limited
+      headers:
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
+        RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+        RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Session:
+      description: Authenticated session
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Session' }
+    LicenseOk:
+      description: Purchase verified and linked
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/License' }
+    SyncPage:
+      description: Changes since cursor
+      headers:
+        ETag: { schema: { type: string } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [changes, next_cursor, has_more]
+            properties:
+              changes:
+                type: array
+                items: { $ref: '#/components/schemas/SyncChange' }
+              next_cursor: { type: string }
+              has_more: { type: boolean }
+    SyncPushResult:
+      description: Changes applied (server timestamps are authoritative)
+      headers:
+        ETag: { schema: { type: string } }
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              applied: { type: integer }
+              conflicts:
+                type: array
+                items: { $ref: '#/components/schemas/SyncChange' }
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri, example: 'https://errors.nexus.example/device-limit' }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, example: device_limit_reached }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+    RegisterRequest:
+      type: object
+      required: [email, password, device]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 10, writeOnly: true }
+        locale: { type: string }
+        device: { $ref: '#/components/schemas/DeviceRegistration' }
+    LoginRequest:
+      type: object
+      required: [device]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, writeOnly: true }
+        provider: { type: string, enum: [apple, google] }
+        id_token: { type: string, description: Identity token from Sign in with Apple / Google }
+        device: { $ref: '#/components/schemas/DeviceRegistration' }
+    Session:
+      type: object
+      required: [access_token, refresh_token, expires_in, device_id]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer, example: 900 }
+        device_id: { type: string, format: uuid }
+        user: { $ref: '#/components/schemas/User' }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        email_verified: { type: boolean }
+        locale: { type: string }
+        ai_consent: { type: boolean }
+        created_at: { type: string, format: date-time }
+    Platform:
+      type: string
+      enum: [android, android_tv, fire_tv, ios, ipados, tvos, web]
+    Store:
+      type: string
+      enum: [apple, google, amazon, web]
+    DeviceRegistration:
+      type: object
+      required: [platform, name]
+      properties:
+        platform: { $ref: '#/components/schemas/Platform' }
+        name: { type: string, maxLength: 64 }
+        model: { type: string }
+        app_version: { type: string }
+        attestation: { $ref: '#/components/schemas/Attestation' }
+    Attestation:
+      type: object
+      properties:
+        kind: { type: string, enum: [play_integrity, app_attest, device_check, none] }
+        token: { type: string }
+    Device:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        platform: { $ref: '#/components/schemas/Platform' }
+        name: { type: string }
+        model: { type: string }
+        current: { type: boolean }
+        last_seen_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    License:
+      type: object
+      required: [state, tier, entitlement_token]
+      properties:
+        state: { type: string, enum: [none, trial_active, trial_expired, licensed, revoked] }
+        tier: { type: string, enum: [free, trial, lifetime] }
+        trial_started_at: { type: [string, 'null'], format: date-time }
+        trial_ends_at: { type: [string, 'null'], format: date-time }
+        purchased_at: { type: [string, 'null'], format: date-time }
+        store: { oneOf: [{ $ref: '#/components/schemas/Store' }, { type: 'null' }] }
+        entitlement_token:
+          type: string
+          description: ES256 JWT, verify via JWKS; valid offline for the grace period (proposal 7 days).
+        server_time: { type: string, format: date-time }
+    SyncChange:
+      type: object
+      required: [item_key, field, updated_at]
+      properties:
+        item_key: { type: string, description: "Hashed content identity, never a raw URL" }
+        field: { type: string, example: favorite }
+        value: {}
+        deleted: { type: boolean, default: false }
+        updated_at: { type: string, format: date-time }
+        version: { type: integer }
+    CatalogDigest:
+      type: object
+      description: User-consented metadata only. Must not contain URLs or credentials.
+      properties:
+        items:
+          type: array
+          maxItems: 5000
+          items:
+            type: object
+            required: [key, kind, title]
+            properties:
+              key: { type: string }
+              kind: { type: string, enum: [channel, movie, series, episode, programme] }
+              title: { type: string }
+              genres: { type: array, items: { type: string } }
+              year: { type: integer }
+              group: { type: string }
+              now_title: { type: string }
+    SearchFilter:
+      type: object
+      properties:
+        kinds: { type: array, items: { type: string } }
+        text: { type: string }
+        genres: { type: array, items: { type: string } }
+        year_from: { type: integer }
+        year_to: { type: integer }
+        live_now: { type: boolean }
+        language: { type: string }
+    RankedItem:
+      type: object
+      required: [key, score]
+      properties:
+        key: { type: string }
+        score: { type: number }
+        reason: { type: string, description: Short user-facing explanation }
