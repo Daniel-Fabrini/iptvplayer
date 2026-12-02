@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js:
+    name: Typecheck · test · build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Design tokens are up to date
+        run: |
+          npm run tokens
+          git diff --exit-code -- packages/design-tokens/dist
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Lint API contract (draft)
+        run: npx -y @redocly/cli@1 lint docs/api/openapi.yaml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-prototype
+          path: apps/mobile/dist
+          retention-days: 14
