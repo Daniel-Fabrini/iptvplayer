@@ -159,14 +159,18 @@ describe('changing the parental PIN', () => {
     const user = userEvent.setup();
     renderApp('/live');
     await user.click(await screen.findByRole('button', { name: 'Filters' }));
-    await user.click(await screen.findByRole('button', { name: 'Change parental PIN' }));
-    const sheet = await screen.findByRole('dialog', { name: 'Change parental PIN' });
+    await user.click(await screen.findByRole('button', { name: 'Parental controls & profiles' }));
+    // The parental settings page is protected by the PIN itself.
+    await user.type(await screen.findByLabelText('Six-digit PIN'), PIN);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.click(await screen.findByRole('button', { name: 'Change PIN' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Change PIN' });
     await user.type(within(sheet).getByLabelText('Six-digit PIN'), PIN);
     await user.click(within(sheet).getByRole('button', { name: 'Continue' }));
     await user.type(await within(sheet).findByLabelText('New six-digit PIN'), '135790');
     await user.type(within(sheet).getByLabelText('Confirm PIN'), '135790');
     await user.click(within(sheet).getByRole('button', { name: 'Save new PIN' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change parental PIN' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change PIN' })).toBeNull());
     expect(await checkParentalPin('135790')).toEqual({ ok: true });
     expect(await checkParentalPin(PIN)).toMatchObject({ ok: false });
   });

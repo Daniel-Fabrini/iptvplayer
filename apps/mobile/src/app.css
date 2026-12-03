@@ -204,31 +204,6 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-guide-entry { display: flex; justify-content: flex-end; }
 
 /* TV guide (full-screen): sticky channel column and time ruler, 4 px per minute. */
-.epg { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.epg__scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; --epg-col: 116px; --epg-hour: 240px; }
-@media (min-width: 720px) { .epg__scroll { --epg-col: 200px; --epg-hour: 300px; } }
-.epg__grid { width: calc(var(--epg-col) + 6 * var(--epg-hour)); }
-.epg__head, .epg__row { display: grid; grid-template-columns: var(--epg-col) calc(6 * var(--epg-hour)); }
-.epg__head { position: sticky; top: 0; z-index: 3; background: var(--nx-color-semantic-surface-raised); border-bottom: 1px solid var(--nx-color-semantic-border); }
-.epg__corner { position: sticky; left: 0; z-index: 4; display: flex; align-items: center; padding: 0 var(--nx-space-md); background: var(--nx-color-semantic-surface-raised); color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.epg__ruler { position: relative; height: 40px; }
-.epg__ruler span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 8px; border-left: 1px solid var(--nx-color-semantic-border); color: var(--nx-color-semantic-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.epg__ruler span.is-now { border-left: 2px solid var(--nx-color-semantic-accent); color: var(--nx-color-semantic-accent); font-weight: 700; }
-.epg__row { height: 72px; border-bottom: 1px solid var(--nx-color-semantic-border); }
-.epg__channel { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 8px 0 var(--nx-space-md); border: 0; border-right: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface-raised); color: inherit; text-align: left; cursor: pointer; }
-.epg__channel-text { display: grid; min-width: 0; }
-.epg__channel-text small { color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
-.epg__channel-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
-@media (max-width: 719px) { .epg__channel .nx-logo { display: none; } }
-.epg__track { position: relative; overflow: hidden; }
-.epg__prog { position: absolute; top: 6px; bottom: 6px; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; padding: 0 10px; margin: 0; border: 0; border-left: 1px solid var(--nx-color-semantic-border); border-radius: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.epg__prog:hover, .epg__prog:focus-visible { background: rgba(244,240,231,.06); }
-.epg__prog.is-live { border-left: 0; border-radius: 10px; background: rgba(214,181,110,.14); box-shadow: inset 0 0 0 1px rgba(214,181,110,.45); }
-.epg__prog.is-narrow { padding: 0; pointer-events: none; }
-.epg__prog.is-narrow > * { display: none; }
-.epg__prog strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
-.epg__prog span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(244,240,231,.72); font-size: 11px; font-variant-numeric: tabular-nums; }
-.epg__prog.is-live span { color: var(--nx-color-semantic-accent); }
 
 /* Settings */
 .screen--settings { padding-bottom: 32px; }

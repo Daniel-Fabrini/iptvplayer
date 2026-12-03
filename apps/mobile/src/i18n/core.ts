@@ -80,3 +80,15 @@ export const formatWeekday = (ms: number, locale: Locale = current) => new Intl.
 export function useLocale(): Locale {
   return useSyncExternalStore(localeStore.subscribe, localeStore.get, localeStore.get);
 }
+
+/** Country name in the UI language (Intl.DisplayNames), falling back to the code. */
+export function regionName(code: string, locale: Locale = current, fallback?: string): string {
+  try { return new Intl.DisplayNames([locale], { type: 'region' }).of(code.toUpperCase()) ?? fallback ?? code; } catch { return fallback ?? code; }
+}
+/** Language name in the UI language, capitalised (pt-PT/pt-BR name languages in lower case). */
+export function languageDisplayName(code: string, locale: Locale = current, fallback?: string): string {
+  try {
+    const n = new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? fallback ?? code;
+    return n.charAt(0).toLocaleUpperCase(locale) + n.slice(1);
+  } catch { return fallback ?? code; }
+}
