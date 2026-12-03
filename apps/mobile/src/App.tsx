@@ -9,6 +9,8 @@ import { Sources } from './screens/Sources';
 import { AddSource } from './screens/AddSource';
 import { SourceDetail } from './screens/SourceDetail';
 import { UpdateSettings } from './screens/UpdateSettings';
+import { ManageChannels } from './screens/ManageChannels';
+import { SourcePicker } from './screens/SourcePicker';
 import { Settings } from './screens/Settings';
 import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
@@ -51,6 +53,8 @@ export const routes: RouteObject[] = [
       { path: '/sources/new', element: <AddSource /> },
       { path: '/sources/:id', element: <SourceDetail /> },
       { path: '/settings/updates', element: <UpdateSettings /> },
+      { path: '/sources/:id/manage', element: <ManageChannels /> },
+      { path: '/settings/channels', element: <SourcePicker tool="manage" title="manage.title" prompt="manage.pick" includeDemo /> },
     ],
   },
   // Lazy: keeps hls.js (~400 kB) out of the initial bundle.

@@ -1,5 +1,5 @@
 import {
-  applyChannelPrefs, assignUniqueNumbers, checkChannelNumber, findSourceDuplicates, moveItem, normalizeChannels, orderedGroups, parseM3U,
+  applyChannelPrefs, assignUniqueNumbers, checkChannelNumber, findSourceDuplicates, moveItem, normalizeChannels, orderedGroups, orderedSourceChannels, parseM3U,
   remapPrefsSourceIds, sanitizeChannelPrefs, xtreamStreamsToChannels, type Channel, type ChannelPrefs,
 } from '../src';
 
@@ -13,6 +13,13 @@ const A = [
   c('a', 'Four', 'Kids', { number: 4 }),
 ];
 const B = [c('b', 'Other', 'News', { number: 1 })];
+
+describe('orderedSourceChannels', () => {
+  it('lists every channel (hidden included) in the arranged order', () => {
+    const p = { hiddenChannels: ['a:name:one'], hiddenGroups: ['Kids'], favoriteGroups: ['Sports'], channelOrder: { News: ['a:name:two'] } };
+    expect(orderedSourceChannels(A, p).map((x) => x.name)).toEqual(['Three', 'Two', 'One', 'Four']);
+  });
+});
 
 describe('applyChannelPrefs', () => {
   it('without prefs keeps order and makes numbers unique (first claim wins)', () => {

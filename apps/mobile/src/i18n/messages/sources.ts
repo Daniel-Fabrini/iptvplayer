@@ -369,6 +369,7 @@ export const en = {
   'mapping.needsGuideUpdate': 'Some mappings point to guide channels without stored programmes. Update the guide to load them.',
   'mapping.matchedCount': '{matched} of {total} channels have a guide',
   'mapping.reset': 'Clear all manual mappings',
+  'manage.pick': "Choose a source to manage",
 } satisfies Record<string, Msg>;
 
 type Keys = keyof typeof en;
@@ -720,6 +721,7 @@ export const ptPT: Record<Keys, Msg> = {
   'mapping.needsGuideUpdate': 'Algumas associações apontam para canais do guia sem programas guardados. Atualize o guia de TV para os carregar.',
   'mapping.matchedCount': '{matched} de {total} canais têm guia',
   'mapping.reset': 'Limpar todas as associações manuais',
+  'manage.pick': "Escolha uma fonte para gerir",
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -860,4 +862,5 @@ export const ptBR: Record<Keys, Msg> = {
   'mapping.searchGuide': 'Buscar canais do guia',
   'mapping.manual': 'Definida por você',
   'mapping.noGuideChannels': 'Ainda não há lista de canais do guia. Atualize o guia de TV primeiro.',
+  'manage.pick': "Escolha uma fonte para gerenciar",
 };

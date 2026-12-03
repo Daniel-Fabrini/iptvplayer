@@ -85,6 +85,18 @@ export function orderedGroups(channels: readonly Channel[], p: SourceChannelPref
   return [...groups.filter((g) => fav.has(g)), ...groups.filter((g) => !fav.has(g))];
 }
 
+/**
+ * Every channel of one source (hidden ones included) in the order the user arranged them: groups in
+ * effective order, channels in each group's custom order. For management screens.
+ */
+export function orderedSourceChannels(channels: readonly Channel[], p: SourceChannelPrefs = {}): Channel[] {
+  const byGroup = new Map<string, Channel[]>();
+  for (const c of channels) { const g = byGroup.get(c.group); if (g) g.push(c); else byGroup.set(c.group, [c]); }
+  const out: Channel[] = [];
+  for (const g of orderedGroups(channels, p)) out.push(...orderBy(byGroup.get(g) ?? [], (c) => c.key, p.channelOrder?.[g]));
+  return out;
+}
+
 /** One source's channels with prefs applied (hidden removed, ordered, duplicates collapsed, guide overrides). */
 export function applySourcePrefs(channels: readonly Channel[], p: SourceChannelPrefs | undefined): Channel[] {
   if (!p) return [...channels];
