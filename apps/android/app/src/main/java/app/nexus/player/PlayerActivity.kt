@@ -82,6 +82,7 @@ class PlayerActivity : AppCompatActivity() {
         aspectButton = findViewById(R.id.aspect)
         val topBar = findViewById<View>(R.id.top_bar)
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> topBar.visibility = v })
+        findViewById<Button>(R.id.exit_player).setOnClickListener { finish() }
         findViewById<Button>(R.id.quality).setOnClickListener { showQualityDialog() }
         aspectButton.setOnClickListener { cycleAspect() }
         findViewById<Button>(R.id.retry).setOnClickListener { retry.reset(); reconnect() }
