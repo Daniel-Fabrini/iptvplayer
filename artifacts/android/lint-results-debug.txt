@@ -82,6 +82,31 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
    MavenCentral dependency, and connects to the library every time, which
    makes it more flexible but also much slower.
 
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/values/strings.xml:28: Warning: Formatting %d followed by words ("channels"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="player_channel_count">%1$s · %2$d channels</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "PluralsCandidate":
+   This lint check looks for potential errors in internationalization where
+   you have translated a message which involves a quantity and it looks like
+   other parts of the string may need grammatical changes.
+
+   For example, rather than something like this:
+     <string name="try_again">Try again in %d seconds.</string>
+   you should be using a plural:
+      <plurals name="try_again">
+           <item quantity="one">Try again in %d second</item>
+           <item quantity="other">Try again in %d seconds</item>
+       </plurals>
+   This will ensure that in other languages the right set of translations are
+   provided for the different quantity classes.
+
+   (This check depends on some heuristics, so it may not accurately determine
+   whether a string really should be a quantity. You can use tools:ignore to
+   filter out false positives.
+
+   https://developer.android.com/guide/topics/resources/string-resource.html#Plurals
+
 /home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/xml/network_security_config.xml:8: Warning: Insecure Base Configuration [InsecureBaseConfiguration]
     <base-config cleartextTrafficPermitted="true">
                                             ~~~~
@@ -95,29 +120,134 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
    https://goo.gle/InsecureBaseConfiguration
    https://developer.android.com/preview/features/security-config.html
 
-/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:5: Warning: Possible overdraw: Root element paints background @android:color/black with a theme that also paints a background (inferred theme is @style/Theme_Nexus_Player) [Overdraw]
-    android:background="@android:color/black">
-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:117: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+            override fun handleOnBackPressed() { if (channelScrim.visibility == View.VISIBLE) hideChannelPanel() else finish() }
+                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-   Explanation for issues of type "Overdraw":
-   If you set a background drawable on a root view, then you should use a
-   custom theme where the theme background is null. Otherwise, the theme
-   background will be painted first, only to have your custom background
-   completely cover it; this is called "overdraw".
+   Explanation for issues of type "UseKtx":
+   The Android KTX libraries decorates the Android platform SDK as well as
+   various libraries with more convenient extension functions available from
+   Kotlin, allowing you to use default parameters, named parameters, and
+   more.
 
-   NOTE: This detector relies on figuring out which layouts are associated
-   with which activities based on scanning the Java code, and it's currently
-   doing that using an inexact pattern matching algorithm. Therefore, it can
-   incorrectly conclude which activity the layout is associated with and then
-   wrongly complain that a background-theme is hidden.
+   Available options:
 
-   If you want your custom background on multiple pages, then you should
-   consider making a custom theme with your custom background and just using
-   that theme instead of a root element background.
+   **remove-defaults** (default is true):
+   Whether to skip arguments that match the defaults provided by the extension.
 
-   Of course it's possible that your custom drawable is translucent and you
-   want it to be mixed with the background. However, you will get better
-   performance if you pre-mix the background with your drawable and use that
-   resulting image or color as a custom theme background instead.
+   Extensions often provide default values for some of the parameters. For example:
+   ```kotlin
+   fun Path.readLines(charset: Charset = Charsets.UTF_8): List<String> { return Files.readAllLines(this, charset) }
+   ```
+   This lint check will by default automatically omit parameters that match the default, so if your code was calling
 
-0 errors, 15 warnings
+   ```kotlin
+   Files.readAllLines(file, Charset.UTF_8)
+   ```
+   lint would replace this with
+   ```kotlin
+   file.readLines()
+   ```
+   rather than
+
+   ```kotlin
+   file.readLines(Charset.UTF_8
+   ```
+   You can turn this behavior off using this option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="remove-defaults" value="true" />
+       </issue>
+   </lint>
+   ```
+
+   **require-present** (default is true):
+   Whether to only offer extensions already available.
+
+   This option lets you only have lint suggest extension replacements if those extensions are already available on the class path (in other words, you're already depending on the library containing the extension method.)
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="require-present" value="true" />
+       </issue>
+   </lint>
+   ```
+
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/nexus_player_controls.xml:81: Warning: Missing contentDescription attribute on image [ContentDescription]
+        <ImageButton
+         ~~~~~~~~~~~
+
+   Explanation for issues of type "ContentDescription":
+   Non-textual widgets like ImageViews and ImageButtons should use the
+   contentDescription attribute to specify a textual description of the widget
+   such that screen readers and other accessibility tools can adequately
+   describe the user interface.
+
+   Note that elements in application screens that are purely decorative and do
+   not provide any content or enable a user action should not have
+   accessibility content descriptions. In this case, set their descriptions to
+   @null. If your app's minSdkVersion is 16 or higher, you can instead set
+   these graphical elements' android:importantForAccessibility attributes to
+   no.
+
+   Note that for text fields, you should not set both the hint and the
+   contentDescription attributes since the hint will never be shown. Just set
+   the hint.
+
+   https://developer.android.com/guide/topics/ui/accessibility/apps#special-cases
+
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:55: Warning: 'clickable' attribute found, please also add 'focusable' [KeyboardInaccessibleWidget]
+        android:clickable="true" android:focusable="false"
+        ~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:62: Warning: 'clickable' attribute found, please also add 'focusable' [KeyboardInaccessibleWidget]
+            android:clickable="true"
+            ~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "KeyboardInaccessibleWidget":
+   A widget that is declared to be clickable but not declared to be focusable
+   is not accessible via the keyboard. Please add the focusable attribute as
+   well.
+
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:350: Warning: Number formatting does not take into account locale settings. Consider using String.format instead. [SetTextI18n]
+            row.findViewById<TextView>(R.id.nx_row_number).text = item.number?.toString().orEmpty()
+                                                                  ~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "SetTextI18n":
+   When calling TextView#setText
+   * Never call Number#toString() to format numbers; it will not handle
+   fraction separators and locale-specific digits properly. Consider using
+   String#format with proper format specifications (%d or %f) instead.
+   * Do not pass a string literal (e.g. "Hello") to display text. Hardcoded
+   text can not be properly translated to other languages. Consider using
+   Android resource strings instead.
+   * Do not build messages by concatenating text chunks. Such messages can not
+   be properly translated.
+
+   https://developer.android.com/guide/topics/resources/localization.html
+
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/nexus_player_controls.xml:133: Warning: Hardcoded string "/", should use @string resource [HardcodedText]
+                android:paddingHorizontal="6dp" android:text="/"
+                                                ~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "HardcodedText":
+   Hardcoding text attributes directly in layout files is bad for several
+   reasons:
+
+   * When creating configuration variations (for example for landscape or
+   portrait) you have to repeat the actual text (and keep it up to date when
+   making changes)
+
+   * The application cannot be translated to other languages by just adding
+   new translations for existing string resources.
+
+   There are quickfixes to automatically extract this hardcoded string into a
+   resource lookup.
+
+0 errors, 21 warnings

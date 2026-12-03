@@ -10,5 +10,5 @@
 | `SHA256SUMS` | Checksums (re-verified after download) |
 | `build-log-assembleDebug.txt` | Local build attempt in the development container: fails because no Android SDK is installed there (its licence was not accepted on the owner's behalf) |
 
-Provenance: GitHub Actions run 47107258647 (push), job "Android APK (debug + unsigned release)", commit `48db24f`. Kotlin unit tests (9) and Android lint passed in that run.
+Provenance: GitHub Actions run 47111463288 (push), job "Android APK (debug + unsigned release)", commit `35cfd74`. Kotlin unit tests (9) and Android lint passed in that run.
 Not yet installed on any device or emulator. Install: see `docs/android.md`.
