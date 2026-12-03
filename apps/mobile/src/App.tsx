@@ -41,10 +41,10 @@ function AppShell() {
   return (
     <div className="shell">
       <header className="nx-tv-topbar">
-        <a className="nx-tv-brand" href="#/home" aria-label="NEXUS — Home" onClick={(e) => { e.preventDefault(); navigate('/home'); }}>
+        <a className="nx-tv-brand" href="#/home" aria-label={t('nav.brandHome')} onClick={(e) => { e.preventDefault(); navigate('/home'); }}>
           <Monogram size={34} /><Wordmark size={16} />
         </a>
-        <nav className="nx-tv-nav" aria-label="TV navigation">
+        <nav className="nx-tv-nav" aria-label={t('nav.tv')}>
           {tabs.map((item) => (
             <a key={item.key} href={item.href} className={`nx-tv-nav__item${active === item.key ? ' is-active' : ''}`}
               aria-current={active === item.key ? 'page' : undefined}

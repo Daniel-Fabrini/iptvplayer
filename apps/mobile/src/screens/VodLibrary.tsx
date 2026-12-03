@@ -169,7 +169,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
 
       <div className="vod-layout">
         {all.length > 0 && (
-          <aside className="vod-category-rail" aria-label={`${title} categories`}>
+          <aside className="vod-category-rail" aria-label={t('vod.categoriesOf', { title })}>
             <p className="vod-category-rail__eyebrow">{t('vod.genres')}</p>
             <button type="button" className={`vod-category-rail__item${activeGenre === ALL ? ' is-active' : ''}`} aria-pressed={activeGenre === ALL} onClick={() => setGenre(ALL)}>{t('vod.all')}</button>
             <button type="button" className={`vod-category-rail__item${activeGenre === FAVOURITES ? ' is-active' : ''}`} aria-pressed={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</button>

@@ -184,7 +184,7 @@ export function LiveTv() {
             <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: RECENT }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</button>
             <div className="live-category-rail__divider" />
             {categories.map((category) => <button type="button" key={category} className={`live-category-rail__item${isSel({ kind: 'category', value: category }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'category', value: category })} onClick={() => setFilter({ kind: 'category', value: category })}>{t(`category.${category}`)}</button>)}
-            {groups.length > 1 && <><div className="live-category-rail__divider" /><button type="button" className={`live-category-rail__item${filter.kind === 'group' ? ' is-active' : ''}`} aria-pressed={filter.kind === 'group'} onClick={() => setSheet('groups')}>{t('live.groupsCount', { count: groups.length })}</button></>}
+            {groups.length > 1 && <><div className="live-category-rail__divider" /><button type="button" className={`live-category-rail__item${filter.kind === 'group' ? ' is-active' : ''}`} aria-pressed={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</button></>}
           </aside>
         )}
         <div className="live-content">
