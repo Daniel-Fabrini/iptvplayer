@@ -179,6 +179,7 @@ a { color: inherit; text-decoration: none; }
   font-size: clamp(16px, 24cqw, 56px); color: var(--nx-color-semantic-accent); opacity: .9;
   text-shadow: 0 1px 12px rgba(0,0,0,.5);
 }
+.nx-art--landscape .nx-art__mono { font-size: clamp(16px, 13cqw, 40px); }
 
 .nx-card { display: grid; gap: 6px; align-content: start; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .nx-card--poster { width: var(--nx-size-poster-width); }

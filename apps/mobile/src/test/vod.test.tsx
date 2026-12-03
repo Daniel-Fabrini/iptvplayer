@@ -79,6 +79,26 @@ describe('Movies (Cinema)', () => {
     expect(within(await screen.findByRole('list', { name: 'Movies' })).getAllByRole('listitem')).toHaveLength(3);
   });
 
+  it('returns focus to the card after the detail closes and restores filters, revealed cards and scroll after leaving', async () => {
+    const many = Array.from({ length: 200 }, (_, i) => movie(`m${i}`, `Movie ${i}`));
+    const user = userEvent.setup();
+    const { router } = renderApp('/cinema', repoOf(many).repo);
+    let grid = await screen.findByRole('list', { name: 'Movies' });
+    await user.click(screen.getByRole('button', { name: `Show ${PAGE_SIZE} more` }));
+    await user.click(within(grid).getByRole('button', { name: 'Movie 60' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Movie 60' })).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(grid).getByRole('button', { name: 'Movie 60' })));
+
+    const main = document.getElementById('main')!;
+    main.scrollTop = 1234;
+    main.dispatchEvent(new Event('scroll'));
+    await act(() => router.navigate('/home'));
+    await act(() => router.navigate('/cinema'));
+    grid = await screen.findByRole('list', { name: 'Movies' });
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 2);
+    expect(document.getElementById('main')!.scrollTop).toBe(1234);
+  });
+
   it('shows an empty favourites state', async () => {
     const user = userEvent.setup();
     renderApp('/cinema', repoOf([movie('a', 'A')]).repo);

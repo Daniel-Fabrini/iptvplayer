@@ -1,12 +1,12 @@
 /* Movies, Series, their detail sheets and the Home media rails. NEXUS Luxury Dark tokens only. */
 
 .vod-toolbar { display: flex; align-items: center; gap: var(--nx-space-sm); }
-.vod-toolbar .nx-search { flex: 1; min-width: 0; }
+.vod-toolbar .nx-search { flex: 1 1 0; min-width: 0; }
 
-.vod-sort { position: relative; display: flex; align-items: center; flex-shrink: 0; }
+.vod-sort { position: relative; display: flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 44%; }
 .vod-sort__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .vod-sort select {
-  height: 44px; max-width: 46vw; padding: 0 var(--nx-space-md); border-radius: var(--nx-radius-md);
+  width: 100%; height: 46px; padding: 0 var(--nx-space-sm); border-radius: var(--nx-radius-md); text-overflow: ellipsis;
   border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface);
   color: var(--nx-color-semantic-text-primary); font: inherit; font-size: 14px; cursor: pointer;
 }
