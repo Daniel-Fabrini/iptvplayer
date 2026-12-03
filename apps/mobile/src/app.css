@@ -139,7 +139,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 /* ---------- virtual list ---------- */
 .vlist { position: relative; }
 .vlist__row { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; }
-.vlist__row .nx-channel { height: 100%; }
+
 
 /* ---------- sources ---------- */
 .sources-intro { padding-top: var(--nx-space-md); }
@@ -172,3 +172,4 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .player__digits-caret { opacity: .5; animation: nx-pulse 1s steps(2) infinite; }
 .player__actions { gap: var(--nx-space-xs, 4px); }
 .player-channels { max-height: 60vh; overflow-y: auto; margin: 0 calc(-1 * var(--nx-space-lg)); }
+.vlist__row > * { min-height: 100%; }

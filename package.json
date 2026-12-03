@@ -1,7 +1,7 @@
 {
   "name": "nexus",
   "private": true,
-  "description": "NEXUS — premium multiplatform IPTV & media player (monorepo)",
+  "description": "NEXUS \u2014 premium multiplatform IPTV & media player (monorepo)",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20"
@@ -17,7 +17,8 @@
     "preview": "npm run preview -w @nexus/mobile",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "mock-provider": "node scripts/mock-provider.mjs"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

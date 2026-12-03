@@ -26,7 +26,12 @@ async function key(): Promise<CryptoKey> {
   return keyPromise;
 }
 
-const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+/** Chunked: spreading a multi-megabyte array into fromCharCode overflows the call stack. */
+function b64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export async function seal(value: unknown): Promise<EncryptedBlob> {

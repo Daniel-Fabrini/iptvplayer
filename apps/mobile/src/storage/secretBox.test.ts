@@ -12,6 +12,11 @@ describe('secretBox', () => {
     expect(await open(a)).toEqual(secret);
   });
 
+  it('seals multi-megabyte values (large channel lists)', async () => {
+    const big = Array.from({ length: 20_000 }, (_, i) => ({ key: `k${i}`, url: `http://h/live/u/p/${i}.m3u8`, name: `Channel ${i}` }));
+    expect(await open(await seal(big))).toEqual(big);
+  });
+
   it('keeps the key non-extractable', async () => {
     await seal('x');
     const key = await idb.get<CryptoKey>('keys', 'source-secrets-v1');

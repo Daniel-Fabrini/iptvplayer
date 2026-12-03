@@ -1,5 +1,7 @@
 # Feature status: implemented vs. mockup
 
+_Updated for Sprint 2A (Live TV and sources)._
+
 The brief requires a clear line between what works and what is only shown. This table is the reference, and the app marks the same things in its UI:
 - `DEMO DATA` badges on screens backed by demonstration data.
 - `MOCKUP` badges on features that only show a UI.
@@ -11,7 +13,7 @@ The brief requires a clear line between what works and what is only shown. This 
 - 📐 **Designed:** architecture or spec only.
 - ⬜ **Not started.**
 
-## Sprint 1 prototype (`apps/mobile`)
+## Web app / prototype (`apps/mobile`)
 
 | Area | Feature | Status | Notes |
 |---|---|---|---|
@@ -22,8 +24,11 @@ The brief requires a clear line between what works and what is only shown. This 
 | Home | My List (favourite media) | ✅ | Local |
 | Home | NEXUS AI search bar | 🎨 | Opens an explanatory sheet (Phase 9) |
 | Home | Premium trial banner, account button | 🎨 | Opens an explanatory sheet (Phase 3) |
-| Live TV | Channel list, categories, search (name, number, current programme) | ✅ | |
-| Live TV | EPG now/next with progress | 🟡 | Generated demo guide; XMLTV parser is in `@nexus/core` |
+| Live TV | Channel list, categories, search (name, number, current programme) | ✅ | Virtualised: tested with 3,000 channels from the mock provider |
+| Live TV | EPG now/next with progress | ✅ | Indexed guide (`EpgIndex`, binary search) from XMLTV or the demo guide |
+| Live TV | Canonical categories + provider groups | ✅ | Multilingual keyword mapping (`organize.ts`); adult hidden unless enabled |
+| Live TV | Country and source filters | ✅ | Country from `tvg-country`, group/name prefixes, `tvg-id` TLD, or set per source |
+| Live TV | Unavailable-stream marker | ✅ | Channel health store: failures in the last 12 h |
 | Live TV | Favourites, Recently watched | ✅ | Local; cloud sync is Phase 8 |
 | Live TV | Loading / empty / error states | ✅ | |
 | Cinema | Movies / Series, genres, My List filter, search | ✅ | Demo catalogue |
@@ -37,16 +42,26 @@ The brief requires a clear line between what works and what is only shown. This 
 | Player | Buffer management | ✅ | `BUFFER_CONFIG` in `WebPlayerEngine.ts`; buffer shown in the HUD |
 | Player | Live: channel zapping, go-to-live, EPG overlay | ✅ | Arrow keys / buttons |
 | Player | Keyboard shortcuts, fullscreen, landscape | 🟡 | |
-| Player | MPEG-TS, DASH, FLV on web | ⬜ | Clear "planned" error today; mpegts.js / dash.js planned |
-| Sources | Add M3U / Xtream sources in the UI | ⬜ | Parsers implemented and tested in `@nexus/core`; UI planned for Phase 2 |
+| Player | MPEG-TS and FLV live streams on web | ✅ | mpegts.js (lazy-loaded), same retry/backoff policy. Needs MSE: not on iPhone Safari (use HLS output) |
+| Player | DASH on web | ⬜ | Clear "planned" message; dash.js in Sprint 2B |
+| Player | Numeric channel entry, last channel, channel list | ✅ | Keys 0–9 / Backspace / Enter; buttons on touch |
+| Sources | Xtream Codes: login, account status/expiry, categories, live channels | ✅ | `XtreamClient`; HLS output preferred when allowed |
+| Sources | M3U link, M3U file, M3U paste | ✅ | |
+| Sources | XMLTV guide: playlist `url-tvg`, Xtream `xmltv.php` or custom URL; `.gz`; id + name matching | ✅ | Parsed on a Web Worker; window −2 h…+36 h kept on device |
+| Sources | Status, last sync, channel count, countries, account, authorisation attestation | ✅ | Sync blocked until the user confirms authorisation |
+| Sources | Encrypted at rest (credentials and channel lists) | ✅ | AES-GCM, non-extractable WebCrypto key in IndexedDB |
+| Sources | Scheduled background refresh | ⬜ | Manual "Sync now" today; scheduled refresh in a later sprint |
+| Sources | Direct provider access from the browser | 🟡 | Only when the provider allows CORS; otherwise import the file or use the native apps |
 
 ## Platform-wide features from the brief
 
 | Feature | Status | Where |
 |---|---|---|
 | M3U parsing | ✅ | `packages/core/src/m3u.ts` |
-| Xtream Codes URLs and types | ✅ | `packages/core/src/xtream.ts` (no network client yet) |
-| XMLTV EPG parsing, now/next | ✅ | `packages/core/src/epg.ts` |
+| Xtream Codes client | ✅ | `packages/core/src/xtream.ts` |
+| XMLTV EPG parsing, channel matching, indexed now/next | ✅ | `packages/core/src/epg.ts` |
+| Country / category organisation | ✅ | `packages/core/src/organize.ts`, `channels.ts` |
+| Source contract (`SourceRecord`) | ✅ | `packages/core/src/sources.ts`; web implementation in `apps/mobile/src/sources` |
 | Design tokens: CSS, TS, Kotlin, Swift | ✅ | `packages/design-tokens` |
 | Android / Android TV / Google TV / Fire TV apps | 📐 | `docs/architecture.md` §3, roadmap Phases 2 and 4 |
 | iPhone / iPad / Apple TV apps | 📐 | Roadmap Phases 5 and 6 |

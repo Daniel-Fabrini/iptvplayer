@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 
 /**
  * Windowed list for long channel lists (real playlists have 5k–50k entries).
- * Fixed row height; renders only rows near the viewport of the nearest scrolling ancestor.
+ * Uniform rows: `rowHeight` is an estimate, replaced by the measured height of the first row so
+ * the design's spacing is never clipped. Renders only rows near the viewport of the nearest scroller.
  */
-export function VirtualList<T>({ items, rowHeight, render, overscan = 8, label, getKey }: {
+export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 8, label, getKey }: {
   items: readonly T[];
   rowHeight: number;
   render: (item: T, index: number) => ReactNode;
@@ -14,6 +15,15 @@ export function VirtualList<T>({ items, rowHeight, render, overscan = 8, label, 
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [win, setWin] = useState({ start: 0, end: 40 });
+  const [measured, setMeasured] = useState<number>();
+  const rowHeight = measured ?? estimate;
+
+  // Measure the natural height of a rendered row (fonts, EPG lines) once per list.
+  useLayoutEffect(() => {
+    const first = ref.current?.querySelector<HTMLElement>('.vlist__row > *');
+    const h = first ? Math.ceil(first.scrollHeight + first.offsetHeight - first.clientHeight) : 0; // + borders
+    if (h > 0 && h !== measured) setMeasured(h);
+  });
 
   useLayoutEffect(() => {
     const el = ref.current;
