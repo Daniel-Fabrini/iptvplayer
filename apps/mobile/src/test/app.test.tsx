@@ -44,6 +44,21 @@ describe('navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Cinema' })).toBeInTheDocument();
   });
 
+  it('explains that Cinema needs an Xtream VOD catalogue when no titles exist', async () => {
+    const emptyRepository: ContentRepository = {
+      channels: async () => [],
+      epg: async () => EpgIndex.EMPTY,
+      media: async () => [],
+    };
+    const user = userEvent.setup();
+    const { router } = renderApp('/cinema', emptyRepository);
+
+    expect(await screen.findByText('No movies in your library')).toBeInTheDocument();
+    expect(screen.getByText(/M3U live playlists appear in Live TV, not Cinema/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Manage sources' }));
+    expect(router.state.location.pathname).toBe('/sources');
+  });
+
   it('shows an honest empty state and never claims a Premium trial is running', async () => {
     const emptyRepository: ContentRepository = {
       channels: async () => [],
