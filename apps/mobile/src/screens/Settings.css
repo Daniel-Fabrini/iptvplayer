@@ -1,0 +1,45 @@
+/* NEXUS settings hub — clear hierarchy, quiet premium surfaces, remote-friendly rows. */
+.screen--settings { padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+.screen--settings > .settings-section {
+  display: grid; gap: 8px; margin: 0 16px 18px; padding: 18px;
+  border: 1px solid rgba(244,240,231,.075); border-radius: 16px;
+  background: linear-gradient(145deg, rgba(255,255,255,.035), rgba(255,255,255,.012));
+  box-shadow: 0 8px 26px rgba(0,0,0,.12);
+}
+.screen--settings > .settings-section > .nx-overline {
+  margin: 0 0 8px; padding-bottom: 12px;
+  border-bottom: 1px solid rgba(214,181,110,.18);
+  color: var(--nx-color-semantic-accent); letter-spacing: .14em;
+}
+.screen--settings .settings-option {
+  min-height: 48px; padding: 10px 12px; border-radius: 9px;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.screen--settings .settings-option.is-selected {
+  color: var(--nx-color-semantic-accent);
+  background: rgba(214,181,110,.09);
+}
+.screen--settings .settings-link {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px;
+  padding: 12px 10px; border: 1px solid transparent; border-bottom-color: rgba(244,240,231,.06);
+  border-radius: 10px; background: transparent; color: var(--nx-color-semantic-text-primary);
+  text-align: left; cursor: pointer; transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.screen--settings .settings-link:last-child { border-bottom-color: transparent; }
+.screen--settings .settings-link > svg:first-child { flex: none; color: var(--nx-color-semantic-accent); }
+.screen--settings .settings-link > svg:last-child { flex: none; margin-left: auto; color: var(--nx-color-semantic-text-secondary); }
+.screen--settings .settings-link__text { display: grid; gap: 4px; min-width: 0; }
+.screen--settings .settings-link__text strong { font-size: 15px; font-weight: 680; }
+.screen--settings .settings-link:hover, .screen--settings .settings-link:focus-visible {
+  border-color: rgba(214,181,110,.24); background: rgba(214,181,110,.065); outline: none;
+}
+.screen--settings .settings-version { margin: 22px 18px; text-align: center; letter-spacing: .08em; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .screen--settings { max-width: 1120px; margin-inline: auto; }
+  .screen--settings > .settings-section { margin: 0 28px 20px; padding: 24px 28px; }
+  .screen--settings .sticky-top { padding-inline: 28px; }
+  .screen--settings .settings-link { min-height: 74px; padding-inline: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen--settings .settings-link, .screen--settings .settings-option { transition: none; }
+}
