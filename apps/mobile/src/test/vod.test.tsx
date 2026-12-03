@@ -42,6 +42,21 @@ describe('Movies (Cinema)', () => {
     expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 2);
   });
 
+  it('provides an accessible TV category rail for All, Favourites and genres', async () => {
+    const user = userEvent.setup();
+    renderApp('/cinema', repoOf([
+      movie('a', 'Zulu Night', { genres: ['Drama'] }),
+      movie('b', 'Alpha Run', { genres: ['Action'] }),
+    ]).repo);
+    const rail = await screen.findByRole('complementary', { name: 'Movies categories' });
+    expect(within(rail).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(rail).getByRole('button', { name: 'Drama' }));
+    expect(within(rail).getByRole('button', { name: 'Drama' })).toHaveAttribute('aria-pressed', 'true');
+    expect(ids(await screen.findByRole('list', { name: 'Movies' }))).toEqual(['a']);
+    await user.click(within(rail).getByRole('button', { name: 'Favourites' }));
+    expect(within(rail).getByRole('button', { name: 'Favourites' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('sorts, filters by genre and favourites, and searches with a debounce', async () => {
     const user = userEvent.setup();
     library.toggleFavoriteMedia('b');
