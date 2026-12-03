@@ -19,7 +19,7 @@ function provider(routes: Record<string, Uint8Array | string | number>) {
     if (!hit) throw new TypeError('Failed to fetch');
     const body = hit[1];
     if (typeof body === 'number') return new Response('nope', { status: body });
-    return new Response(body);
+    return new Response(body as BodyInit);
   };
   return { fetch, calls };
 }
