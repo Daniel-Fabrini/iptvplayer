@@ -9,6 +9,7 @@ import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { VirtualList } from '../layout/VirtualList';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
+import { hasParentalPin, setParentalPin, verifyParentalPin } from '../state/parentalPin';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
@@ -38,7 +39,13 @@ export function LiveTv() {
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
   const [guideChannel, setGuideChannel] = useState<LiveChannel | null>(null);
   const [showGuideGrid, setShowGuideGrid] = useState(false);
-  const [showAdult, setShowAdult] = useState(() => localStorage.getItem(ADULT_KEY) === '1');
+  const [showAdult, setShowAdult] = useState(false);
+  const [parentalOpen, setParentalOpen] = useState(false);
+  const [parentalPin, setParentalPinValue] = useState('');
+  const [parentalConfirm, setParentalConfirm] = useState('');
+  const [parentalError, setParentalError] = useState('');
+  const [parentalBusy, setParentalBusy] = useState(false);
+  const [pinExists, setPinExists] = useState(() => hasParentalPin());
 
   const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
   const languages = useMemo(() => countBy(all, (c) => channelLanguage(c)?.code), [all]);
@@ -226,6 +233,38 @@ export function LiveTv() {
             })()}
           </div>
         )}
+      </Sheet>
+      <Sheet open={parentalOpen} title={pinExists ? 'Parental controls' : 'Set parental PIN'} onClose={() => setParentalOpen(false)}>
+        <form className="settings stack-sm" onSubmit={(event) => {
+          event.preventDefault();
+          if (parentalBusy) return;
+          setParentalBusy(true); setParentalError('');
+          void (async () => {
+            try {
+              if (pinExists) {
+                if (!await verifyParentalPin(parentalPin)) { setParentalError('Incorrect PIN. Try again.'); return; }
+                setShowAdult(true);
+                setParentalOpen(false);
+                setSheet(null);
+              } else {
+                if (!/^\\d{6}$/.test(parentalPin)) { setParentalError('Choose a six-digit PIN.'); return; }
+                if (parentalPin !== parentalConfirm) { setParentalError('The PINs do not match.'); return; }
+                await setParentalPin(parentalPin);
+                setPinExists(true);
+                setShowAdult(true);
+                setParentalOpen(false);
+                setSheet(null);
+              }
+            } catch { setParentalError('Could not save or verify the PIN on this device.'); }
+            finally { setParentalBusy(false); }
+          })();
+        }}>
+          <p className="inline-note">{pinExists ? 'Enter your six-digit PIN to unlock adult channels for this session.' : 'Create a six-digit PIN. It is stored as a salted, one-way hash on this device.'}</p>
+          <label className="stack-xs"><span className="nx-overline">Six-digit PIN</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6} value={parentalPin} onChange={(event) => setParentalPinValue(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} /></label>
+          {!pinExists && <label className="stack-xs"><span className="nx-overline">Confirm PIN</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6} value={parentalConfirm} onChange={(event) => setParentalConfirm(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} /></label>}
+          {parentalError && <p className="source-alert" role="alert">{parentalError}</p>}
+          <Button block submit loading={parentalBusy} disabled={parentalPin.length !== 6 || (!pinExists && parentalConfirm.length !== 6)}>{pinExists ? 'Unlock adult channels' : 'Create PIN & unlock'}</Button>
+        </form>
       </Sheet>
       <Sheet open={sheet === 'groups'} title="Provider groups" onClose={() => setSheet(null)}>
         <OptionList label="Provider groups" value={filter.kind === 'group' ? filter.value : ''}
