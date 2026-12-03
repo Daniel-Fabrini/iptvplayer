@@ -36,7 +36,7 @@ describe('playing from a filtered Live TV list', () => {
     window.NexusAndroid = { play, version: () => 'test' };
     const user = (await import('@testing-library/user-event')).default.setup();
     const { router } = renderApp('/live');
-    await user.click((await import('@testing-library/react')).within(document.querySelector('.live-category-rail')!).getByRole('button', { name: 'Sports' }));
+    await user.click((await import('@testing-library/react')).within(await screen.findByRole('complementary', { name: 'Categories' })).getByRole('button', { name: 'Sports' }));
     const { within } = await import('@testing-library/react');
     const list = await screen.findByRole('list', { name: 'Channels' });
     const rows = within(list).getAllByRole('button', { name: /, now: / });
@@ -49,6 +49,8 @@ describe('playing from a filtered Live TV list', () => {
     expect(req.items.every((i) => sports.includes(i.key))).toBe(true);
     // Back in Live TV, the Sports filter is still selected.
     await waitFor(() => expect(router.state.location.pathname).toBe('/live'));
-    expect(await screen.findByRole('button', { name: 'Sports', pressed: true })).toBeInTheDocument();
+    const rail = await screen.findByRole('complementary', { name: 'Categories' });
+    expect(within(rail).getByRole('button', { name: 'Sports', pressed: true })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Categories' })).getByRole('button', { name: 'Sports', pressed: true })).toBeInTheDocument();
   });
 });

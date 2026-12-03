@@ -110,7 +110,7 @@ describe('Sources', () => {
     expect(within(list).queryByRole('button', { name: /^Aurora News/ })).not.toBeInTheDocument(); // demo channels have no country
     expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ }).length).toBeGreaterThan(0);
 
-    await user.click(within(document.querySelector('.live-category-rail')!).getByRole('button', { name: 'Sports' }));
+    await user.click(within(await screen.findByRole('complementary', { name: 'Categories' })).getByRole('button', { name: 'Sports' }));
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('SPORT TV 1')]);
   });
 
