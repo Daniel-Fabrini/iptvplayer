@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate, type RouteObject } from 'react-router-dom';
-import { Icon, Spinner, TabBar, type TabItem } from '@nexus/ui';
+import { Icon, Monogram, Spinner, TabBar, Wordmark, type TabItem } from '@nexus/ui';
 import { Splash } from './screens/Splash';
 import { Home } from './screens/Home';
 import { LiveTv } from './screens/LiveTv';
@@ -21,7 +21,6 @@ import { Backup } from './screens/Backup';
 import { PlayerSettings } from './screens/PlayerSettings';
 import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
-import { Monogram, Wordmark } from '@nexus/ui';
 
 export const TABS: readonly (Omit<TabItem, 'label'> & { label: MessageKey })[] = [
   { key: 'home', label: 'nav.home', icon: 'home', href: '#/home' },
@@ -45,7 +44,7 @@ function AppShell() {
         <a className="nx-tv-brand" href="#/home" aria-label="NEXUS — Home" onClick={(e) => { e.preventDefault(); navigate('/home'); }}>
           <Monogram size={34} /><Wordmark size={16} />
         </a>
-        <nav className="nx-tv-nav" aria-label={t('common.mainNavigation')}>
+        <nav className="nx-tv-nav" aria-label={t('nav.main')}>
           {tabs.map((item) => (
             <a key={item.key} href={item.href} className={`nx-tv-nav__item${active === item.key ? ' is-active' : ''}`}
               aria-current={active === item.key ? 'page' : undefined}
@@ -54,7 +53,6 @@ function AppShell() {
             </a>
           ))}
         </nav>
-        <span className="nx-tv-topbar__status" aria-hidden="true"><span /> {t('common.ready')}</span>
       </header>
       <main className="shell__content" id="main" ref={mainRef}>
         <Outlet />
