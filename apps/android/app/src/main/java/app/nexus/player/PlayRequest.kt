@@ -42,21 +42,14 @@ data class PlayRequest(
             val o = JSONObject(json)
             val arr = o.getJSONArray("items")
             require(arr.length() <= MAX_ITEMS) { "Too many items" }
+            // A malformed neighbour (missing key/url) is skipped instead of rejecting the whole list.
             val all = (0 until arr.length()).map { i ->
-                val it = arr.getJSONObject(i)
-                PlayItem(
-                    key = it.getString("key"),
-                    title = it.optString("title", ""),
-                    url = it.getString("url"),
-                    number = if (it.has("number") && !it.isNull("number")) it.getInt("number") else null,
-                    logo = it.optString("logo", "").takeIf { l -> isAllowedUrl(l) },
-                    programmes = parseProgrammes(it.optJSONArray("programmes")),
-                )
+                runCatching { parseItem(arr.getJSONObject(i)) }.getOrNull()
             }
-            // The requested item itself must be playable; never fall back to a neighbour silently.
-            val current = all.getOrNull(o.optInt("index", 0)) ?: throw IllegalArgumentException("Index out of range")
+            // The requested item itself must be valid and playable; never fall back to a neighbour silently.
+            val current = all.getOrNull(o.optInt("index", 0)) ?: throw IllegalArgumentException("Invalid requested item")
             require(isAllowedUrl(current.url)) { "Unsupported stream URL" }
-            val items = all.filter { isAllowedUrl(it.url) }
+            val items = all.filterNotNull().filter { isAllowedUrl(it.url) }
             val index = items.indexOf(current)
             return PlayRequest(
                 live = o.optBoolean("live", true),
@@ -71,6 +64,16 @@ data class PlayRequest(
                 locale = normalizeLocaleTag(o.optString("locale")),
             )
         }
+
+        private fun parseItem(it: JSONObject): PlayItem =
+                PlayItem(
+                    key = it.getString("key"),
+                    title = it.optString("title", ""),
+                    url = it.getString("url"),
+                    number = if (it.has("number") && !it.isNull("number")) it.getInt("number") else null,
+                    logo = it.optString("logo", "").takeIf { l -> isAllowedUrl(l) },
+                    programmes = parseProgrammes(it.optJSONArray("programmes")),
+                )
 
         private fun parseProgrammes(arr: org.json.JSONArray?): List<GuideProgramme> {
             if (arr == null) return emptyList()

@@ -38,6 +38,17 @@ object PlayRequestStore {
             if (File(context.cacheDir, TOKEN_FILE).readText() == token) File(context.cacheDir, FILE).readText() else null
         }.getOrNull()
     }
+
+    /** Forgets the request for this token (the player closed for good). A newer request is kept. */
+    @Synchronized
+    fun clear(context: Context, token: String?) {
+        if (token.isNullOrBlank()) return
+        if (memory?.first == token) memory = null
+        runCatching {
+            val tokenFile = File(context.cacheDir, TOKEN_FILE)
+            if (tokenFile.readText() == token) { File(context.cacheDir, FILE).delete(); tokenFile.delete() }
+        }
+    }
 }
 
 /** Native player state that outlives a request: the app language chosen in the web UI, and the event queue. */

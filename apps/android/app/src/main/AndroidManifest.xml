@@ -28,6 +28,10 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" android:mimeType="application/dash+xml" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" android:mimeType="application/dash+xml" />
+        </intent>
     </queries>
 
     <!-- Android TV: touchscreen optional, leanback launcher supported. -->

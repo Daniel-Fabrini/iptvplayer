@@ -19,6 +19,16 @@ class PlayRequestTest {
         assertEquals("Brazil · News", named.listName)
     }
 
+    @Test fun skipsMalformedNeighboursButNeverTheRequestedItem() {
+        // Regression: one item without a url/key used to reject the whole channel list.
+        val r = PlayRequest.parse("""{"index":2,"items":[{"key":"a","url":"https://x/a.m3u8"},{"key":"b"},{"key":"c","url":"https://x/c.m3u8"},{"url":"https://x/d"}]}""")
+        assertEquals(listOf("a", "c"), r.items.map { it.key })
+        assertEquals("c", r.items[r.index].key)
+        assertThrows(IllegalArgumentException::class.java) {
+            PlayRequest.parse("""{"index":1,"items":[{"key":"a","url":"https://x/a.m3u8"},{"key":"b"}]}""")
+        }
+    }
+
     @Test fun dropsNonHttpNeighboursButKeepsTheRequestedItem() {
         val r = PlayRequest.parse("""{"index":2,"items":[{"key":"a","url":"https://x/a.m3u8"},{"key":"b","url":"rtmp://x/b"},{"key":"c","url":"https://x/c.mpd"}]}""")
         assertEquals(listOf("a", "c"), r.items.map { it.key })

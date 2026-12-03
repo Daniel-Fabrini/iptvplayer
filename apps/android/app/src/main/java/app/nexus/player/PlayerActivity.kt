@@ -3,6 +3,7 @@ package app.nexus.player
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
+import java.lang.ref.WeakReference
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.net.ConnectivityManager
@@ -164,6 +165,10 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         request = readRequest(intent) ?: run { finish(); return }
+        // One player at a time: a player left in picture-in-picture lives in its own task, so a new
+        // play request starts a second instance there (singleTop only sees its own task). Close the old one.
+        current?.get()?.takeIf { it !== this && !it.isFinishing }?.finish()
+        current = WeakReference(this)
         currentIndex = request.index
         if (savedInstanceState != null) {
             currentIndex = resumeIndex(savedInstanceState.getInt(STATE_INDEX, request.index), request.index, request.items.size)
@@ -1093,12 +1098,25 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::request.isInitialized) {
+            // Closing the picture-in-picture window stops the activity while still in PiP (no report in
+            // onStop), so "Continue watching" is updated here; a no-op when onStop already released the player.
+            rememberPosition()
+            reportProgress()
+        }
+        if (current?.get() === this) {
+            current = null
+            // The stream list (URLs may carry credentials) is only kept to survive process death.
+            if (isFinishing) PlayRequestStore.clear(this, intent.getStringExtra(EXTRA_TOKEN))
+        }
         releasePlayer()
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
     companion object {
+        /** The live player instance, if any (see onCreate). */
+        private var current: WeakReference<PlayerActivity>? = null
         /** Token for PlayRequestStore (current). */
         const val EXTRA_TOKEN = "app.nexus.player.REQUEST_TOKEN"
         /** Inline JSON request (older shells / small requests); still accepted. */
