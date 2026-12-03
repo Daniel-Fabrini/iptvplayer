@@ -70,6 +70,10 @@ class MainActivity : AppCompatActivity() {
         bridge = NexusBridge(this)
         web.addJavascriptInterface(bridge, "NexusAndroid")
         setContentView(web)
+        // Android TV: key events from the remote must reach the page from the first press.
+        web.isFocusable = true
+        web.isFocusableInTouchMode = true
+        web.requestFocus()
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(START_URL)
 
