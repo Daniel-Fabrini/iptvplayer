@@ -209,7 +209,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-grid-guide__header, .live-grid-guide__row { display: grid; grid-template-columns: 150px minmax(720px, 1fr); }
 .live-grid-guide__header { position: sticky; top: 0; z-index: 2; background: var(--nx-color-semantic-surface); }
 .live-grid-guide__channel-heading { padding: 10px 12px; color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-weight: 700; text-transform: uppercase; }
-.live-grid-guide__ruler { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--nx-color-semantic-border); }
+.live-grid-guide__ruler { display: flex; justify-content: space-between; border-bottom: 1px solid var(--nx-color-semantic-border); }
 .live-grid-guide__ruler span { padding: 10px 4px; color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; border-left: 1px solid var(--nx-color-semantic-border); }
 .live-grid-guide__row { min-height: 66px; border-bottom: 1px solid var(--nx-color-semantic-border); }
 .live-grid-guide__channel { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 10px; min-width: 0; }
