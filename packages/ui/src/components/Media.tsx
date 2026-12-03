@@ -23,13 +23,22 @@ export interface ArtworkProps {
   className?: string;
   /** Provider artwork; the generated NEXUS artwork stays underneath as placeholder and fallback. */
   image?: string;
+  /** Draws the title's initials as the placeholder (used when the title is already shown next to the art). */
+  monogram?: boolean;
+}
+
+/** "The Gilded Hour" → "GH"; up to two letters/digits, articles skipped when there are more words. */
+export function initials(title: string): string {
+  const words = title.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  const main = words.length > 2 ? words.filter((w) => !/^(the|a|an|o|os|as|um|uma|le|la|les|el|los|las|der|die|das)$/i.test(w)) : words;
+  return (main.length ? main : words).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 }
 
 /**
  * Generated placeholder artwork. Real artwork comes from source metadata (tvg-logo, Xtream cover)
  * or licensed metadata providers — the demo deliberately ships no third-party images.
  */
-export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image }: ArtworkProps) {
+export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image, monogram = false }: ArtworkProps) {
   const h = hashString(seed);
   const [a, b] = TONES[h % TONES.length]!;
   const angle = 120 + (h % 90);
@@ -38,6 +47,7 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
     <div className={`nx-art nx-art--${shape} nx-art--v${variant} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
       <span className="nx-art__geo" />
       {showTitle && <span className="nx-art__title">{title}</span>}
+      {!showTitle && monogram && <span className="nx-art__mono">{initials(title)}</span>}
       {image && /^https?:\/\//i.test(image) && (
         <img className="nx-art__img" src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
           onError={(e) => { e.currentTarget.hidden = true; }} />
@@ -55,15 +65,27 @@ export interface PosterCardProps {
   badge?: ReactNode;
   onSelect?: () => void;
   image?: string;
+  /** Accessible name of the progress bar (translated by the app). */
+  progressLabel?: string;
+  /** Shows a watched tick on the artwork; `watchedLabel` is its accessible text. */
+  watched?: boolean;
+  watchedLabel?: string;
+  /** Overrides the button's accessible name (default: "title, meta"). */
+  ariaLabel?: string;
 }
 
-export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image }: PosterCardProps) {
+/**
+ * Poster / landscape card. The title is drawn once, under the artwork; the placeholder behind
+ * missing or failed provider artwork shows the title's initials, never a fake poster.
+ */
+export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image, progressLabel = 'Watched', watched, watchedLabel = 'Watched', ariaLabel }: PosterCardProps) {
   return (
-    <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={meta ? `${title}, ${meta}` : title}>
+    <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={ariaLabel ?? (meta ? `${title}, ${meta}` : title)}>
       <span className="nx-card__media">
-        <Artwork seed={id} title={title} shape={shape} image={image} />
+        <Artwork seed={id} title={title} shape={shape} image={image} showTitle={false} monogram />
         {badge && <span className="nx-card__badge">{badge}</span>}
-        {progress !== undefined && progress > 0 && <ProgressBar value={progress} label="Watched" className="nx-card__progress" />}
+        {watched && <span className="nx-card__watched" role="img" aria-label={watchedLabel}><Icon name="check" size={14} /></span>}
+        {progress !== undefined && progress > 0 && <ProgressBar value={progress} label={progressLabel} className="nx-card__progress" />}
       </span>
       <span className="nx-card__title">{title}</span>
       {meta && <span className="nx-card__meta">{meta}</span>}
@@ -154,12 +176,14 @@ export interface HeroProps {
   synopsis?: string;
   badge?: ReactNode;
   actions?: ReactNode;
+  /** Provider artwork (cover/backdrop); generated artwork otherwise. */
+  image?: string;
 }
 
-export function Hero({ id, overline, title, meta, synopsis, badge, actions }: HeroProps) {
+export function Hero({ id, overline, title, meta, synopsis, badge, actions, image }: HeroProps) {
   return (
     <section className="nx-hero" aria-label={title}>
-      <Artwork seed={id} title={title} shape="landscape" showTitle={false} className="nx-hero__art" />
+      <Artwork seed={id} title={title} shape="landscape" showTitle={false} className="nx-hero__art" image={image} />
       <div className="nx-hero__scrim" />
       <div className="nx-hero__body">
         {badge}
