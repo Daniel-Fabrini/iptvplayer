@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AUTHORIZATION_LABELS, SOURCE_TYPE_LABELS, SourceError, canSync, countryName, type SourceRecord } from '@nexus/core';
+import { AUTHORIZATION_LABELS, SOURCE_TYPE_LABELS, canSync, countryName, type SourceRecord } from '@nexus/core';
 import { AppBar, Badge, Button, CheckField, IconButton, Sheet, Spinner, StateView, Switch, TextField } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { useSources } from '../sources/useSources';
