@@ -6,6 +6,30 @@
     <!-- Media3 wake lock (C.WAKE_MODE_NETWORK): keeps Wi-Fi and CPU awake while a stream plays. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- "Open in another app" (player): lets the chooser see installed video players (VLC, MX…); no package is hard-coded. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" android:mimeType="video/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" android:mimeType="video/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" android:mimeType="application/x-mpegURL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" android:mimeType="application/x-mpegURL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" android:mimeType="application/dash+xml" />
+        </intent>
+    </queries>
+
     <!-- Android TV: touchscreen optional, leanback launcher supported. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />

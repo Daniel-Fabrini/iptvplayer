@@ -41,6 +41,12 @@ describe('backup format', () => {
     expect(JSON.stringify(content)).toContain('secret-channel');
   }, 20_000);
 
+  it('includes player settings', async () => {
+    const content = await openBackup(parseBackup(JSON.stringify(await createBackup())));
+    expect(previewBackup(content).map((p) => p.part)).toContain('player');
+    expect((await restoreBackup(content, { mode: 'merge', parentalAuthorised: false })).failed).toEqual([]);
+  });
+
   it('rejects short passwords', async () => {
     await expect(createBackup({ password: 'short' })).rejects.toBeInstanceOf(BackupError);
   });

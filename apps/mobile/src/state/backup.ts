@@ -1,5 +1,6 @@
 import { LOCALE_KEY, localeStore, LOCALES, type Locale } from '../i18n';
 import { library } from './library';
+import { exportPlayerPrefs, importPlayerPrefs } from './playerPrefs';
 import { getLockedChannels, listProfiles, parental, saveProfile, setChannelLocked, type ViewerProfile } from './parentalPin';
 
 /**
@@ -237,6 +238,14 @@ registerBackupPart({
       saveProfile(p);
     }
   },
+});
+
+registerBackupPart({
+  id: 'player', order: 40,
+  export: () => exportPlayerPrefs(),
+  summarize: (d) => ({ counts: { player: isObj(d) ? 1 : 0 } }),
+  // Validated and clamped by the player store; consent to hand streams to other apps is never restored.
+  import: (d) => importPlayerPrefs(d),
 });
 
 export const _testing = { LOCALE_KEY };

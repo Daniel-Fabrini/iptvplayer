@@ -12,6 +12,7 @@ import { Settings } from './screens/Settings';
 import { About } from './screens/About';
 import { ParentalSettings } from './screens/ParentalSettings';
 import { Backup } from './screens/Backup';
+import { PlayerSettings } from './screens/PlayerSettings';
 import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
 
@@ -54,6 +55,7 @@ export const routes: RouteObject[] = [
       { path: '/settings/about', element: <About /> },
       { path: '/settings/parental', element: <ParentalSettings /> },
       { path: '/settings/backup', element: <Backup /> },
+      { path: '/settings/player', element: <PlayerSettings /> },
       { path: '/sources', element: <Sources /> },
       { path: '/sources/new', element: <AddSource /> },
     ],

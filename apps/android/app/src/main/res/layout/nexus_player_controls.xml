@@ -2,7 +2,8 @@
 <!--
   NEXUS player controls (PlayerView app:controller_layout_id). Ids prefixed exo_ are bound by Media3's
   PlayerControlView (play/pause, seek, time, subtitles, settings); nx_ ids are bound by PlayerActivity.
-  Live channels hide seek/time and show previous/next channel; VOD hides channel buttons.
+  Live channels hide seek/time (unless the stream has a real DVR window) and show previous/next channel;
+  VOD hides channel buttons. Top bar: Back, logo, title (never under Back), guide, channels.
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
@@ -26,6 +27,14 @@
             android:contentDescription="@string/player_back"
             android:src="@drawable/ic_nx_back" />
 
+        <ImageView
+            android:id="@+id/nx_logo"
+            android:layout_width="40dp" android:layout_height="40dp"
+            android:layout_marginStart="12dp"
+            android:contentDescription="@string/player_logo"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:layout_marginStart="12dp" android:layout_marginEnd="8dp"
@@ -34,7 +43,7 @@
                 android:id="@+id/nx_title"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:ellipsize="end" android:maxLines="1"
-                android:textColor="@color/ivory" android:textSize="18sp" android:textStyle="bold" />
+                android:textColor="@color/ivory" android:textSize="@dimen/nx_title_size" android:textStyle="bold" />
             <TextView
                 android:id="@+id/nx_subtitle"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -44,22 +53,16 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/nx_guide"
+            style="@style/NexusPlayerIcon"
+            android:contentDescription="@string/player_guide"
+            android:src="@drawable/ic_nx_guide" />
+        <ImageButton
             android:id="@+id/nx_channels"
             style="@style/NexusPlayerIcon"
+            android:layout_marginStart="8dp"
             android:contentDescription="@string/player_channels"
             android:src="@drawable/ic_nx_list" />
-        <ImageButton
-            android:id="@+id/nx_quality"
-            style="@style/NexusPlayerIcon"
-            android:layout_marginStart="8dp"
-            android:contentDescription="@string/player_quality"
-            android:src="@drawable/ic_nx_quality" />
-        <ImageButton
-            android:id="@+id/nx_aspect"
-            style="@style/NexusPlayerIcon"
-            android:layout_marginStart="8dp"
-            android:contentDescription="@string/player_aspect"
-            android:src="@drawable/ic_nx_aspect" />
     </LinearLayout>
 
     <LinearLayout
@@ -120,9 +123,16 @@
                 android:id="@+id/nx_live_badge"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:background="@drawable/bg_nx_live"
-                android:paddingHorizontal="8dp" android:paddingVertical="3dp"
+                android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="3dp" android:paddingBottom="3dp"
                 android:text="@string/player_live"
                 android:textColor="@color/champagne" android:textSize="12sp" android:textStyle="bold" />
+            <Button
+                android:id="@+id/nx_go_live"
+                style="@style/NexusTextButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
+                android:text="@string/player_go_live"
+                android:visibility="gone" />
             <TextView
                 android:id="@id/exo_position"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -130,7 +140,7 @@
             <TextView
                 android:id="@+id/nx_time_separator"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:paddingHorizontal="6dp" android:text="/"
+                android:paddingStart="6dp" android:paddingEnd="6dp" android:text="@string/player_time_separator"
                 android:textColor="@color/muted" android:textSize="13sp" />
             <TextView
                 android:id="@id/exo_duration"
@@ -153,6 +163,24 @@
                 android:layout_marginStart="8dp"
                 android:contentDescription="@string/player_audio_settings"
                 android:src="@drawable/ic_nx_audio" />
+            <ImageButton
+                android:id="@+id/nx_quality"
+                style="@style/NexusPlayerIcon"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/player_quality"
+                android:src="@drawable/ic_nx_quality" />
+            <ImageButton
+                android:id="@+id/nx_aspect"
+                style="@style/NexusPlayerIcon"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/player_aspect"
+                android:src="@drawable/ic_nx_aspect" />
+            <ImageButton
+                android:id="@+id/nx_external"
+                style="@style/NexusPlayerIcon"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/player_open_external"
+                android:src="@drawable/ic_nx_external" />
         </LinearLayout>
     </LinearLayout>
 </merge>

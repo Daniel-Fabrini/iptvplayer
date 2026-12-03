@@ -14,14 +14,14 @@
         android:id="@+id/nx_row_name"
         android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
         android:ellipsize="end" android:maxLines="2"
-        android:paddingVertical="10dp"
+        android:paddingTop="10dp" android:paddingBottom="10dp"
         android:textColor="@color/ivory" android:textSize="15sp" />
     <TextView
         android:id="@+id/nx_row_playing"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:background="@drawable/bg_nx_live"
-        android:paddingHorizontal="6dp" android:paddingVertical="2dp"
+        android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
         android:text="@string/player_now_playing"
         android:textColor="@color/champagne" android:textSize="11sp" android:textStyle="bold" />
 </LinearLayout>

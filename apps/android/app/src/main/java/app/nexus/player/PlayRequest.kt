@@ -2,9 +2,19 @@ package app.nexus.player
 
 import org.json.JSONObject
 
-/** Mirror of `NativePlayRequest` in apps/mobile/src/native/bridge.ts. */
-data class PlayItem(val key: String, val title: String, val url: String, val number: Int?)
+/** Mirror of `NativePlayItem` in apps/mobile/src/native/bridge.ts. */
+data class PlayItem(
+    val key: String,
+    val title: String,
+    val url: String,
+    val number: Int?,
+    /** Channel logo (http/https only), shown next to the title. */
+    val logo: String? = null,
+    /** Short guide (now, next, later) built by the web app from the EPG; empty when there is none. */
+    val programmes: List<GuideProgramme> = emptyList(),
+)
 
+/** Mirror of `NativePlayRequest` in apps/mobile/src/native/bridge.ts. */
 data class PlayRequest(
     val live: Boolean,
     val index: Int,
@@ -14,12 +24,24 @@ data class PlayRequest(
     val referrer: String?,
     /** What the viewer was browsing, e.g. "Brazil · News" (channel panel heading). */
     val listName: String? = null,
+    val prefs: PlayerPrefs = PlayerPrefs.DEFAULT,
+    /** Episodes: play the next item when one ends (5-second countdown, cancellable). */
+    val autoNext: Boolean = false,
+    /** App language at the time of the request (fallback when setLocale was never called). */
+    val locale: String? = null,
 ) {
     companion object {
+        /** Requests larger than this are refused (10k-channel lists are windowed by the web app first). */
+        const val MAX_CHARS = 4_000_000
+        const val MAX_ITEMS = 1_001
+        const val MAX_PROGRAMMES = 12
+
         /** Parses and validates a request from the WebView. Only http(s) stream URLs are accepted. */
         fun parse(json: String): PlayRequest {
+            require(json.length <= MAX_CHARS) { "Request too large" }
             val o = JSONObject(json)
             val arr = o.getJSONArray("items")
+            require(arr.length() <= MAX_ITEMS) { "Too many items" }
             val all = (0 until arr.length()).map { i ->
                 val it = arr.getJSONObject(i)
                 PlayItem(
@@ -27,6 +49,8 @@ data class PlayRequest(
                     title = it.optString("title", ""),
                     url = it.getString("url"),
                     number = if (it.has("number") && !it.isNull("number")) it.getInt("number") else null,
+                    logo = it.optString("logo", "").takeIf { l -> isAllowedUrl(l) },
+                    programmes = parseProgrammes(it.optJSONArray("programmes")),
                 )
             }
             // The requested item itself must be playable; never fall back to a neighbour silently.
@@ -42,7 +66,25 @@ data class PlayRequest(
                 userAgent = o.optString("userAgent").ifBlank { null },
                 referrer = o.optString("referrer").ifBlank { null },
                 listName = o.optString("listName").ifBlank { null },
+                prefs = PlayerPrefs.parse(o.optJSONObject("prefs")),
+                autoNext = o.optBoolean("autoNext", false),
+                locale = normalizeLocaleTag(o.optString("locale")),
             )
+        }
+
+        private fun parseProgrammes(arr: org.json.JSONArray?): List<GuideProgramme> {
+            if (arr == null) return emptyList()
+            val out = ArrayList<GuideProgramme>()
+            for (i in 0 until arr.length()) {
+                val p = arr.optJSONObject(i) ?: continue
+                val title = p.optString("title", "").trim()
+                val start = p.optLong("start", -1)
+                val stop = p.optLong("stop", -1)
+                if (title.isEmpty() || start <= 0 || stop <= start) continue
+                out += GuideProgramme(title.take(200), start, stop)
+                if (out.size >= MAX_PROGRAMMES) break
+            }
+            return out.sortedBy { it.start }
         }
 
         fun isAllowedUrl(url: String): Boolean = url.startsWith("https://", true) || url.startsWith("http://", true)

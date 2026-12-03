@@ -1,4 +1,7 @@
 import type { FetchLike } from '@nexus/core';
+import { localeStore } from '../i18n/core';
+import { library } from '../state/library';
+import { playerPrefs, type NativePlayerPrefs } from '../state/playerPrefs';
 
 /**
  * Bridge to the NEXUS Android shell (apps/android). The shell injects `window.NexusAndroid`
@@ -7,6 +10,8 @@ import type { FetchLike } from '@nexus/core';
  * - play(): hands playback to the native Media3 player (HLS, DASH, MPEG-TS, progressive).
  * - nativeFetch(): playlists / guides / Xtream API via same-origin "/__nexus/fetch?url=…", answered by
  *   native HTTP in the shell (no CORS restriction, streamed, follows https→http redirects).
+ * - setLocale(): native player strings follow the app language.
+ * - window.__nexusProgress / __nexusPlayerPref: what the native player hands back (see installNativeHooks).
  */
 export interface NexusAndroidBridge {
   /** JSON-encoded NativePlayRequest. False when the shell cannot play it (only http/https streams are accepted). */
@@ -18,13 +23,22 @@ export interface NexusAndroidBridge {
   /** True only once the value is stored and read back. Keys must start with "nexus.". */
   secureSet?(key: string, value: string): boolean;
   secureRemove?(key: string): boolean;
+  /** App language for native screens: "pt-PT", "pt-BR" or "en" (shell 0.4+). */
+  setLocale?(tag: string): boolean;
 }
+
+/** One guide entry for the native mini-guide (epoch ms). */
+export interface NativeProgramme { title: string; start: number; stop: number }
 
 export interface NativePlayItem {
   key: string;
   title: string;
   url: string;
   number?: number;
+  /** Channel logo (http/https), shown in the player's top bar. */
+  logo?: string;
+  /** Now / next / later from the EPG (at most MAX_PROGRAMMES); absent when the guide has nothing. */
+  programmes?: NativeProgramme[];
 }
 
 export interface NativePlayRequest {
@@ -39,21 +53,48 @@ export interface NativePlayRequest {
   referrer?: string;
   /** Name of the list being zapped through, e.g. "Brazil · News" (native channel panel title). */
   listName?: string;
+  /** Settings → Player, resolved for this content type. */
+  prefs?: NativePlayerPrefs;
+  /** Episodes: play the next item when one ends. */
+  autoNext?: boolean;
+  /** App language (fallback when setLocale is unavailable). */
+  locale?: string;
 }
+
+export const MAX_PROGRAMMES = 6;
 
 declare global {
   interface Window {
     NexusAndroid?: NexusAndroidBridge;
     /** Called by the Android shell on the system Back button; true when the page handled it. */
     __nexusBack?: () => boolean;
+    /** Called by the Android shell with VOD progress from the native player (JSON). */
+    __nexusProgress?: (json: string) => void;
+    /** Called by the Android shell with a setting changed in the native player (JSON). */
+    __nexusPlayerPref?: (json: string) => void;
   }
 }
 
 export const nativeBridge = (): NexusAndroidBridge | undefined => (typeof window !== 'undefined' ? window.NexusAndroid : undefined);
 
-/** Builds a play request with at most `window` neighbours on each side (keeps the intent small for 10k-channel lists). */
+export interface PlayRequestOptions {
+  live: boolean;
+  startAt?: number;
+  hints?: Record<string, string>;
+  listName?: string;
+  prefs?: NativePlayerPrefs;
+  autoNext?: boolean;
+  locale?: string;
+  /** Guide for one item (called only for the items actually sent). */
+  guide?: (item: NativePlayItem & { epgId?: string }) => NativeProgramme[] | undefined;
+}
+
+/**
+ * Builds a play request with at most `window` neighbours on each side (keeps the request small for
+ * 10k-channel lists). `items` must already be the scoped, parental-filtered list: nothing is added here.
+ */
 export function buildPlayRequest(
-  items: readonly NativePlayItem[], currentKey: string, opts: { live: boolean; startAt?: number; hints?: Record<string, string>; listName?: string }, window = 200,
+  items: readonly (NativePlayItem & { epgId?: string })[], currentKey: string, opts: PlayRequestOptions, window = 200,
 ): NativePlayRequest {
   const i = Math.max(0, items.findIndex((x) => x.key === currentKey));
   const from = Math.max(0, i - window);
@@ -61,11 +102,21 @@ export function buildPlayRequest(
   return {
     live: opts.live,
     index: i - from,
-    items: slice.length ? slice.map((x) => ({ key: x.key, title: x.title, url: x.url, number: x.number })) : [],
+    items: slice.map((x) => {
+      const programmes = opts.guide?.(x)?.filter((p) => p.title && p.stop > p.start).slice(0, MAX_PROGRAMMES);
+      return {
+        key: x.key, title: x.title, url: x.url, number: x.number,
+        ...(x.logo && /^https?:\/\//i.test(x.logo) ? { logo: x.logo } : {}),
+        ...(programmes?.length ? { programmes: programmes.map((p) => ({ title: p.title, start: p.start, stop: p.stop })) } : {}),
+      };
+    }),
     startAt: opts.startAt,
     userAgent: opts.hints?.['http-user-agent'],
     referrer: opts.hints?.['http-referrer'],
     listName: opts.listName,
+    prefs: opts.prefs,
+    autoNext: opts.autoNext,
+    locale: opts.locale,
   };
 }
 
@@ -97,6 +148,47 @@ export function handleSystemBack(doc: Document = document): boolean {
   return true;
 }
 
+/** Applies VOD progress reported by the native player ({key, positionMs, durationMs}). False when invalid. */
+export function receiveNativeProgress(json: string): boolean {
+  let o: unknown;
+  try { o = JSON.parse(json); } catch { return false; }
+  if (!o || typeof o !== 'object') return false;
+  const { key, positionMs, durationMs } = o as Record<string, unknown>;
+  if (typeof key !== 'string' || !key || key.length > 512) return false;
+  if (typeof positionMs !== 'number' || typeof durationMs !== 'number' || !Number.isFinite(positionMs) || !Number.isFinite(durationMs) || positionMs < 0 || durationMs <= 0) return false;
+  library.saveProgress(key, positionMs / 1000, durationMs / 1000);
+  return true;
+}
+
+/**
+ * Applies a setting changed in the native player. Only one is accepted: the viewer ticked "Don't ask
+ * again" before opening a stream in another app.
+ */
+export function receiveNativePlayerPref(json: string): boolean {
+  let o: unknown;
+  try { o = JSON.parse(json); } catch { return false; }
+  const { key, value } = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>;
+  if (key === 'externalPlayer' && value === 'direct') { playerPrefs.update({ externalPlayer: 'direct' }); return true; }
+  return false;
+}
+
+/** Keeps the native player's language in step with the app (now and on every change). */
+export function syncNativeLocale(bridge: NexusAndroidBridge | undefined = nativeBridge()): () => void {
+  if (!bridge?.setLocale) return () => {};
+  const send = (tag: string) => { try { bridge.setLocale?.(tag); } catch { /* older shell */ } };
+  send(localeStore.get());
+  return localeStore.onChange(send);
+}
+
+/** Shell hooks: hands-back from the native player and locale sync. Harmless in a browser. */
+export function installNativeHooks(): void {
+  window.__nexusProgress = (json) => { receiveNativeProgress(json); };
+  window.__nexusPlayerPref = (json) => { receiveNativePlayerPref(json); };
+  syncNativeLocale();
+}
+
+/** Startup hook called by main.tsx: Back button plus the native player hooks. */
 export function installSystemBack(): void {
   window.__nexusBack = () => handleSystemBack();
+  installNativeHooks();
 }

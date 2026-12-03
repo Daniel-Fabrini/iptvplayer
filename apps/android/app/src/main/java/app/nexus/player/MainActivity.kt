@@ -71,6 +71,12 @@ class MainActivity : AppCompatActivity() {
                     return loader.shouldInterceptRequest(request.url)
                 }
 
+                // The page is ready: hand over what the native player left (progress, settings).
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    deliverPlayerEvents()
+                }
+
                 // Only the bundled app may load in this WebView.
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.host != APP_HOST
@@ -105,6 +111,24 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        deliverPlayerEvents()
+    }
+
+    /**
+     * Native player → web app: VOD progress for "Continue watching" (window.__nexusProgress) and settings the
+     * viewer changed in the player (window.__nexusPlayerPref). An event the page could not take yet (still
+     * loading) is queued again for the next resume / page load.
+     */
+    private fun deliverPlayerEvents() {
+        if (!::web.isInitialized) return
+        for (event in PlayerSettingsStore.takeEvents(this)) {
+            val script = PlayerEvents.script(event) ?: continue
+            web.evaluateJavascript(script) { result -> if (result != "true") PlayerSettingsStore.queueEvent(this, event) }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

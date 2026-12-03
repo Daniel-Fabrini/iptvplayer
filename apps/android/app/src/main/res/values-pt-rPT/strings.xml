@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Português (Portugal) -->
+<resources>
+    <string name="player_back">Voltar</string>
+    <string name="player_close">Fechar</string>
+    <string name="player_channels">Canais</string>
+    <string name="player_guide">Guia de TV</string>
+    <string name="player_quality">Qualidade</string>
+    <string name="player_aspect">Proporção da imagem</string>
+    <string name="aspect_fit">Ajustar</string>
+    <string name="aspect_fill">Preencher (cortar)</string>
+    <string name="aspect_stretch">Esticar</string>
+    <string name="player_aspect_changed">Imagem: %1$s</string>
+    <string name="player_live">DIRETO</string>
+    <string name="player_go_live">Voltar ao direto</string>
+    <string name="player_prev_channel">Canal anterior</string>
+    <string name="player_next_channel">Canal seguinte</string>
+    <string name="player_rewind">Recuar 10 segundos</string>
+    <string name="player_forward">Avançar 10 segundos</string>
+    <string name="player_subtitles">Legendas</string>
+    <string name="player_audio_settings">Áudio e velocidade</string>
+    <string name="player_now_playing">A DAR</string>
+    <string name="player_channel_count">%1$s · %2$d canais</string>
+    <string name="player_all_channels">Todos os canais</string>
+    <string name="player_channel_number">Canal %1$d</string>
+    <string name="player_channel_fallback">Canal %1$d</string>
+    <string name="player_logo">Logótipo do canal</string>
+
+    <string name="player_loading">A carregar…</string>
+    <string name="player_buffering">A carregar o vídeo…</string>
+    <string name="player_switching">A mudar de canal…</string>
+    <string name="player_reconnecting">A restabelecer a ligação… tentativa %1$d de %2$d</string>
+    <string name="player_offline">Está sem ligação à Internet. A reprodução continua quando a ligação voltar.</string>
+    <string name="player_decoder_restart">A reiniciar o descodificador de vídeo…</string>
+    <string name="player_decoder_switch">A experimentar outro descodificador de vídeo…</string>
+
+    <string name="player_error_provider">O fornecedor não conseguiu entregar esta emissão</string>
+    <string name="player_error_network">Problema de ligação</string>
+    <string name="player_error_player">Este dispositivo não consegue reproduzir esta emissão</string>
+    <string name="player_error_unknown">A reprodução parou</string>
+    <string name="player_err_access_denied">O fornecedor recusou o acesso a esta emissão. A sua subscrição pode ter expirado ou o limite de ligações foi atingido.</string>
+    <string name="player_err_not_found">O fornecedor já não disponibiliza esta emissão.</string>
+    <string name="player_err_server">O servidor do fornecedor não está a responder corretamente. Tente novamente dentro de alguns minutos.</string>
+    <string name="player_err_bad_manifest">O fornecedor enviou uma emissão vazia ou inválida.</string>
+    <string name="player_err_stream_ended">O fornecedor deixou de enviar esta emissão.</string>
+    <string name="player_err_network">Não foi possível aceder à emissão. Verifique a sua ligação à Internet.</string>
+    <string name="player_err_slow_start">A emissão demorou demasiado a começar. O fornecedor pode estar sobrecarregado ou a ligação está lenta.</string>
+    <string name="player_err_decoder">Este dispositivo não conseguiu descodificar esta emissão, nem com outro descodificador.</string>
+    <string name="player_err_unsupported">Esta emissão usa um formato ou codec que este dispositivo não consegue reproduzir.</string>
+    <string name="player_err_unknown">A reprodução parou inesperadamente.</string>
+    <string name="player_retry">Tentar novamente</string>
+    <string name="player_next">Canal seguinte</string>
+
+    <string name="player_guide_now">Agora</string>
+    <string name="player_guide_next">A seguir</string>
+    <string name="player_guide_later">Mais tarde</string>
+    <string name="player_guide_empty">Sem guia para este canal</string>
+    <string name="player_guide_slot">%1$s–%2$s  %3$s</string>
+
+    <string name="player_number_entry">Número do canal</string>
+    <string name="player_number_missing">O canal %1$d não está nesta lista</string>
+
+    <string name="player_next_episode_in">Próximo episódio dentro de %1$d…</string>
+    <string name="player_play_now">Ver agora</string>
+    <string name="player_cancel">Cancelar</string>
+
+    <string name="player_open_external">Abrir noutra aplicação</string>
+    <string name="player_external_title">Abrir noutra aplicação?</string>
+    <string name="player_external_body">O endereço da emissão será entregue à aplicação que escolher. Pode conter o nome de utilizador e a palavra-passe do seu fornecedor, por isso use apenas aplicações em que confia.</string>
+    <string name="player_external_dont_ask">Não voltar a perguntar</string>
+    <string name="player_external_continue">Continuar</string>
+    <string name="player_external_none">Nenhuma aplicação deste dispositivo consegue abrir esta emissão.</string>
+    <string name="player_external_chooser">Abrir com</string>
+</resources>
