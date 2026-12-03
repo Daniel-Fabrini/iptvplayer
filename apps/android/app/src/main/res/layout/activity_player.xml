@@ -37,6 +37,19 @@
             android:text="@string/aspect_fit" android:textAllCaps="false" android:textColor="@color/champagne" />
     </LinearLayout>
 
+    <Button
+        android:id="@+id/exit_player"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content" android:layout_height="48dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="8dp" android:layout_marginTop="8dp"
+        android:background="#99090909"
+        android:contentDescription="@string/player_back"
+        android:minWidth="64dp"
+        android:text="@string/player_back"
+        android:textAllCaps="false"
+        android:textColor="@color/ivory" />
+
     <LinearLayout
         android:id="@+id/message_panel"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
