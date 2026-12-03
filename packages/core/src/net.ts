@@ -37,6 +37,7 @@ export type SourceErrorCode =
  */
 export type SourceErrorReason =
   | 'unreachable' | 'timeout' | 'cancelled'
+  | 'dns' | 'tls' | 'refused' | 'offline' | 'no-answer'
   | 'http-auth' | 'http-not-found' | 'http-server' | 'http-redirect' | 'http-other'
   | 'not-m3u' | 'not-xtream' | 'not-xmltv' | 'unexpected-response' | 'no-urls'
   | 'no-channels' | 'file-no-channels'
@@ -141,6 +142,22 @@ export interface FetchOptions {
 const UNREACHABLE = 'The server could not be reached, or it does not allow access from a web browser (CORS).';
 
 /**
+ * A network failure whose cause is known. Native shells (Android) can tell DNS, TLS and refused
+ * connections apart, unlike a browser's fetch(); they throw this (a TypeError, like fetch()).
+ */
+export type NetworkFailureKind = 'dns' | 'tls' | 'refused' | 'timeout' | 'offline' | 'other';
+export class NetworkFailure extends TypeError {
+  constructor(readonly failure: NetworkFailureKind) { super(`Network failure: ${failure}`); this.name = 'NetworkFailure'; }
+}
+
+const NETWORK_FAILURES: Record<Exclude<NetworkFailureKind, 'timeout' | 'other'>, string> = {
+  dns: 'The server address was not found. Check that it is typed exactly as your provider sent it.',
+  tls: 'A secure (https) connection to the server failed.',
+  refused: 'The server refused the connection. Check the address and port.',
+  offline: 'This device has no internet connection.',
+};
+
+/**
  * Fetches bytes with a timeout and maps failures onto SourceError codes.
  * - The timeout covers the whole download (headers and body), not just the first byte.
  * - Aborting `signal` rejects with `SourceError('cancelled')`.
@@ -158,6 +175,11 @@ export async function fetchBytes(url: string, { fetch: f = globalThis.fetch.bind
     if (e instanceof SourceError) throw e;
     if (signal?.aborted) throw new SourceError('cancelled', 'Cancelled.');
     if (timedOut) throw new SourceError('timeout', `No response after ${Math.round(timeoutMs / 1000)}s.`, undefined, { params: { seconds: Math.round(timeoutMs / 1000) } });
+    if (e instanceof NetworkFailure) {
+      if (e.failure === 'timeout') throw new SourceError('timeout', `No response after ${Math.round(timeoutMs / 1000)}s.`, undefined, { params: { seconds: Math.round(timeoutMs / 1000) } });
+      if (e.failure !== 'other') throw new SourceError('network', NETWORK_FAILURES[e.failure], undefined, { reason: e.failure, ...(e.failure === 'dns' ? { params: { host: displayHost(url) } } : {}) });
+      throw new SourceError('network', 'The server could not be reached.', undefined, { reason: 'no-answer' });
+    }
     // fetch() rejects with TypeError for DNS/offline/TLS and for CORS — the browser hides which.
     throw new SourceError('network', UNREACHABLE);
   };

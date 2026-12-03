@@ -5,7 +5,7 @@ import { formatDate, formatDateTime, t as translate, type MessageKey, type Vars 
 export type Translate = (key: MessageKey, vars?: Vars) => string;
 
 const REASONS: readonly SourceErrorReason[] = [
-  'unreachable', 'timeout', 'cancelled', 'http-auth', 'http-not-found', 'http-server', 'http-redirect', 'http-other',
+  'unreachable', 'timeout', 'cancelled', 'dns', 'tls', 'refused', 'offline', 'no-answer', 'http-auth', 'http-not-found', 'http-server', 'http-redirect', 'http-other',
   'not-m3u', 'not-xtream', 'not-xmltv', 'unexpected-response', 'no-urls', 'no-channels', 'file-no-channels',
   'credentials-rejected', 'account-status', 'account-expired', 'input-name', 'input-url', 'input-url-scheme',
   'input-credentials', 'not-authorised', 'no-secret', 'source-missing', 'gzip-unsupported',
@@ -35,7 +35,15 @@ export function describeSourceError(e: unknown, t: Translate = translate): strin
 export function sourceErrorAdvice(e: unknown, t: Translate = translate): string | undefined {
   if (e === undefined || e === null) return undefined;
   const info = errorInfoOf(e);
-  return info.code === 'network' && info.reason === 'unreachable' ? t('sourceError.adviceCors') : undefined;
+  if (info.code !== 'network') return undefined;
+  switch (info.reason) {
+    case 'unreachable': return t('sourceError.adviceCors');
+    case 'dns': return t('sourceError.adviceDns');
+    case 'tls': return t('sourceError.adviceTls');
+    case 'refused': return t('sourceError.adviceRefused');
+    case 'no-answer': return t('sourceError.adviceNoAnswer');
+    default: return undefined;
+  }
 }
 
 /** The stored error of a source (translated), preferring the structured info over the legacy text. */

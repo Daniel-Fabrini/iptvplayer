@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildPlayRequest, handleSystemBack, installSystemBack, MAX_PROGRAMMES, nativeFetch, receiveNativePlayerPref, receiveNativeProgress, syncNativeLocale, type NexusAndroidBridge } from './bridge';
+import { buildPlayRequest, handleSystemBack, installSystemBack, MAX_PROGRAMMES, nativeFailureKind, nativeFetch, receiveNativePlayerPref, receiveNativeProgress, syncNativeLocale, type NexusAndroidBridge } from './bridge';
 import { library } from '../state/library';
 import { playerPrefs } from '../state/playerPrefs';
 import { localeStore } from '../i18n';
@@ -52,9 +52,25 @@ describe('native bridge', () => {
     expect(await res.text()).toBe('#EXTM3U');
   });
 
-  it('maps native errors to TypeError like fetch()', async () => {
+  it('maps native errors to TypeError like fetch(), keeping the real cause', async () => {
     const f = (async () => new Response('', { status: 502, headers: { 'X-Nexus-Error': 'UnknownHostException' } })) as unknown as typeof fetch;
     await expect(nativeFetch(bridge, f)!('https://nope.invalid/')).rejects.toBeInstanceOf(TypeError);
+    await expect(nativeFetch(bridge, f)!('https://nope.invalid/')).rejects.toMatchObject({ failure: 'dns' });
+    expect(nativeFailureKind('SSLHandshakeException')).toBe('tls');
+    expect(nativeFailureKind('CertPathValidatorException')).toBe('tls');
+    expect(nativeFailureKind('ConnectException')).toBe('refused');
+    expect(nativeFailureKind('SocketTimeoutException')).toBe('timeout');
+    expect(nativeFailureKind('IOException')).toBe('other');
+  });
+
+  it('an unknown-host failure on Android explains the address, never CORS', async () => {
+    const { fetchBytes } = await import('@nexus/core');
+    const { describeSourceError, sourceErrorAdvice } = await import('../sources/text');
+    const f = (async () => new Response('', { status: 502, headers: { 'X-Nexus-Error': 'UnknownHostException' } })) as unknown as typeof fetch;
+    const e = await fetchBytes('https://typo.example/player_api.php?username=u&password=p', { fetch: nativeFetch(bridge, f) }).catch((x: unknown) => x);
+    expect(describeSourceError(e)).toBe('The server address was not found: “typo.example” does not exist on the internet.');
+    expect(sourceErrorAdvice(e)).toMatch(/exactly as your provider sent it/);
+    expect(`${describeSourceError(e)} ${sourceErrorAdvice(e)}`).not.toMatch(/CORS|browser/i);
   });
 
   it('passes HTTP errors through so they map to auth/http errors', async () => {

@@ -1,4 +1,4 @@
-import type { FetchLike } from '@nexus/core';
+import { NetworkFailure, type FetchLike, type NetworkFailureKind } from '@nexus/core';
 import { localeStore } from '../i18n/core';
 import { library } from '../state/library';
 import { playerPrefs, type NativePlayerPrefs } from '../state/playerPrefs';
@@ -125,13 +125,22 @@ export function buildPlayRequest(
 export const NATIVE_FETCH_PATH = '/__nexus/fetch';
 
 /** A fetch() for SourceManager that goes through the native shell. Returns undefined in a browser. */
+/** Maps the Java exception class reported by the shell (X-Nexus-Error) to a failure kind. */
+export function nativeFailureKind(name: string): NetworkFailureKind {
+  if (/UnknownHost/i.test(name)) return 'dns';
+  if (/SSL|Certificate|CertPath|Handshake/i.test(name)) return 'tls';
+  if (/SocketTimeout|Timeout/i.test(name)) return 'timeout';
+  if (/Connect|NoRouteToHost|PortUnreachable/i.test(name)) return 'refused';
+  return 'other';
+}
+
 export function nativeFetch(bridge: NexusAndroidBridge | undefined = nativeBridge(), f: typeof fetch = (...a) => globalThis.fetch(...a)): FetchLike | undefined {
   if (!bridge) return undefined;
   return async (url, init) => {
     const res = await f(`${NATIVE_FETCH_PATH}?url=${encodeURIComponent(url)}`, { signal: init?.signal, cache: 'no-store' });
     // The shell reports network failures (DNS, refused, timeout) like fetch() does: TypeError.
     const err = res.headers.get('X-Nexus-Error');
-    if (err) throw new TypeError(err);
+    if (err) throw new NetworkFailure(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : nativeFailureKind(err));
     return res;
   };
 }

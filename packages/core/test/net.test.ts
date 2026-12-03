@@ -1,4 +1,4 @@
-import { SourceError, XtreamClient, fetchBytes, toSourceError, withRetry, xtreamApiUrl, xtreamLiveUrl, xtreamM3UUrl, type FetchLike } from '../src';
+import { NetworkFailure, SourceError, XtreamClient, fetchBytes, toSourceError, withRetry, xtreamApiUrl, xtreamLiveUrl, xtreamM3UUrl, type FetchLike } from '../src';
 
 const respond = (body: BodyInit | null, init?: ResponseInit): FetchLike => async () => new Response(body, init);
 const err = (p: Promise<unknown>) => p.then(() => { throw new Error('expected a failure'); }, (e: unknown) => e as SourceError);
@@ -122,5 +122,21 @@ describe('Xtream credentials and account states', () => {
   it('keeps the server time zone from the login answer', async () => {
     const body = '{"user_info":{"username":"u","auth":1,"status":"Active","exp_date":null,"allowed_output_formats":["m3u8"]},"server_info":{"timezone":"America/Sao_Paulo"}}';
     expect((await new XtreamClient(creds, { fetch: respond(body) }).login()).timezone).toBe('America/Sao_Paulo');
+  });
+});
+
+describe('native network failures (Android shell)', () => {
+  const throwing = (f: NetworkFailure): FetchLike => async () => { throw f; };
+  it('names the real cause instead of the browser CORS guess, without credentials', async () => {
+    const dns = await err(fetchBytes('https://typo.example/player_api.php?username=u&password=secret', { fetch: throwing(new NetworkFailure('dns')) }));
+    expect(dns).toMatchObject({ code: 'network', reason: 'dns', params: { host: 'typo.example' } });
+    expect(JSON.stringify(dns.toInfo())).not.toContain('secret');
+    expect((await err(fetchBytes('https://x/', { fetch: throwing(new NetworkFailure('tls')) }))).reason).toBe('tls');
+    expect((await err(fetchBytes('https://x/', { fetch: throwing(new NetworkFailure('refused')) }))).reason).toBe('refused');
+    expect((await err(fetchBytes('https://x/', { fetch: throwing(new NetworkFailure('timeout')) }))).code).toBe('network');
+    expect((await err(fetchBytes('https://x/', { fetch: throwing(new NetworkFailure('timeout')) }))).reason).toBe('timeout');
+    expect((await err(fetchBytes('https://x/', { fetch: throwing(new NetworkFailure('other')) }))).reason).toBe('no-answer');
+    // A plain browser TypeError is still ambiguous (CORS or network).
+    expect((await err(fetchBytes('https://x/', { fetch: async () => { throw new TypeError('Failed to fetch'); } }))).reason).toBe('unreachable');
   });
 });
