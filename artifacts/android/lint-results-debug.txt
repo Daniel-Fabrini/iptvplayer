@@ -1,3 +1,15 @@
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerStores.kt:63: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        p.edit().putString(KEY_EVENTS, PlayerEvents.append(p.getString(KEY_EVENTS, null), event)).commit()
+                                                                                                  ~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerStores.kt:71: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        if (events.isNotEmpty()) p.edit().remove(KEY_EVENTS).commit()
+                                                             ~~~~~~~~
+
+   Explanation for issues of type "ApplySharedPref":
+   Consider using apply() instead of commit on shared preferences. Whereas
+   commit blocks and writes its data to persistent storage immediately, apply
+   will handle it in the background.
+
 /home/runner/work/iptvplayer/iptvplayer/apps/android/app/build.gradle.kts:21: Warning: Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the android.os.Build.VERSION_CODES javadoc for details. [OldTargetApi]
         targetSdk = 35
         ~~~~~~~~~~~~~~
@@ -20,6 +32,18 @@
    html
 
    https://developer.android.com/distribute/best-practices/develop/target-sdk.html
+
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerStores.kt:79: Warning: Found dynamic locale changes, but did not find corresponding Play Core library calls for downloading languages and splitting by language is not disabled in the bundle configuration [AppBundleLocaleChanges]
+        config.setLocale(Locale.forLanguageTag(tag))
+        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "AppBundleLocaleChanges":
+   When changing locales at runtime (e.g. to provide an in-app language
+   switcher), the Android App Bundle must be configured to not split by locale
+   or the Play Core library must be used to download additional locales at
+   runtime.
+
+   https://developer.android.com/guide/app-bundle/configure-base#handling_language_changes
 
 /home/runner/work/iptvplayer/iptvplayer/apps/android/gradle/wrapper/gradle-wrapper.properties:3: Warning: A newer version of Gradle than 8.14.3 is available: 8.14.8 [AndroidGradlePluginVersion]
 distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
@@ -82,9 +106,12 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
    MavenCentral dependency, and connects to the library every time, which
    makes it more flexible but also much slower.
 
-/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/values/strings.xml:28: Warning: Formatting %d followed by words ("channels"): This should probably be a plural rather than a string [PluralsCandidate]
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/values/strings.xml:26: Warning: Formatting %d followed by words ("channels"): This should probably be a plural rather than a string [PluralsCandidate]
     <string name="player_channel_count">%1$s · %2$d channels</string>
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/values/strings.xml:69: Warning: Formatting %d followed by words ("isn"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="player_number_missing">Channel %1$d isn\'t in this list</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
    Explanation for issues of type "PluralsCandidate":
    This lint check looks for potential errors in internationalization where
@@ -120,9 +147,52 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
    https://goo.gle/InsecureBaseConfiguration
    https://developer.android.com/preview/features/security-config.html
 
-/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:117: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
-            override fun handleOnBackPressed() { if (channelScrim.visibility == View.VISIBLE) hideChannelPanel() else finish() }
-                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:175: Warning: Cancel button should be on the left (was ""Play now" | Cancel", should be "Cancel | "Play now"") [ButtonOrder]
+            <Button
+             ~~~~~~
+
+   Explanation for issues of type "ButtonOrder":
+   According to the Android Design Guide,
+
+   "Action buttons are typically Cancel and/or OK, with OK indicating the
+   preferred or most likely action. However, if the options consist of
+   specific actions such as Close or Wait rather than a confirmation or
+   cancellation of the action described in the content, then all the buttons
+   should be active verbs. As a rule, the dismissive action of a dialog is
+   always on the left whereas the affirmative actions are on the right."
+
+   This check looks for button bars and buttons which look like cancel
+   buttons, and makes sure that these are on the left.
+
+   https://d.android.com/r/studio-ui/designer/material/dialogs
+
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:155: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+            if (guideScrim.visibility == View.VISIBLE) { guideAdapter.notifyDataSetChanged(); main.postDelayed(this, 30_000) }
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:185: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+                    guideScrim.visibility == View.VISIBLE -> hideGuide()
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:186: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+                    channelScrim.visibility == View.VISIBLE -> hideChannelPanel()
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:466: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+                    if (zapCard.visibility == View.VISIBLE && !zapper.pending) { main.removeCallbacks(hideZapRunnable); main.postDelayed(hideZapRunnable, 2_500) }
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:687: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+    private fun panelOpen() = channelScrim.visibility == View.VISIBLE || guideScrim.visibility == View.VISIBLE
+                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:687: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+    private fun panelOpen() = channelScrim.visibility == View.VISIBLE || guideScrim.visibility == View.VISIBLE
+                                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:779: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+        if (guideScrim.visibility == View.VISIBLE) hideGuide() else showGuide(opener)
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:931: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(item.url), mime).putExtra("title", item.title)
+                                                               ~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:1011: Warning: Use the KTX extension property View.isVisible instead? [UseKtx]
+            listOf(statusPanel, messagePanel, upNext).forEach { if (it.visibility == View.VISIBLE) { pipHidden.add(it); it.visibility = View.GONE } }
+                                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
    Explanation for issues of type "UseKtx":
    The Android KTX libraries decorates the Android platform SDK as well as
@@ -180,7 +250,7 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
    </lint>
    ```
 
-/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/nexus_player_controls.xml:81: Warning: Missing contentDescription attribute on image [ContentDescription]
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/nexus_player_controls.xml:84: Warning: Missing contentDescription attribute on image [ContentDescription]
         <ImageButton
          ~~~~~~~~~~~
 
@@ -203,10 +273,16 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
 
    https://developer.android.com/guide/topics/ui/accessibility/apps#special-cases
 
-/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:55: Warning: 'clickable' attribute found, please also add 'focusable' [KeyboardInaccessibleWidget]
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:189: Warning: 'clickable' attribute found, please also add 'focusable' [KeyboardInaccessibleWidget]
         android:clickable="true" android:focusable="false"
         ~~~~~~~~~~~~~~~~~~~~~~~~
-/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:62: Warning: 'clickable' attribute found, please also add 'focusable' [KeyboardInaccessibleWidget]
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:196: Warning: 'clickable' attribute found, please also add 'focusable' [KeyboardInaccessibleWidget]
+            android:clickable="true"
+            ~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:242: Warning: 'clickable' attribute found, please also add 'focusable' [KeyboardInaccessibleWidget]
+        android:clickable="true" android:focusable="false"
+        ~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/activity_player.xml:249: Warning: 'clickable' attribute found, please also add 'focusable' [KeyboardInaccessibleWidget]
             android:clickable="true"
             ~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -215,9 +291,24 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
    is not accessible via the keyboard. Please add the focusable attribute as
    well.
 
-/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:350: Warning: Number formatting does not take into account locale settings. Consider using String.format instead. [SetTextI18n]
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:663: Warning: Number formatting does not take into account locale settings. Consider using String.format instead. [SetTextI18n]
+        zapNumber.text = item.number?.toString().orEmpty()
+                         ~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:718: Warning: Number formatting does not take into account locale settings. Consider using String.format instead. [SetTextI18n]
+            numberDigits.text = n.toString()
+                                ~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:792: Warning: Number formatting does not take into account locale settings. Consider using String.format instead. [SetTextI18n]
             row.findViewById<TextView>(R.id.nx_row_number).text = item.number?.toString().orEmpty()
                                                                   ~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:811: Warning: Number formatting does not take into account locale settings. Consider using String.format instead. [SetTextI18n]
+            row.findViewById<TextView>(R.id.nx_guide_number).text = item.number?.toString().orEmpty()
+                                                                    ~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:833: Warning: Do not concatenate text displayed with setText. Use resource string with placeholders. [SetTextI18n]
+                nowView.text = "${getString(R.string.player_guide_now)} · ${formatSlot(it)}"
+                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/java/app/nexus/player/PlayerActivity.kt:837: Warning: Do not concatenate text displayed with setText. Use resource string with placeholders. [SetTextI18n]
+            g.next?.let { nextView.text = "${getString(R.string.player_guide_next)} · ${formatSlot(it)}" }
+                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
    Explanation for issues of type "SetTextI18n":
    When calling TextView#setText
@@ -232,22 +323,4 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
 
    https://developer.android.com/guide/topics/resources/localization.html
 
-/home/runner/work/iptvplayer/iptvplayer/apps/android/app/src/main/res/layout/nexus_player_controls.xml:133: Warning: Hardcoded string "/", should use @string resource [HardcodedText]
-                android:paddingHorizontal="6dp" android:text="/"
-                                                ~~~~~~~~~~~~~~~~
-
-   Explanation for issues of type "HardcodedText":
-   Hardcoding text attributes directly in layout files is bad for several
-   reasons:
-
-   * When creating configuration variations (for example for landscape or
-   portrait) you have to repeat the actual text (and keep it up to date when
-   making changes)
-
-   * The application cannot be translated to other languages by just adding
-   new translations for existing string resources.
-
-   There are quickfixes to automatically extract this hardcoded string into a
-   resource lookup.
-
-0 errors, 21 warnings
+0 errors, 40 warnings
