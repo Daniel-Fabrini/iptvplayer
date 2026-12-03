@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDuration, type MediaItem } from '@nexus/core';
 import {
-  AppBar, Badge, Button, Hero, IconButton, Monogram, PosterCard, Rail, SectionHeader, Skeleton, StateView, Wordmark, Icon,
+  AppBar, Badge, Button, Hero, IconButton, Monogram, PosterCard, Rail, SectionHeader, Skeleton, StateView, Wordmark,
 } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
-import { AddPlaylistPrompt, DemoBadge, MockupSheet, useNow } from '../layout/common';
+import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 
 export const metaLine = (m: MediaItem) =>
   [m.year, m.genres.slice(0, 2).join(' · '), m.durationSec ? formatDuration(m.durationSec) : m.episodes ? `${new Set(m.episodes.map((e) => e.season)).size} season(s)` : '']
@@ -29,7 +29,7 @@ export function Home() {
   const epg = useEpg();
   const lib = useLibrary();
   const now = useNow();
-  const [sheet, setSheet] = useState<null | 'ai' | 'trial'>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const movies = useMemo(() => media.data?.filter((m) => m.kind === 'movie') ?? [], [media.data]);
   const series = useMemo(() => media.data?.filter((m) => m.kind === 'series') ?? [], [media.data]);
@@ -54,7 +54,7 @@ export function Home() {
   const header = (
     <AppBar
       leading={<span className="brand-lockup"><Monogram size={30} /><Wordmark size={15} /></span>}
-      trailing={<>{hasDemoContent && <DemoBadge />}<IconButton icon="user" label="Account (preview)" onClick={() => setSheet('trial')} /></>}
+      trailing={<>{hasDemoContent && <DemoBadge />}<IconButton icon="user" label="Account (preview)" onClick={() => setAccountOpen(true)} /></>}
     />
   );
 
@@ -103,21 +103,6 @@ export function Home() {
 
       <div className="home-sections">
         <AddPlaylistPrompt />
-        <button type="button" className="ai-search" onClick={() => setSheet('ai')}>
-          <Icon name="sparkle" size={20} />
-          <span>Ask NEXUS AI — “a slow-burn thriller under two hours”</span>
-          <Badge tone="demo">Mockup</Badge>
-        </button>
-
-        <button type="button" className="trial-banner" onClick={() => setSheet('trial')}>
-          <span>
-            <span className="nx-overline">Premium preview</span>
-            <span className="trial-banner__title">Account and Premium features</span>
-            <span className="trial-banner__sub">Preview what is planned — purchases are not available yet</span>
-          </span>
-          <Badge tone="demo">Mockup</Badge>
-        </button>
-
         {continueWatching.length > 0 && (
           <section>
             <SectionHeader title="Continue watching" />
@@ -169,18 +154,8 @@ export function Home() {
         </footer>
       </div>
 
-      <MockupSheet open={sheet === 'ai'} onClose={() => setSheet(null)} title="NEXUS AI" phase="Phase 9">
-        <p>Natural-language search and recommendations across your own sources. Example queries:</p>
-        <ul className="mockup__list">
-          <li>“Something like The Gilded Hour, but lighter”</li>
-          <li>“What's on the sports channels after 9pm?”</li>
-          <li>“Documentaries under an hour I haven't finished”</li>
-        </ul>
-        <p className="nx-muted">Architecture: docs/architecture.md → NEXUS AI.</p>
-      </MockupSheet>
-      <MockupSheet open={sheet === 'trial'} onClose={() => setSheet(null)} title="NEXUS Premium" phase="Phase 3">
-        <p>Account registration, trials, purchases and restore are not connected in this build. No trial is running and no payment can be made from NEXUS yet.</p>
-        <p className="nx-muted">The licensing model is still a product plan and requires store, legal and payment-provider validation before it can be offered.</p>
+      <MockupSheet open={accountOpen} onClose={() => setAccountOpen(false)} title="NEXUS account" phase="Preview">
+        <p>Account registration, Premium purchases and restore are not connected in this build. No trial is running and no payment can be made from NEXUS yet.</p>
       </MockupSheet>
     </div>
   );
