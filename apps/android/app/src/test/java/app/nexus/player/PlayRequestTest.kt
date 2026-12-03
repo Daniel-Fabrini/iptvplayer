@@ -42,3 +42,12 @@ class PlayRequestTest {
         assertEquals("h", redactHost("https://h?username=u&password=p"))
     }
 }
+
+class RedirectTest {
+    @Test fun followsRelativeAndCrossProtocolRedirects() {
+        assertEquals("http://cdn.example/list.m3u", resolveRedirect("https://p.example/get.php?u=1", "http://cdn.example/list.m3u"))
+        assertEquals("https://p.example/b/list.m3u", resolveRedirect("https://p.example/a/get.php", "/b/list.m3u"))
+        assertNull(resolveRedirect("https://p.example/", "file:///etc/passwd"))
+        assertNull(resolveRedirect("https://p.example/", null))
+    }
+}

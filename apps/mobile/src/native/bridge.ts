@@ -5,13 +5,12 @@ import type { FetchLike } from '@nexus/core';
  * into its WebView; in a normal browser it is absent and every helper here is a no-op.
  *
  * - play(): hands playback to the native Media3 player (HLS, DASH, MPEG-TS, progressive).
- * - httpGet(): native HTTP for playlists / guides / Xtream API (no browser CORS restriction).
+ * - nativeFetch(): playlists / guides / Xtream API via same-origin "/__nexus/fetch?url=…", answered by
+ *   native HTTP in the shell (no CORS restriction, streamed, follows https→http redirects).
  */
 export interface NexusAndroidBridge {
   /** JSON-encoded NativePlayRequest. */
   play(request: string): void;
-  /** Starts a GET; the shell answers through window.__nexusNative.resolve(id, status, base64, error). */
-  httpGet(id: string, url: string): void;
   /** Version of the shell, for diagnostics. */
   version(): string;
 }
@@ -38,7 +37,6 @@ export interface NativePlayRequest {
 declare global {
   interface Window {
     NexusAndroid?: NexusAndroidBridge;
-    __nexusNative?: { resolve(id: string, status: number, base64: string | null, error: string | null): void };
   }
 }
 
@@ -61,31 +59,16 @@ export function buildPlayRequest(
   };
 }
 
-const b64ToBytes = (b64: string) => {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-};
+export const NATIVE_FETCH_PATH = '/__nexus/fetch';
 
 /** A fetch() for SourceManager that goes through the native shell. Returns undefined in a browser. */
-export function nativeFetch(bridge: NexusAndroidBridge | undefined = nativeBridge()): FetchLike | undefined {
+export function nativeFetch(bridge: NexusAndroidBridge | undefined = nativeBridge(), f: typeof fetch = (...a) => globalThis.fetch(...a)): FetchLike | undefined {
   if (!bridge) return undefined;
-  const pending = new Map<string, { resolve: (r: Response) => void; reject: (e: unknown) => void }>();
-  let seq = 0;
-  window.__nexusNative = {
-    resolve(id, status, base64, error) {
-      const p = pending.get(id);
-      if (!p) return;
-      pending.delete(id);
-      if (error || status === 0) p.reject(new TypeError(error ?? 'Network error'));
-      else p.resolve(new Response(base64 ? (b64ToBytes(base64) as BodyInit) : null, { status }));
-    },
+  return async (url, init) => {
+    const res = await f(`${NATIVE_FETCH_PATH}?url=${encodeURIComponent(url)}`, { signal: init?.signal, cache: 'no-store' });
+    // The shell reports network failures (DNS, refused, timeout) like fetch() does: TypeError.
+    const err = res.headers.get('X-Nexus-Error');
+    if (err) throw new TypeError(err);
+    return res;
   };
-  return (url, init) => new Promise<Response>((resolve, reject) => {
-    const id = `r${++seq}`;
-    pending.set(id, { resolve, reject });
-    init?.signal?.addEventListener('abort', () => { if (pending.delete(id)) reject(init.signal!.reason); });
-    bridge.httpGet(id, url);
-  });
 }

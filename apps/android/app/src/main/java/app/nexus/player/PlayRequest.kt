@@ -76,3 +76,10 @@ class RetryPolicy(private val maxAttempts: Int = 4, private val baseMs: Long = 1
 /** Removes credentials from a URL before it is logged or shown ("http://u:p@h/live/u/p/1.ts" → "h"). */
 fun redactHost(url: String): String =
     url.substringAfter("://").substringBefore('/').substringBefore('?').substringAfter('@')
+
+/** Resolves a redirect Location against the current URL; only http(s) targets are followed. */
+fun resolveRedirect(current: String, location: String?): String? {
+    if (location.isNullOrBlank()) return null
+    val next = runCatching { java.net.URL(java.net.URL(current), location).toString() }.getOrNull() ?: return null
+    return if (PlayRequest.isAllowedUrl(next)) next else null
+}

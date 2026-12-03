@@ -4,9 +4,10 @@
 
 | Layer | Implementation |
 |---|---|
+| File import | `<input type="file">` opens the Android document picker (`WebChromeClient.onShowFileChooser`). |
 | UI | The approved NEXUS interface (React build of `apps/mobile`), bundled **inside the APK** under `assets/www` and served by `WebViewAssetLoader` from `https://appassets.androidplatform.net`. No remote code, no `file://` access, navigation to other origins is refused. |
 | Playback | **Native** `PlayerActivity` on **Media3 ExoPlayer 1.8**: HLS, DASH, MPEG-TS and progressive files; adaptive bitrate; manual quality limited to the renditions the stream offers; audio and subtitle track selection (Media3 controller); aspect Fit / Fill / Stretch; previous / next channel (playlist of up to 401 neighbouring channels, also CH+/CH− keys); reconnection with exponential backoff; offline detection with automatic resume; picture-in-picture; keeps the screen on. |
-| Source networking | **Native** HTTP (`NexusBridge.httpGet`) for playlists, XMLTV guides and the Xtream API, so provider CORS policies do not apply. 150 MB response cap. URLs are never logged. |
+| Source networking | **Native** HTTP (`NativeHttp`): the page fetches `/__nexus/fetch?url=…` on its own origin and the shell streams the provider response (no CORS limits, no base64 copy, follows https↔http redirects). URLs are never logged. |
 | Storage | IndexedDB inside the WebView, with secrets encrypted by a non-extractable WebCrypto AES-GCM key (same code as the web build). App backups and device-transfer are disabled (`data_extraction_rules.xml`). Moving the key to the Android Keystore is a roadmap item. |
 | TV | Leanback launcher category, banner, touchscreen optional, D-pad works in the WebView; CH+/CH− in the player. Not tested on a TV device. |
 

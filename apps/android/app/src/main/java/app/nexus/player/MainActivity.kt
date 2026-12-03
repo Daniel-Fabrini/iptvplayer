@@ -1,6 +1,10 @@
 package app.nexus.player
 
 import android.annotation.SuppressLint
+import android.net.Uri
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -19,6 +23,11 @@ import androidx.webkit.WebViewClientCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var bridge: NexusBridge
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        fileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
+        fileCallback = null
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,9 +44,22 @@ class MainActivity : AppCompatActivity() {
             settings.allowContentAccess = false
             settings.mediaPlaybackRequiresUserGesture = false
             settings.setSupportMultipleWindows(false)
+            // <input type="file"> (M3U import) needs a native picker inside a WebView.
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    fileCallback?.onReceiveValue(null)
+                    fileCallback = callback
+                    return runCatching { pickFile.launch(arrayOf("*/*")) }.isSuccess.also { if (!it) { callback.onReceiveValue(null); fileCallback = null } }
+                }
+            }
             webViewClient = object : WebViewClientCompat() {
-                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                    loader.shouldInterceptRequest(request.url)
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    // Runs on a WebView background thread, so blocking network I/O is fine here.
+                    if (request.url.host == APP_HOST && request.url.path == NativeHttp.PATH && request.method == "GET") {
+                        return NativeHttp.proxy(request.url.getQueryParameter("url"))
+                    }
+                    return loader.shouldInterceptRequest(request.url)
+                }
 
                 // Only the bundled app may load in this WebView.
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
@@ -45,7 +67,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        bridge = NexusBridge(this, web)
+        bridge = NexusBridge(this)
         web.addJavascriptInterface(bridge, "NexusAndroid")
         setContentView(web)
 
@@ -64,7 +86,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        bridge.close()
         web.destroy()
         super.onDestroy()
     }
