@@ -61,7 +61,8 @@ export function parseM3U(text: string): M3UResult {
     if (line.startsWith('#')) continue;
 
     const { url, headers } = splitUrlHeaders(line);
-    const base = pending ?? { epgId: '', name: url, group: '', hints: {} };
+    // No #EXTINF: never use the URL itself as the name (it often embeds a username, password or token).
+    const base = pending ?? { epgId: '', name: streamLabel(url), group: '', hints: {} };
     const group = base.group || 'Uncategorized';
     const hints = Object.keys(headers).length ? { ...headers, ...base.hints } : base.hints; // #EXTVLCOPT wins
     let key = `${url}|${base.name}`;
@@ -108,4 +109,15 @@ export function splitUrlHeaders(line: string): { url: string; headers: Record<st
     headers[HEADER_HINTS[name] ?? `http-header-${name}`] = value;
   }
   return { url: line.slice(0, bar).trim(), headers };
+}
+
+/** Display name for a stream listed without #EXTINF: its file name or host, never credentials or query. */
+export function streamLabel(url: string): string {
+  try {
+    const u = new URL(url);
+    const last = u.pathname.split('/').filter(Boolean).pop();
+    return decodeURIComponent(last ?? '') || u.hostname || 'Stream';
+  } catch {
+    return url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0]!.replace(/^.*@/, '') || 'Stream';
+  }
 }

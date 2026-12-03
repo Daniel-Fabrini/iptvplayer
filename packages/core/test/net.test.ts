@@ -157,3 +157,13 @@ describe('parseXtreamLink', () => {
     expect(parseXtreamLink('')).toBeUndefined();
   });
 });
+
+describe('M3U entries without #EXTINF', () => {
+  it('never use the stream URL (with credentials) as the channel name or key', async () => {
+    const { parseM3U, normalizeChannels } = await import('../src');
+    const { channels: raw } = parseM3U('#EXTM3U\nhttp://tv.example:8080/live/ana/s3cret/123.ts?token=abc\n');
+    const [c] = normalizeChannels(raw, { sourceId: 'src-1' });
+    expect(c!.name).toBe('123.ts');
+    expect(JSON.stringify({ name: c!.name, key: c!.key })).not.toMatch(/s3cret|ana|token/);
+  });
+});

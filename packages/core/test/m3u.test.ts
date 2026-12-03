@@ -38,7 +38,7 @@ describe('parseM3U', () => {
 
   it('uses EXTGRP and falls back to Uncategorized', () => {
     expect(channels[2]!.group).toBe('Misc');
-    expect(channels[3]).toMatchObject({ name: 'http://example.com/bare.m3u8', group: 'Uncategorized' });
+    expect(channels[3]).toMatchObject({ name: 'bare.m3u8', url: 'http://example.com/bare.m3u8', group: 'Uncategorized' });
   });
 
   it('produces unique keys for duplicate entries', () => {
