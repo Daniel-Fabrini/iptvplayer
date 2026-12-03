@@ -1,6 +1,8 @@
 package app.nexus.player
 
 import android.app.PictureInPictureParams
+import android.graphics.Rect
+import androidx.annotation.RequiresApi
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -197,6 +199,8 @@ class PlayerActivity : AppCompatActivity() {
             if (state == Player.STATE_READY) { retry.reset(); hideMessage() }
         }
 
+        override fun onIsPlayingChanged(isPlaying: Boolean) = updatePip(isPlaying)
+
         override fun onPlayerError(error: PlaybackException) {
             val p = player ?: return
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -323,10 +327,25 @@ class PlayerActivity : AppCompatActivity() {
         if (isInPictureInPictureMode) messagePanel.visibility = View.GONE
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun pipParams(playing: Boolean): PictureInPictureParams {
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        val r = Rect()
+        if (view.getGlobalVisibleRect(r) && !r.isEmpty) b.setSourceRectHint(r)
+        // Android 12+: going home with the gesture/button enters PiP smoothly while playing.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(playing)
+        return b.build()
+    }
+
+    private fun updatePip(playing: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isFinishing) runCatching { setPictureInPictureParams(pipParams(playing)) }
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && player?.isPlaying == true) {
-            runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
+        // Before Android 12 PiP must be requested here; from 12 on, auto-enter (above) handles it.
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S && player?.isPlaying == true) {
+            runCatching { enterPictureInPictureMode(pipParams(true)) }
         }
     }
 

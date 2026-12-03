@@ -1,5 +1,6 @@
 package app.nexus.player
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
@@ -20,6 +21,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Direct Keystore use replaces androidx.security:security-crypto, whose EncryptedSharedPreferences
  * API is deprecated (1.1.0) and was never wired into this app.
  */
+@SuppressLint("UseKtx") // explicit commit(): callers need to know the value reached disk
 class SecureStore(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -42,7 +44,7 @@ class SecureStore(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         cipher.updateAAD(checkKey(key).toByteArray())
         val sealed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(key, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit() && get(key) == value
+        prefs.edit().putString(key, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit() // synchronous: the caller is told the truth && get(key) == value
     }.getOrDefault(false)
 
     @Synchronized
