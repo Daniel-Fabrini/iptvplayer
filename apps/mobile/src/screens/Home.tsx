@@ -34,6 +34,8 @@ export function Home() {
   const movies = useMemo(() => media.data?.filter((m) => m.kind === 'movie') ?? [], [media.data]);
   const series = useMemo(() => media.data?.filter((m) => m.kind === 'series') ?? [], [media.data]);
   const featured = movies[0];
+  const hasDemoContent = !!media.data?.some((m) => !m.sourceId)
+    || !!channels.data?.some((c) => !c.sourceId || c.sourceId === 'demo');
 
   const continueWatching = useMemo(() => {
     if (!media.data) return [];
@@ -52,7 +54,7 @@ export function Home() {
   const header = (
     <AppBar
       leading={<span className="brand-lockup"><Monogram size={30} /><Wordmark size={15} /></span>}
-      trailing={<><DemoBadge /><IconButton icon="user" label="Account (mockup)" onClick={() => setSheet('trial')} /></>}
+      trailing={<>{hasDemoContent && <DemoBadge />}<IconButton icon="user" label="Account (preview)" onClick={() => setSheet('trial')} /></>}
     />
   );
 
@@ -65,7 +67,21 @@ export function Home() {
       <div className="home-top">{header}</div>
 
       {!featured ? (
-        <div className="hero-skeleton"><Skeleton height={440} radius={0} /></div>
+        media.status === 'loading' || !media.data
+          ? <div className="hero-skeleton"><Skeleton height={440} radius={0} /></div>
+          : (
+            <section className="home-empty-hero" aria-label="Cinema library">
+              <div className="home-empty-hero__content">
+                <Badge tone="neutral">Your library</Badge>
+                <h2 className="nx-title1">Your cinema is waiting</h2>
+                <p className="nx-muted">Movies and series from an Xtream source with VOD will appear here. Your M3U live channels remain available in Live TV.</p>
+                <div className="row wrap">
+                  <Button size="lg" onClick={() => navigate('/sources')}>Manage sources</Button>
+                  <Button size="lg" variant="secondary" onClick={() => navigate('/live')}>Open Live TV</Button>
+                </div>
+              </div>
+            </section>
+          )
       ) : (
         <Hero
           id={featured.id}
@@ -95,9 +111,9 @@ export function Home() {
 
         <button type="button" className="trial-banner" onClick={() => setSheet('trial')}>
           <span>
-            <span className="nx-overline">Premium trial</span>
-            <span className="trial-banner__title">3 days of Premium remaining</span>
-            <span className="trial-banner__sub">Lifetime licence · €6.99 one-time · no subscription</span>
+            <span className="nx-overline">Premium preview</span>
+            <span className="trial-banner__title">Account and Premium features</span>
+            <span className="trial-banner__sub">Preview what is planned — purchases are not available yet</span>
           </span>
           <Badge tone="demo">Mockup</Badge>
         </button>
@@ -108,7 +124,7 @@ export function Home() {
             <Rail label="Continue watching">
               {continueWatching.map(({ id, p, r }) => (
                 <div role="listitem" key={id}>
-                  <PosterCard id={r!.item.id} shape="landscape" title={r!.title} meta={r!.sub} progress={p.position / p.duration} onSelect={() => navigate(r!.route)} />
+                  <PosterCard id={r!.item.id} shape="landscape" title={r!.title} meta={r!.sub} progress={Math.max(0, Math.min(1, p.position / Math.max(1, p.duration)))} onSelect={() => navigate(r!.route)} />
                 </div>
               ))}
             </Rail>
@@ -119,11 +135,15 @@ export function Home() {
           <SectionHeader title="Live now" action={<Button variant="ghost" onClick={() => navigate('/live')}>All channels</Button>} />
           {channels.status === 'error' && !channels.data ? (
             <StateView kind="error" compact message="Live channels are unavailable." onRetry={channels.retry} />
+          ) : !channels.data ? (
+            <Rail label="Live now">
+              {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} width={240} height={135} />)}
+            </Rail>
+          ) : channels.data.length === 0 ? (
+            <p className="inline-note">No live channels yet. Add an M3U playlist or Xtream source to get started.</p>
           ) : (
             <Rail label="Live now">
-              {!channels.data
-                ? Array.from({ length: 3 }, (_, i) => <Skeleton key={i} width={240} height={135} />)
-                : recentFirst.slice(0, 8).map((c) => {
+              {recentFirst.slice(0, 8).map((c) => {
                   const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
                   return (
                     <div role="listitem" key={c.key}>
@@ -136,8 +156,12 @@ export function Home() {
           )}
         </section>
 
-        <MediaRail title="Trending films" items={movies.slice(1)} loading={!media.data} onSelect={(m) => navigate(`/cinema?item=${m.id}`)} />
-        <MediaRail title="Series" items={series} loading={!media.data} onSelect={(m) => navigate(`/cinema?tab=series&item=${m.id}`)} />
+        {(media.status === 'loading' || !media.data || movies.length > 1) && (
+          <MediaRail title="Trending films" items={movies.slice(1)} loading={!media.data} onSelect={(m) => navigate(`/cinema?item=${m.id}`)} />
+        )}
+        {(media.status === 'loading' || !media.data || series.length > 0) && (
+          <MediaRail title="Series" items={series} loading={!media.data} onSelect={(m) => navigate(`/cinema?tab=series&item=${m.id}`)} />
+        )}
 
         <footer className="home-footer">
           <p className="nx-muted">NEXUS ships no content. Demo titles are fictional and play public test streams.</p>
@@ -155,8 +179,8 @@ export function Home() {
         <p className="nx-muted">Architecture: docs/architecture.md → NEXUS AI.</p>
       </MockupSheet>
       <MockupSheet open={sheet === 'trial'} onClose={() => setSheet(null)} title="NEXUS Premium" phase="Phase 3">
-        <p>3-day free Premium trial, then a one-time €6.99 lifetime licence tied to your NEXUS account. Restore purchases and manage devices from your account.</p>
-        <p className="nx-muted">Store-specific flows (App Store, Google Play, Amazon, Web): docs/licensing-and-payments.md.</p>
+        <p>Account registration, trials, purchases and restore are not connected in this build. No trial is running and no payment can be made from NEXUS yet.</p>
+        <p className="nx-muted">The licensing model is still a product plan and requires store, legal and payment-provider validation before it can be offered.</p>
       </MockupSheet>
     </div>
   );
