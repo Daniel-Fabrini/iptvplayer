@@ -37,6 +37,7 @@ export function LiveTv() {
   const [hideDuplicates, setHideDuplicates] = useState(() => { try { return localStorage.getItem(DEDUPE_KEY) === '1'; } catch { return false; } });
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
   const [guideChannel, setGuideChannel] = useState<LiveChannel | null>(null);
+  const [showGuideGrid, setShowGuideGrid] = useState(false);
   const [showAdult, setShowAdult] = useState(() => localStorage.getItem(ADULT_KEY) === '1');
 
   const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
@@ -111,6 +112,7 @@ export function LiveTv() {
           </div>
         )} />
         <div className="pad"><SearchField placeholder="Search channels or programmes" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label="Search channels" /></div>
+        <div className="pad live-guide-entry"><Button variant="secondary" block onClick={() => setShowGuideGrid(true)}>TV Guide · 6 hours</Button></div>
         <AddPlaylistPrompt />
         {countries.length > 0 && (
           <div className="live-country-filter pad">
@@ -168,6 +170,44 @@ export function LiveTv() {
           }}
         />
       )}
+      <Sheet open={showGuideGrid} title="TV Guide · Next 6 hours" onClose={() => setShowGuideGrid(false)}>
+        <div className="live-grid-guide" aria-label="Six-hour TV guide">
+          {!epg.data || epg.data.size === 0 ? (
+            <StateView kind="empty" title="Programme guide unavailable" message="Add a source with XMLTV programme data to see the TV guide." />
+          ) : (() => {
+            const from = now;
+            const to = now + 6 * 60 * 60 * 1000;
+            const guideRows = visible.filter((channel) => channel.epgId && epg.data!.range(channel.epgId, from, to).length > 0);
+            return guideRows.length ? (
+              <div className="live-grid-guide__scroller" role="region" aria-label="Scroll through TV guide times" tabIndex={0}>
+                <div className="live-grid-guide__content">
+                  <div className="live-grid-guide__header">
+                    <div className="live-grid-guide__channel-heading">Channel</div>
+                    <div className="live-grid-guide__ruler">{Array.from({ length: 7 }, (_, i) => <span key={i}>{formatTimeOfDay(from + i * 60 * 60 * 1000)}</span>)}</div>
+                  </div>
+                  {guideRows.map((channel) => {
+                    const programmes = epg.data!.range(channel.epgId, from, to);
+                    return (
+                      <div className="live-grid-guide__row" key={channel.key}>
+                        <div className="live-grid-guide__channel"><span>{channel.number ?? '—'}</span><strong>{channel.name}</strong></div>
+                        <div className="live-grid-guide__track">
+                          {programmes.map((programme) => {
+                            const left = Math.max(0, (programme.start - from) / (6 * 60 * 60 * 1000) * 100);
+                            const width = Math.max(3, (Math.min(programme.stop, to) - Math.max(programme.start, from)) / (6 * 60 * 60 * 1000) * 100);
+                            return <article className="live-grid-guide__programme" key={`${programme.channelId}-${programme.start}`} style={{ left: `${left}%`, width: `${width}%` }} title={programme.title}>
+                              <strong>{programme.title}</strong><span>{formatTimeOfDay(programme.start)}</span>
+                            </article>;
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : <StateView kind="empty" title="No guide listings" message="None of the visible channels has programme data for the next six hours." />;
+          })()}
+        </div>
+      </Sheet>
       <Sheet open={!!guideChannel} title={guideChannel ? `Guide · ${guideChannel.name}` : 'Programme guide'} onClose={() => setGuideChannel(null)}>
         {guideChannel && (
           <div className="live-guide">
