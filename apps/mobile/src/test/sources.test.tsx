@@ -68,21 +68,23 @@ describe('Sources', () => {
     const { manager } = setup('/sources');
     await manager.add({ type: 'm3u-url', name: 'Mine', url: 'http://provider.test/l.m3u', declaredAuthorized: true });
     await user.click(await screen.findByRole('button', { name: /^Mine,/ }));
-    const sheet = screen.getByRole('dialog', { name: 'Mine' });
+    const sheet = await screen.findByRole('main');
+    expect(await within(sheet).findByRole('heading', { name: 'Mine' })).toBeInTheDocument();
     expect(within(sheet).getByText('Declared by you')).toBeInTheDocument();
     expect(within(sheet).getByText(/NEXUS has not verified the broadcast rights/)).toBeInTheDocument();
     expect(within(sheet).queryByText('Rights verified')).not.toBeInTheDocument();
     expect(within(sheet).getByText(/Unencrypted \(http\)/)).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Withdraw my declaration' }));
     expect((await within(sheet).findAllByText('Not verified')).length).toBeGreaterThan(0);
-    expect(within(sheet).getByRole('button', { name: 'Sync now' })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: 'Update now' })).toBeDisabled();
   });
 
   it('labels the demo source as fictional with verified public test streams', async () => {
     const user = userEvent.setup();
     setup('/sources');
     await user.click(await screen.findByRole('button', { name: /^NEXUS Demo \(fictional\),/ }));
-    const sheet = screen.getByRole('dialog', { name: 'NEXUS Demo (fictional)' });
+    const sheet = await screen.findByRole('main');
+    expect(await within(sheet).findByRole('heading', { name: 'NEXUS Demo (fictional)' })).toBeInTheDocument();
     expect(within(sheet).getByText('Rights verified')).toBeInTheDocument();
     expect(within(sheet).getByText(/No provider, account or subscription is involved/)).toBeInTheDocument();
   });
@@ -177,8 +179,8 @@ describe('Sources', () => {
     });
 
     await user.click(await screen.findByRole('button', { name: /^Provider,/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Provider' });
-    await user.click(within(sheet).getByRole('button', { name: 'Sync now' }));
+    const sheet = await screen.findByRole('main');
+    await user.click(await within(sheet).findByRole('button', { name: 'Update now' }));
 
     expect(await within(sheet).findByRole('alert')).toHaveTextContent(/Failed to fetch|could not be reached/i);
     expect(await manager.get(source.id)).toMatchObject({ status: 'error' });
@@ -189,7 +191,7 @@ describe('Sources', () => {
     const { manager } = setup('/sources');
     await manager.add({ type: 'm3u-file', name: 'Temp', text: PLAYLIST, declaredAuthorized: true });
     await user.click(await screen.findByRole('button', { name: /^Temp,/ }));
-    await user.click(screen.getByRole('button', { name: 'Remove source' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove source' }));
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Temp,/ })).not.toBeInTheDocument());
     expect((await manager.list()).map((s) => s.name)).toEqual(['NEXUS Demo (fictional)']);

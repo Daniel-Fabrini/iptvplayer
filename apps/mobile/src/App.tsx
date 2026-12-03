@@ -8,6 +8,12 @@ import { Cinema } from './screens/Cinema';
 import { Series } from './screens/Series';
 import { Sources } from './screens/Sources';
 import { AddSource } from './screens/AddSource';
+import { SourceDetail } from './screens/SourceDetail';
+import { UpdateSettings } from './screens/UpdateSettings';
+import { ManageChannels } from './screens/ManageChannels';
+import { SourcePicker } from './screens/SourcePicker';
+import { EpgMapping } from './screens/EpgMapping';
+import { Diagnostics } from './screens/Diagnostics';
 import { Settings } from './screens/Settings';
 import { About } from './screens/About';
 import { ParentalSettings } from './screens/ParentalSettings';
@@ -58,6 +64,13 @@ export const routes: RouteObject[] = [
       { path: '/settings/player', element: <PlayerSettings /> },
       { path: '/sources', element: <Sources /> },
       { path: '/sources/new', element: <AddSource /> },
+      { path: '/sources/:id', element: <SourceDetail /> },
+      { path: '/settings/updates', element: <UpdateSettings /> },
+      { path: '/sources/:id/manage', element: <ManageChannels /> },
+      { path: '/sources/:id/epg', element: <EpgMapping /> },
+      { path: '/sources/:id/diagnostics', element: <Diagnostics /> },
+      { path: '/settings/diagnostics', element: <SourcePicker tool="diagnostics" title="diag.title" prompt="diag.pick" includeDemo={false} /> },
+      { path: '/settings/channels', element: <SourcePicker tool="manage" title="manage.title" prompt="manage.pick" includeDemo /> },
     ],
   },
   // Lazy: keeps hls.js (~400 kB) out of the initial bundle.

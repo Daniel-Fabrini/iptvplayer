@@ -15,3 +15,6 @@ export * from './catalog';
 export * from './recommend';
 export * from './licensing';
 export * from './sports';
+export * from './catchup';
+export * from './prefs';
+export * from './diagnostics';

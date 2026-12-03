@@ -60,8 +60,19 @@ The brief requires a clear line between what works and what is only shown. This 
 | Sources | Status, last sync, channel count, countries, account | ✅ | |
 | Sources | Authorisation: *not verified* / *declared by you* / *rights verified* | ✅ | A declaration is never shown as verified; only the bundled demo is "verified" (documented test streams) |
 | Sources | Encrypted at rest (credentials and channel lists) | ✅ | AES-GCM, non-extractable WebCrypto key in IndexedDB |
-| Sources | Scheduled background refresh | ⬜ | Manual "Sync now" today; scheduled refresh in a later sprint |
+| Sources | Transactional sync: a failed, cancelled or empty update never deletes stored channels, VOD or guide | ✅ | Tested with fake providers: HTTP 401/403/404/500, timeout, garbage body, empty playlist, Xtream `auth=0`, expired account, special characters in credentials, redirects. Error codes `network`/`auth`/`server`/`not-found`/`invalid-playlist`/`empty`/`expired`/`unknown`, translated in the app |
+| Sources | Automatic updates: Off / 6 h / 12 h / daily (default daily), update on start, update all now, progress "Updating 2 of 3", cancel, limited retry with backoff, ≥ 15 min between attempts | 🟡 | **Only while the app is open** (on start, on return to the foreground, and a check every 5 min). **No background updates**: Android WorkManager is not implemented, so a closed app never updates. Settings → Automatic updates |
+| Sources | Source page (`/sources/:id`): status, counts, last/next update, account expiry, rename, country, connection details, Update now / Update guide / Remove | ✅ | Replaces the old bottom sheet |
+| Sources | Guide per source: playlist `url-tvg` or Xtream `xmltv.php`, external XMLTV URL, no guide; time correction −12 h…+12 h in 30-min steps | ✅ | Time correction applies immediately; the guide source on the next guide update |
+| Sources | Guide parsing off the main thread | ✅ | Web Worker; falls back to a chunked parse that yields to the UI when no Worker is available |
+| Sources | Automatic guide matching (tvg-id, normalised name, aliases) + manual mapping screen (`/sources/:id/epg`) | ✅ | Manual choices always win and survive updates. Matching quality on real provider guides **not yet measured** |
+| Sources | "Test my list" diagnostics (`/sources/:id/diagnostics`) with copy/share/download of a redacted report | ✅ | Max 4 requests at a time, ≤ 20 sampled streams, a few bytes each. In a web browser, many providers block requests (CORS): the result is then "inconclusive", never blamed on the player |
+| Sources | Channel and group management (`/sources/:id/manage`): hide, reorder, favourite groups, renumber, hide duplicates | ✅ | Per source, applied in one place (`SourcesRepository`). Tested rendering 20,000 channels (only a window of rows in the DOM) |
+| Sources | Backup export/import API (sources, prefs) | ✅ API | `SourceManager.exportForBackup` / `importFromBackup`, `exportPrefs` / `importPrefs`. The Backup screen is owned separately. Restored sources without secrets show "Needs connection details" and never sync until re-entered |
+| Core | Catch-up URLs (Xtream timeshift, `default`/`append`/`shift`/`flussonic`) | ✅ core | `packages/core/src/catchup.ts`; `shift` uses Kodi's `utc`/`lutc` convention. **Not validated against any real provider's archive**; player UI is owned by Live TV |
 | Sources | Direct provider access from the browser | 🟡 | Only when the provider allows CORS; otherwise import the file or use the native apps |
+
+**Not validated against real providers (this mission):** Xtream (login, live, VOD, `auth=0`, expiry, timeshift) and M3U were tested only with fakes and fixtures; no real provider account was used. Diagnostics' stream probes, guide matching rates and catch-up URL formats have not been checked against a real service.
 
 **Validation against real sources:** see [`validation/sprint-2a-validation.md`](validation/sprint-2a-validation.md). Xtream and M3U-URL import against a real authorised provider, Safari and Firefox are **not yet validated**.
 

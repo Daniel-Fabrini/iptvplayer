@@ -21,6 +21,33 @@ export interface Channel {
   category?: import('./organize').CanonicalCategory;
   /** Keys of duplicate copies of this channel (fallbacks), set by collapseDuplicates. */
   alternates?: string[];
+  /**
+   * Catch-up (replay) support declared by the provider. Absent means NO catch-up, even when the
+   * channel has a guide. Xtream: from `tv_archive`/`tv_archive_duration`. M3U: read lazily from
+   * `attrs` by `catchupInfo()` (see catchup.ts).
+   */
+  catchup?: CatchupInfo;
+}
+
+/**
+ * How a provider exposes past programmes.
+ * - `xtream`: Xtream Codes timeshift API (`/timeshift/...` or `streaming/timeshift.php`).
+ * - `default`: `source` is a full URL template with placeholders.
+ * - `append`: `source` (placeholders) is appended to the channel URL.
+ * - `shift`: `utc`/`lutc` query parameters appended to the channel URL (SIPTV convention).
+ * - `flussonic`: Flussonic archive paths (`archive-{start}-{duration}.m3u8`, `index-…`, `timeshift_abs-…`).
+ * - `xc`: Xtream timeshift format derived from an Xtream-style channel URL in an M3U playlist.
+ */
+export type CatchupType = 'xtream' | 'default' | 'append' | 'shift' | 'flussonic' | 'xc';
+
+export interface CatchupInfo {
+  type: CatchupType;
+  /** How far back the archive goes, in days. */
+  days: number;
+  /** URL template (catchup-source) for `default` / `append`. */
+  source?: string;
+  /** Provider time zone (IANA) for templates that need local times (Xtream). UTC when absent. */
+  tz?: string;
 }
 
 export interface Programme {
@@ -28,6 +55,10 @@ export interface Programme {
   title: string;
   description?: string;
   category?: string;
+  /** XMLTV <sub-title> (episode title). */
+  subtitle?: string;
+  /** Episode label, e.g. "S2 E5" (from episode-num onscreen / xmltv_ns). */
+  episode?: string;
   start: number; // epoch ms
   stop: number;  // epoch ms
 }

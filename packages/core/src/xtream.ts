@@ -1,4 +1,4 @@
-import type { Channel, Episode, MediaItem } from './types';
+import type { CatchupInfo, Channel, Episode, MediaItem } from './types';
 import { decodePayload } from './bytes';
 import { fetchBytes, SourceError, type FetchOptions } from './net';
 
@@ -116,6 +116,8 @@ export interface XtreamAccount {
   outputFormats: string[];
   /** Free-text notice from the provider (shown verbatim, e.g. a simulated-account warning). */
   message?: string;
+  /** Provider server time zone (IANA name from `server_info.timezone`), used to format catch-up start times. */
+  timezone?: string;
 }
 
 export interface XtreamShortEpgEntry {
@@ -130,14 +132,14 @@ export interface XtreamShortEpgEntry {
  * so every response is validated and coerced.
  */
 export class XtreamClient {
-  constructor(private readonly creds: XtreamCredentials, private readonly opts: FetchOptions = {}) {}
+  constructor(private readonly creds: XtreamCredentials, private readonly opts: FetchOptions & { now?: () => number } = {}) {}
 
   private async getJson<T>(action?: XtreamAction, params?: Record<string, string | number>): Promise<T> {
     const text = await decodePayload(await fetchBytes(xtreamApiUrl(this.creds, action, params), this.opts));
     try {
       return JSON.parse(text) as T;
     } catch {
-      throw new SourceError('invalid', 'The server did not return an Xtream Codes API response. Check the server address.');
+      throw new SourceError('invalid', 'The server did not return an Xtream Codes API response. Check the server address.', undefined, { reason: 'not-xtream' });
     }
   }
 
@@ -145,14 +147,15 @@ export class XtreamClient {
   async login(): Promise<XtreamAccount> {
     const r = await this.getJson<{ user_info?: XtreamUserInfo; server_info?: XtreamServerInfo } | unknown[]>();
     if (Array.isArray(r) || !r || typeof r !== 'object' || !('user_info' in r) || !r.user_info) {
-      throw new SourceError('auth', 'The username or password was not accepted.');
+      throw new SourceError('auth', 'The username or password was not accepted.', undefined, { reason: 'credentials-rejected' });
     }
     const u = r.user_info;
-    if (String(u.auth ?? '1') === '0') throw new SourceError('auth', 'The username or password was not accepted.');
+    if (String(u.auth ?? '1') === '0') throw new SourceError('auth', 'The username or password was not accepted.', undefined, { reason: 'credentials-rejected' });
     const exp = u.exp_date ? Number(u.exp_date) * 1000 : undefined;
     const status = String(u.status ?? 'Active');
-    if (status.toLowerCase() !== 'active') throw new SourceError('expired', `The provider reports this account as "${status}".`);
-    if (exp && exp < Date.now()) throw new SourceError('expired', 'This provider account has expired.');
+    if (status.toLowerCase() !== 'active') throw new SourceError('expired', `The provider reports this account as "${status}".`, undefined, { reason: 'account-status', params: { status: status.slice(0, 40) } });
+    if (exp && exp < (this.opts.now ?? Date.now)()) throw new SourceError('expired', 'This provider account has expired.', undefined, { reason: 'account-expired', params: { date: exp } });
+    const tz = typeof r.server_info?.timezone === 'string' && r.server_info.timezone.trim() ? r.server_info.timezone.trim() : undefined;
     return {
       username: u.username,
       status,
@@ -162,6 +165,7 @@ export class XtreamClient {
       maxConnections: Number(u.max_connections) || 0,
       outputFormats: Array.isArray(u.allowed_output_formats) ? u.allowed_output_formats : [],
       message: typeof u.message === 'string' && u.message.trim() ? u.message.trim().slice(0, 200) : undefined,
+      ...(tz ? { timezone: tz } : {}),
     };
   }
 
@@ -172,7 +176,7 @@ export class XtreamClient {
 
   async liveStreams(): Promise<XtreamLiveStream[]> {
     const r = await this.getJson<unknown>('get_live_streams');
-    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the live channel list.');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the live channel list.', undefined, { reason: 'unexpected-response' });
     return r as XtreamLiveStream[];
   }
 
@@ -194,7 +198,7 @@ export class XtreamClient {
 
   async vodStreams(): Promise<XtreamVodStream[]> {
     const r = await this.getJson<unknown>('get_vod_streams');
-    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the movie list.');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the movie list.', undefined, { reason: 'unexpected-response' });
     return r as XtreamVodStream[];
   }
 
@@ -205,14 +209,14 @@ export class XtreamClient {
 
   async series(): Promise<XtreamSeries[]> {
     const r = await this.getJson<unknown>('get_series');
-    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the series list.');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the series list.', undefined, { reason: 'unexpected-response' });
     return r as XtreamSeries[];
   }
 
   /** Episodes of one series (fetched on demand when a series is opened). */
   async seriesInfo(seriesId: number | string): Promise<XtreamSeriesInfo> {
     const r = await this.getJson<XtreamSeriesInfo>('get_series_info', { series_id: seriesId });
-    if (!r || typeof r !== 'object') throw new SourceError('invalid', 'Unexpected response for the series details.');
+    if (!r || typeof r !== 'object') throw new SourceError('invalid', 'Unexpected response for the series details.', undefined, { reason: 'unexpected-response' });
     return r;
   }
 
@@ -226,18 +230,24 @@ export class XtreamClient {
   async liveChannels(account?: XtreamAccount): Promise<Channel[]> {
     const [cats, streams] = await Promise.all([this.liveCategories(), this.liveStreams()]);
     const ext = !account || account.outputFormats.length === 0 || account.outputFormats.includes('m3u8') ? 'm3u8' : 'ts';
-    return xtreamStreamsToChannels(this.creds, streams, cats, ext);
+    return xtreamStreamsToChannels(this.creds, streams, cats, ext, account?.timezone);
   }
 }
 
 export function xtreamStreamsToChannels(
   creds: XtreamCredentials, streams: readonly XtreamLiveStream[], categories: readonly XtreamCategory[], ext: 'm3u8' | 'ts' = 'm3u8',
+  /** Provider time zone (login `server_info.timezone`), kept on catch-up info for timeshift URLs. */
+  timezone?: string,
 ): Channel[] {
   const catName = new Map(categories.map((c) => [String(c.category_id), c.category_name]));
   return streams
     .filter((s) => s && s.stream_id !== undefined && s.name)
     .map((s) => {
       const num = Number(s.num);
+      const archiveDays = Number(s.tv_archive_duration);
+      const catchup: CatchupInfo | undefined = Number(s.tv_archive) === 1 && archiveDays > 0
+        ? { type: 'xtream', days: Math.min(archiveDays, 60), ...(timezone ? { tz: timezone } : {}) }
+        : undefined;
       return {
         key: `xt:${s.stream_id}`,
         epgId: s.epg_channel_id ?? '',
@@ -246,7 +256,8 @@ export function xtreamStreamsToChannels(
         logo: s.stream_icon || undefined,
         group: catName.get(String(s.category_id)) ?? 'Uncategorized',
         url: xtreamLiveUrl(creds, s.stream_id, ext),
-        attrs: { 'xtream-stream-id': String(s.stream_id), ...(Number(s.tv_archive) ? { catchup: 'xc', 'catchup-days': String(s.tv_archive_duration ?? '') } : {}) },
+        attrs: { 'xtream-stream-id': String(s.stream_id) },
+        ...(catchup ? { catchup } : {}),
       };
     });
 }

@@ -1,3 +1,5 @@
+import type { SourceErrorInfo } from './net';
+
 /**
  * Source management contract shared by every NEXUS client.
  * Secrets (playlist URLs that embed credentials, Xtream passwords) are never part of
@@ -5,7 +7,29 @@
  */
 export type SourceType = 'demo' | 'm3u-url' | 'm3u-file' | 'xtream';
 
-export type SourceStatus = 'never-synced' | 'syncing' | 'ok' | 'error' | 'needs-authorization';
+
+/** `needs-credentials`: restored from a backup without its connection details; the user must enter them again. */
+export type SourceStatus = 'never-synced' | 'syncing' | 'ok' | 'error' | 'needs-authorization' | 'needs-credentials';
+
+/**
+ * Where a source's guide comes from:
+ * - `auto`: the playlist's `url-tvg` (M3U) or the provider's `xmltv.php` (Xtream);
+ * - `custom`: the external XMLTV URL stored (sealed) in the source secret as `epgUrl`;
+ * - `none`: no guide.
+ */
+export type GuideMode = 'auto' | 'custom' | 'none';
+
+/** Per-source user settings (not secret). */
+export interface SourceSettings {
+  guideMode?: GuideMode;
+  /** Manual guide time correction in minutes (−720…+720, steps of 30) for providers with wrong times. */
+  epgTimeShiftMinutes?: number;
+}
+
+export const EPG_SHIFT_LIMIT_MINUTES = 720;
+export const EPG_SHIFT_STEP_MINUTES = 30;
+export const clampEpgShift = (m: number) =>
+  Number.isFinite(m) ? Math.max(-EPG_SHIFT_LIMIT_MINUTES, Math.min(EPG_SHIFT_LIMIT_MINUTES, Math.round(m / EPG_SHIFT_STEP_MINUTES) * EPG_SHIFT_STEP_MINUTES)) : 0;
 
 export interface EncryptedBlob {
   /** Algorithm tag, e.g. "AES-GCM-256". */
@@ -39,6 +63,7 @@ export interface SourceAuthorization {
   evidence?: string;
 }
 
+/** English fallback labels. Apps translate by level (`AuthorizationLevel`) instead. */
 export const AUTHORIZATION_LABELS: Record<AuthorizationLevel, { label: string; detail: string }> = {
   unverified: { label: 'Not verified', detail: 'No authorisation declared. This source cannot sync until you declare you are authorised to use it.' },
   declared: { label: 'Declared by you', detail: 'You declared you are authorised to use this source. NEXUS has not verified the broadcast rights.' },
@@ -65,7 +90,9 @@ export interface SourceRecord {
   transport?: 'https' | 'http';
   enabled: boolean;
   status: SourceStatus;
+  /** English fallback text of the last error; translate `errorInfo` instead when present. */
   error?: string;
+  errorInfo?: SourceErrorInfo;
   /** Authorisation state. Syncing requires at least a user declaration. See AuthorizationLevel. */
   authorization: SourceAuthorization;
   /** User-chosen country for the whole source (ISO 3166-1 alpha-2); otherwise detected per channel. */
@@ -80,11 +107,21 @@ export interface SourceRecord {
   epgProgrammeCount?: number;
   epgStatus?: 'none' | 'ok' | 'error';
   epgError?: string;
+  epgErrorInfo?: SourceErrorInfo;
+  /** When the stored guide was last downloaded successfully. */
+  epgSyncAt?: number;
+  /** Channels of this source linked to a guide channel (automatic or manual), and guide channels in the XMLTV. */
+  epgMatchedCount?: number;
+  epgChannelCount?: number;
+  /** Last sync attempt (success or failure), used by the automatic refresh scheduler. */
+  lastAttemptAt?: number;
+  settings?: SourceSettings;
   /** Provider account info (Xtream). */
-  account?: { status: string; expiresAt?: number; maxConnections?: number; isTrial?: boolean; message?: string };
+  account?: { status: string; expiresAt?: number; maxConnections?: number; activeConnections?: number; isTrial?: boolean; message?: string; timezone?: string };
   secret?: EncryptedBlob;
 }
 
+/** English fallback labels. Apps translate by type (`SourceType`) instead. */
 export const SOURCE_TYPE_LABELS: Record<SourceType, string> = {
   demo: 'NEXUS demo',
   'm3u-url': 'M3U playlist (URL)',
