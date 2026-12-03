@@ -1,0 +1,21 @@
+#EXTM3U url-tvg="https://epg.example.com/guide.xml.gz" x-tvg-url="https://epg.example.com/guide.xml.gz"
+#EXTINF:-1 tvg-id="rtpum.pt" tvg-name="PT: RTP UM HD" tvg-logo="https://logos.example.com/rtp1.png" group-title="PT | Generalistas",PT: RTP UM HD
+http://provider.test/live/u/p/1001.m3u8
+#EXTINF:-1 tvg-id="sporttv1.pt" tvg-logo="https://logos.example.com/stv1.png" group-title="PT | Desporto",PT: SPORT TV 1 FHD
+http://provider.test/live/u/p/1002.m3u8
+#EXTINF:-1 tvg-id="" tvg-country="BR" group-title="Infantil",Gloob Kids
+http://provider.test/live/u/p/1003.ts
+#EXTINF:-1 tvg-id="bbcnews.uk" group-title="UK: News",BBC News HD
+http://provider.test/live/u/p/2001.m3u8
+#EXTINF:-1 tvg-id="TF1.fr@SD" group-title="[FR] Généralistes",TF1
+http://provider.test/live/u/p/3001.m3u8
+#EXTINF:-1 tvg-id="" group-title="Documentários",Odisseia
+http://provider.test/live/u/p/1004.m3u8
+#EXTINF:-1 tvg-id="" group-title="Music",Jazz Lounge (FR)
+http://provider.test/live/u/p/3002.m3u8
+#EXTINF:-1 tvg-id="" group-title="XXX | Adults",After Dark
+http://provider.test/live/u/p/9001.m3u8
+#EXTINF:-1 tvg-id="rtpum.pt" group-title="PT | Generalistas",PT: RTP UM HD
+http://provider.test/live/u/p/1001b.m3u8
+#EXTINF:-1 group-title="TV | VIP",HD Showcase
+http://provider.test/live/u/p/9002.m3u8

@@ -11,6 +11,16 @@ export interface Channel {
   url: string;
   /** Source-specific hints (e.g. #EXTVLCOPT user-agent). Not all platforms can apply them. */
   hints?: Record<string, string>;
+  /** Raw #EXTINF attributes (tvg-country, tvg-language, catchup, ...). */
+  attrs?: Record<string, string>;
+  /** Owning source (set by normalizeChannels). */
+  sourceId?: string;
+  /** ISO 3166-1 alpha-2, detected or provided. */
+  country?: string;
+  /** Canonical category for cross-provider grouping. */
+  category?: import('./organize').CanonicalCategory;
+  /** Keys of duplicate copies of this channel (fallbacks), set by collapseDuplicates. */
+  alternates?: string[];
 }
 
 export interface Programme {
@@ -46,4 +56,8 @@ export interface MediaItem {
   url?: string;
   episodes?: Episode[];
   credits?: string;
+  /** Poster / cover image URL (provider artwork). */
+  poster?: string;
+  /** Owning source; absent for the fictional demo catalogue. */
+  sourceId?: string;
 }

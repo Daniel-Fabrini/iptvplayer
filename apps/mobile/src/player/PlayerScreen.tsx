@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, formatClock, formatTimeOfDay, nowNext, type AspectMode, type Channel, type MediaItem } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, formatClock, formatTimeOfDay, type AspectMode, type Channel, type MediaItem } from '@nexus/core';
 import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library } from '../state/library';
+import { health } from '../state/health';
+import { VirtualList } from '../layout/VirtualList';
+import { ChannelRow } from '@nexus/ui';
 import { STREAM_BY_URL } from '../data/demo';
 import { useNow } from '../layout/common';
 import { WebPlayerEngine } from './WebPlayerEngine';
+import { buildPlayRequest, nativeBridge } from '../native/bridge';
 
 interface Playable {
   id: string;
@@ -16,6 +20,10 @@ interface Playable {
   live: boolean;
   channel?: Channel;
 }
+
+/** Channel watched before the current one (per tab), for the "last channel" button. */
+let lastChannelKey: string | undefined;
+let currentChannelKey: string | undefined;
 
 const ASPECT_LABEL: Record<AspectMode, string> = { fit: 'Fit (letterbox)', fill: 'Fill (crop)', stretch: 'Stretch', '16:9': '16:9', '4:3': '4:3' };
 
@@ -60,13 +68,28 @@ export function PlayerScreen() {
 
   const [controlsVisible, setControlsVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [digits, setDigits] = useState('');
+  const digitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [aspect, setAspect] = useState<AspectMode>(() => (localStorage.getItem('nexus.player.aspect') as AspectMode) || 'fit');
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const back = useCallback(() => (window.history.length > 1 ? navigate(-1) : navigate(playable?.live ? '/live' : '/cinema')), [navigate, playable?.live]);
 
+  // Android shell: playback is handed to the native Media3 player; the web player is not mounted.
+  const native = nativeBridge();
+  useEffect(() => {
+    if (!native || !playable) return;
+    const list = playable.channel ? channels : [];
+    const items = list.length ? list.map((c) => ({ key: c.key, title: c.name, url: c.url, number: c.number })) : [{ key: playable.id, title: playable.title, url: playable.url }];
+    const saved = !playable.live ? library.get().progress[playable.id] : undefined;
+    native.play(JSON.stringify(buildPlayRequest(items, playable.id, { live: playable.live, startAt: saved?.position, hints: playable.channel?.hints })));
+    if (playable.live) library.markChannelWatched(playable.id);
+    back();
+  }, [native, playable?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Engine lifecycle: one engine per mounted <video> (the element mounts once the item resolves).
-  const hasVideo = !!playable;
+  const hasVideo = !!playable && !native;
   useEffect(() => {
     if (!hasVideo || !videoRef.current) return;
     const e = new WebPlayerEngine(videoRef.current);
@@ -79,8 +102,18 @@ export function PlayerScreen() {
     if (!engine || !playable) return;
     const saved = !playable.live ? library.get().progress[playable.id] : undefined;
     engine.load(playable.url, { live: playable.live, startAt: saved?.position });
-    if (playable.live) library.markChannelWatched(playable.id);
+    if (playable.live) {
+      library.markChannelWatched(playable.id);
+      if (currentChannelKey !== playable.id) { lastChannelKey = currentChannelKey; currentChannelKey = playable.id; }
+    }
   }, [engine, playable?.id, playable?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Channel health: remember streams that fail so Live TV can warn before zapping.
+  useEffect(() => {
+    if (!playable?.live) return;
+    if (snap.status === 'playing') health.reportOk(playable.id);
+    else if (snap.status === 'error' && snap.error) health.reportFailure(playable.id, snap.error.kind);
+  }, [snap.status, snap.error, playable?.id, playable?.live]);
 
   // Persist VOD progress periodically and on exit.
   useEffect(() => {
@@ -109,6 +142,24 @@ export function PlayerScreen() {
     navigate(`/player/live/${encodeURIComponent(next.key)}`, { replace: true });
   }, [channels, playable, navigate]);
 
+  const goToChannel = useCallback((key: string) => navigate(`/player/live/${encodeURIComponent(key)}`, { replace: true }), [navigate]);
+  const previousChannel = channels.some((c) => c.key === lastChannelKey && c.key !== playable?.id) ? lastChannelKey : undefined;
+
+  // Numeric entry (remote keypads, keyboards): type a channel number, it tunes after a short pause.
+  const pressDigit = useCallback((d: string) => {
+    setDigits((cur) => {
+      const next = (cur + d).slice(-4);
+      clearTimeout(digitTimer.current);
+      digitTimer.current = setTimeout(() => {
+        setDigits('');
+        const target = channels.find((c) => c.number === Number(next));
+        if (target) goToChannel(target.key);
+      }, 1500);
+      return next;
+    });
+  }, [channels, goToChannel]);
+  useEffect(() => () => clearTimeout(digitTimer.current), []);
+
   const togglePlay = useCallback(() => {
     if (!engine) return;
     if (snap.status === 'playing' || snap.status === 'buffering') engine.pause(); else void engine.play();
@@ -124,9 +175,12 @@ export function PlayerScreen() {
   // Keyboard / remote shortcuts (desktop demo, TV remotes map similarly).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (settingsOpen || !engine) return;
+      if (settingsOpen || listOpen || !engine) return;
       poke();
+      if (snap.isLive && /^[0-9]$/.test(e.key)) { pressDigit(e.key); return; }
       switch (e.key) {
+        case 'Backspace': case 'Last': if (previousChannel) goToChannel(previousChannel); break;
+        case 'Enter': if (snap.isLive && !digits) setListOpen(true); break;
         case ' ': case 'k': e.preventDefault(); togglePlay(); break;
         case 'ArrowLeft': if (!snap.isLive) engine.seek(snap.currentTime - 10); break;
         case 'ArrowRight': if (!snap.isLive) engine.seek(snap.currentTime + 10); break;
@@ -138,7 +192,7 @@ export function PlayerScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [engine, snap, settingsOpen, togglePlay, zap, toggleFullscreen, back, poke]);
+  }, [engine, snap, settingsOpen, listOpen, togglePlay, zap, toggleFullscreen, back, poke, pressDigit, previousChannel, goToChannel, digits]);
 
   const setAspectMode = (m: AspectMode) => { setAspect(m); try { localStorage.setItem('nexus.player.aspect', m); } catch { /* ignore */ } };
 
@@ -151,8 +205,10 @@ export function PlayerScreen() {
     );
   }
 
-  const nn = playable.channel && epg.data ? nowNext(epg.data, playable.channel.epgId, now) : undefined;
-  const credit = STREAM_BY_URL[playable.url]?.credit;
+  const nn = playable.channel && epg.data ? epg.data.nowNext(playable.channel.epgId, now) : undefined;
+  // Credit only for the bundled demo catalogue: a user's own source is never labelled as demo,
+  // even if it happens to point at the same public test stream.
+  const credit = !playable.channel?.sourceId ? STREAM_BY_URL[playable.url]?.credit : undefined;
   const busy = snap.status === 'loading' || snap.status === 'buffering' || snap.status === 'recovering';
   const seekable = !snap.isLive && Number.isFinite(snap.duration) && snap.duration > 0;
 
@@ -167,12 +223,15 @@ export function PlayerScreen() {
       {busy && (
         <div className="player__status" role="status">
           <Spinner size={44} />
-          {snap.status === 'recovering' && snap.retry && (
+          {snap.offline && <p>No network connection · playback resumes when you’re back online</p>}
+          {!snap.offline && snap.status === 'recovering' && snap.retry && (
             <p>Connection lost · reconnecting (attempt {snap.retry.attempt}/{snap.retry.max})</p>
           )}
-          {snap.status === 'recovering' && !snap.retry && <p>Recovering playback…</p>}
+          {!snap.offline && snap.status === 'recovering' && !snap.retry && <p>Recovering playback…</p>}
         </div>
       )}
+
+      {digits && <div className="player__digits" role="status" aria-label={`Channel ${digits}`}>{digits}<span className="player__digits-caret">_</span></div>}
 
       {snap.status === 'error' && snap.error && (
         <div className="player__error">
@@ -225,14 +284,31 @@ export function PlayerScreen() {
           ) : <span />}
           <div className="player__meta-row">
             <span className="player__tech">
-              {snap.activeQuality?.label ?? ''}{snap.quality === -1 && snap.activeQuality ? ' · Auto' : ''}
-              {snap.bufferedAhead > 0 ? ` · buffer ${Math.round(snap.bufferedAhead)}s` : ''}
+              {[snap.activeQuality?.label, snap.quality === -1 && snap.activeQuality ? 'Auto' : undefined,
+                snap.bufferedAhead > 0 ? `buffer ${Math.round(snap.bufferedAhead)}s` : undefined].filter(Boolean).join(' · ')}
             </span>
-            <IconButton icon="fullscreen" label="Fullscreen" size="sm" onClick={toggleFullscreen} />
+            <span className="row player__actions">
+              {snap.isLive && previousChannel && <Button variant="ghost" onClick={() => goToChannel(previousChannel)}>Last channel</Button>}
+              {snap.isLive && channels.length > 1 && <IconButton icon="grid" label="Channel list" size="sm" onClick={() => setListOpen(true)} />}
+              <IconButton icon="fullscreen" label="Fullscreen" size="sm" onClick={toggleFullscreen} />
+            </span>
           </div>
           {credit && <p className="player__credit">Demo stream: {credit}</p>}
         </footer>
       </div>
+
+      <Sheet open={listOpen} title="Channels" onClose={() => setListOpen(false)}>
+        <div className="player-channels">
+          <VirtualList label="Channel list" items={channels} rowHeight={64} getKey={(c) => c.key}
+            render={(c) => {
+              const cn = epg.data?.nowNext(c.epgId, now);
+              return (
+                <ChannelRow number={c.number} name={c.name} logo={c.logo} nowTitle={cn?.now?.title} active={c.key === playable.id}
+                  unavailable={health.isUnavailable(c.key)} onSelect={() => { setListOpen(false); goToChannel(c.key); }} />
+              );
+            }} />
+        </div>
+      </Sheet>
 
       <Sheet open={settingsOpen} title="Playback settings" onClose={() => setSettingsOpen(false)}>
         <div className="settings">

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tv SYSTEM "xmltv.dtd">
+<tv generator-info-name="fixture">
+  <channel id="RTP1.pt"><display-name lang="pt">RTP 1</display-name><display-name>RTP UM</display-name><icon src="https://logos.example.com/rtp1.png"/></channel>
+  <channel id="SportTV1.pt"><display-name>Sport TV 1</display-name></channel>
+  <channel id="bbcnews.uk"><display-name>BBC News</display-name></channel>
+  <channel id="odisseia.pt"><display-name>Odisseia</display-name></channel>
+  <channel id="canalplus.fr"><display-name>Canal+ Sport</display-name></channel>
+  <programme start="20261203180000 +0000" stop="20261203190000 +0000" channel="RTP1.pt"><title>Telejornal</title><desc>Notícias &amp; análise</desc><category>News</category></programme>
+  <programme start="20261203190000 +0000" stop="20261203200000 +0000" channel="RTP1.pt"><title>Prós &#x26; Contras</title></programme>
+  <programme start="20261203173000 +0000" stop="20261203193000 +0000" channel="SportTV1.pt"><title><![CDATA[Liga Portugal: Benfica — Porto]]></title></programme>
+  <programme start="20261203190000 +0100" stop="20261203200000 +0100" channel="bbcnews.uk"><title>BBC News at Six</title></programme>
+  <programme start="20261201000000 +0000" stop="20261201010000 +0000" channel="odisseia.pt"><title>Old programme</title></programme>
+</tv>

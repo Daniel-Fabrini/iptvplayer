@@ -1,0 +1,135 @@
+/**
+ * Automatic organisation of channels from real-world playlists:
+ * country detection and canonical categories, from tvg-* attributes, group titles and names.
+ */
+
+/** ISO 3166-1 alpha-2 codes accepted from playlist prefixes (avoids false positives such as "HD", "TV", "VIP"). */
+const COUNTRY_CODES = new Set([
+  'AD', 'AE', 'AL', 'AM', 'AO', 'AR', 'AT', 'AU', 'AZ', 'BA', 'BD', 'BE', 'BG', 'BH', 'BO', 'BR', 'BY', 'CA', 'CH', 'CL', 'CN', 'CO',
+  'CR', 'CU', 'CV', 'CY', 'CZ', 'DE', 'DK', 'DO', 'DZ', 'EC', 'EE', 'EG', 'ES', 'FI', 'FR', 'GB', 'GE', 'GH', 'GR', 'GT', 'HK',
+  'HN', 'HR', 'HU', 'ID', 'IE', 'IL', 'IN', 'IQ', 'IR', 'IS', 'IT', 'JM', 'JO', 'JP', 'KE', 'KR', 'KW', 'KZ', 'LB', 'LT', 'LU',
+  'LV', 'LY', 'MA', 'MD', 'ME', 'MK', 'MT', 'MX', 'MY', 'MZ', 'NG', 'NI', 'NL', 'NO', 'NZ', 'OM', 'PA', 'PE', 'PH', 'PK', 'PL',
+  'PR', 'PT', 'PY', 'QA', 'RO', 'RS', 'RU', 'SA', 'SE', 'SG', 'SI', 'SK', 'SN', 'SV', 'SY', 'TH', 'TN', 'TR', 'TW', 'UA', 'US',
+  'UY', 'VE', 'VN', 'YE', 'ZA',
+]);
+
+/** Common non-ISO spellings found in playlists. */
+const ALIASES: Record<string, string> = {
+  UK: 'GB', EN: 'GB', ENG: 'GB', USA: 'US', POR: 'PT', BRA: 'BR', ESP: 'ES', SPA: 'ES', FRA: 'FR', GER: 'DE', DEU: 'DE', ITA: 'IT',
+  NED: 'NL', HOL: 'NL', POL: 'PL', TUR: 'TR', ARG: 'AR', MEX: 'MX', CAN: 'CA', SUI: 'CH', AUT: 'AT', BEL: 'BE', SWE: 'SE', NOR: 'NO',
+  DEN: 'DK', FIN: 'FI', GRE: 'GR', ROU: 'RO', RUS: 'RU', UKR: 'UA', IRL: 'IE', AUS: 'AU', ALB: 'AL', LAT: 'MX', ARA: 'SA', AR: 'AR',
+};
+
+/** Country names in several languages → code (lower-case, accent-free keys). */
+const NAMES: Record<string, string> = {
+  portugal: 'PT', brasil: 'BR', brazil: 'BR', espana: 'ES', spain: 'ES', france: 'FR', franca: 'FR', germany: 'DE', deutschland: 'DE',
+  alemanha: 'DE', italy: 'IT', italia: 'IT', 'united kingdom': 'GB', 'reino unido': 'GB', england: 'GB', 'united states': 'US', usa: 'US',
+  'estados unidos': 'US', canada: 'CA', mexico: 'MX', argentina: 'AR', netherlands: 'NL', holland: 'NL', belgium: 'BE', belgica: 'BE',
+  switzerland: 'CH', suica: 'CH', austria: 'AT', poland: 'PL', polska: 'PL', turkey: 'TR', turkiye: 'TR', greece: 'GR', ireland: 'IE',
+  angola: 'AO', mocambique: 'MZ', mozambique: 'MZ', 'cabo verde': 'CV', sweden: 'SE', norway: 'NO', denmark: 'DK', finland: 'FI',
+  romania: 'RO', ukraine: 'UA', russia: 'RU', india: 'IN', japan: 'JP', australia: 'AU', arabic: 'SA', 'saudi arabia': 'SA',
+};
+
+const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+function toCode(token: string | undefined): string | undefined {
+  if (!token) return undefined;
+  const t = token.trim().toUpperCase();
+  if (COUNTRY_CODES.has(t)) return t;
+  return ALIASES[t];
+}
+
+/** Matches "PT |", "PT:", "[PT]", "|PT|", "PT -", "(PT)", "PT▎" at the start of a label. */
+const PREFIX = /^\s*[[(|]?\s*([A-Za-z]{2,3})\s*(?:[\])|:▎•]|\s[|\-–])\s*/;
+
+export interface CountrySignals {
+  name: string;
+  group?: string;
+  epgId?: string;
+  attrs?: Record<string, string>;
+}
+
+/** Best-effort country of a channel (ISO 3166-1 alpha-2), or undefined. */
+export function detectCountry({ name, group, epgId, attrs }: CountrySignals): string | undefined {
+  // 1. Explicit attribute (may list several: "PT;BR").
+  const explicit = attrs?.['tvg-country']?.split(/[;,\s]+/)[0];
+  const fromAttr = toCode(explicit);
+  if (fromAttr) return fromAttr;
+
+  // 2. Group prefix or a group that is just a country name.
+  if (group) {
+    const m = group.match(PREFIX);
+    const fromPrefix = m && /[A-Z]/.test(m[1]![0]!) ? toCode(m[1]) : undefined; // require capitals: avoid "de -"
+    if (fromPrefix) return fromPrefix;
+    const g = fold(group);
+    for (const [k, v] of Object.entries(NAMES)) if (g === k || g.startsWith(`${k} `) || g.endsWith(` ${k}`)) return v;
+  }
+
+  // 3. Channel name prefix / suffix: "PT: RTP 1", "Canal+ (FR)".
+  const np = name.match(PREFIX);
+  const fromName = np && np[1] === np[1]!.toUpperCase() ? toCode(np[1]) : undefined;
+  if (fromName) return fromName;
+  const suffix = name.match(/\(([A-Z]{2})\)\s*$/)?.[1];
+  if (toCode(suffix)) return toCode(suffix);
+
+  // 4. tvg-id TLD: "rtp1.pt", "bbcone.uk", "TF1.fr@SD".
+  const tld = epgId?.split('@')[0]?.match(/\.([a-z]{2})$/i)?.[1];
+  return toCode(tld);
+}
+
+/** Removes a leading country marker from a group label: "PT | Desporto" → "Desporto". */
+export function cleanGroupLabel(group: string): string {
+  const m = group.match(PREFIX);
+  if (m && toCode(m[1]) && /[A-Z]/.test(m[1]![0]!)) {
+    const rest = group.slice(m[0].length).trim();
+    if (rest) return rest;
+  }
+  return group.trim() || 'Uncategorized';
+}
+
+export type CanonicalCategory =
+  | 'news' | 'sports' | 'movies' | 'series' | 'kids' | 'music' | 'documentary'
+  | 'entertainment' | 'lifestyle' | 'religion' | 'adult' | 'general';
+
+export const CATEGORY_ORDER: readonly CanonicalCategory[] = [
+  'news', 'sports', 'movies', 'series', 'documentary', 'kids', 'music', 'entertainment', 'lifestyle', 'religion', 'general',
+];
+
+const CATEGORY_KEYWORDS: [CanonicalCategory, RegExp][] = [
+  ['adult', /(?:^|[^a-z0-9])(?:adult|xxx|18\+|porn|erotic|for adults)(?=$|[^a-z0-9])/],
+  ['sports', /\b(sports?|desporto|deportes?|esportes?|futebol|football|soccer|futbol|calcio|fussball|f1|formula ?1|motogp|nba|nfl|nhl|mlb|ufc|boxing|boxe|boxeo|tennis|tenis|golf|cricket|rugby|eurosport|dazn|espn|sport ?tv|eleven|arena sport|racing|liga|premier league|champions)\b/],
+  ['news', /\b(news|noticias|informacao|info|nachrichten|actualites|notizie|journal|cnn|bbc world|euronews|sky news|al jazeera|cnbc|bloomberg|france ?24|dw)\b/],
+  ['kids', /\b(kids?|infantil|criancas|ninos|enfants|kinder|bambini|cartoons?|junior|disney (?:junior|channel)|nickelodeon|nick ?jr|baby ?tv|panda|boomerang|cartoon network)\b/],
+  ['documentary', /\b(documentar(?:y|ies|io|ios)|docs?|discovery|national geographic|nat ?geo|history|odisseia|animal planet|nature|science|ciencia)\b/],
+  ['music', /\b(music|musica|musik|musique|mtv|vh1|radio|hits|jazz|classica|classical|concert)\b/],
+  ['series', /\b(series|seriados|serien|fox life|axn|tv ?shows?|novelas?|telenovelas?|sitcom)\b/],
+  ['movies', /\b(movies?|cinema|filmes?|films?|peliculas|kino|cine|tvcine|hollywood|action|thriller)\b/],
+  ['religion', /\b(relig\w*|church|igreja|faith|god tv|catolica|gospel|islam|quran)\b/],
+  ['lifestyle', /\b(lifestyle|food|cozinha|cocina|travel|viagens|fashion|moda|home|casa|garden|24kitchen|tlc)\b/],
+  ['entertainment', /\b(entertainment|entretenimento|entretenimiento|generalistas?|general|variety|comedy|reality|tv ?generalista)\b/],
+];
+
+/** Maps a provider group and channel name onto a canonical category (multilingual keywords). */
+export function canonicalCategory(group: string, name = ''): CanonicalCategory {
+  const match = (text: string) => CATEGORY_KEYWORDS.find(([, re]) => re.test(text))?.[0];
+  const fromGroup = match(fold(group));
+  // Generic groups ("General", "Entertainment") defer to a more specific signal in the name.
+  if (fromGroup && fromGroup !== 'entertainment') return fromGroup;
+  const fromName = match(fold(name));
+  if (fromName && fromName !== 'entertainment') return fromName;
+  return fromGroup ?? fromName ?? 'general';
+}
+
+export const CATEGORY_LABELS: Record<CanonicalCategory, string> = {
+  news: 'News', sports: 'Sports', movies: 'Movies', series: 'Series', documentary: 'Documentary', kids: 'Kids',
+  music: 'Music', entertainment: 'Entertainment', lifestyle: 'Lifestyle', religion: 'Faith', adult: 'Adult', general: 'General',
+};
+
+/** Localised country name for display ("PT" → "Portugal"). */
+export function countryName(code: string, locale?: string): string {
+  try {
+    return new Intl.DisplayNames(locale ? [locale] : undefined, { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}

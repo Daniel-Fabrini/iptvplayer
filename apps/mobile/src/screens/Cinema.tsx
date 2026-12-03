@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatDuration, type MediaItem } from '@nexus/core';
 import { AppBar, Artwork, Button, Chip, ChipRow, PosterCard, ProgressBar, SearchField, SegmentedControl, Sheet, Skeleton, StateView, Icon } from '@nexus/ui';
-import { useMedia } from '../data/DataContext';
+import { useMedia, useSourceManager } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { DemoBadge } from '../layout/common';
 import { metaLine } from './Home';
@@ -38,7 +38,7 @@ export function Cinema() {
   return (
     <div className="screen">
       <div className="sticky-top">
-        <AppBar title={<h1 className="nx-title1">Cinema</h1>} trailing={<DemoBadge />} />
+        <AppBar title={<h1 className="nx-title1">Cinema</h1>} trailing={media.data?.some((m) => !m.sourceId) ? <DemoBadge /> : undefined} />
         <div className="pad stack-sm">
           <SegmentedControl label="Library" options={TAB_OPTIONS} value={tab} onChange={(v) => { setGenre('All'); update({ tab: v }); }} />
           <SearchField placeholder={`Search ${tab}`} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label={`Search ${tab}`} />
@@ -60,7 +60,7 @@ export function Cinema() {
             const p = lib.progress[m.id];
             return (
               <div role="listitem" key={m.id}>
-                <PosterCard id={m.id} title={m.title} meta={`${m.year} · ${m.genres[0]}`} progress={p ? p.position / p.duration : undefined} onSelect={() => update({ item: m.id })} />
+                <PosterCard id={m.id} title={m.title} image={m.poster} meta={[m.year || '', m.genres[0] ?? ''].filter(Boolean).join(' · ')} progress={p ? p.position / p.duration : undefined} onSelect={() => update({ item: m.id })} />
               </div>
             );
           })}
@@ -77,6 +77,17 @@ export function Cinema() {
 function Detail({ item }: { item: MediaItem }) {
   const navigate = useNavigate();
   const lib = useLibrary();
+  const sources = useSourceManager();
+  // Xtream series: episodes are fetched on first open (one API call), then cached encrypted.
+  const needsEpisodes = item.kind === 'series' && !!item.sourceId && !item.episodes?.length;
+  const [episodesState, setEpisodesState] = useState<'idle' | 'loading' | 'error'>('idle');
+  useEffect(() => {
+    if (!needsEpisodes || !sources || !item.sourceId) return;
+    let live = true;
+    setEpisodesState('loading');
+    sources.loadEpisodes(item.sourceId, item.id).then(() => live && setEpisodesState('idle'), () => live && setEpisodesState('error'));
+    return () => { live = false; };
+  }, [needsEpisodes, sources, item.sourceId, item.id]);
   const seasons = useMemo(() => [...new Set(item.episodes?.map((e) => e.season) ?? [])], [item]);
   const [season, setSeason] = useState(seasons[0] ?? 1);
   const inList = lib.favoriteMedia.includes(item.id);
@@ -91,10 +102,10 @@ function Detail({ item }: { item: MediaItem }) {
 
   return (
     <div className="detail">
-      <Artwork seed={item.id} title={item.title} shape="landscape" className="detail__art" />
+      <Artwork seed={item.id} title={item.title} shape="landscape" className="detail__art" image={item.poster} />
       <p className="detail__meta">{metaLine(item)}{item.rating && <span className="rating">{item.rating}</span>}</p>
       <div className="detail__actions">
-        <Button icon="play" block size="lg" onClick={() => navigate(playRoute)}>
+        <Button icon="play" block size="lg" disabled={item.kind === 'series' && !firstEpisode} onClick={() => navigate(playRoute)}>
           {resuming ? (resumeEpisode ? `Resume S${resumeEpisode.season} E${resumeEpisode.episode}` : 'Resume') : 'Play'}
         </Button>
         <Button variant="secondary" size="lg" icon={inList ? 'check' : 'star'} onClick={() => library.toggleFavoriteMedia(item.id)} aria-pressed={inList}>My List</Button>
@@ -126,7 +137,9 @@ function Detail({ item }: { item: MediaItem }) {
           </ol>
         </section>
       )}
-      {item.credits && <p className="detail__credits">Demo stream: {item.credits}</p>}
+      {episodesState === 'loading' && <p className="nx-muted">Loading episodes…</p>}
+      {episodesState === 'error' && <p className="nx-muted">Couldn't load the episodes from the provider. Try again later.</p>}
+      {item.credits && <p className="detail__credits">{item.sourceId ? `Cast: ${item.credits}` : `Demo stream: ${item.credits}`}</p>}
     </div>
   );
 }

@@ -5,6 +5,8 @@ import { Home } from './screens/Home';
 import { LiveTv } from './screens/LiveTv';
 import { Cinema } from './screens/Cinema';
 import { ComponentGallery } from './screens/ComponentGallery';
+import { Sources } from './screens/Sources';
+import { AddSource } from './screens/AddSource';
 
 export const TABS: readonly TabItem[] = [
   { key: 'home', label: 'Home', icon: 'home', href: '#/home' },
@@ -34,6 +36,8 @@ export const routes: RouteObject[] = [
       { path: '/home', element: <Home /> },
       { path: '/live', element: <LiveTv /> },
       { path: '/cinema', element: <Cinema /> },
+      { path: '/sources', element: <Sources /> },
+      { path: '/sources/new', element: <AddSource /> },
     ],
   },
   // Lazy: keeps hls.js (~400 kB) out of the initial bundle.

@@ -1,0 +1,4 @@
+[{"num":1,"name":"SPORT TV 1 HD","stream_type":"live","stream_id":101,"stream_icon":"https://logos.example.com/stv1.png","epg_channel_id":"SportTV1.pt","category_id":"1","tv_archive":1,"tv_archive_duration":"3"},
+ {"num":"2","name":"BBC News","stream_type":"live","stream_id":"102","stream_icon":"","epg_channel_id":null,"category_id":"2","tv_archive":0},
+ {"num":3,"name":"Cartoon Planet","stream_type":"live","stream_id":103,"stream_icon":null,"epg_channel_id":"","category_id":3},
+ {"num":4,"name":"","stream_type":"live","stream_id":104,"category_id":"3"}]

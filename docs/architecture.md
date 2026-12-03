@@ -154,7 +154,7 @@ The recovery policy is a pure, tested state machine: `packages/core/src/recovery
 - **Local stores:**
   - Android: Room (SQLite) plus DataStore for preferences.
   - Apple: SwiftData, or GRDB if we need control over large EPG tables.
-  - Web: IndexedDB, with localStorage in the prototype.
+  - Web: IndexedDB (`apps/mobile/src/storage`): stores `sources`, `channels` (sealed), `epg`, `keys`, `meta`. Small preferences (library, channel health, aspect) stay in localStorage.
 - **Catalog cache:** parsed playlists and EPG are stored locally with ETag/Last-Modified revalidation. EPG is pruned to a rolling window (for example −6 h to +48 h).
 - **Sync engine *(Planned)*:**
   - Syncs favorites, progress and preferences.
@@ -163,6 +163,11 @@ The recovery policy is a pure, tested state machine: `packages/core/src/recovery
   - Progress keeps the max position unless the item is marked finished.
   - Deletes are tombstones.
   - Pulls use `since` cursors; pushes send batched upserts with `If-Match` versions.
+- **Sources on the web (Sprint 2A).** `SourceManager` (`apps/mobile/src/sources`) implements the `SourceRecord` contract from `@nexus/core`:
+  - **Add:** validates input; seals the secret (Xtream password, playlist URL, guide URL) with AES-GCM-256 under a non-extractable WebCrypto key.
+  - **Sync:** requires the authorisation attestation. It fetches the playlist or Xtream API directly from the device, normalises channels (stable keys, country, category), and stores the channel list sealed, because stream URLs embed credentials. It then fetches the guide (custom URL › playlist `url-tvg` › Xtream `xmltv.php`), gunzips it, matches channels by id and then by normalised name on a Web Worker, and keeps a −2 h…+36 h window.
+  - **Errors:** failures are classified (`network`/CORS, `timeout`, `http`, `auth`, `expired`, `invalid`, `empty`) and recorded on the source. A failed re-sync keeps the previous channels. A failed guide never fails the channel import.
+  - **Aggregation:** `SourcesRepository` aggregates enabled sources (including the removable built-in demo source) and merges their guides into one `EpgIndex`.
 - **Content identity:** an item key is a hash of the normalized source ID plus the stream ID (Xtream) or tvg-id/URL (M3U), so sync never needs raw URLs.
 
 ## 7. Backend (NEXUS Cloud)

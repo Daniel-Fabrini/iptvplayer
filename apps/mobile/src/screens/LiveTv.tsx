@@ -1,57 +1,116 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatTimeOfDay, nowNext, type Channel } from '@nexus/core';
-import { AppBar, Chip, ChipRow, ChannelRow, SearchField, Skeleton, StateView } from '@nexus/ui';
+import { CATEGORY_LABELS, CATEGORY_ORDER, canonicalCategory, countBy, countryName, formatTimeOfDay, type CanonicalCategory, type Channel } from '@nexus/core';
+import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
-import { DemoBadge, useNow } from '../layout/common';
+import { health, useHealth } from '../state/health';
+import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
+import { VirtualList } from '../layout/VirtualList';
+import { useSources } from '../sources/useSources';
+import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 
-const ALL = 'All', FAVS = 'Favorites', RECENT = 'Recent';
+const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
+const ANY = '';
+const ROW_HEIGHT = 84;
+const ADULT_KEY = 'nexus.prefs.showAdult';
+
+type Filter = { kind: 'special'; value: string } | { kind: 'category'; value: CanonicalCategory } | { kind: 'group'; value: string };
+
+interface LiveChannel extends Channel { cat: CanonicalCategory }
 
 export function LiveTv() {
   const navigate = useNavigate();
   const channels = useChannels();
   const epg = useEpg();
   const lib = useLibrary();
+  const healthState = useHealth();
+  const { sources } = useSources();
   const now = useNow();
-  const [category, setCategory] = useState(ALL);
+  const [filter, setFilter] = useState<Filter>({ kind: 'special', value: ALL });
   const [query, setQuery] = useState('');
+  const [country, setCountry] = useState(ANY);
+  const [sourceId, setSourceId] = useState(ANY);
+  const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
+  const [showAdult, setShowAdult] = useState(() => localStorage.getItem(ADULT_KEY) === '1');
 
-  const categories = useMemo(() => [ALL, FAVS, RECENT, ...new Set((channels.data ?? []).map((c) => c.group))], [channels.data]);
+  const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
+  // Adult channels are hidden unless the user opts in.
+  const base = useMemo(() => all.filter((c) => (showAdult || c.cat !== 'adult')
+    && (!country || c.country === country) && (!sourceId || (c.sourceId ?? DEMO_SOURCE_ID) === sourceId)), [all, showAdult, country, sourceId]);
+
+  const categories = useMemo(() => {
+    const present = new Set(base.map((c) => c.cat));
+    return [...CATEGORY_ORDER, 'adult' as const].filter((k) => present.has(k));
+  }, [base]);
+  const groups = useMemo(() => countBy(base, (c) => c.group), [base]);
+  const countries = useMemo(() => countBy(all, (c) => c.country), [all]);
+  const enabledSources = (sources ?? []).filter((s) => s.enabled);
+  const demoOn = enabledSources.some((s) => s.id === DEMO_SOURCE_ID);
+  // With real sources enabled too, each fictional channel carries its own "Demo" tag.
+  const tagDemo = demoOn && enabledSources.length > 1;
 
   const visible = useMemo(() => {
-    const list = channels.data ?? [];
-    let out: Channel[];
-    if (category === FAVS) out = list.filter((c) => lib.favoriteChannels.includes(c.key));
-    else if (category === RECENT) out = lib.recentChannels.map((k) => list.find((c) => c.key === k)).filter((c): c is Channel => !!c);
-    else if (category === ALL) out = list;
-    else out = list.filter((c) => c.group === category);
+    let out: LiveChannel[];
+    if (filter.kind === 'special' && filter.value === FAVS) out = base.filter((c) => lib.favoriteChannels.includes(c.key));
+    else if (filter.kind === 'special' && filter.value === RECENT) {
+      const byKey = new Map(base.map((c) => [c.key, c]));
+      out = lib.recentChannels.map((k) => byKey.get(k)).filter((c): c is LiveChannel => !!c);
+    } else if (filter.kind === 'category') out = base.filter((c) => c.cat === filter.value);
+    else if (filter.kind === 'group') out = base.filter((c) => c.group === filter.value);
+    else out = base;
 
     const q = query.trim().toLowerCase();
     if (q) {
       out = out.filter((c) => {
-        const nn = epg.data ? nowNext(epg.data, c.epgId, now) : undefined;
+        const nn = epg.data?.nowNext(c.epgId, now);
         return [c.name, c.group, nn?.now?.title, String(c.number ?? '')].some((s) => s?.toLowerCase().includes(q));
       });
     }
     return out;
-  }, [channels.data, category, query, lib.favoriteChannels, lib.recentChannels, epg.data, now]);
+  }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now]);
+
+  const isSel = (f: Filter) => filter.kind === f.kind && filter.value === f.value;
+  const filtersActive = !!country || !!sourceId;
 
   const empty = () => {
     if (query) return <StateView kind="empty" title="No matches" message={`Nothing matches “${query}”.`} />;
-    if (category === FAVS) return <StateView kind="empty" title="No favourites yet" message="Tap the star next to a channel to keep it here." />;
-    if (category === RECENT) return <StateView kind="empty" title="Nothing watched yet" message="Channels you watch will appear here." />;
-    return <StateView kind="empty" title="No channels" />;
+    if (filter.kind === 'special' && filter.value === FAVS) return <StateView kind="empty" title="No favourites yet" message="Tap the star next to a channel to keep it here." />;
+    if (filter.kind === 'special' && filter.value === RECENT) return <StateView kind="empty" title="Nothing watched yet" message="Channels you watch will appear here." />;
+    if (all.length === 0) {
+      return <StateView kind="empty" title="No channels" message="Add an Xtream Codes account or an M3U playlist you are authorised to use."
+        action={<Button icon="plus" onClick={() => navigate('/sources/new')}>Add source</Button>} />;
+    }
+    return <StateView kind="empty" title="No channels" message="No channels match these filters." />;
   };
 
   return (
     <div className="screen">
       <div className="sticky-top">
-        <AppBar title={<h1 className="nx-title1">Live TV</h1>} trailing={<DemoBadge />} />
+        <AppBar title={<h1 className="nx-title1">Live TV</h1>} trailing={(
+          <div className="row live-actions">
+            {demoOn && <DemoBadge />}
+            <IconButton icon="filter" label="Filters" active={filtersActive} onClick={() => setSheet('filters')} />
+            <IconButton icon="server" label="Sources" onClick={() => navigate('/sources')} />
+          </div>
+        )} />
         <div className="pad"><SearchField placeholder="Search channels or programmes" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label="Search channels" /></div>
+        <AddPlaylistPrompt />
         <ChipRow label="Categories">
-          {categories.map((c) => <Chip key={c} selected={c === category} onClick={() => setCategory(c)}>{c}</Chip>)}
+          <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>All</Chip>
+          <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>Favorites</Chip>
+          <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>Recent</Chip>
+          {categories.map((c) => <Chip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })}>{CATEGORY_LABELS[c]}</Chip>)}
+          {groups.length > 1 && (
+            <Chip selected={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : `Groups (${groups.length})`}</Chip>
+          )}
         </ChipRow>
+        {(country || sourceId) && (
+          <p className="inline-note" role="status">
+            {[country && countryName(country), sourceId && enabledSources.find((s) => s.id === sourceId)?.name].filter(Boolean).join(' · ')}
+            {' · '}<button type="button" onClick={() => { setCountry(ANY); setSourceId(ANY); }}>Clear filters</button>
+          </p>
+        )}
         {epg.status === 'error' && <p className="inline-note" role="status">Programme guide unavailable. <button type="button" onClick={epg.retry}>Retry</button></p>}
       </div>
 
@@ -62,27 +121,60 @@ export function LiveTv() {
           {Array.from({ length: 8 }, (_, i) => <div key={i} className="list-skeleton__row"><Skeleton width={44} height={44} /><div><Skeleton width="60%" height={14} /><Skeleton width="85%" height={12} /></div></div>)}
         </div>
       ) : visible.length === 0 ? empty() : (
-        <div role="list" aria-label="Channels">
-          {visible.map((c) => {
-            const nn = epg.data ? nowNext(epg.data, c.epgId, now) : undefined;
+        <VirtualList
+          label="Channels" items={visible} rowHeight={ROW_HEIGHT} getKey={(c) => c.key}
+          render={(c) => {
+            const nn = epg.data?.nowNext(c.epgId, now);
             return (
-              <div role="listitem" key={c.key}>
-                <ChannelRow
-                  number={c.number} name={c.name} logo={c.logo}
-                  nowTitle={nn?.now?.title ?? (epg.status === 'loading' ? 'Loading guide…' : undefined)}
-                  timeRange={nn?.now ? `${formatTimeOfDay(nn.now.start)}–${formatTimeOfDay(nn.now.stop)}` : undefined}
-                  progress={nn?.now ? nn.progress : undefined}
-                  nextTitle={nn?.next ? `${formatTimeOfDay(nn.next.start)} ${nn.next.title}` : undefined}
-                  favorite={lib.favoriteChannels.includes(c.key)}
-                  active={lib.recentChannels[0] === c.key}
-                  onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
-                  onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
-                />
-              </div>
+              <ChannelRow
+                number={c.number} name={c.name} logo={c.logo}
+                nowTitle={nn?.now?.title ?? (epg.status === 'loading' ? 'Loading guide…' : undefined)}
+                timeRange={nn?.now ? `${formatTimeOfDay(nn.now.start)}–${formatTimeOfDay(nn.now.stop)}` : undefined}
+                progress={nn?.now ? nn.progress : undefined}
+                nextTitle={nn?.next ? `${formatTimeOfDay(nn.next.start)} ${nn.next.title}` : undefined}
+                favorite={lib.favoriteChannels.includes(c.key)}
+                active={lib.recentChannels[0] === c.key}
+                unavailable={health.isUnavailable(c.key, healthState, now)}
+                tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? 'Demo' : undefined}
+                onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
+                onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
+              />
             );
-          })}
-        </div>
+          }}
+        />
       )}
+
+      <Sheet open={sheet === 'groups'} title="Provider groups" onClose={() => setSheet(null)}>
+        <OptionList label="Provider groups" value={filter.kind === 'group' ? filter.value : ''}
+          options={groups.map((g) => ({ value: g.value, label: g.value, detail: String(g.count) }))}
+          onChange={(v) => { setFilter({ kind: 'group', value: v }); setSheet(null); }} />
+      </Sheet>
+
+      <Sheet open={sheet === 'filters'} title="Filters" onClose={() => setSheet(null)}>
+        <div className="settings">
+          {countries.length > 0 && (
+            <section className="stack-sm">
+              <h3 className="nx-overline">Country</h3>
+              <OptionList label="Country" value={country}
+                options={[{ value: ANY, label: 'All countries' }, ...countries.map((c) => ({ value: c.value, label: countryName(c.value), detail: String(c.count) }))]}
+                onChange={(v) => setCountry(v)} />
+            </section>
+          )}
+          {enabledSources.length > 1 && (
+            <section className="stack-sm">
+              <h3 className="nx-overline">Source</h3>
+              <OptionList label="Source" value={sourceId}
+                options={[{ value: ANY, label: 'All sources' }, ...enabledSources.map((s) => ({ value: s.id, label: s.name }))]}
+                onChange={(v) => setSourceId(v)} />
+            </section>
+          )}
+          <label className="row setting-row">
+            <span>Show adult channels</span>
+            <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { setShowAdult(v); try { localStorage.setItem(ADULT_KEY, v ? '1' : '0'); } catch { /* ignore */ } }} />
+          </label>
+          <Button variant="secondary" block onClick={() => setSheet(null)}>Done</Button>
+        </div>
+      </Sheet>
     </div>
   );
 }

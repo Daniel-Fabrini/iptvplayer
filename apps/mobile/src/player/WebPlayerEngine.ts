@@ -1,4 +1,5 @@
 import Hls, { type ErrorData, type HlsConfig, type MediaPlaylist } from 'hls.js';
+import type Mpegts from 'mpegts.js';
 import {
   DEFAULT_RECOVERY, INITIAL_SNAPSHOT, RecoveryPolicy, classifyHttpStatus, detectStreamKind,
   type PlaybackErrorKind, type PlayerEngine, type PlayerSnapshot, type QualityLevel, type Track,
@@ -19,9 +20,26 @@ export const BUFFER_CONFIG: Partial<HlsConfig> = {
 };
 
 type HlsCtor = typeof Hls;
+export type MpegtsModule = typeof Mpegts;
+
+/** Live MPEG-TS / FLV over MSE (Xtream "ts" output, many M3U providers). Low-latency live settings. */
+export const MPEGTS_CONFIG: Mpegts.Config = {
+  enableWorker: true,
+  enableStashBuffer: true,
+  stashInitialSize: 384 * 1024,
+  lazyLoad: false,
+  liveBufferLatencyChasing: true,
+  liveBufferLatencyMaxLatency: 8,
+  liveBufferLatencyMinRemain: 2,
+  autoCleanupSourceBuffer: true,
+  autoCleanupMaxBackwardDuration: 60,
+  autoCleanupMinBackwardDuration: 30,
+};
 
 export interface EngineDeps {
   Hls: HlsCtor;
+  /** Loaded on demand so HLS-only users never download it. */
+  loadMpegts: () => Promise<MpegtsModule>;
   /** Healthy playback time before the retry budget resets. */
   healthyAfterMs: number;
 }
@@ -47,6 +65,9 @@ const toSubtitleTrack = (t: MediaPlaylist, i: number): Track => ({
  */
 export class WebPlayerEngine implements PlayerEngine {
   private hls?: Hls;
+  private ts?: Mpegts.Player;
+  /** Increments on every (re)start so late async work for an old stream is ignored. */
+  private generation = 0;
   private snap: PlayerSnapshot = INITIAL_SNAPSHOT;
   private readonly listeners = new Set<() => void>();
   private readonly policy = new RecoveryPolicy();
@@ -58,8 +79,10 @@ export class WebPlayerEngine implements PlayerEngine {
   private readonly unbind: () => void;
 
   constructor(private readonly video: HTMLVideoElement, deps: Partial<EngineDeps> = {}) {
-    this.deps = { Hls, healthyAfterMs: 8000, ...deps };
-    this.unbind = this.bindVideo();
+    this.deps = { Hls, healthyAfterMs: 8000, loadMpegts: () => import('mpegts.js').then((m) => m.default), ...deps };
+    const unbindVideo = this.bindVideo();
+    const unbindNet = this.bindNetwork();
+    this.unbind = () => { unbindVideo(); unbindNet(); };
   }
 
   // ---------- public API ----------
@@ -122,6 +145,7 @@ export class WebPlayerEngine implements PlayerEngine {
   };
 
   destroy(): void {
+    this.generation++;
     this.clearTimers();
     this.teardownHls();
     this.unbind();
@@ -145,13 +169,19 @@ export class WebPlayerEngine implements PlayerEngine {
   private teardownHls() {
     this.hls?.destroy();
     this.hls = undefined;
+    if (this.ts) {
+      const p = this.ts;
+      this.ts = undefined;
+      try { p.pause(); p.unload(); p.detachMediaElement(); p.destroy(); } catch { /* already torn down */ }
+    }
   }
 
   private start() {
+    this.generation++;
     this.clearTimers();
     this.teardownHls();
     this.update({
-      ...INITIAL_SNAPSHOT, status: 'loading', isLive: !!this.opts.live,
+      ...INITIAL_SNAPSHOT, status: 'loading', isLive: !!this.opts.live, offline: this.snap.offline,
       currentTime: this.opts.startAt ?? 0,
     });
 
@@ -162,9 +192,10 @@ export class WebPlayerEngine implements PlayerEngine {
     if ((kind === 'hls' || kind === 'unknown') && H.isSupported()) return this.startHls();
     if (kind === 'hls' && nativeHls) return this.startNative();
     if (kind === 'progressive') return this.startNative();
-    if (kind === 'mpegts' || kind === 'flv' || kind === 'dash') {
-      // Planned for the Web Player: mpegts.js / dash.js engines (see docs/architecture.md).
-      return this.fail('unsupported', `This prototype plays HLS and progressive streams. ${kind.toUpperCase()} support is planned.`);
+    if (kind === 'mpegts' || kind === 'flv') return void this.startMpegts(kind);
+    if (kind === 'dash') {
+      // Planned: dash.js engine (Phase 2B).
+      return this.fail('unsupported', 'This player supports HLS, MPEG-TS, FLV and progressive streams. DASH support is planned.');
     }
     this.startNative();
   }
@@ -199,6 +230,36 @@ export class WebPlayerEngine implements PlayerEngine {
 
     hls.loadSource(this.url);
     hls.attachMedia(this.video);
+  }
+
+  private async startMpegts(kind: 'mpegts' | 'flv') {
+    const gen = ++this.generation;
+    let M: MpegtsModule;
+    try {
+      M = await this.deps.loadMpegts();
+    } catch {
+      if (gen === this.generation) this.recover('network', 'mpegts.js could not be loaded');
+      return;
+    }
+    if (gen !== this.generation) return; // a newer load() won
+    // mpegts.js logs request URLs (which embed provider credentials) to the console: keep it silent.
+    M.LoggingControl?.applyConfig({ enableAll: false, enableDebug: false, enableVerbose: false, enableInfo: false, enableWarn: false, enableError: false });
+    if (!M.isSupported() || !M.getFeatureList().mseLivePlayback) {
+      return this.fail('unsupported', 'This browser cannot play MPEG-TS streams (Media Source Extensions unavailable). On iPhone, choose HLS (m3u8) output for this source.');
+    }
+    const player = M.createPlayer({ type: kind, isLive: this.opts.live ?? true, url: this.url }, MPEGTS_CONFIG);
+    this.ts = player;
+    player.on(M.Events.ERROR, (type: string, detail: string, info?: { code?: number; msg?: string }) => {
+      if (this.ts !== player) return;
+      let errKind: PlaybackErrorKind = 'unknown';
+      if (type === M.ErrorTypes.NETWORK_ERROR) errKind = detail === M.ErrorDetails.NETWORK_STATUS_CODE_INVALID ? classifyHttpStatus(info?.code) : 'network';
+      else if (type === M.ErrorTypes.MEDIA_ERROR) errKind = detail === M.ErrorDetails.MEDIA_CODEC_UNSUPPORTED || detail === M.ErrorDetails.MEDIA_FORMAT_UNSUPPORTED ? 'unsupported' : 'network';
+      // mpegts.js has no in-place media recovery: media errors restart the stream through the retry path.
+      this.recover(errKind === 'media' ? 'network' : errKind, `${detail}${info?.msg ? `: ${info.msg}` : ''}`);
+    });
+    player.attachMediaElement(this.video);
+    player.load();
+    void this.play();
   }
 
   private startNative() {
@@ -253,7 +314,27 @@ export class WebPlayerEngine implements PlayerEngine {
       'not-found': 'The stream was not found at the source (404).',
       unknown: 'Playback failed unexpectedly.',
     }[kind];
-    this.update({ status: 'error', retry: undefined, error: { kind, message: kind === 'unsupported' && detail.includes('planned') ? detail : message } });
+    this.update({ status: 'error', retry: undefined, error: { kind, message: kind === 'unsupported' && /planned|browser/.test(detail) ? detail : message } });
+  }
+
+  /**
+   * Network loss: hls.js keeps retrying quietly, so the UI would show a bare spinner. Report it,
+   * and resume as soon as the connection returns instead of waiting for the next backoff step.
+   */
+  private bindNetwork(): () => void {
+    if (typeof window === 'undefined') return () => {};
+    const offline = () => this.update({ offline: true });
+    const online = () => {
+      this.update({ offline: false });
+      if (!this.url) return;
+      if (this.snap.status === 'error' && this.snap.error?.kind === 'network') return this.retry();
+      if (this.snap.status === 'recovering' && this.snap.retry) { this.clearTimers(); return this.restartKeepingBudget(); }
+      this.hls?.startLoad();
+    };
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', online);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) this.snap = { ...this.snap, offline: true };
+    return () => { window.removeEventListener('offline', offline); window.removeEventListener('online', online); };
   }
 
   private bindVideo(): () => void {
@@ -276,7 +357,7 @@ export class WebPlayerEngine implements PlayerEngine {
         this.update({ currentTime: v.currentTime, bufferedAhead: ahead });
       }],
       ['error', () => {
-        if (this.hls) return; // hls.js reports its own errors
+        if (this.hls || this.ts) return; // hls.js / mpegts.js report their own errors
         const code = v.error?.code;
         const kind: PlaybackErrorKind = code === 2 ? 'network' : code === 3 ? 'media' : code === 4 ? 'unsupported' : 'unknown';
         this.recover(kind, v.error?.message || 'media element error');

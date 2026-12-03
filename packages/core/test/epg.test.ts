@@ -33,3 +33,31 @@ describe('XMLTV', () => {
     expect(nowNext(list, 'aurora.news', Date.UTC(2026, 11, 2, 17, 0)).next?.title).toBe('Evening & Night');
   });
 });
+
+describe('XMLTV conformance (cases from the XMLTV project test data)', () => {
+  it('infers a missing stop from the next programme on the same channel', () => {
+    const xml = `<tv>
+      <programme start="20030216000000" channel="0"><title>A</title></programme>
+      <programme start="20030216003000" stop="20030216003000" channel="0"><title>B (zero length)</title></programme>
+      <programme start="20030216010000" channel="0"><title>Last, no stop</title></programme>
+      <programme start="20030216000000" stop="20030216001000" channel="1"><title>Other channel</title></programme>
+    </tv>`;
+    const p = parseXmltv(xml);
+    expect(p.map((x) => x.title).sort()).toEqual(['A', 'Other channel']);
+    const a = p.find((x) => x.title === 'A')!;
+    expect(a.stop - a.start).toBe(30 * 60_000);
+  });
+
+  it('accepts time-zone names allowed by XMLTV', () => {
+    expect(parseXmltvTime('20010829000500 BST')).toBe(Date.UTC(2001, 7, 28, 23, 5));
+    expect(parseXmltvTime('20010829000500 UTC')).toBe(Date.UTC(2001, 7, 29, 0, 5));
+    expect(Number.isNaN(parseXmltvTime('20010829000500 XYZ'))).toBe(true);
+  });
+
+  it('applies the time window after inferring stops', () => {
+    const xml = `<tv><programme start="20030216000000" channel="0"><title>A</title></programme>
+      <programme start="20030216020000" stop="20030216030000" channel="0"><title>B</title></programme></tv>`;
+    const p = parseXmltv(xml, { from: Date.UTC(2003, 1, 16, 1), to: Date.UTC(2003, 1, 16, 1, 30) });
+    expect(p.map((x) => x.title)).toEqual(['A']);
+  });
+});

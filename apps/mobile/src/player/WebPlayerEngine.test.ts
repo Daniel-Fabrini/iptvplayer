@@ -110,10 +110,31 @@ describe('WebPlayerEngine', () => {
     expect(engine.getSnapshot().retry?.attempt).toBe(1);
   });
 
-  it('rejects formats the web prototype cannot play with a clear message', () => {
-    engine.load('http://example.test/live/1.ts');
+  it('rejects formats the web player cannot play yet with a clear message', () => {
+    engine.load('https://example.test/manifest.mpd');
     expect(engine.getSnapshot()).toMatchObject({ status: 'error', error: { kind: 'unsupported' } });
-    expect(engine.getSnapshot().error?.message).toMatch(/planned/);
+    expect(engine.getSnapshot().error?.message).toMatch(/DASH support is planned/);
+  });
+
+  it('reports network loss and resumes loading as soon as the connection returns', () => {
+    engine.load('https://example.test/live.m3u8', { live: true });
+    const hls = latest() as FakeHls & { startLoad?: () => void };
+    hls.startLoad = vi.fn();
+    window.dispatchEvent(new Event('offline'));
+    expect(engine.getSnapshot().offline).toBe(true);
+    window.dispatchEvent(new Event('online'));
+    expect(engine.getSnapshot().offline).toBe(false);
+    expect(hls.startLoad).toHaveBeenCalled();
+  });
+
+  it('restarts immediately (keeping the retry budget) when the network returns during backoff', () => {
+    engine.load('https://example.test/live.m3u8', { live: true });
+    latest().emit(Hls.Events.ERROR, fatal(Hls.ErrorTypes.NETWORK_ERROR));
+    expect(engine.getSnapshot().status).toBe('recovering');
+    const before = FakeHls.instances.length;
+    window.dispatchEvent(new Event('online'));
+    expect(FakeHls.instances.length).toBe(before + 1);
+    expect(engine.getSnapshot().status).toBe('loading');
   });
 
   it('tears down hls.js on destroy', () => {
@@ -121,5 +142,89 @@ describe('WebPlayerEngine', () => {
     const hls = latest();
     engine.destroy();
     expect(hls.destroyed).toBe(true);
+  });
+});
+
+class FakeTsPlayer {
+  handlers = new Map<string, (...a: unknown[]) => void>();
+  attachMediaElement = vi.fn();
+  load = vi.fn();
+  play = vi.fn();
+  pause = vi.fn();
+  unload = vi.fn();
+  detachMediaElement = vi.fn();
+  destroy = vi.fn();
+  constructor(readonly source: unknown, readonly config: unknown) {}
+  on(e: string, h: (...a: unknown[]) => void) { this.handlers.set(e, h); }
+  emit(e: string, ...a: unknown[]) { this.handlers.get(e)?.(...a); }
+}
+
+function fakeMpegts(mse = true) {
+  const players: FakeTsPlayer[] = [];
+  const mod = {
+    isSupported: () => mse,
+    getFeatureList: () => ({ mseLivePlayback: mse }),
+    createPlayer: (src: unknown, cfg: unknown) => { const p = new FakeTsPlayer(src, cfg); players.push(p); return p; },
+    Events: { ERROR: 'error' },
+    ErrorTypes: { NETWORK_ERROR: 'NetworkError', MEDIA_ERROR: 'MediaError', OTHER_ERROR: 'OtherError' },
+    ErrorDetails: { NETWORK_STATUS_CODE_INVALID: 'HttpStatusCodeInvalid', NETWORK_EXCEPTION: 'Exception', MEDIA_CODEC_UNSUPPORTED: 'CodecUnsupported', MEDIA_FORMAT_UNSUPPORTED: 'FormatUnsupported' },
+  };
+  return { players, load: vi.fn(async () => mod as never) };
+}
+
+describe('WebPlayerEngine — MPEG-TS (mpegts.js)', () => {
+  let video: HTMLVideoElement;
+  beforeEach(() => { vi.useFakeTimers(); video = document.createElement('video'); });
+  afterEach(() => vi.useRealTimers());
+
+  it('plays live .ts streams through mpegts.js, loaded on demand', async () => {
+    const ts = fakeMpegts();
+    const engine = new WebPlayerEngine(video, { Hls: FakeHls as unknown as typeof Hls, loadMpegts: ts.load });
+    engine.load('http://provider.test/live/u/p/1003.ts', { live: true });
+    await vi.waitFor(() => expect(ts.players).toHaveLength(1));
+    const p = ts.players[0]!;
+    expect(p.source).toEqual({ type: 'mpegts', isLive: true, url: 'http://provider.test/live/u/p/1003.ts' });
+    expect(p.config).toMatchObject({ liveBufferLatencyChasing: true });
+    expect(p.attachMediaElement).toHaveBeenCalledWith(video);
+    expect(p.load).toHaveBeenCalled();
+    engine.destroy();
+    expect(p.destroy).toHaveBeenCalled();
+  });
+
+  it('retries network errors with backoff and stops on 404', async () => {
+    const ts = fakeMpegts();
+    const engine = new WebPlayerEngine(video, { Hls: FakeHls as unknown as typeof Hls, loadMpegts: ts.load });
+    engine.load('http://provider.test/live/1.ts', { live: true });
+    await vi.waitFor(() => expect(ts.players).toHaveLength(1));
+    ts.players[0]!.emit('error', 'NetworkError', 'Exception', { msg: 'reset' });
+    expect(engine.getSnapshot()).toMatchObject({ status: 'recovering', retry: { attempt: 1 } });
+    expect(ts.players[0]!.destroy).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(engine.getSnapshot().retry!.inMs);
+    await vi.waitFor(() => expect(ts.players).toHaveLength(2));
+    ts.players[1]!.emit('error', 'NetworkError', 'HttpStatusCodeInvalid', { code: 404 });
+    expect(engine.getSnapshot()).toMatchObject({ status: 'error', error: { kind: 'not-found' } });
+    engine.destroy();
+  });
+
+  it('explains when the browser has no MSE (e.g. iPhone Safari)', async () => {
+    const ts = fakeMpegts(false);
+    const engine = new WebPlayerEngine(video, { Hls: FakeHls as unknown as typeof Hls, loadMpegts: ts.load });
+    engine.load('http://provider.test/live/1.ts', { live: true });
+    await vi.waitFor(() => expect(engine.getSnapshot().status).toBe('error'));
+    expect(engine.getSnapshot().error?.message).toMatch(/HLS \(m3u8\)/);
+    engine.destroy();
+  });
+
+  it('ignores a slow module load when the user already zapped to another channel', async () => {
+    const ts = fakeMpegts();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const engine = new WebPlayerEngine(video, { Hls: FakeHls as unknown as typeof Hls, loadMpegts: () => gate.then(() => ts.load()) });
+    engine.load('http://provider.test/live/1.ts', { live: true });
+    engine.load('https://example.test/master.m3u8', { live: true });
+    release();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(ts.players).toHaveLength(0);
+    engine.destroy();
   });
 });

@@ -1,5 +1,9 @@
+import type { Channel, Episode, MediaItem } from './types';
+import { decodePayload } from './bytes';
+import { fetchBytes, SourceError, type FetchOptions } from './net';
+
 /**
- * Xtream Codes-compatible API helpers (URL builders + response types).
+ * Xtream Codes-compatible API client, URL builders and response types.
  * NEXUS only talks to servers the user configures; credentials stay on the device.
  */
 export interface XtreamCredentials {
@@ -54,22 +58,34 @@ export function xtreamEpisodeUrl(c: XtreamCredentials, episodeId: number | strin
 
 export interface XtreamUserInfo {
   username: string;
+  auth?: number | string;
   status: string;
   exp_date: string | null;
   is_trial: string;
   active_cons: string;
   max_connections: string;
   allowed_output_formats: string[];
+  message?: string;
+}
+
+export interface XtreamServerInfo {
+  url?: string;
+  port?: string;
+  https_port?: string;
+  server_protocol?: string;
+  timezone?: string;
+  time_now?: string;
 }
 
 export interface XtreamLiveStream {
-  num: number;
+  num: number | string;
   name: string;
-  stream_id: number;
-  stream_icon: string;
-  epg_channel_id: string | null;
-  category_id: string;
-  tv_archive: number;
+  stream_id: number | string;
+  stream_icon?: string | null;
+  epg_channel_id?: string | null;
+  category_id?: string | number | null;
+  tv_archive?: number | string;
+  tv_archive_duration?: number | string;
 }
 
 export interface XtreamCategory {
@@ -87,4 +103,268 @@ export function decodeXtreamEpgField(value: string): string {
   } catch {
     return value;
   }
+}
+
+export interface XtreamAccount {
+  username: string;
+  status: string;
+  /** Epoch ms, or undefined for unlimited. */
+  expiresAt?: number;
+  isTrial: boolean;
+  activeConnections: number;
+  maxConnections: number;
+  outputFormats: string[];
+  /** Free-text notice from the provider (shown verbatim, e.g. a simulated-account warning). */
+  message?: string;
+}
+
+export interface XtreamShortEpgEntry {
+  title: string;
+  description: string;
+  start: number;
+  stop: number;
+}
+
+/**
+ * Minimal, defensive Xtream Codes client. Providers differ in field types (numbers vs strings),
+ * so every response is validated and coerced.
+ */
+export class XtreamClient {
+  constructor(private readonly creds: XtreamCredentials, private readonly opts: FetchOptions = {}) {}
+
+  private async getJson<T>(action?: XtreamAction, params?: Record<string, string | number>): Promise<T> {
+    const text = await decodePayload(await fetchBytes(xtreamApiUrl(this.creds, action, params), this.opts));
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new SourceError('invalid', 'The server did not return an Xtream Codes API response. Check the server address.');
+    }
+  }
+
+  /** Validates credentials and returns the account state. Throws SourceError('auth' | 'expired'). */
+  async login(): Promise<XtreamAccount> {
+    const r = await this.getJson<{ user_info?: XtreamUserInfo; server_info?: XtreamServerInfo } | unknown[]>();
+    if (Array.isArray(r) || !r || typeof r !== 'object' || !('user_info' in r) || !r.user_info) {
+      throw new SourceError('auth', 'The username or password was not accepted.');
+    }
+    const u = r.user_info;
+    if (String(u.auth ?? '1') === '0') throw new SourceError('auth', 'The username or password was not accepted.');
+    const exp = u.exp_date ? Number(u.exp_date) * 1000 : undefined;
+    const status = String(u.status ?? 'Active');
+    if (status.toLowerCase() !== 'active') throw new SourceError('expired', `The provider reports this account as "${status}".`);
+    if (exp && exp < Date.now()) throw new SourceError('expired', 'This provider account has expired.');
+    return {
+      username: u.username,
+      status,
+      expiresAt: exp,
+      isTrial: String(u.is_trial) === '1',
+      activeConnections: Number(u.active_cons) || 0,
+      maxConnections: Number(u.max_connections) || 0,
+      outputFormats: Array.isArray(u.allowed_output_formats) ? u.allowed_output_formats : [],
+      message: typeof u.message === 'string' && u.message.trim() ? u.message.trim().slice(0, 200) : undefined,
+    };
+  }
+
+  async liveCategories(): Promise<XtreamCategory[]> {
+    const r = await this.getJson<unknown>('get_live_categories');
+    return Array.isArray(r) ? (r as XtreamCategory[]) : [];
+  }
+
+  async liveStreams(): Promise<XtreamLiveStream[]> {
+    const r = await this.getJson<unknown>('get_live_streams');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the live channel list.');
+    return r as XtreamLiveStream[];
+  }
+
+  /** Now/next fallback when no XMLTV guide is available (titles are base64 on most servers). */
+  async shortEpg(streamId: number | string, limit = 2): Promise<XtreamShortEpgEntry[]> {
+    const r = await this.getJson<{ epg_listings?: { title: string; description: string; start_timestamp: string; stop_timestamp: string }[] }>('get_short_epg', { stream_id: streamId, limit });
+    return (r.epg_listings ?? []).map((e) => ({
+      title: decodeXtreamEpgField(e.title),
+      description: decodeXtreamEpgField(e.description ?? ''),
+      start: Number(e.start_timestamp) * 1000,
+      stop: Number(e.stop_timestamp) * 1000,
+    }));
+  }
+
+  async vodCategories(): Promise<XtreamCategory[]> {
+    const r = await this.getJson<unknown>('get_vod_categories');
+    return Array.isArray(r) ? (r as XtreamCategory[]) : [];
+  }
+
+  async vodStreams(): Promise<XtreamVodStream[]> {
+    const r = await this.getJson<unknown>('get_vod_streams');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the movie list.');
+    return r as XtreamVodStream[];
+  }
+
+  async seriesCategories(): Promise<XtreamCategory[]> {
+    const r = await this.getJson<unknown>('get_series_categories');
+    return Array.isArray(r) ? (r as XtreamCategory[]) : [];
+  }
+
+  async series(): Promise<XtreamSeries[]> {
+    const r = await this.getJson<unknown>('get_series');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the series list.');
+    return r as XtreamSeries[];
+  }
+
+  /** Episodes of one series (fetched on demand when a series is opened). */
+  async seriesInfo(seriesId: number | string): Promise<XtreamSeriesInfo> {
+    const r = await this.getJson<XtreamSeriesInfo>('get_series_info', { series_id: seriesId });
+    if (!r || typeof r !== 'object') throw new SourceError('invalid', 'Unexpected response for the series details.');
+    return r;
+  }
+
+  /** Movies and series as NEXUS media items (series episodes are loaded later with seriesInfo). */
+  async catalogue(): Promise<MediaItem[]> {
+    const [vc, vs, sc, ss] = await Promise.all([this.vodCategories(), this.vodStreams(), this.seriesCategories(), this.series()]);
+    return [...xtreamVodToMedia(this.creds, vs, vc), ...xtreamSeriesToMedia(ss, sc)];
+  }
+
+  /** Imports live channels. Prefers HLS output when the account allows it (playable on every platform). */
+  async liveChannels(account?: XtreamAccount): Promise<Channel[]> {
+    const [cats, streams] = await Promise.all([this.liveCategories(), this.liveStreams()]);
+    const ext = !account || account.outputFormats.length === 0 || account.outputFormats.includes('m3u8') ? 'm3u8' : 'ts';
+    return xtreamStreamsToChannels(this.creds, streams, cats, ext);
+  }
+}
+
+export function xtreamStreamsToChannels(
+  creds: XtreamCredentials, streams: readonly XtreamLiveStream[], categories: readonly XtreamCategory[], ext: 'm3u8' | 'ts' = 'm3u8',
+): Channel[] {
+  const catName = new Map(categories.map((c) => [String(c.category_id), c.category_name]));
+  return streams
+    .filter((s) => s && s.stream_id !== undefined && s.name)
+    .map((s) => {
+      const num = Number(s.num);
+      return {
+        key: `xt:${s.stream_id}`,
+        epgId: s.epg_channel_id ?? '',
+        name: String(s.name).trim(),
+        number: Number.isFinite(num) && num > 0 ? num : undefined,
+        logo: s.stream_icon || undefined,
+        group: catName.get(String(s.category_id)) ?? 'Uncategorized',
+        url: xtreamLiveUrl(creds, s.stream_id, ext),
+        attrs: { 'xtream-stream-id': String(s.stream_id), ...(Number(s.tv_archive) ? { catchup: 'xc', 'catchup-days': String(s.tv_archive_duration ?? '') } : {}) },
+      };
+    });
+}
+
+export interface XtreamVodStream {
+  stream_id: number | string;
+  name: string;
+  stream_icon?: string;
+  category_id?: string | number;
+  container_extension?: string;
+  rating?: string | number;
+  added?: string;
+  year?: string | number;
+  genre?: string;
+  plot?: string;
+}
+
+export interface XtreamSeries {
+  series_id: number | string;
+  name: string;
+  cover?: string;
+  category_id?: string | number;
+  plot?: string;
+  genre?: string;
+  releaseDate?: string;
+  release_date?: string;
+  rating?: string | number;
+  cast?: string;
+}
+
+export interface XtreamEpisode {
+  id: number | string;
+  episode_num: number | string;
+  title?: string;
+  container_extension?: string;
+  season?: number | string;
+  info?: { duration_secs?: number | string; plot?: string };
+}
+
+export interface XtreamSeriesInfo {
+  info?: { name?: string; plot?: string };
+  episodes?: Record<string, XtreamEpisode[]> | XtreamEpisode[][];
+}
+
+/** "Movie Title (2019)" / year field / release date → year, or 0 when unknown. */
+export function extractYear(...candidates: (string | number | undefined)[]): number {
+  for (const c of candidates) {
+    const m = String(c ?? '').match(/\b(19\d{2}|20\d{2})\b/);
+    if (m) return Number(m[1]);
+  }
+  return 0;
+}
+
+const SAFE_EXT = /^[a-z0-9]{2,5}$/i;
+const genresOf = (genre: string | undefined, category: string | undefined) =>
+  [...new Set([...(genre ?? '').split(/[,/|]/), category ?? ''].map((g) => g.trim()).filter(Boolean))];
+const ratingOf = (r: string | number | undefined) => {
+  const n = Number(r);
+  return Number.isFinite(n) && n > 0 ? `★ ${n.toFixed(1)}` : undefined;
+};
+
+export function xtreamVodToMedia(creds: XtreamCredentials, streams: readonly XtreamVodStream[], categories: readonly XtreamCategory[]): MediaItem[] {
+  const catName = new Map(categories.map((c) => [String(c.category_id), c.category_name]));
+  return streams
+    .filter((s) => s && s.stream_id !== undefined && s.name)
+    .map((s) => {
+      const ext = s.container_extension && SAFE_EXT.test(s.container_extension) ? s.container_extension : 'mp4';
+      return {
+        id: `xtvod:${s.stream_id}`,
+        kind: 'movie' as const,
+        title: String(s.name).replace(/\s*\((19|20)\d{2}\)\s*$/, '').trim(),
+        year: extractYear(s.year, s.name),
+        genres: genresOf(s.genre, catName.get(String(s.category_id))),
+        synopsis: s.plot?.trim() ?? '',
+        rating: ratingOf(s.rating),
+        poster: s.stream_icon || undefined,
+        url: xtreamMovieUrl(creds, s.stream_id, ext),
+      };
+    });
+}
+
+export function xtreamSeriesToMedia(series: readonly XtreamSeries[], categories: readonly XtreamCategory[]): MediaItem[] {
+  const catName = new Map(categories.map((c) => [String(c.category_id), c.category_name]));
+  return series
+    .filter((s) => s && s.series_id !== undefined && s.name)
+    .map((s) => ({
+      id: `xtseries:${s.series_id}`,
+      kind: 'series' as const,
+      title: String(s.name).trim(),
+      year: extractYear(s.releaseDate, s.release_date, s.name),
+      genres: genresOf(s.genre, catName.get(String(s.category_id))),
+      synopsis: s.plot?.trim() ?? '',
+      rating: ratingOf(s.rating),
+      poster: s.cover || undefined,
+      credits: s.cast?.trim() || undefined,
+    }));
+}
+
+/** Flattens get_series_info episodes (object keyed by season, or array of seasons) into NEXUS episodes. */
+export function xtreamEpisodes(creds: XtreamCredentials, info: XtreamSeriesInfo): Episode[] {
+  const groups = info.episodes ? Object.entries(info.episodes as Record<string, XtreamEpisode[]>) : [];
+  const out: Episode[] = [];
+  for (const [seasonKey, list] of groups) {
+    if (!Array.isArray(list)) continue;
+    for (const e of list) {
+      if (!e || e.id === undefined) continue;
+      const ext = e.container_extension && SAFE_EXT.test(e.container_extension) ? e.container_extension : 'mp4';
+      const season = Number(e.season ?? seasonKey) || 1;
+      const episode = Number(e.episode_num) || out.filter((x) => x.season === season).length + 1;
+      out.push({
+        id: `xtep:${e.id}`,
+        season,
+        episode,
+        title: e.title?.trim() || `Episode ${episode}`,
+        durationSec: Number(e.info?.duration_secs) || 0,
+        url: xtreamEpisodeUrl(creds, e.id, ext),
+      });
+    }
+  }
+  return out.sort((a, b) => a.season - b.season || a.episode - b.episode);
 }

@@ -1,5 +1,7 @@
 # Feature status: implemented vs. mockup
 
+_Updated for Sprint 2A (Live TV and sources)._
+
 The brief requires a clear line between what works and what is only shown. This table is the reference, and the app marks the same things in its UI:
 - `DEMO DATA` badges on screens backed by demonstration data.
 - `MOCKUP` badges on features that only show a UI.
@@ -11,7 +13,7 @@ The brief requires a clear line between what works and what is only shown. This 
 - 📐 **Designed:** architecture or spec only.
 - ⬜ **Not started.**
 
-## Sprint 1 prototype (`apps/mobile`)
+## Web app / prototype (`apps/mobile`)
 
 | Area | Feature | Status | Notes |
 |---|---|---|---|
@@ -22,8 +24,11 @@ The brief requires a clear line between what works and what is only shown. This 
 | Home | My List (favourite media) | ✅ | Local |
 | Home | NEXUS AI search bar | 🎨 | Opens an explanatory sheet (Phase 9) |
 | Home | Premium trial banner, account button | 🎨 | Opens an explanatory sheet (Phase 3) |
-| Live TV | Channel list, categories, search (name, number, current programme) | ✅ | |
-| Live TV | EPG now/next with progress | 🟡 | Generated demo guide; XMLTV parser is in `@nexus/core` |
+| Live TV | Channel list, categories, search (name, number, current programme) | ✅ | Virtualised: tested with 3,000 channels from the mock provider |
+| Live TV | EPG now/next with progress | ✅ | Indexed guide (`EpgIndex`, binary search) from XMLTV or the demo guide |
+| Live TV | Canonical categories + provider groups | ✅ | Multilingual keyword mapping (`organize.ts`); adult hidden unless enabled |
+| Live TV | Country and source filters | ✅ | Country from `tvg-country`, group/name prefixes, `tvg-id` TLD, or set per source |
+| Live TV | Unavailable-stream marker | ✅ | Channel health store: failures in the last 12 h |
 | Live TV | Favourites, Recently watched | ✅ | Local; cloud sync is Phase 8 |
 | Live TV | Loading / empty / error states | ✅ | |
 | Cinema | Movies / Series, genres, My List filter, search | ✅ | Demo catalogue |
@@ -37,16 +42,30 @@ The brief requires a clear line between what works and what is only shown. This 
 | Player | Buffer management | ✅ | `BUFFER_CONFIG` in `WebPlayerEngine.ts`; buffer shown in the HUD |
 | Player | Live: channel zapping, go-to-live, EPG overlay | ✅ | Arrow keys / buttons |
 | Player | Keyboard shortcuts, fullscreen, landscape | 🟡 | |
-| Player | MPEG-TS, DASH, FLV on web | ⬜ | Clear "planned" error today; mpegts.js / dash.js planned |
-| Sources | Add M3U / Xtream sources in the UI | ⬜ | Parsers implemented and tested in `@nexus/core`; UI planned for Phase 2 |
+| Player | MPEG-TS and FLV streams on web | ✅ | mpegts.js (lazy-loaded). Real TS decoding validated; continuous live TS from a real provider **not yet validated**. Needs MSE: not on iPhone Safari |
+| Player | Network-loss notice and immediate resume | ✅ | Validated with a real live stream |
+| Player | DASH on web | ⬜ | Clear "planned" message; dash.js in Sprint 2B |
+| Player | Numeric channel entry, last channel, channel list | ✅ | Keys 0–9 / Backspace / Enter; buttons on touch |
+| Sources | Xtream Codes: login, account status/expiry, categories, live channels | ✅ | `XtreamClient`; HLS output preferred when allowed |
+| Sources | M3U link, M3U file, M3U paste | ✅ | |
+| Sources | XMLTV guide: playlist `url-tvg`, Xtream `xmltv.php` or custom URL; `.gz`; id + name matching | ✅ | Parsed on a Web Worker; window −2 h…+36 h kept on device |
+| Sources | Status, last sync, channel count, countries, account | ✅ | |
+| Sources | Authorisation: *not verified* / *declared by you* / *rights verified* | ✅ | A declaration is never shown as verified; only the bundled demo is "verified" (documented test streams) |
+| Sources | Encrypted at rest (credentials and channel lists) | ✅ | AES-GCM, non-extractable WebCrypto key in IndexedDB |
+| Sources | Scheduled background refresh | ⬜ | Manual "Sync now" today; scheduled refresh in a later sprint |
+| Sources | Direct provider access from the browser | 🟡 | Only when the provider allows CORS; otherwise import the file or use the native apps |
+
+**Validation against real sources:** see [`validation/sprint-2a-validation.md`](validation/sprint-2a-validation.md). Xtream and M3U-URL import against a real authorised provider, Safari and Firefox are **not yet validated**.
 
 ## Platform-wide features from the brief
 
 | Feature | Status | Where |
 |---|---|---|
 | M3U parsing | ✅ | `packages/core/src/m3u.ts` |
-| Xtream Codes URLs and types | ✅ | `packages/core/src/xtream.ts` (no network client yet) |
-| XMLTV EPG parsing, now/next | ✅ | `packages/core/src/epg.ts` |
+| Xtream Codes client | ✅ | `packages/core/src/xtream.ts` |
+| XMLTV EPG parsing, channel matching, indexed now/next | ✅ | `packages/core/src/epg.ts` |
+| Country / category organisation | ✅ | `packages/core/src/organize.ts`, `channels.ts` |
+| Source contract (`SourceRecord`) | ✅ | `packages/core/src/sources.ts`; web implementation in `apps/mobile/src/sources` |
 | Design tokens: CSS, TS, Kotlin, Swift | ✅ | `packages/design-tokens` |
 | Android / Android TV / Google TV / Fire TV apps | 📐 | `docs/architecture.md` §3, roadmap Phases 2 and 4 |
 | iPhone / iPad / Apple TV apps | 📐 | Roadmap Phases 5 and 6 |
@@ -57,6 +76,15 @@ The brief requires a clear line between what works and what is only shown. This 
 | NEXUS AI | 📐 / 🎨 | `docs/architecture.md` (NEXUS AI), Phase 9 |
 | NEXUS DVR | 📐 | `docs/architecture.md` (NEXUS DVR), Phase 10; no universal-recording promise |
 
+## Demo and simulated data — how to recognise it
+
+| Data | Where | How it is labelled |
+|---|---|---|
+| NEXUS Demo source | Built in, removable | Source "NEXUS Demo (fictional)"; `DEMO DATA` badge in Live TV; `DEMO` tag on each demo channel when real sources are also shown; "Demo stream: …" credit in the player (only for demo items) |
+| Fictional channels and programmes | Demo source | Described as fictional in the source details |
+| Mock provider | `scripts/mock-provider.mjs`, local only | "Mock" in every channel name, "[Mock]" programme titles, account notice "SIMULATED ACCOUNT… Not a real provider or subscription" |
+| Demo accounts | Mock provider only (`mock` / `mock`) | Never presented as a real subscription; no real provider account is used or bundled |
+
 ## Demo content policy
 
 - Every channel, film, series and programme name is **fictional**.
@@ -66,3 +94,16 @@ The brief requires a clear line between what works and what is only shown. This 
 - Each stream's credit is shown in the player and in the detail sheet.
 - No third-party artwork is bundled.
 - NEXUS ships no content. Users add sources they are authorised to use.
+
+## Autonomous mission (2026-12-03)
+
+| Feature | Status |
+|---|---|
+| Android APK (Kotlin shell, bundled UI, native Media3 player, native HTTP) | ✅ built and verified in CI · ⚠️ not run on a device or emulator |
+| Android player: HLS / DASH / MPEG-TS, ABR, quality, tracks, aspect, prev/next, reconnect, offline, PiP | 🧪 implemented; logic unit-tested; playback not device-tested |
+| Cinema from Xtream VOD/series (encrypted, on-demand episodes) | ✅ tested against fixtures · ⚠️ no authorised real account yet |
+| Language detection, duplicate detection | ✅ core + tests · ⏳ UI pending |
+| Local suggestions (not AI) | ✅ core + tests · ⏳ UI pending |
+| Licensing state machine (3-day trial, €6.99 lifetime) | ✅ core + tests · ❌ no payment provider configured |
+| Sports | ✅ provider abstraction + labelled demo data · ⏳ UI pending · ❌ no licensed data API |
+| DVR, account sync | 📐 architecture only |

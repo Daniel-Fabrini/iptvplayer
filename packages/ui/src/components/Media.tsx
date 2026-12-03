@@ -21,13 +21,15 @@ export interface ArtworkProps {
   shape?: 'poster' | 'landscape' | 'square';
   showTitle?: boolean;
   className?: string;
+  /** Provider artwork; the generated NEXUS artwork stays underneath as placeholder and fallback. */
+  image?: string;
 }
 
 /**
  * Generated placeholder artwork. Real artwork comes from source metadata (tvg-logo, Xtream cover)
  * or licensed metadata providers — the demo deliberately ships no third-party images.
  */
-export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '' }: ArtworkProps) {
+export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image }: ArtworkProps) {
   const h = hashString(seed);
   const [a, b] = TONES[h % TONES.length]!;
   const angle = 120 + (h % 90);
@@ -36,6 +38,10 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
     <div className={`nx-art nx-art--${shape} nx-art--v${variant} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
       <span className="nx-art__geo" />
       {showTitle && <span className="nx-art__title">{title}</span>}
+      {image && /^https?:\/\//i.test(image) && (
+        <img className="nx-art__img" src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+          onError={(e) => { e.currentTarget.hidden = true; }} />
+      )}
     </div>
   );
 }
@@ -48,13 +54,14 @@ export interface PosterCardProps {
   shape?: 'poster' | 'landscape';
   badge?: ReactNode;
   onSelect?: () => void;
+  image?: string;
 }
 
-export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect }: PosterCardProps) {
+export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image }: PosterCardProps) {
   return (
     <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={meta ? `${title}, ${meta}` : title}>
       <span className="nx-card__media">
-        <Artwork seed={id} title={title} shape={shape} />
+        <Artwork seed={id} title={title} shape={shape} image={image} />
         {badge && <span className="nx-card__badge">{badge}</span>}
         {progress !== undefined && progress > 0 && <ProgressBar value={progress} className="nx-card__progress" />}
       </span>
@@ -83,18 +90,22 @@ export interface ChannelRowProps {
   progress?: number;
   favorite?: boolean;
   active?: boolean;
+  /** The stream failed the last time it was played (channel health). */
+  unavailable?: boolean;
+  /** Short provenance tag, e.g. "Demo" for fictional channels shown next to real ones. */
+  tag?: string;
   onSelect?: () => void;
   onToggleFavorite?: () => void;
 }
 
-export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, onSelect, onToggleFavorite }: ChannelRowProps) {
+export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, unavailable, tag, onSelect, onToggleFavorite }: ChannelRowProps) {
   return (
-    <div className={`nx-channel${active ? ' is-active' : ''}`}>
-      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${nowTitle ? `, now: ${nowTitle}` : ''}`}>
+    <div className={`nx-channel${active ? ' is-active' : ''}${unavailable ? ' is-unavailable' : ''}`}>
+      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${tag ? ` (${tag})` : ''}${unavailable ? ', unavailable last time' : ''}${nowTitle ? `, now: ${nowTitle}` : ''}`}>
         {number !== undefined && <span className="nx-channel__num">{number}</span>}
         <ChannelLogo name={name} src={logo} />
         <span className="nx-channel__text">
-          <span className="nx-channel__name">{name}</span>
+          <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
           {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
           {progress !== undefined && <ProgressBar value={progress} className="nx-channel__progress" />}
           {nextTitle && <span className="nx-channel__next">Next: {nextTitle}</span>}

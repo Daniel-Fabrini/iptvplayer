@@ -1,4 +1,4 @@
-import { useEffect, useRef, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { Icon } from './Icon';
 
 export function SearchField({ onClear, ...rest }: InputHTMLAttributes<HTMLInputElement> & { onClear?: () => void }) {
@@ -49,5 +49,56 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
           className={o.value === value ? 'is-selected' : ''} onClick={() => onChange(o.value)}>{o.label}</button>
       ))}
     </div>
+  );
+}
+
+export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
+  label: string;
+  hint?: ReactNode;
+  error?: string;
+}
+
+/** Labelled text input with hint and inline error (form fields: sources, accounts). */
+export function TextField({ label, hint, error, className = '', ...rest }: TextFieldProps) {
+  const id = useId();
+  return (
+    <div className={`nx-field${error ? ' is-invalid' : ''} ${className}`}>
+      <label htmlFor={id} className="nx-field__label">{label}</label>
+      <input id={id} className="nx-field__input" aria-invalid={!!error || undefined}
+        aria-describedby={hint || error ? `${id}-d` : undefined} autoComplete="off" spellCheck={false} {...rest} />
+      {(error || hint) && <p id={`${id}-d`} className={error ? 'nx-field__error' : 'nx-field__hint'}>{error ?? hint}</p>}
+    </div>
+  );
+}
+
+export function TextArea({ label, hint, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: ReactNode }) {
+  const id = useId();
+  return (
+    <div className="nx-field">
+      <label htmlFor={id} className="nx-field__label">{label}</label>
+      <textarea id={id} className="nx-field__input nx-field__input--area" spellCheck={false} {...rest} />
+      {hint && <p className="nx-field__hint">{hint}</p>}
+    </div>
+  );
+}
+
+/** On/off switch (role="switch"). */
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled}
+      className={`nx-switch${checked ? ' is-on' : ''}`} onClick={() => onChange(!checked)}>
+      <span className="nx-switch__thumb" />
+    </button>
+  );
+}
+
+/** Checkbox with a multi-line label (consents, attestations). */
+export function CheckField({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+  return (
+    <label className={`nx-check${checked ? ' is-checked' : ''}`}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="nx-check__box" aria-hidden="true"><Icon name="check" size={16} /></span>
+      <span className="nx-check__label">{children}</span>
+    </label>
   );
 }

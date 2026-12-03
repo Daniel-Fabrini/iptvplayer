@@ -39,6 +39,8 @@ export interface PlayerSnapshot {
   activeQuality?: QualityLevel;
   error?: { kind: PlaybackErrorKind; message: string };
   retry?: { attempt: number; max: number; inMs: number };
+  /** The device has no network connection (playback continues from buffer, resumes when back). */
+  offline?: boolean;
 }
 
 export interface PlayerEngine {

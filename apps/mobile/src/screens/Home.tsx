@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { nowNext, formatDuration, type MediaItem } from '@nexus/core';
+import { formatDuration, type MediaItem } from '@nexus/core';
 import {
   AppBar, Badge, Button, Hero, IconButton, Monogram, PosterCard, Rail, SectionHeader, Skeleton, StateView, Wordmark, Icon,
 } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
-import { DemoBadge, MockupSheet, useNow } from '../layout/common';
+import { AddPlaylistPrompt, DemoBadge, MockupSheet, useNow } from '../layout/common';
 
 export const metaLine = (m: MediaItem) =>
   [m.year, m.genres.slice(0, 2).join(' · '), m.durationSec ? formatDuration(m.durationSec) : m.episodes ? `${new Set(m.episodes.map((e) => e.season)).size} season(s)` : '']
@@ -86,6 +86,7 @@ export function Home() {
       )}
 
       <div className="home-sections">
+        <AddPlaylistPrompt />
         <button type="button" className="ai-search" onClick={() => setSheet('ai')}>
           <Icon name="sparkle" size={20} />
           <span>Ask NEXUS AI — “a slow-burn thriller under two hours”</span>
@@ -123,7 +124,7 @@ export function Home() {
               {!channels.data
                 ? Array.from({ length: 3 }, (_, i) => <Skeleton key={i} width={240} height={135} />)
                 : recentFirst.slice(0, 8).map((c) => {
-                  const nn = epg.data ? nowNext(epg.data, c.epgId, now) : undefined;
+                  const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
                   return (
                     <div role="listitem" key={c.key}>
                       <PosterCard id={c.key} shape="landscape" title={c.name} meta={nn?.now?.title ?? c.group}

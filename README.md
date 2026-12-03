@@ -4,7 +4,7 @@ A premium, multiplatform IPTV and media player: Android, Android TV, Google TV, 
 
 NEXUS is a **player**. It ships no channels, films or series. Users add sources they are authorised to use.
 
-> **Status: Sprint 1.** This repository contains the architecture, the design-token system, a shared domain core, a React component library and a working **five-screen mobile prototype** (Splash, Home, Live TV, Cinema, Player). Native apps and the backend are designed but not yet built. [`docs/feature-status.md`](docs/feature-status.md) lists exactly what is implemented and what is a mockup.
+> **Status: Sprint 2A.** Live TV works with the user's own sources: Xtream Codes, M3U (link, file or paste) and XMLTV guides, organised by country and category, stored encrypted on the device. The web player plays HLS, MPEG-TS/FLV and progressive streams. Cinema, NEXUS AI, DVR, accounts and native apps are still demo, mockup or design only. [`docs/feature-status.md`](docs/feature-status.md) lists exactly what is implemented and what is not.
 
 ## Quick start
 
@@ -26,11 +26,19 @@ Open it on a phone, or in desktop Chrome with device emulation. On desktop it re
 | `http://localhost:5173/?fast=1` | No simulated latency |
 | `…/#/components` | Component library and token gallery |
 
+**Try your own sources:** Live TV → the server icon → **+**. A provider's server must allow browser access (CORS); if it doesn't, download the playlist and use **M3U file**.
+
+**Local mock provider** (fictional line-up that points at public test streams, for development and e2e tests):
+
+```sh
+npm run mock-provider -- --channels 3000   # SIMULATED provider. Xtream: server http://localhost:8787, user mock, password mock
+```
+
 **Things to try:**
 - In Cinema, play *Obsidian Coast*, then open ⚙ to switch audio (6 languages), subtitles, quality and aspect ratio. Leave and return to see *Continue watching*.
 - In Live TV, star channels, filter by category, search, and use ⏮ ⏭ in the player to zap.
 - Play *Signal Test (offline)* to watch the reconnect-with-backoff path end in a clear error.
-- Desktop keys in the player: `Space` play/pause, `←` `→` seek 10 s, `↑` `↓` change channel, `F` fullscreen, `Esc` back.
+- Desktop keys in the player: `Space` play/pause, `←` `→` seek 10 s, `↑` `↓` change channel, `0`–`9` tune by number, `Backspace` last channel, `Enter` channel list, `F` fullscreen, `Esc` back.
 
 ## Build and test
 
@@ -48,8 +56,9 @@ CI (`.github/workflows/ci.yml`) runs on every push and PR. It checks token drift
 
 **What the tests cover:**
 - **Design tokens:** generated files are in sync; brand palette matches the brief; WCAG contrast for every text/background pair.
-- **Core:** M3U parsing edge cases; Xtream URL building and encoding; XMLTV time zones and now/next; stream detection; recovery policy (backoff, jitter, give-up rules).
-- **Player engine:** hls.js integration with a fake hls.js: tracks, quality, fatal-error retry/backoff, media recovery, 404 no-retry, teardown.
+- **Core:** M3U parsing edge cases; Xtream client (login, expiry, defensive parsing); XMLTV time zones, gzip, channel matching, indexed now/next (5,000-channel performance check); country and category detection; stream detection; recovery policy.
+- **Sources:** add/sync/remove for every source type against a fake provider; error classification; authorisation gate; no plaintext credentials at rest; tamper detection.
+- **Player engine:** hls.js and mpegts.js integration with fakes: tracks, quality, fatal-error retry/backoff, media recovery, 404 no-retry, stale-load protection, teardown.
 - **Prototype:**
   - Splash → Home.
   - Splash error and retry.
@@ -70,7 +79,9 @@ CI (`.github/workflows/ci.yml`) runs on every push and PR. It checks token drift
 │       └── src/
 │           ├── screens/        Splash, Home, LiveTv, Cinema, ComponentGallery
 │           ├── player/         PlayerScreen + WebPlayerEngine (hls.js), tests
-│           ├── data/           ContentRepository interface, DemoRepository, demo catalogue
+│           ├── data/           ContentRepository, DemoRepository, SourcesRepository, demo catalogue
+│           ├── sources/        SourceManager (add/sync/remove), guide worker
+│           ├── storage/        IndexedDB wrapper, AES-GCM secret box
 │           ├── state/          Local library: favourites, recents, progress
 │           └── test/           Integration tests (React Testing Library)
 ├── packages/
@@ -113,3 +124,8 @@ Planned additions (see the roadmap): `apps/android` (Kotlin, Compose, Media3), `
 - **ChatGPT:** product design direction, branding, UX/UI specifications, design reviews.
 - **Claude:** technical implementation and development.
 - **Project owner:** final approval.
+
+
+## Android
+
+The Android app lives in `apps/android` (Kotlin, Media3). Build and install: [docs/android.md](docs/android.md). Latest report: [docs/FINAL_OVERNIGHT_REPORT.md](docs/FINAL_OVERNIGHT_REPORT.md).

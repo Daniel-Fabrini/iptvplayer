@@ -37,3 +37,39 @@ jobs:
           name: mobile-prototype
           path: apps/mobile/dist
           retention-days: 14
+
+  android:
+    name: Android APK (debug + unsigned release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - name: Build web UI bundled into the APK
+        run: npm run build
+      - name: Unit tests, debug and release builds
+        working-directory: apps/android
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify package id and signature
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p out
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk out/nexus-debug.apk
+          cp apps/android/app/build/outputs/apk/release/app-release-unsigned.apk out/nexus-release-unsigned.apk
+          "$BT/aapt2" dump badging out/nexus-debug.apk | head -3 | tee out/badging-debug.txt
+          "$BT/aapt2" dump badging out/nexus-release-unsigned.apk | head -3 | tee out/badging-release.txt
+          "$BT/apksigner" verify --print-certs -v out/nexus-debug.apk | tee out/signature-debug.txt
+          ("$BT/apksigner" verify out/nexus-release-unsigned.apk && echo "UNEXPECTED: release is signed" || echo "Release APK is unsigned (expected: signing keys are never committed)") | tee out/signature-release.txt
+          sha256sum out/*.apk | tee out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-android
+          path: out
+          retention-days: 30

@@ -1,0 +1,58 @@
+{
+  "node": "v22.23.5",
+  "measuredAt": "2026-12-03T01:17:05.080Z",
+  "rows": [
+    {
+      "channels": 100,
+      "programmes": 4800,
+      "guideMB": 0.8,
+      "parseM3U_ms": 0.8,
+      "normalize_ms": 1.8,
+      "dedupe_ms": 0.7,
+      "duplicatesRemoved": 0,
+      "parseXmltv_ms": 31.5,
+      "epgIndex_ms": 2,
+      "nowNextAll_ms": 0.4,
+      "recommend_ms": 6.1
+    },
+    {
+      "channels": 1000,
+      "programmes": 48000,
+      "guideMB": 8.3,
+      "parseM3U_ms": 4.1,
+      "normalize_ms": 2,
+      "dedupe_ms": 1.2,
+      "duplicatesRemoved": 0,
+      "parseXmltv_ms": 278.7,
+      "epgIndex_ms": 7.5,
+      "nowNextAll_ms": 1.5,
+      "recommend_ms": 1.6
+    },
+    {
+      "channels": 3000,
+      "programmes": 144000,
+      "guideMB": 25.1,
+      "parseM3U_ms": 7.4,
+      "normalize_ms": 8.5,
+      "dedupe_ms": 3.5,
+      "duplicatesRemoved": 0,
+      "parseXmltv_ms": 660.6,
+      "epgIndex_ms": 15.7,
+      "nowNextAll_ms": 3.1,
+      "recommend_ms": 6.6
+    },
+    {
+      "channels": 10000,
+      "programmes": 480000,
+      "guideMB": 83.7,
+      "parseM3U_ms": 35.7,
+      "normalize_ms": 20.3,
+      "dedupe_ms": 12.8,
+      "duplicatesRemoved": 0,
+      "parseXmltv_ms": 2522.3,
+      "epgIndex_ms": 56.6,
+      "nowNextAll_ms": 15.2,
+      "recommend_ms": 28.8
+    }
+  ]
+}

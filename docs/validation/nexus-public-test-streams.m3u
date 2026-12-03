@@ -1,0 +1,15 @@
+#EXTM3U
+#EXTINF:-1 tvg-id="test.unified.live" tvg-chno="1" group-title="Test streams",Test · Unified Streaming live (HLS)
+https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8
+#EXTINF:-1 tvg-id="test.unified.scte35" tvg-chno="2" group-title="Test streams",Test · Unified Streaming live SCTE-35 (HLS)
+https://demo.unified-streaming.com/k8s/live/stable/scte35.isml/.m3u8
+#EXTINF:-1 tvg-id="test.apple.bipbop" tvg-chno="3" group-title="Test streams",Test · Apple bipbop fMP4 (HLS, multi-audio)
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-id="test.mux.hls" tvg-chno="4" group-title="Test streams",Test · Mux test stream (HLS, TS segments)
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-id="test.mux.ts" tvg-chno="5" group-title="Test streams",Test · Mux MPEG-TS segment (.ts)
+https://test-streams.mux.dev/x36xhzz/url_0/url_462/193039199_mp4_h264_aac_hd_7.ts
+#EXTINF:-1 tvg-id="test.notfound" tvg-chno="6" group-title="Test streams",Test · Missing stream (404)
+https://test-streams.mux.dev/nexus-validation-does-not-exist.m3u8
+#EXTINF:-1 tvg-id="test.unreachable" tvg-chno="7" group-title="Test streams",Test · Unreachable host
+https://offline.nexus-validation.invalid/live.m3u8

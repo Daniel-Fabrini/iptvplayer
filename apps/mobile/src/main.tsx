@@ -11,11 +11,13 @@ import '@nexus/ui/styles.css';
 import './app.css';
 import { routes } from './App';
 import { DataProvider } from './data/DataContext';
-import { DemoRepository, demoOptionsFromLocation } from './data/repository';
+import { DemoRepository, SourcesRepository, demoOptionsFromLocation } from './data/repository';
+import { SourceManager } from './sources/SourceManager';
+import { nativeFetch } from './native/bridge';
 
 // Hash routing keeps the static build deployable anywhere without server rewrites.
 const router = createHashRouter(routes);
-const repository = new DemoRepository(demoOptionsFromLocation());
+const repository = new SourcesRepository(new SourceManager({ fetch: nativeFetch() }), new DemoRepository(demoOptionsFromLocation()));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

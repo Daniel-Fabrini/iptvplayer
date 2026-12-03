@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NEXUS Luxury Dark palette (packages/design-tokens). Do not add brand colours here. -->
+<resources>
+    <color name="obsidian">#FF090909</color>
+    <color name="carbon">#FF141414</color>
+    <color name="champagne">#FFD6B56E</color>
+    <color name="antique">#FF927442</color>
+    <color name="ivory">#FFF4F0E7</color>
+    <color name="muted">#FF898989</color>
+</resources>

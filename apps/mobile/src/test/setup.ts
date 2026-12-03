@@ -1,13 +1,23 @@
 import '@testing-library/jest-dom/vitest';
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { idb } from '../storage/idb';
+import { _resetSecretBox } from '../storage/secretBox';
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { library } from '../state/library';
+import { health } from '../state/health';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   library.reload();
+  health.reload();
   window.location.hash = '';
+  // Fresh, empty IndexedDB per test.
+  idb._reset();
+  _resetSecretBox();
+  globalThis.indexedDB = new IDBFactory();
 });
 
 // jsdom lacks these browser APIs.
