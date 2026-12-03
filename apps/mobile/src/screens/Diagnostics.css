@@ -1,0 +1,21 @@
+.diag { display: grid; gap: var(--nx-space-lg); padding-bottom: var(--nx-space-xl); }
+.diag__intro { padding: 0; }
+.diag__section { display: grid; gap: var(--nx-space-md); padding-top: var(--nx-space-md); border-top: 1px solid var(--nx-color-semantic-border); }
+.diag__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--nx-space-sm); }
+.diag-step { display: grid; gap: 4px; padding: var(--nx-space-md); border-radius: var(--nx-radius-md); border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface); }
+.diag-step.is-fail { border-color: rgba(224,108,90,.5); }
+.diag-step.is-pending, .diag-step.is-skipped { opacity: .65; }
+.diag-step__head { display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-sm); }
+.diag__probes { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
+.diag__probes li { display: flex; justify-content: space-between; gap: var(--nx-space-sm); }
+.diag__probe-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nx-color-semantic-text-secondary); }
+.diag__ok { color: var(--nx-color-semantic-accent); flex-shrink: 0; }
+.diag__bad { color: var(--nx-color-functional-danger); flex-shrink: 0; }
+.diag__good { color: var(--nx-color-semantic-accent); }
+.diag-verdict { display: grid; gap: 4px; padding: var(--nx-space-md); border-radius: var(--nx-radius-md); border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface); }
+.diag-verdict ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 13px; }
+.diag-verdict li.is-error { color: var(--nx-color-semantic-text-primary); }
+.diag-verdict li.is-info { color: var(--nx-color-semantic-text-secondary); }
+.diag__report-actions { display: flex; flex-wrap: wrap; gap: var(--nx-space-sm); }
+.diag__preview { max-height: 240px; overflow: auto; margin: 0; padding: var(--nx-space-md); border-radius: var(--nx-radius-md); border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diag button:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }

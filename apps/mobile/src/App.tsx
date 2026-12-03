@@ -12,6 +12,7 @@ import { UpdateSettings } from './screens/UpdateSettings';
 import { ManageChannels } from './screens/ManageChannels';
 import { SourcePicker } from './screens/SourcePicker';
 import { EpgMapping } from './screens/EpgMapping';
+import { Diagnostics } from './screens/Diagnostics';
 import { Settings } from './screens/Settings';
 import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
@@ -56,6 +57,8 @@ export const routes: RouteObject[] = [
       { path: '/settings/updates', element: <UpdateSettings /> },
       { path: '/sources/:id/manage', element: <ManageChannels /> },
       { path: '/sources/:id/epg', element: <EpgMapping /> },
+      { path: '/sources/:id/diagnostics', element: <Diagnostics /> },
+      { path: '/settings/diagnostics', element: <SourcePicker tool="diagnostics" title="diag.title" prompt="diag.pick" includeDemo={false} /> },
       { path: '/settings/channels', element: <SourcePicker tool="manage" title="manage.title" prompt="manage.pick" includeDemo /> },
     ],
   },

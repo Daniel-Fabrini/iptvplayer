@@ -349,6 +349,15 @@ export class SourceManager {
     return shiftProgrammes(list, shift);
   }
 
+  /**
+   * Decrypted connection details, for the "Test my list" diagnostics only. Callers must never log or
+   * display them unredacted (see redactText in @nexus/core).
+   */
+  async connectionFor(id: string): Promise<SourceSecret | undefined> {
+    const r = await this.require(id);
+    return r.secret ? this.open<SourceSecret>(r.secret, `${id}:secret`) : undefined;
+  }
+
   /** Guide channels (id + display name) from the last successful guide download, for manual mapping. */
   async guideChannels(id: string): Promise<GuideChannel[]> {
     const blob = await this.store.get<EncryptedBlob>('epg', guideKey(id));
@@ -713,9 +722,10 @@ export function assertHttpUrl(value: string, what: string) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw inputError(`The ${what} must start with http:// or https://.`, 'input-url-scheme', { field: what });
 }
 
-const looksLikeM3U = (text: string) => /#EXTM3U|#EXTINF/i.test(text.slice(0, 65536));
+export const looksLikeM3U = (text: string) => /#EXTM3U|#EXTINF/i.test(text.slice(0, 65536));
 
-function headerGuideUrl(header: Record<string, string>): string | undefined {
+/** The guide address named in an M3U header (url-tvg / x-tvg-url / tvg-url; the first one when several). */
+export function headerGuideUrl(header: Record<string, string>): string | undefined {
   const v = header['url-tvg'] ?? header['x-tvg-url'] ?? header['tvg-url'];
   const first = v?.split(',')[0]?.trim();
   return first && /^https?:\/\//i.test(first) ? first : undefined;

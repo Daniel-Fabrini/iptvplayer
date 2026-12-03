@@ -13,6 +13,7 @@ const LINKS: SettingsLink[] = [
   { to: '/sources', icon: 'server', title: 'settings.sources', hint: 'settings.sourcesHint' },
   { to: '/settings/updates', icon: 'refresh', title: 'updates.title', hint: 'updates.settingsHint' },
   { to: '/settings/channels', icon: 'grid', title: 'manage.title', hint: 'manage.settingsHint' },
+  { to: '/settings/diagnostics', icon: 'sparkle', title: 'diag.title', hint: 'diag.settingsHint' },
 ];
 
 export function Settings() {
