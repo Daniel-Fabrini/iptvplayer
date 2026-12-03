@@ -97,9 +97,9 @@ describe('Live TV', () => {
     renderApp('/live');
     const list = await screen.findByRole('list', { name: 'Channels' });
     await user.click(within(list).getByRole('button', { name: 'Guide for Aurora News' }));
-    expect(await screen.findByRole('dialog', { name: /Guide · Aurora News/ })).toBeInTheDocument();
-    expect(screen.getByText('World Briefing')).toBeInTheDocument();
-    expect(screen.getByText(/Demonstration listing on Aurora News/)).toBeInTheDocument();
+    const guide = await screen.findByRole('dialog', { name: /Guide · Aurora News/ });
+    expect(within(guide).getByText('World Briefing')).toBeInTheDocument();
+    expect(within(guide).getAllByText(/Demonstration listing on Aurora News/).length).toBeGreaterThan(0);
   });
 
   it('favourites a channel and filters by Favorites (persisted)', async () => {
