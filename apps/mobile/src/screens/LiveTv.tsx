@@ -262,7 +262,7 @@ export function LiveTv() {
           <label className="stack-xs"><span className="nx-overline">Six-digit PIN</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6} value={parentalPin} onChange={(event) => setParentalPinValue(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} /></label>
           {!pinExists && <label className="stack-xs"><span className="nx-overline">Confirm PIN</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6} value={parentalConfirm} onChange={(event) => setParentalConfirm(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} /></label>}
           {parentalError && <p className="source-alert" role="alert">{parentalError}</p>}
-          <Button block submit loading={parentalBusy} disabled={parentalPin.length !== 6 || (!pinExists && parentalConfirm.length !== 6)}>{pinExists ? 'Unlock adult channels' : 'Create PIN & unlock'}</Button>
+          <button className="nx-btn nx-btn--primary nx-btn--block" type="submit" disabled={parentalBusy || parentalPin.length !== 6 || (!pinExists && parentalConfirm.length !== 6)}>{parentalBusy ? "Please wait…" : pinExists ? "Unlock adult channels" : "Create PIN & unlock"}</button>
         </form>
       </Sheet>
       <Sheet open={sheet === 'groups'} title="Provider groups" onClose={() => setSheet(null)}>
@@ -315,7 +315,7 @@ export function LiveTv() {
           </label>
           <label className="row setting-row">
             <span>Show adult channels</span>
-            <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { setShowAdult(v); try { localStorage.setItem(ADULT_KEY, v ? '1' : '0'); } catch { /* ignore */ } }} />
+            <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { if (!v) { setShowAdult(false); return; } setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }} />
           </label>
           <Button variant="secondary" block onClick={() => setSheet(null)}>Done</Button>
         </div>
