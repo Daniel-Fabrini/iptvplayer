@@ -112,6 +112,11 @@ export function LiveTv() {
         <div className="pad"><SearchField placeholder="Search channels or programmes" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label="Search channels" /></div>
         <AddPlaylistPrompt />
         <ChipRow label="Categories">
+          {countries.length > 0 && (
+            <Chip selected={!!country} onClick={() => setSheet('filters')}>
+              {country ? `${countryFlagEmoji(country)} ${countryName(country)}` : '🌐 Country'}
+            </Chip>
+          )}
           <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>All</Chip>
           <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>Favorites</Chip>
           <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>Recent</Chip>
