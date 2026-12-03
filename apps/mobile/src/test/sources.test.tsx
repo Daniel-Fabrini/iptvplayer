@@ -254,3 +254,26 @@ describe('Provenance in the player', () => {
     expect(screen.getByText(/^Demo stream:/)).toBeInTheDocument();
   });
 });
+
+describe('Adding a source from the link the provider sent', () => {
+  const LINK = 'http://tv.example:8080/get.php?username=ana&password=s3cret&type=m3u_plus&output=ts';
+
+  it('pasting the full link into the Xtream server field fills server, username and password', async () => {
+    setup('/sources/new');
+    fireEvent.change(screen.getByLabelText('Server'), { target: { value: LINK } });
+    expect(screen.getByLabelText('Server')).toHaveValue('http://tv.example:8080');
+    expect(screen.getByLabelText('Username')).toHaveValue('ana');
+    expect(screen.getByLabelText('Password')).toHaveValue('s3cret');
+    expect(screen.getByRole('status')).toHaveTextContent(/taken from the link/);
+  });
+
+  it('an Xtream link in the M3U tab offers to switch to Xtream Codes', async () => {
+    const user = userEvent.setup();
+    setup('/sources/new');
+    await user.click(screen.getByRole('tab', { name: 'M3U link' }));
+    fireEvent.change(screen.getByLabelText('Playlist address'), { target: { value: LINK } });
+    await user.click(screen.getByRole('button', { name: 'Use as Xtream Codes' }));
+    expect(screen.getByRole('tab', { name: 'Xtream Codes', selected: true })).toBeInTheDocument();
+    expect(screen.getByLabelText('Username')).toHaveValue('ana');
+  });
+});

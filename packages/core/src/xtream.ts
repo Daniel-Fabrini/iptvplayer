@@ -24,6 +24,33 @@ export function normalizeServer(server: string): string {
   return base;
 }
 
+/**
+ * Recognises Xtream login details inside something the user pasted: a provider link such as
+ * `http://host:8080/get.php?username=U&password=P&type=m3u_plus`, `player_api.php?…`, `xmltv.php?…`,
+ * or a stream URL `http://host:8080/live/U/P/123.ts`. Returns undefined when it is not one.
+ * Never logs the input (it contains the password).
+ */
+export function parseXtreamLink(input: string): XtreamCredentials | undefined {
+  const raw = input.trim();
+  if (!raw) return undefined;
+  let u: URL;
+  try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`); } catch { return undefined; }
+  if (!/^https?:$/.test(u.protocol)) return undefined;
+  const username = u.searchParams.get('username') ?? u.searchParams.get('user') ?? '';
+  const password = u.searchParams.get('password') ?? u.searchParams.get('pass') ?? '';
+  if (username && password) {
+    const dir = u.pathname.replace(/\/[^/]*\.php$/i, '').replace(/\/+$/, '');
+    return { server: `${u.protocol}//${u.host}${dir}`, username, password };
+  }
+  const seg = u.pathname.split('/').filter(Boolean);
+  const kinds = ['live', 'movie', 'series', 'timeshift'];
+  if (seg.length >= 4 && kinds.includes(seg[0]!) && /^\d+(\.\w+)?$/.test(seg[seg.length - 1]!)) {
+    const dec = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
+    return { server: `${u.protocol}//${u.host}`, username: dec(seg[1]!), password: dec(seg[2]!) };
+  }
+  return undefined;
+}
+
 /** player_api.php URL. With no action it returns user_info/server_info (login check). */
 export function xtreamApiUrl(c: XtreamCredentials, action?: XtreamAction, params: Record<string, string | number> = {}): string {
   const q = new URLSearchParams({ username: c.username, password: c.password });

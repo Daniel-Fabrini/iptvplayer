@@ -1,4 +1,4 @@
-import { NetworkFailure, SourceError, XtreamClient, fetchBytes, toSourceError, withRetry, xtreamApiUrl, xtreamLiveUrl, xtreamM3UUrl, type FetchLike } from '../src';
+import { NetworkFailure, parseXtreamLink, SourceError, XtreamClient, fetchBytes, toSourceError, withRetry, xtreamApiUrl, xtreamLiveUrl, xtreamM3UUrl, type FetchLike } from '../src';
 
 const respond = (body: BodyInit | null, init?: ResponseInit): FetchLike => async () => new Response(body, init);
 const err = (p: Promise<unknown>) => p.then(() => { throw new Error('expected a failure'); }, (e: unknown) => e as SourceError);
@@ -138,5 +138,22 @@ describe('native network failures (Android shell)', () => {
     expect((await err(fetchBytes('https://x/', { fetch: throwing(new NetworkFailure('other')) }))).reason).toBe('no-answer');
     // A plain browser TypeError is still ambiguous (CORS or network).
     expect((await err(fetchBytes('https://x/', { fetch: async () => { throw new TypeError('Failed to fetch'); } }))).reason).toBe('unreachable');
+  });
+});
+
+describe('parseXtreamLink', () => {
+  it('extracts server, username and password from provider links', () => {
+    expect(parseXtreamLink('http://tv.example:8080/get.php?username=ana&password=p%40ss&type=m3u_plus&output=ts'))
+      .toEqual({ server: 'http://tv.example:8080', username: 'ana', password: 'p@ss' });
+    expect(parseXtreamLink(' https://tv.example/panel/player_api.php?username=a&password=b '))
+      .toEqual({ server: 'https://tv.example/panel', username: 'a', password: 'b' });
+    expect(parseXtreamLink('tv.example:8000/get.php?username=a&password=b')).toEqual({ server: 'http://tv.example:8000', username: 'a', password: 'b' });
+    expect(parseXtreamLink('http://tv.example:8080/live/ana/secret/123.ts')).toEqual({ server: 'http://tv.example:8080', username: 'ana', password: 'secret' });
+  });
+  it('ignores plain addresses and ordinary playlists', () => {
+    expect(parseXtreamLink('http://tv.example:8080')).toBeUndefined();
+    expect(parseXtreamLink('https://lists.example/my.m3u')).toBeUndefined();
+    expect(parseXtreamLink('http://x/get.php?username=a')).toBeUndefined();
+    expect(parseXtreamLink('')).toBeUndefined();
   });
 });

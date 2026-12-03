@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { parseXtreamLink } from '@nexus/core';
 import { AppBar, Button, CheckField, IconButton, SegmentedControl, TextArea, TextField } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import type { NewSource } from '../sources/SourceManager';
@@ -31,6 +32,7 @@ export function AddSource() {
   const [country, setCountry] = useState('');
   const [declared, setDeclared] = useState(false);
   const [phase, setPhase] = useState<Phase>({ step: 'idle' });
+  const [filled, setFilled] = useState(false);
 
   const complete = kind === 'xtream' ? server.trim() && username.trim() && password : kind === 'm3u-url' ? url.trim() : text.trim();
   const busy = phase.step === 'saving' || phase.step === 'syncing';
@@ -38,6 +40,19 @@ export function AddSource() {
   const address = kind === 'xtream' ? server.trim() : kind === 'm3u-url' ? url.trim() : '';
   // Xtream servers without a scheme are contacted over http.
   const insecure = !!address && !/^https:\/\//i.test(address);
+
+  // A provider link pasted in the Xtream server field (get.php?username=…&password=…) fills all three fields.
+  const onServer = (v: string) => {
+    const x = parseXtreamLink(v);
+    if (x) { setServer(x.server); setUsername(x.username); setPassword(x.password); setFilled(true); return; }
+    setServer(v); setFilled(false);
+  };
+  const urlAsXtream = kind === 'm3u-url' ? parseXtreamLink(url) : undefined;
+  const useAsXtream = () => {
+    if (!urlAsXtream) return;
+    setServer(urlAsXtream.server); setUsername(urlAsXtream.username); setPassword(urlAsXtream.password);
+    setKind('xtream'); setFilled(true); setPhase({ step: 'idle' });
+  };
 
   const onFile = async (f?: File) => {
     if (!f) return;
@@ -80,7 +95,9 @@ export function AddSource() {
         <TextField label={t('add.name')} placeholder={kind === 'xtream' ? t('add.namePlaceholderXtream') : t('add.namePlaceholderList')} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
 
         {kind === 'xtream' && (<>
-          <TextField label={t('add.server')} placeholder="http://provider.example:8080" inputMode="url" value={server} onChange={(e) => setServer(e.target.value)} required />
+          <TextField label={t('add.server')} placeholder="http://provider.example:8080" inputMode="url" value={server} onChange={(e) => onServer(e.target.value)} required
+            hint={t('add.serverHint')} />
+          {filled && <p className="inline-note" role="status">{t('add.linkFilled')}</p>}
           <TextField label={t('add.username')} value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
           <TextField label={t('add.password')} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
         </>)}
@@ -91,6 +108,12 @@ export function AddSource() {
         {kind === 'm3u-url' && (
           <TextField label={t('add.playlistUrl')} placeholder="https://…/playlist.m3u" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} required
             hint={t('add.playlistUrlHint')} />
+        )}
+        {urlAsXtream && (
+          <div className="inline-note" role="note">
+            <p>{t('add.looksXtream')}</p>
+            <Button type="button" variant="secondary" onClick={useAsXtream}>{t('add.useXtream')}</Button>
+          </div>
         )}
 
         {kind === 'm3u-file' && (<>
