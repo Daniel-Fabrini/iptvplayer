@@ -55,3 +55,5 @@
 }
 .vod-rail-remove:hover { color: var(--nx-color-semantic-accent); }
 .vod-rail-remove:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
+/* Series only (no movie to feature): room for the floating Home header, no filler artwork. */
+.home-spacer { height: 72px; }
