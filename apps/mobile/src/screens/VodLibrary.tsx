@@ -157,14 +157,27 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
           </label>
         </div>
         {all.length > 0 && (
-          <ChipRow label={t('vod.genres')}>
-            <Chip selected={activeGenre === ALL} onClick={() => setGenre(ALL)}>{t('vod.all')}</Chip>
-            <Chip selected={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</Chip>
-            {genres.map((g) => <Chip key={g} selected={g === activeGenre} onClick={() => setGenre(g)}>{g}</Chip>)}
-          </ChipRow>
+          <div className="vod-mobile-genres">
+            <ChipRow label={t('vod.genres')}>
+              <Chip selected={activeGenre === ALL} onClick={() => setGenre(ALL)}>{t('vod.all')}</Chip>
+              <Chip selected={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</Chip>
+              {genres.map((g) => <Chip key={g} selected={g === activeGenre} onClick={() => setGenre(g)}>{g}</Chip>)}
+            </ChipRow>
+          </div>
         )}
       </div>
 
+      <div className="vod-layout">
+        {all.length > 0 && (
+          <aside className="vod-category-rail" aria-label={`${title} categories`}>
+            <p className="vod-category-rail__eyebrow">{t('vod.genres')}</p>
+            <button type="button" className={`vod-category-rail__item${activeGenre === ALL ? ' is-active' : ''}`} aria-pressed={activeGenre === ALL} onClick={() => setGenre(ALL)}>{t('vod.all')}</button>
+            <button type="button" className={`vod-category-rail__item${activeGenre === FAVOURITES ? ' is-active' : ''}`} aria-pressed={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</button>
+            <div className="vod-category-rail__divider" />
+            {genres.map((g) => <button type="button" key={g} className={`vod-category-rail__item${g === activeGenre ? ' is-active' : ''}`} aria-pressed={g === activeGenre} onClick={() => setGenre(g)}>{g}</button>)}
+          </aside>
+        )}
+        <div className="vod-content">
       {media.status === 'error' && !media.data ? (
         <StateView kind="error" title={t('vod.loadError')} message={media.error.message} onRetry={media.retry} />
       ) : !media.data ? (
@@ -212,6 +225,8 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
       <Sheet open={!!selected} title={selected?.title ?? ''} onClose={() => select(null)} closeLabel={t('common.close')}>
         {selected && (selected.kind === 'movie' ? <MovieDetail key={selected.id} item={selected} /> : <SeriesDetail key={selected.id} item={selected} />)}
       </Sheet>
+        </div>
+      </div>
     </div>
   );
 }
