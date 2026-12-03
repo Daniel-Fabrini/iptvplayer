@@ -132,6 +132,7 @@ class PlayerActivity : AppCompatActivity() {
         releasePlayer()
         initPlayer()
         findViewById<View>(R.id.next).visibility = if (request.items.size > 1) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.channels).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
     }
 
     private fun initPlayer() {
