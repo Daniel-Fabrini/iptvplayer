@@ -36,6 +36,7 @@ export function parseM3U(text: string): M3UResult {
         group: attrs['group-title'] ?? '',
         number: Number.isFinite(chno) ? chno : undefined,
         hints: {},
+        attrs,
       };
       continue;
     }

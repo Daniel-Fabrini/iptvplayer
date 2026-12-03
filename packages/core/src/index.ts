@@ -6,3 +6,8 @@ export * from './epg';
 export * from './recovery';
 export * from './format';
 export * from './player';
+export * from './bytes';
+export * from './net';
+export * from './organize';
+export * from './channels';
+export * from './sources';

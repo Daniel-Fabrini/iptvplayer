@@ -1,0 +1,90 @@
+import { canonicalCategory, cleanGroupLabel, countBy, detectCountry, normalizeChannels, parseM3U } from '../src';
+import { fixture } from './fixtures';
+
+describe('country detection', () => {
+  it.each([
+    [{ name: 'X', group: 'PT | Desporto' }, 'PT'],
+    [{ name: 'X', group: 'UK: News' }, 'GB'],
+    [{ name: 'X', group: '[FR] Cinéma' }, 'FR'],
+    [{ name: 'X', group: '|DE| Sport' }, 'DE'],
+    [{ name: 'X', group: 'Portugal' }, 'PT'],
+    [{ name: 'X', group: 'Canais Brasil' }, 'BR'],
+    [{ name: 'X', attrs: { 'tvg-country': 'BR;PT' } }, 'BR'],
+    [{ name: 'PT: RTP 1' }, 'PT'],
+    [{ name: 'Jazz Lounge (FR)' }, 'FR'],
+    [{ name: 'X', epgId: 'bbcone.uk' }, 'GB'],
+    [{ name: 'X', epgId: 'TF1.fr@SD' }, 'FR'],
+  ])('%o → %s', (signals, code) => {
+    expect(detectCountry(signals)).toBe(code);
+  });
+
+  it.each([
+    [{ name: 'HD Showcase', group: 'TV | VIP' }],
+    [{ name: 'Sports', group: 'de - Sport' }],
+    [{ name: 'News 24', group: 'News' }],
+    [{ name: 'X', epgId: 'channel.com' }],
+  ])('does not invent a country for %o', (signals) => {
+    expect(detectCountry(signals)).toBeUndefined();
+  });
+});
+
+describe('group labels and categories', () => {
+  it('strips country markers only when a label remains', () => {
+    expect(cleanGroupLabel('PT | Desporto')).toBe('Desporto');
+    expect(cleanGroupLabel('[FR] Cinéma')).toBe('Cinéma');
+    expect(cleanGroupLabel('PT')).toBe('PT');
+    expect(cleanGroupLabel('TV | VIP')).toBe('TV | VIP');
+    expect(cleanGroupLabel('   ')).toBe('Uncategorized');
+  });
+
+  it.each([
+    ['PT | Desporto', '', 'sports'],
+    ['Deportes', '', 'sports'],
+    ['General', 'Eurosport 1', 'sports'],
+    ['UK: News', '', 'news'],
+    ['Notícias', '', 'news'],
+    ['Infantil', '', 'kids'],
+    ['Documentários', '', 'documentary'],
+    ['Filmes', '', 'movies'],
+    ['Music', '', 'music'],
+    ['XXX | Adults', '', 'adult'],
+    ['Adults 18+ only', '', 'adult'],
+    ['PT | Generalistas', '', 'entertainment'],
+    ['Misc', 'Random channel', 'general'],
+  ])('%s / %s → %s', (group, name, cat) => {
+    expect(canonicalCategory(group, name)).toBe(cat);
+  });
+});
+
+describe('normalizeChannels on a real-world style playlist', () => {
+  const { channels } = parseM3U(fixture('provider-playlist.m3u'));
+  const list = normalizeChannels(channels, { sourceId: 'src1' });
+
+  it('assigns country, clean group and category', () => {
+    const byName = Object.fromEntries(list.map((c) => [c.name, c]));
+    expect(byName['PT: SPORT TV 1 FHD']).toMatchObject({ country: 'PT', group: 'Desporto', category: 'sports', sourceId: 'src1' });
+    expect(byName['Gloob Kids']).toMatchObject({ country: 'BR', group: 'Infantil', category: 'kids' });
+    expect(byName['BBC News HD']).toMatchObject({ country: 'GB', group: 'News', category: 'news' });
+    expect(byName['TF1']).toMatchObject({ country: 'FR', group: 'Généralistes' });
+    expect(byName['After Dark']!.category).toBe('adult');
+    expect(byName['HD Showcase']!.country).toBeUndefined();
+  });
+
+  it('builds stable, unique, source-scoped keys independent of URLs', () => {
+    const keys = list.map((c) => c.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toContain('src1:id:rtpum.pt');
+    expect(keys).toContain('src1:id:rtpum.pt#1');
+    expect(keys).toContain('src1:name:odisseia');
+    const resynced = normalizeChannels(channels.map((c) => ({ ...c, url: c.url + '?token=new' })), { sourceId: 'src1' });
+    expect(resynced.map((c) => c.key)).toEqual(keys);
+  });
+
+  it('honours a source-wide country', () => {
+    expect(normalizeChannels(channels, { sourceId: 's', defaultCountry: 'AO' }).every((c) => c.country === 'AO')).toBe(true);
+  });
+
+  it('counts values for filters', () => {
+    expect(countBy(list, (c) => c.country)[0]).toEqual({ value: 'PT', count: 3 });
+  });
+});
