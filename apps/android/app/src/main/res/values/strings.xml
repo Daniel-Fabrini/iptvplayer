@@ -7,6 +7,7 @@
     <string name="player_access_denied">The provider refused this stream. Your subscription may have expired, or the connection limit was reached.</string>
     <string name="player_not_found">The provider no longer offers this channel.</string>
     <string name="player_unsupported">This stream format is not supported on this device.</string>
+    <string name="player_channels">Channels</string>
     <string name="player_quality">Quality</string>
     <string name="player_aspect">Aspect</string>
     <string name="aspect_fit">Fit</string>
