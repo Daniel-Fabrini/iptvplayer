@@ -2,9 +2,12 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, ty
 import type { Channel, EpgIndex, MediaItem } from '@nexus/core';
 import type { ContentRepository } from './repository';
 import { Resource, type ResourceState } from './resource';
+import { RefreshScheduler } from '../state/refresh';
 
 interface Resources {
   repository: ContentRepository;
+  /** Automatic/manual source updates (undefined in demo-only builds). */
+  refresh?: RefreshScheduler;
   channels: Resource<Channel[]>;
   epg: Resource<EpgIndex>;
   media: Resource<MediaItem[]>;
@@ -12,9 +15,14 @@ interface Resources {
 
 const Ctx = createContext<Resources | null>(null);
 
-export function DataProvider({ repository, children }: { repository: ContentRepository; children: ReactNode }) {
+/**
+ * `autoRefresh`: start automatic source updates (on start/resume and every few minutes while open).
+ * Off by default under Vitest so app tests never sync in the background.
+ */
+export function DataProvider({ repository, children, autoRefresh = import.meta.env.MODE !== 'test' }: { repository: ContentRepository; children: ReactNode; autoRefresh?: boolean }) {
   const resources = useMemo<Resources>(() => ({
     repository,
+    refresh: repository.sources ? new RefreshScheduler(repository.sources) : undefined,
     channels: new Resource(() => repository.channels()),
     epg: new Resource(() => repository.epg()),
     media: new Resource(() => repository.media()),
@@ -25,6 +33,11 @@ export function DataProvider({ repository, children }: { repository: ContentRepo
     if (resources.epg.getSnapshot().status !== 'idle') void resources.epg.load(true);
     if (resources.media.getSnapshot().status !== 'idle') void resources.media.load(true);
   }), [repository, resources]);
+  useEffect(() => {
+    if (!autoRefresh || !resources.refresh) return;
+    resources.refresh.start();
+    return () => resources.refresh?.stop();
+  }, [autoRefresh, resources]);
   // Channel customisation changed (hide, reorder, numbers, guide mapping): only the channel list changes.
   useEffect(() => repository.subscribeChannelPrefs?.(() => {
     if (resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true);
@@ -49,6 +62,8 @@ function useResource<T>(res: Resource<T>): Loaded<T> {
 export const useChannels = () => useResource(useResources().channels);
 export const useEpg = () => useResource(useResources().epg);
 export const useMedia = () => useResource(useResources().media);
+/** The refresh scheduler (Update now / Update all / progress / cancel), or undefined in demo-only builds. */
+export const useRefreshScheduler = () => useResources().refresh;
 /** The source manager, or undefined when this build serves demo data only. */
 export const useSourceManager = () => useResources().repository.sources;
 

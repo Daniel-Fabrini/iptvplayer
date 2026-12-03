@@ -122,6 +122,9 @@ export class SourceManager {
     this.guideTimeoutMs = deps.guideTimeoutMs ?? 90_000;
   }
 
+  /** The fetch used to reach providers (native HTTP on Android), for diagnostics. */
+  get fetcher(): FetchLike | undefined { return this.f; }
+
   subscribe = (l: () => void): (() => void) => { this.listeners.add(l); return () => this.listeners.delete(l); };
   private emit() { this.listeners.forEach((l) => l()); this.progressListeners.forEach((l) => l()); }
   /** Sync progress changes (phase, start, end). Data listeners (`subscribe`) are not called for phase changes. */
