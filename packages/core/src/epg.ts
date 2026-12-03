@@ -1,12 +1,25 @@
 import type { Programme } from './types';
 
-/** Parses an XMLTV timestamp such as "20261202193000 +0100" into epoch ms. */
+/** Time-zone names XMLTV allows instead of a numeric offset (minutes east of UTC). */
+const TZ_NAMES: Record<string, number> = {
+  UTC: 0, GMT: 0, UT: 0, WET: 0, WEST: 60, BST: 60, IST: 60, CET: 60, CEST: 120, MET: 60, MEST: 120, EET: 120, EEST: 180, MSK: 180,
+  EST: -300, EDT: -240, CST: -360, CDT: -300, MST: -420, MDT: -360, PST: -480, PDT: -420, AEST: 600, AEDT: 660, JST: 540,
+};
+
+/**
+ * Parses an XMLTV timestamp such as "20261202193000 +0100" into epoch ms.
+ * Accepts numeric offsets, "Z" and common zone names ("BST"); no zone means UTC.
+ */
 export function parseXmltvTime(value: string): number {
-  const m = value.trim().match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4}|Z)?$/);
+  const m = value.trim().match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4}|Z|[A-Za-z]{2,5})?$/);
   if (!m) return Number.NaN;
   const [, y, mo, d, h, mi, s = '00', tz] = m;
   let ms = Date.UTC(+y!, +mo! - 1, +d!, +h!, +mi!, +s);
-  if (tz && tz !== 'Z') {
+  if (tz && /^[A-Za-z]+$/.test(tz) && tz !== 'Z') {
+    const offset = TZ_NAMES[tz.toUpperCase()];
+    if (offset === undefined) return Number.NaN;
+    ms -= offset * 60_000;
+  } else if (tz && tz !== 'Z') {
     const sign = tz[0] === '-' ? -1 : 1;
     const offset = sign * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(3, 5)));
     ms -= offset * 60_000;
@@ -44,6 +57,9 @@ export interface XmltvParseOptions {
  */
 export function parseXmltv(xml: string, opts: XmltvParseOptions = {}): Programme[] {
   const out: Programme[] = [];
+  /** `stop` is optional in XMLTV: such programmes end when the channel's next programme starts. */
+  const openEnded = new Map<string, Programme[]>();
+  const starts = new Map<string, number[]>();
   const re = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
   for (const m of xml.matchAll(re)) {
     const attrs = m[1]!, body = m[2]!;
@@ -52,16 +68,39 @@ export function parseXmltv(xml: string, opts: XmltvParseOptions = {}): Programme
     const channelId = decode(rawChannel);
     if (opts.channels && !opts.channels.has(channelId)) continue;
     const start = parseXmltvTime(attr(attrs, 'start') ?? '');
-    const stop = parseXmltvTime(attr(attrs, 'stop') ?? '');
-    if (Number.isNaN(start) || Number.isNaN(stop) || stop <= start) continue;
-    if (opts.from !== undefined && stop <= opts.from) continue;
-    if (opts.to !== undefined && start >= opts.to) continue;
+    if (Number.isNaN(start)) continue;
+    // Every start (even of a programme we skip) can mark the end of an open-ended predecessor.
+    let list = starts.get(channelId);
+    if (!list) starts.set(channelId, (list = []));
+    list.push(start);
+    const rawStop = attr(attrs, 'stop');
+    const stop = rawStop === undefined ? Number.NaN : parseXmltvTime(rawStop);
+    if (rawStop !== undefined && (Number.isNaN(stop) || stop <= start)) continue; // invalid or zero-length
     const title = tag(body, 'title');
     if (!title) continue;
-    out.push({ channelId, title, description: tag(body, 'desc'), category: tag(body, 'category'), start, stop });
+    const p: Programme = { channelId, title, description: tag(body, 'desc'), category: tag(body, 'category'), start, stop };
+    if (Number.isNaN(stop)) {
+      let pending = openEnded.get(channelId);
+      if (!pending) openEnded.set(channelId, (pending = []));
+      pending.push(p);
+    } else if (inWindow(p, opts)) out.push(p);
+  }
+  for (const [channelId, pending] of openEnded) {
+    const sorted = [...new Set(starts.get(channelId))].sort((a, b) => a - b);
+    for (const p of pending) {
+      // First start strictly after this one (binary search).
+      let lo = 0, hi = sorted.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid]! <= p.start) lo = mid + 1; else hi = mid; }
+      const next = sorted[lo];
+      if (next === undefined) continue; // last programme of the channel with no stop: unknown end, skipped
+      p.stop = next;
+      if (inWindow(p, opts)) out.push(p);
+    }
   }
   return out;
 }
+
+const inWindow = (p: Programme, { from, to }: XmltvParseOptions) => (from === undefined || p.stop > from) && (to === undefined || p.start < to);
 
 export interface XmltvChannel {
   id: string;

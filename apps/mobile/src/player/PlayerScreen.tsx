@@ -208,10 +208,11 @@ export function PlayerScreen() {
       {busy && (
         <div className="player__status" role="status">
           <Spinner size={44} />
-          {snap.status === 'recovering' && snap.retry && (
+          {snap.offline && <p>No network connection · playback resumes when you’re back online</p>}
+          {!snap.offline && snap.status === 'recovering' && snap.retry && (
             <p>Connection lost · reconnecting (attempt {snap.retry.attempt}/{snap.retry.max})</p>
           )}
-          {snap.status === 'recovering' && !snap.retry && <p>Recovering playback…</p>}
+          {!snap.offline && snap.status === 'recovering' && !snap.retry && <p>Recovering playback…</p>}
         </div>
       )}
 

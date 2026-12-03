@@ -62,8 +62,10 @@ export class SourcesRepository implements ContentRepository {
 
   subscribe = (l: () => void) => this.sources.subscribe(l);
 
+  /** User sources first (they keep their provider numbering); the fictional demo comes last. */
   private async enabled() {
-    return (await this.sources.list()).filter((s) => s.enabled);
+    const recs = (await this.sources.list()).filter((s) => s.enabled);
+    return [...recs.filter((r) => r.type !== 'demo'), ...recs.filter((r) => r.type === 'demo')];
   }
 
   async channels(): Promise<Channel[]> {
@@ -72,9 +74,16 @@ export class SourcesRepository implements ContentRepository {
     const ok = results.filter((r): r is PromiseFulfilledResult<Channel[]> => r.status === 'fulfilled');
     if (recs.length > 0 && ok.length === 0) throw (results[0] as PromiseRejectedResult).reason;
     const all = ok.flatMap((r) => r.value);
-    // Channels without a provider number get one after the highest, so numeric zapping works everywhere.
+    // Numbers must be unique for numeric zapping. Keep each first claim (user sources come first);
+    // channels without a number, or whose number is taken, get one after the highest.
     let next = all.reduce((m, c) => Math.max(m, c.number ?? 0), 0);
-    return all.map((c) => (c.number ? c : { ...c, number: ++next }));
+    const used = new Set<number>();
+    return all.map((c) => {
+      if (c.number && !used.has(c.number)) { used.add(c.number); return c; }
+      const n = ++next;
+      used.add(n);
+      return { ...c, number: n };
+    });
   }
 
   async epg(): Promise<EpgIndex> {

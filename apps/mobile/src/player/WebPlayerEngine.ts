@@ -80,7 +80,9 @@ export class WebPlayerEngine implements PlayerEngine {
 
   constructor(private readonly video: HTMLVideoElement, deps: Partial<EngineDeps> = {}) {
     this.deps = { Hls, healthyAfterMs: 8000, loadMpegts: () => import('mpegts.js').then((m) => m.default), ...deps };
-    this.unbind = this.bindVideo();
+    const unbindVideo = this.bindVideo();
+    const unbindNet = this.bindNetwork();
+    this.unbind = () => { unbindVideo(); unbindNet(); };
   }
 
   // ---------- public API ----------
@@ -179,7 +181,7 @@ export class WebPlayerEngine implements PlayerEngine {
     this.clearTimers();
     this.teardownHls();
     this.update({
-      ...INITIAL_SNAPSHOT, status: 'loading', isLive: !!this.opts.live,
+      ...INITIAL_SNAPSHOT, status: 'loading', isLive: !!this.opts.live, offline: this.snap.offline,
       currentTime: this.opts.startAt ?? 0,
     });
 
@@ -313,6 +315,26 @@ export class WebPlayerEngine implements PlayerEngine {
       unknown: 'Playback failed unexpectedly.',
     }[kind];
     this.update({ status: 'error', retry: undefined, error: { kind, message: kind === 'unsupported' && /planned|browser/.test(detail) ? detail : message } });
+  }
+
+  /**
+   * Network loss: hls.js keeps retrying quietly, so the UI would show a bare spinner. Report it,
+   * and resume as soon as the connection returns instead of waiting for the next backoff step.
+   */
+  private bindNetwork(): () => void {
+    if (typeof window === 'undefined') return () => {};
+    const offline = () => this.update({ offline: true });
+    const online = () => {
+      this.update({ offline: false });
+      if (!this.url) return;
+      if (this.snap.status === 'error' && this.snap.error?.kind === 'network') return this.retry();
+      if (this.snap.status === 'recovering' && this.snap.retry) { this.clearTimers(); return this.restartKeepingBudget(); }
+      this.hls?.startLoad();
+    };
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', online);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) this.snap = { ...this.snap, offline: true };
+    return () => { window.removeEventListener('offline', offline); window.removeEventListener('online', online); };
   }
 
   private bindVideo(): () => void {

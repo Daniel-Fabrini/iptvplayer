@@ -116,6 +116,27 @@ describe('WebPlayerEngine', () => {
     expect(engine.getSnapshot().error?.message).toMatch(/DASH support is planned/);
   });
 
+  it('reports network loss and resumes loading as soon as the connection returns', () => {
+    engine.load('https://example.test/live.m3u8', { live: true });
+    const hls = latest() as FakeHls & { startLoad?: () => void };
+    hls.startLoad = vi.fn();
+    window.dispatchEvent(new Event('offline'));
+    expect(engine.getSnapshot().offline).toBe(true);
+    window.dispatchEvent(new Event('online'));
+    expect(engine.getSnapshot().offline).toBe(false);
+    expect(hls.startLoad).toHaveBeenCalled();
+  });
+
+  it('restarts immediately (keeping the retry budget) when the network returns during backoff', () => {
+    engine.load('https://example.test/live.m3u8', { live: true });
+    latest().emit(Hls.Events.ERROR, fatal(Hls.ErrorTypes.NETWORK_ERROR));
+    expect(engine.getSnapshot().status).toBe('recovering');
+    const before = FakeHls.instances.length;
+    window.dispatchEvent(new Event('online'));
+    expect(FakeHls.instances.length).toBe(before + 1);
+    expect(engine.getSnapshot().status).toBe('loading');
+  });
+
   it('tears down hls.js on destroy', () => {
     engine.load('https://example.test/master.m3u8');
     const hls = latest();

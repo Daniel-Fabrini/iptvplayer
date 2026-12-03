@@ -14,7 +14,7 @@ export const CSP = [
   "img-src * data: blob:",
   "media-src * data: blob:",
   "connect-src *",
-  "font-src 'self'",
+  "font-src 'self' data:", // Vite inlines small font files as data: URIs
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

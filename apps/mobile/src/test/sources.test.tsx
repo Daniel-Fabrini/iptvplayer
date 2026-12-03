@@ -128,6 +128,20 @@ describe('Sources', () => {
   });
 });
 
+describe('Channel numbering across sources', () => {
+  it('keeps provider numbers for user sources and renumbers colliding demo channels', async () => {
+    const manager = new SourceManager({ fetch: () => Promise.reject(new TypeError('x')), parseGuide: async (j) => runGuideJob(j) });
+    const repo = new SourcesRepository(manager, new DemoRepository({ latency: 0, fail: false }));
+    const s = await manager.add({ type: 'm3u-file', name: 'P', text: '#EXTM3U\n#EXTINF:-1 tvg-chno="1",Mine One\nhttp://a/1.m3u8\n#EXTINF:-1 tvg-chno="2",Mine Two\nhttp://a/2.m3u8\n', declaredAuthorized: true });
+    await manager.sync(s.id);
+    const channels = await repo.channels();
+    const numbers = channels.map((c) => c.number);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    expect(channels.slice(0, 2).map((c) => [c.name, c.number])).toEqual([['Mine One', 1], ['Mine Two', 2]]);
+    expect(channels.find((c) => c.name === 'Aurora News')!.number).toBeGreaterThan(99);
+  });
+});
+
 describe('Channel health and zapping', () => {
   it('marks channels that failed recently as unavailable', async () => {
     const offline = DEMO_CHANNELS.find((c) => c.name.includes('offline'))!;
