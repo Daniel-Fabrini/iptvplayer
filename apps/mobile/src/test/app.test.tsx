@@ -92,6 +92,16 @@ describe('Live TV', () => {
     expect(within(list).getAllByText(/^Next: /).length).toBeGreaterThan(5);
   });
 
+  it('opens a six-hour programme guide for a live channel', async () => {
+    const user = userEvent.setup();
+    renderApp('/live');
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    await user.click(within(list).getByRole('button', { name: 'Guide' }));
+    expect(await screen.findByRole('dialog', { name: /Guide · Aurora News/ })).toBeInTheDocument();
+    expect(screen.getByText('World Briefing')).toBeInTheDocument();
+    expect(screen.getByText(/Demonstration listing on Aurora News/)).toBeInTheDocument();
+  });
+
   it('favourites a channel and filters by Favorites (persisted)', async () => {
     const user = userEvent.setup();
     renderApp('/live');
