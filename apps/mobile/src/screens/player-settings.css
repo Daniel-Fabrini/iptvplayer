@@ -10,3 +10,33 @@
 .player-settings__range input { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: var(--nx-color-semantic-accent); }
 .player-settings__range output { color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
 .screen--player-settings input:focus-visible, .screen--player-settings textarea:focus-visible { outline: 2px solid var(--nx-color-brand-champagne); outline-offset: 2px; }
+
+/* Premium settings hierarchy: restrained surfaces, generous rhythm, TV-friendly focus. */
+.screen--player-settings { padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+.screen--player-settings > .settings-section {
+  display: grid; gap: 14px; margin: 0 16px 18px; padding: 20px;
+  border: 1px solid rgba(244,240,231,.075); border-radius: 16px;
+  background: linear-gradient(145deg, rgba(255,255,255,.035), rgba(255,255,255,.012));
+  box-shadow: 0 8px 26px rgba(0,0,0,.12);
+}
+.screen--player-settings > .settings-section > .nx-overline {
+  margin: 0 0 2px; padding-bottom: 12px;
+  border-bottom: 1px solid rgba(214,181,110,.18);
+  color: var(--nx-color-semantic-accent); letter-spacing: .14em;
+}
+.screen--player-settings .player-settings__label { margin-top: 4px; }
+.screen--player-settings .setting-row {
+  min-height: 52px; padding: 8px 0;
+  border-bottom: 1px solid rgba(244,240,231,.055);
+}
+.screen--player-settings .setting-row:last-child { border-bottom: 0; }
+.screen--player-settings .player-settings__range { padding: 8px 0; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .screen--player-settings { max-width: 1120px; margin-inline: auto; }
+  .screen--player-settings > .settings-section { margin: 0 28px 20px; padding: 24px 28px; }
+  .screen--player-settings .sticky-top { padding-inline: 28px; }
+  .screen--player-settings .player-settings__group { max-width: 820px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen--player-settings * { scroll-behavior: auto !important; }
+}
