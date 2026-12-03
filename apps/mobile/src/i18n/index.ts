@@ -4,6 +4,7 @@ import * as common from './messages/common';
 import * as about from './messages/about';
 import * as categories from './messages/categories';
 import * as parental from './messages/parental';
+import * as backup from './messages/backup';
 
 export * from './core';
 
@@ -11,7 +12,7 @@ export * from './core';
  * Message areas. To add one: create messages/<area>.ts exporting `en`, `ptPT` and `ptBR`
  * (pt-PT/pt-BR typed `Record<keyof typeof en, Msg>`), then add it to AREAS.
  */
-const AREAS = [common, about, categories, parental] as const;
+const AREAS = [common, about, categories, parental, backup] as const;
 
 type Union<T> = T extends readonly (infer A)[] ? A : never;
 type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never;
