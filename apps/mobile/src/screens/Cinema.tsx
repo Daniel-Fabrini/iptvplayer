@@ -13,6 +13,7 @@ const TAB_OPTIONS = [{ value: 'movies', label: 'Movies' }, { value: 'series', la
 export function Cinema() {
   const media = useMedia();
   const lib = useLibrary();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('tab') === 'series' ? 'series' : 'movies';
   const selectedId = params.get('item');
@@ -53,7 +54,14 @@ export function Cinema() {
       ) : !media.data ? (
         <div className="poster-grid" aria-label="Loading">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} height={0} className="poster-skeleton" />)}</div>
       ) : visible.length === 0 ? (
-        <StateView kind="empty" title={genre === 'My List' ? 'Your list is empty' : 'No titles found'} message={genre === 'My List' ? 'Add titles with “My List” to find them here.' : 'Try another genre or search.'} />
+        items.length === 0 ? (
+          <StateView kind="empty"
+            title={tab === 'movies' ? 'No movies in your library' : 'No series in your library'}
+            message="Connect an Xtream Codes source with a VOD catalogue. M3U live playlists appear in Live TV, not Cinema."
+            action={<Button icon="server" onClick={() => navigate('/sources')}>Manage sources</Button>} />
+        ) : (
+          <StateView kind="empty" title={genre === 'My List' ? 'Your list is empty' : 'No titles found'} message={genre === 'My List' ? 'Add titles with “My List” to find them here.' : 'Try another genre or search.'} />
+        )
       ) : (
         <div className="poster-grid" role="list" aria-label={tab === 'movies' ? 'Movies' : 'Series'}>
           {visible.map((m) => {
