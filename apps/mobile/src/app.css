@@ -199,3 +199,23 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-guide__title { margin-top: 4px; font-weight: 650; }
 .live-guide__description { margin: 6px 0 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; line-height: 1.45; }
 .live-guide__category { display: inline-block; margin-top: 6px; color: var(--nx-color-semantic-text-secondary); font-size: 11px; }
+
+
+/* ---------- multi-channel EPG grid ---------- */
+.live-guide-entry { display: flex; justify-content: flex-end; }
+.live-grid-guide { min-width: 0; }
+.live-grid-guide__scroller { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.live-grid-guide__content { min-width: 870px; }
+.live-grid-guide__header, .live-grid-guide__row { display: grid; grid-template-columns: 150px minmax(720px, 1fr); }
+.live-grid-guide__header { position: sticky; top: 0; z-index: 2; background: var(--nx-color-semantic-surface); }
+.live-grid-guide__channel-heading { padding: 10px 12px; color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.live-grid-guide__ruler { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--nx-color-semantic-border); }
+.live-grid-guide__ruler span { padding: 10px 4px; color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; border-left: 1px solid var(--nx-color-semantic-border); }
+.live-grid-guide__row { min-height: 66px; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.live-grid-guide__channel { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 10px; min-width: 0; }
+.live-grid-guide__channel span { color: var(--nx-color-semantic-text-secondary); font-size: 10px; }
+.live-grid-guide__channel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.live-grid-guide__track { position: relative; min-width: 720px; background: repeating-linear-gradient(to right, transparent 0, transparent calc(16.666% - 1px), var(--nx-color-semantic-border) calc(16.666% - 1px), var(--nx-color-semantic-border) 16.666%); }
+.live-grid-guide__programme { position: absolute; top: 7px; bottom: 7px; display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; padding: 5px 7px; border: 1px solid rgba(214,181,110,.28); border-radius: 7px; background: rgba(214,181,110,.10); }
+.live-grid-guide__programme strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.live-grid-guide__programme span { color: var(--nx-color-semantic-text-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
