@@ -10,7 +10,9 @@ import { setChannelLocked, setParentalPin } from '../state/parentalPin';
 const H = 3_600_000;
 const now = Date.now();
 const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
-const pastStart = Math.floor((now - 3 * H) / 60_000) * 60_000;
+// Ends 1.5 h ago: after "Earlier" the guide shows from (now floored to the half hour) − 2 h, so the programme is
+// visible whatever minute the test runs (ending exactly 2 h ago hid it when a half hour began during the test).
+const pastStart = Math.floor((now - 2.5 * H) / 60_000) * 60_000;
 const pastStop = pastStart + H;
 const PLAYLIST = '#EXTM3U url-tvg="https://epg.test/g.xml"\n'
   + '#EXTINF:-1 tvg-id="arch.pt" catchup="shift" catchup-days="2",Archive One\nhttp://h/1.m3u8\n'
