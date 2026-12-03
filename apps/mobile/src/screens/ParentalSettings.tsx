@@ -6,7 +6,7 @@ import { useChannels } from '../data/DataContext';
 import { useT } from '../i18n';
 import { ParentalPinForm } from '../layout/ParentalPin';
 import {
-  MAIN_PROFILE_ID, deleteProfile, saveProfile, setChannelLocked, switchProfile, useParental, type ViewerProfile,
+  MAIN_PROFILE_ID, deleteProfile, resetLockedChannels, saveProfile, setChannelLocked, switchProfile, useParental, type ViewerProfile,
 } from '../state/parentalPin';
 
 /** Parental settings unlock lasts while this module is loaded (until the app restarts or a child profile becomes active). */
@@ -107,6 +107,12 @@ export function ParentalSettings() {
 
       <section className="settings-section" aria-labelledby="pp-locked">
         <h2 id="pp-locked" className="nx-overline">{t('parental.lockedChannels')}</h2>
+        {par.locksUnreadable && (
+          <div className="source-alert" role="alert">
+            <p>{t('parental.locksUnreadable')}</p>
+            <Button variant="secondary" onClick={() => resetLockedChannels()}>{t('parental.locksReset')}</Button>
+          </div>
+        )}
         {lockedChannels.length === 0 ? <p className="nx-caption nx-muted">{t('parental.noLockedChannels')}</p> : (
           <div className="settings-options">
             {lockedChannels.map((c) => (

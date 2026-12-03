@@ -606,13 +606,20 @@ export class SourceManager {
       }
     }
     const idMap: Record<string, string> = {};
+    const usedIds = new Set<string>();
     let added = 0;
     for (const item of valid) {
       if (!item) continue;
       const ident = identity(item.type, item.name, item.secret);
       if (existing.has(ident)) { skipped++; continue; }
       existing.add(ident);
-      const id = `src-${this.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      // Keep the backup's source id when it is free: channel keys ("<sourceId>:…") then stay the same, so
+      // channel locks, child-profile blocks, favourites and progress keep pointing at the right channels.
+      // A removed id is reused only when no (cancelled) sync for it is still running and could write over it.
+      const reuse = /^src-[a-z0-9-]{1,64}$/i.test(item.id) && !usedIds.has(item.id) && !this.syncing.has(item.id) && !(await this.get(item.id));
+      if (reuse) this.removed.delete(item.id);
+      const id = reuse ? item.id : `src-${this.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      usedIds.add(id);
       const url = item.secret?.type === 'm3u-url' ? item.secret.url : item.secret?.type === 'xtream' ? item.secret.server : undefined;
       const hasChannels = item.type === 'm3u-file' && !!item.channels?.length;
       const usable = item.type === 'm3u-file' ? hasChannels : !!item.secret;

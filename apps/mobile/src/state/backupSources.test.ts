@@ -2,6 +2,7 @@ import { createBackup, openBackup, parseBackup, previewBackup, restoreBackup } f
 import { registerSourceBackupParts } from './backupSources';
 import { channelPrefs } from './channelPrefs';
 import { refreshSettings } from './refresh';
+import { getLockedChannels, parental, setChannelLocked } from './parentalPin';
 import { SourceManager } from '../sources/SourceManager';
 
 const PLAYLIST = '#EXTM3U\n#EXTINF:-1 group-title="News",One\nhttp://h/1.m3u8\n';
@@ -60,5 +61,24 @@ describe('backup of sources and per-source settings', () => {
     await restoreBackup(content, { mode: 'merge', parentalAuthorised: false });
     const [restored] = (await manager.list()).filter((x) => x.type !== 'demo');
     expect(restored?.status).toBe('needs-credentials');
+  });
+
+  it('restored sources keep their id, so channel locks keep applying (even when the parental part is not restored)', async () => {
+    const manager = await freshManager();
+    const s = await manager.add({ type: 'm3u-url', name: 'Locked list', url: 'https://p.test/l.m3u', declaredAuthorized: true });
+    await manager.sync(s.id);
+    const [ch] = await manager.channels(s.id);
+    setChannelLocked(ch!.key, true);
+    const content = await openBackup(parseBackup(JSON.stringify(await createBackup({ password: 'long enough password' }))), 'long enough password');
+    await manager.remove(s.id);
+    const r = await restoreBackup(content, { mode: 'replace', parts: ['sources'], parentalAuthorised: false });
+    expect(r.failed).toEqual([]);
+    expect(r.idMap[s.id]).toBe(s.id);
+    await manager.sync(s.id);
+    const [again] = await manager.channels(s.id);
+    expect(again!.key).toBe(ch!.key);
+    expect(getLockedChannels()).toContain(again!.key);
+    expect(parental().restricted(again!)).toBe(true);
+    setChannelLocked(ch!.key, false);
   });
 });

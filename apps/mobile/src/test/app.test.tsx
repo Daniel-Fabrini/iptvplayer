@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { renderApp } from './renderApp';
 import { EpgIndex } from '@nexus/core';
 import { DemoRepository, type ContentRepository } from '../data/repository';
-import { getLockedChannels, setChannelLocked } from '../state/parentalPin';
+import { ParentalStorageError, getLockedChannels, parental, resetLockedChannels, setChannelLocked } from '../state/parentalPin';
 
 describe('navigation', () => {
   it('shows the splash, preloads, then lands on Home', async () => {
@@ -229,9 +229,16 @@ describe('parental channel locks', () => {
     expect(getLockedChannels()).toEqual(['channel:meridian']);
   });
 
-  it('recovers safely from malformed stored lock data', () => {
+  it('fails closed on malformed stored lock data: every channel asks for the PIN until the list is reset', () => {
     localStorage.setItem('nexus.parental.locked-channels.v1', '{invalid');
+    expect(() => getLockedChannels()).toThrow(ParentalStorageError);
+    expect(() => setChannelLocked('any', true)).toThrow(ParentalStorageError); // never overwrites the unreadable list
+    const ch = { key: 'k1', name: 'One', url: 'https://x/1.m3u8', group: 'News', epgId: '', hints: {} };
+    expect(parental().locksUnreadable).toBe(true);
+    expect(parental().restricted(ch)).toBe(true);
+    resetLockedChannels();
     expect(getLockedChannels()).toEqual([]);
+    expect(parental().restricted(ch)).toBe(false);
   });
 });
 

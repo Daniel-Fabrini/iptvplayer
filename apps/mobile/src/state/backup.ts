@@ -223,7 +223,9 @@ registerBackupPart({
     const par = parental();
     if (par.pin === 'set' && !ctx.parentalAuthorised) throw new Error('not-authorised');
     // Locks only ever add protection (merge); replace also clears locks not in the backup.
-    const incoming = strList(d.locked);
+    // Channel keys start with their source id; follow sources restored under a new id.
+    const remap = (k: string) => { const i = k.indexOf(':'); const to = i > 0 ? ctx.idMap[k.slice(0, i)] : undefined; return to ? `${to}${k.slice(i)}` : k; };
+    const incoming = strList(d.locked).map(remap);
     if (ctx.mode === 'replace') for (const k of getLockedChannels()) if (!incoming.includes(k)) setChannelLocked(k, false);
     for (const k of incoming) setChannelLocked(k, true);
     if (!Array.isArray(d.profiles)) return;
@@ -233,7 +235,7 @@ registerBackupPart({
       if (raw.kind !== 'child' || parental().pin !== 'set') continue; // child profiles need a PIN on this device
       const p: Omit<ViewerProfile, 'id'> & { id: string } = {
         id: raw.id.slice(0, 64), name: typeof raw.name === 'string' ? raw.name : '', kind: 'child',
-        blockedGroups: strList(raw.blockedGroups, 5000), blockedCategories: strList(raw.blockedCategories, 50) as ViewerProfile['blockedCategories'], blockedChannels: strList(raw.blockedChannels),
+        blockedGroups: strList(raw.blockedGroups, 5000), blockedCategories: strList(raw.blockedCategories, 50) as ViewerProfile['blockedCategories'], blockedChannels: strList(raw.blockedChannels).map(remap),
       };
       saveProfile(p);
     }

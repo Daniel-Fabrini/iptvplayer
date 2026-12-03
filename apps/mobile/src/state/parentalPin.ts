@@ -136,14 +136,31 @@ export async function checkParentalPin(pin: string, now = Date.now()): Promise<P
 }
 
 // ---- Locked channels ----
-export function getLockedChannels(): string[] {
+/**
+ * Locked channels fail closed: when the stored list exists but cannot be read (keystore failure,
+ * damaged data) every channel asks for the PIN, and nothing is written over it until it is reset.
+ */
+function readLocks(): { ok: true; keys: string[] } | { ok: false } {
+  let raw: string | null;
+  try { raw = readStored(LOCKED_CHANNELS_KEY); } catch { return { ok: false }; }
+  if (raw == null) return { ok: true, keys: [] };
   try {
-    const value: unknown = JSON.parse(readStored(LOCKED_CHANNELS_KEY) ?? '[]');
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    const value: unknown = JSON.parse(raw);
+    return Array.isArray(value) ? { ok: true, keys: value.filter((item): item is string => typeof item === 'string') } : { ok: false };
   } catch {
-    return [];
+    return { ok: false };
   }
 }
+
+/** Locked channel keys. Throws ParentalStorageError when the stored list cannot be read. */
+export function getLockedChannels(): string[] {
+  const r = readLocks();
+  if (!r.ok) throw new ParentalStorageError();
+  return r.keys;
+}
+
+/** Clears an unreadable locked-channel list (from the PIN-protected parental settings). */
+export function resetLockedChannels(): void { writeStored(LOCKED_CHANNELS_KEY, '[]'); passes.clear(); emit(); }
 
 export function setChannelLocked(channelKey: string, locked: boolean): void {
   const current = getLockedChannels();
@@ -287,6 +304,8 @@ export interface ParentalSnapshot {
   blocked(c: Channel): boolean;
   locked: ReadonlySet<string>;
   adultUnlocked: boolean;
+  /** The locked-channel list cannot be read: every channel asks for the PIN until it is reset. */
+  locksUnreadable: boolean;
   /** True when playing this channel needs the PIN first. */
   restricted(c: Channel): boolean;
   /** Hidden from lists and zapping (adult channels until unlocked). */
@@ -300,7 +319,9 @@ function emit(): void { snapshot = null; listeners.forEach((l) => l()); }
 export function parental(): ParentalSnapshot {
   if (snapshot) return snapshot;
   const pin = pinState();
-  const locked = new Set(getLockedChannels());
+  const locks = readLocks();
+  const locked = new Set(locks.ok ? locks.keys : []);
+  const locksUnreadable = !locks.ok;
   const read = readProfiles();
   const profiles = read.state === 'ok' ? read.record.profiles : [];
   const profile: ViewerProfile = read.state === 'ok'
@@ -312,9 +333,9 @@ export function parental(): ParentalSnapshot {
   const groups = new Set(profile.blockedGroups), cats = new Set(profile.blockedCategories), chans = new Set(profile.blockedChannels);
   const blocked = (c: Channel) => child && (isAdultChannel(c) || groups.has(c.group) || chans.has(c.key) || cats.has(c.category ?? canonicalCategory(c.group, c.name)));
   snapshot = {
-    pin, locked, adultUnlocked: adult, profile, profiles, profilesUnreadable: read.state !== 'ok', blocked,
+    pin, locked, locksUnreadable, adultUnlocked: adult, profile, profiles, profilesUnreadable: read.state !== 'ok', blocked,
     hidden: (c) => blocked(c) || (!adult && isAdultChannel(c)),
-    restricted: (c) => blocked(c) || (!pass.has(c.key) && (locked.has(c.key) || (!adult && isAdultChannel(c)))),
+    restricted: (c) => blocked(c) || (!pass.has(c.key) && (locksUnreadable || locked.has(c.key) || (!adult && isAdultChannel(c)))),
   };
   return snapshot;
 }
