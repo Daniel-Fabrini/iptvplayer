@@ -25,6 +25,16 @@ android {
     }
 
     signingConfigs {
+        // CI only: a stable *debug* key kept in the GitHub Actions cache (never in git), so each new debug
+        // APK installs over the previous one. Locally the standard ~/.android/debug.keystore is used.
+        System.getenv("NEXUS_DEBUG_KEYSTORE")?.let { path ->
+            if (file(path).exists()) getByName("debug") {
+                storeFile = file(path)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (keystoreProps.isNotEmpty()) {
             create("release") {
                 storeFile = file(keystoreProps.getProperty("storeFile"))
@@ -56,7 +66,7 @@ android {
         unitTests.all { it.testLogging { events("passed", "skipped", "failed"); showStandardStreams = false } }
     }
     buildFeatures { buildConfig = true }
-    lint { abortOnError = false }
+    lint { abortOnError = true } // lint errors fail the build; warnings are reported (CI artifact)
 }
 
 kotlin {

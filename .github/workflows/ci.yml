@@ -55,8 +55,14 @@ jobs:
       # The key lives only in the Actions cache (never in the repository) and is a debug key, not a release key.
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
+          path: ${{ runner.temp }}/nexus-debug.keystore
           key: nexus-android-debug-keystore-v1
+      - name: Debug signing key (created once, then reused from the cache)
+        run: |
+          KS="$RUNNER_TEMP/nexus-debug.keystore"
+          [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          echo "NEXUS_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"
       - run: npm ci
       - name: Build web UI bundled into the APK
         run: npm run build
