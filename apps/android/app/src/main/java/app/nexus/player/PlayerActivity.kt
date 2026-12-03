@@ -292,6 +292,7 @@ class PlayerActivity : AppCompatActivity() {
         // The PiP window shows only the video.
         view.useController = !isInPictureInPictureMode
         findViewById<View>(R.id.top_bar).visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.exit_player).visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         if (isInPictureInPictureMode) messagePanel.visibility = View.GONE
     }
 
