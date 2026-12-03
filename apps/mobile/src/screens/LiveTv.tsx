@@ -30,6 +30,7 @@ export function LiveTv() {
   const [filter, setFilter] = useState<Filter>({ kind: 'special', value: ALL });
   const [query, setQuery] = useState('');
   const [country, setCountry] = useState(ANY);
+  const [countryQuery, setCountryQuery] = useState('');
   const [sourceId, setSourceId] = useState(ANY);
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
   const [showAdult, setShowAdult] = useState(() => localStorage.getItem(ADULT_KEY) === '1');
@@ -44,6 +45,12 @@ export function LiveTv() {
   }, [base]);
   const groups = useMemo(() => countBy(base, (c) => c.group), [base]);
   const countries = useMemo(() => countBy(all, (c) => c.country), [all]);
+  const filteredCountries = useMemo(() => {
+    const q = countryQuery.trim().toLocaleLowerCase();
+    return q
+      ? countries.filter((item) => countryName(item.value).toLocaleLowerCase().includes(q) || item.value.toLowerCase().includes(q))
+      : countries;
+  }, [countries, countryQuery]);
   const enabledSources = (sources ?? []).filter((s) => s.enabled);
   const demoOn = enabledSources.some((s) => s.id === DEMO_SOURCE_ID);
   const tagDemo = demoOn && enabledSources.length > 1;
@@ -144,13 +151,21 @@ export function LiveTv() {
           {countries.length > 0 && (
             <section className="stack-sm">
               <h3 className="nx-overline">Country</h3>
+              <SearchField
+                placeholder="Search countries"
+                value={countryQuery}
+                onChange={(event) => setCountryQuery(event.target.value)}
+                onClear={() => setCountryQuery('')}
+                aria-label="Search countries"
+              />
               <OptionList label="Country" value={country}
-                options={[{ value: ANY, label: '🌐  All countries' }, ...countries.map((c) => ({
+                options={[{ value: ANY, label: '🌐  All countries' }, ...filteredCountries.map((c) => ({
                   value: c.value,
                   label: `${countryFlagEmoji(c.value) || '🏳️'}  ${countryName(c.value)}`,
                   detail: c.count.toLocaleString(),
                 }))]}
-                onChange={(v) => setCountry(v)} />
+                onChange={(v) => { setCountry(v); setCountryQuery(''); }} />
+              {filteredCountries.length === 0 && <p className="inline-note">No countries found.</p>}
             </section>
           )}
           {enabledSources.length > 1 && (
