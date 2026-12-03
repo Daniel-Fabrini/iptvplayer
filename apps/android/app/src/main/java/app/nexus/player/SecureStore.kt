@@ -27,8 +27,33 @@ class SecureStore(context: Context) {
 
     /** Null when the key was never written. Throws when a stored value can no longer be decrypted. */
     @Synchronized
-    fun get(key: String): String? {
-        val stored = prefs.getString(checkKey(key), null) ?: return null
+    fun get(key: String): String? = read(checkKey(key))
+
+    /** True only once the value is on disk (commit) and reads back identically. */
+    @Synchronized
+    fun set(key: String, value: String): Boolean = isAllowedKey(key) && write(key, value)
+
+    @Synchronized
+    fun remove(key: String): Boolean = prefs.edit().remove(checkKey(key)).commit()
+
+    /**
+     * The football-data.org token. Stored under [SPORTS_TOKEN_KEY], which [isAllowedKey] rejects, so the
+     * page can set, test and clear it but never read it back (secureGet); only native code sends it.
+     */
+    @Synchronized
+    fun sportsToken(): String? = runCatching { read(SPORTS_TOKEN_KEY) }.getOrNull()
+
+    @Synchronized
+    fun setSportsToken(value: String): Boolean = write(SPORTS_TOKEN_KEY, value)
+
+    @Synchronized
+    fun hasSportsToken(): Boolean = prefs.contains(SPORTS_TOKEN_KEY)
+
+    @Synchronized
+    fun clearSportsToken(): Boolean = prefs.edit().remove(SPORTS_TOKEN_KEY).commit()
+
+    private fun read(key: String): String? {
+        val stored = prefs.getString(key, null) ?: return null
         val bytes = Base64.decode(stored, Base64.NO_WRAP)
         require(bytes.size > IV_BYTES) { "Corrupted secure value" }
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -37,18 +62,13 @@ class SecureStore(context: Context) {
         return String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES), Charsets.UTF_8)
     }
 
-    /** True only once the value is on disk (commit) and reads back identically. */
-    @Synchronized
-    fun set(key: String, value: String): Boolean = runCatching {
+    private fun write(key: String, value: String): Boolean = runCatching {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        cipher.updateAAD(checkKey(key).toByteArray())
+        cipher.updateAAD(key.toByteArray())
         val sealed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(key, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit() // synchronous: the caller is told the truth && get(key) == value
+        prefs.edit().putString(key, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit() && read(key) == value // synchronous commit: the caller is told the truth
     }.getOrDefault(false)
-
-    @Synchronized
-    fun remove(key: String): Boolean = prefs.edit().remove(checkKey(key)).commit()
 
     private fun secretKey(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
@@ -72,6 +92,8 @@ class SecureStore(context: Context) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
         private const val TAG_BITS = 128
+        /** Internal key outside the "nexus." namespace: unreachable through the bridge's secureGet/Set/Remove. */
+        const val SPORTS_TOKEN_KEY = "internal.sports.token"
 
         /** Only the app's own namespaced settings may be stored (keeps the bridge from becoming a general store). */
         fun isAllowedKey(key: String): Boolean = key.length in 7..80 && key.startsWith("nexus.") && key.all { it.isLetterOrDigit() || it in ".-_" }

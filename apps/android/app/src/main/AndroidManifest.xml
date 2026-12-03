@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Media3 wake lock (C.WAKE_MODE_NETWORK): keeps Wi-Fi and CPU awake while a stream plays. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Matchday reminders: notifications (asked only from the app's own button), on-time alarms, re-arm after reboot. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- "Open in another app" (player): lets the chooser see installed video players (VLC, MX…); no package is hard-coded. -->
     <queries>
@@ -53,6 +57,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -69,5 +74,21 @@
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Nexus.Player" />
+
+        <!-- Matchday: alarms are explicit PendingIntents from this app only. -->
+        <receiver
+            android:name=".MatchdayAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Exported only to receive these system broadcasts; it re-arms alarms from the stored schedule. -->
+        <receiver
+            android:name=".MatchdayBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

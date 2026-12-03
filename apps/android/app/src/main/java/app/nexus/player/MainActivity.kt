@@ -1,7 +1,12 @@
 package app.nexus.player
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,6 +17,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -33,6 +39,54 @@ class MainActivity : AppCompatActivity() {
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         fileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
         fileCallback = null
+    }
+
+    /** The page finished loading at least once: navigation can go through location.hash instead of a reload. */
+    private var pageLoaded = false
+
+    /** The user was sent to the system notification settings; report the outcome when they come back. */
+    private var notificationReportPending = false
+
+    /** Android 13+ notification permission prompt (requestNotifications); the result goes to the page. */
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        MatchdayStore.setNotificationsAsked(this)
+        reportNotifications()
+    }
+
+    /**
+     * Called by NexusBridge.requestNotifications. Android 13+: the system prompt while it can still be shown
+     * (never asked, or the user may be asked again); otherwise, and below 13, the app's notification
+     * settings. The status arrives as window.__nexusNotifications(status).
+     */
+    fun requestNotifications() = runOnUiThread {
+        if (MatchdayNotifier.notificationStatus(this) == "granted") { reportNotifications(); return@runOnUiThread }
+        val canPrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            (!MatchdayStore.notificationsAsked(this) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+        if (canPrompt) {
+            if (runCatching { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }.isSuccess) return@runOnUiThread
+        }
+        val settings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        }
+        if (runCatching { startActivity(settings) }.isSuccess) notificationReportPending = true else reportNotifications()
+    }
+
+    /** Called by NexusBridge.openExactAlarmSettings (Android 12+ only). */
+    fun openExactAlarmSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        runOnUiThread {
+            runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null))) }
+        }
+        return true
+    }
+
+    private fun reportNotifications() {
+        if (!::web.isInitialized) return
+        val status = MatchdayNotifier.notificationStatus(this)
+        web.evaluateJavascript("window.__nexusNotifications && window.__nexusNotifications(${org.json.JSONObject.quote(status)})", null)
     }
 
     /** Backup file waiting for the user to pick where to save it (Storage Access Framework). */
@@ -97,13 +151,18 @@ class MainActivity : AppCompatActivity() {
                     if (request.url.host == APP_HOST && request.url.path == NativeHttp.PATH && request.method == "GET") {
                         return NativeHttp.proxy(request.url.getQueryParameter("url"))
                     }
+                    if (request.url.host == APP_HOST && request.url.path == NativeHttp.SPORTS_PATH && request.method == "GET") {
+                        return NativeHttp.proxySports(request.url.getQueryParameter("url"), bridge.sportsToken())
+                    }
                     return loader.shouldInterceptRequest(request.url)
                 }
 
                 // The page is ready: hand over what the native player left (progress, settings).
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
+                    pageLoaded = true
                     deliverPlayerEvents()
+                    deliverMatchdayEvents()
                 }
 
                 // Only the bundled app may load in this WebView.
@@ -130,7 +189,13 @@ class MainActivity : AppCompatActivity() {
         web.isFocusableInTouchMode = true
         web.requestFocus()
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(START_URL)
+        if (savedInstanceState != null) {
+            web.restoreState(savedInstanceState)
+        } else {
+            // Opened from a Matchday notification: start directly on the match.
+            val match = matchIdFrom(intent)
+            web.loadUrl(if (match != null) "$START_URL#/matchday/$match" else START_URL)
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -145,6 +210,40 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         deliverPlayerEvents()
+        deliverMatchdayEvents()
+        // A notice posted while the app is open reaches the inbox at once.
+        MatchdayStore.listener = Runnable { runOnUiThread { deliverMatchdayEvents() } }
+        if (notificationReportPending) { notificationReportPending = false; reportNotifications() }
+    }
+
+    override fun onPause() {
+        MatchdayStore.listener = null
+        super.onPause()
+    }
+
+    /** Notification tap while the activity exists (singleTop): move the page to the match. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val match = matchIdFrom(intent) ?: return
+        val hash = "#/matchday/$match"
+        if (pageLoaded) web.evaluateJavascript("location.hash=${org.json.JSONObject.quote(hash)}", null) else web.loadUrl(START_URL + hash)
+    }
+
+    /** The validated match id of a notification tap, consumed so a recreation does not navigate again. */
+    private fun matchIdFrom(intent: Intent?): String? {
+        if (intent?.action != ACTION_OPEN_MATCH) return null
+        val id = intent.getStringExtra(EXTRA_MATCH_ID)
+        intent.removeExtra(EXTRA_MATCH_ID)
+        return id?.takeIf { MatchdayLogic.isValidMatchId(it) }
+    }
+
+    /** Matchday notices → window.__nexusMatchday (in-app inbox); kept for later when the page does not take them yet. */
+    private fun deliverMatchdayEvents() {
+        if (!::web.isInitialized) return
+        for (event in MatchdayStore.takeEvents(this)) {
+            web.evaluateJavascript(MatchdayLogic.script(event)) { result -> if (result != "true") MatchdayStore.queueEvent(this, event) }
+        }
     }
 
     /**
@@ -173,5 +272,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val APP_HOST = "appassets.androidplatform.net"
         const val START_URL = "https://$APP_HOST/assets/www/index.html"
+        const val ACTION_OPEN_MATCH = "app.nexus.player.action.OPEN_MATCH"
+        const val EXTRA_MATCH_ID = "matchId"
     }
 }
