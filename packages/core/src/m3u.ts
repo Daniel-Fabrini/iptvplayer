@@ -1,6 +1,7 @@
 import type { Channel } from './types';
 
-const ATTR_RE = /([\w-]+)="([^"]*)"/g;
+/** key="value" or key='value' (both quote styles appear in provider playlists). */
+const ATTR_RE = /([\w-]+)=(?:"([^"]*)"|'([^']*)')/g;
 
 export interface M3UResult {
   /** Attributes of the #EXTM3U header (e.g. x-tvg-url / url-tvg). */
@@ -11,7 +12,8 @@ export interface M3UResult {
 /**
  * Parses M3U / M3U8 (extended) playlists as used by IPTV providers.
  * Supports #EXTINF attributes (tvg-id, tvg-name, tvg-logo, tvg-chno, group-title),
- * #EXTGRP and #EXTVLCOPT. Names may contain commas.
+ * #EXTGRP and #EXTVLCOPT. Names may contain commas. Kodi-style request headers appended to the
+ * URL ("http://…/stream.m3u8|User-Agent=X&Referer=Y") are split off into hints.
  */
 export function parseM3U(text: string): M3UResult {
   const lines = text.replace(/^﻿/, '').split(/\r?\n/);
@@ -56,13 +58,15 @@ export function parseM3U(text: string): M3UResult {
 
     if (line.startsWith('#')) continue;
 
-    const base = pending ?? { epgId: '', name: line, group: '', hints: {} };
+    const { url, headers } = splitUrlHeaders(line);
+    const base = pending ?? { epgId: '', name: url, group: '', hints: {} };
     const group = base.group || 'Uncategorized';
-    let key = `${line}|${base.name}`;
+    const hints = Object.keys(headers).length ? { ...headers, ...base.hints } : base.hints; // #EXTVLCOPT wins
+    let key = `${url}|${base.name}`;
     const dup = seen.get(key) ?? 0;
     seen.set(key, dup + 1);
     if (dup) key += `#${dup}`;
-    channels.push({ ...base, group, url: line, key });
+    channels.push({ ...base, hints, group, url, key });
     pending = null;
   }
 
@@ -71,7 +75,7 @@ export function parseM3U(text: string): M3UResult {
 
 function parseAttrs(line: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const m of line.matchAll(ATTR_RE)) out[m[1]!.toLowerCase()] = m[2]!;
+  for (const m of line.matchAll(ATTR_RE)) out[m[1]!.toLowerCase()] = m[2] ?? m[3] ?? '';
   return out;
 }
 
@@ -81,4 +85,22 @@ function extractName(line: string): string {
   for (const m of line.matchAll(ATTR_RE)) from = m.index! + m[0].length;
   const comma = line.indexOf(',', from);
   return comma >= 0 ? line.slice(comma + 1).trim() : '';
+}
+
+const HEADER_HINTS: Record<string, string> = { 'user-agent': 'http-user-agent', referer: 'http-referrer', referrer: 'http-referrer', origin: 'http-origin' };
+
+/** "http://h/s.m3u8|User-Agent=Foo%2F1&Referer=http://r/" → url + { 'http-user-agent': 'Foo/1', 'http-referrer': 'http://r/' }. */
+export function splitUrlHeaders(line: string): { url: string; headers: Record<string, string> } {
+  const bar = line.indexOf('|');
+  if (bar < 0 || !/^[a-z][a-z0-9+.-]*:\/\//i.test(line)) return { url: line, headers: {} };
+  const headers: Record<string, string> = {};
+  for (const pair of line.slice(bar + 1).split('&')) {
+    const eq = pair.indexOf('=');
+    if (eq <= 0) continue;
+    const name = pair.slice(0, eq).trim().toLowerCase();
+    let value = pair.slice(eq + 1).trim();
+    try { value = decodeURIComponent(value); } catch { /* keep raw */ }
+    headers[HEADER_HINTS[name] ?? `http-header-${name}`] = value;
+  }
+  return { url: line.slice(0, bar).trim(), headers };
 }

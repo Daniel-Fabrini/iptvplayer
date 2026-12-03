@@ -7,6 +7,7 @@ import android.webkit.WebChromeClient
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -44,6 +45,10 @@ class MainActivity : AppCompatActivity() {
             settings.allowContentAccess = false
             settings.mediaPlaybackRequiresUserGesture = false
             settings.setSupportMultipleWindows(false)
+            // Provider logos and posters are often http:// while the app is served over https.
+            // Compatibility mode loads such passive content (images) and still blocks active
+            // mixed content (scripts, iframes, fetch/XHR).
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             // <input type="file"> (M3U import) needs a native picker inside a WebView.
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CATEGORY_LABELS, CATEGORY_ORDER, canonicalCategory, countBy, countryFlagEmoji, countryName, formatTimeOfDay, type CanonicalCategory, type Channel } from '@nexus/core';
+import { CATEGORY_LABELS, CATEGORY_ORDER, canonicalCategory, channelLanguage, collapseDuplicates, countBy, countryFlagEmoji, countryName, formatTimeOfDay, languageName, type CanonicalCategory, type Channel } from '@nexus/core';
 import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
@@ -14,6 +14,7 @@ const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
 const ROW_HEIGHT = 84;
 const ADULT_KEY = 'nexus.prefs.showAdult';
+const DEDUPE_KEY = 'nexus.prefs.hideDuplicates';
 
 type Filter = { kind: 'special'; value: string } | { kind: 'category'; value: CanonicalCategory } | { kind: 'group'; value: string };
 
@@ -32,12 +33,21 @@ export function LiveTv() {
   const [country, setCountry] = useState(ANY);
   const [countryQuery, setCountryQuery] = useState('');
   const [sourceId, setSourceId] = useState(ANY);
+  const [language, setLanguage] = useState(ANY);
+  const [hideDuplicates, setHideDuplicates] = useState(() => { try { return localStorage.getItem(DEDUPE_KEY) === '1'; } catch { return false; } });
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
   const [showAdult, setShowAdult] = useState(() => localStorage.getItem(ADULT_KEY) === '1');
 
   const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
-  const base = useMemo(() => all.filter((c) => (showAdult || c.cat !== 'adult')
-    && (!country || c.country === country) && (!sourceId || (c.sourceId ?? DEMO_SOURCE_ID) === sourceId)), [all, showAdult, country, sourceId]);
+  const languages = useMemo(() => countBy(all, (c) => channelLanguage(c)?.code), [all]);
+  const someLanguagesInferred = useMemo(() => all.some((c) => channelLanguage(c)?.inferred), [all]);
+  const base = useMemo(() => {
+    const filtered = all.filter((c) => (showAdult || c.cat !== 'adult')
+      && (!country || c.country === country) && (!sourceId || (c.sourceId ?? DEMO_SOURCE_ID) === sourceId)
+      && (!language || channelLanguage(c)?.code === language));
+    // Opt-in only: the same broadcast listed in several groups/sources is shown once (best claimed quality).
+    return hideDuplicates ? (collapseDuplicates(filtered) as LiveChannel[]) : filtered;
+  }, [all, showAdult, country, sourceId, language, hideDuplicates]);
 
   const categories = useMemo(() => {
     const present = new Set(base.map((c) => c.cat));
@@ -76,7 +86,7 @@ export function LiveTv() {
   }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now]);
 
   const isSel = (f: Filter) => filter.kind === f.kind && filter.value === f.value;
-  const filtersActive = !!country || !!sourceId;
+  const filtersActive = !!country || !!sourceId || !!language;
 
   const empty = () => {
     if (query) return <StateView kind="empty" title="No matches" message={`Nothing matches “${query}”.`} />;
@@ -108,10 +118,10 @@ export function LiveTv() {
           {categories.map((c) => <Chip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })}>{CATEGORY_LABELS[c]}</Chip>)}
           {groups.length > 1 && <Chip selected={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : `Groups (${groups.length})`}</Chip>}
         </ChipRow>
-        {(country || sourceId) && (
+        {(country || sourceId || language) && (
           <p className="inline-note" role="status">
-            {[country && `${countryFlagEmoji(country)} ${countryName(country)}`, sourceId && enabledSources.find((s) => s.id === sourceId)?.name].filter(Boolean).join(' · ')}
-            {' · '}<button type="button" onClick={() => { setCountry(ANY); setSourceId(ANY); }}>Clear filters</button>
+            {[country && `${countryFlagEmoji(country)} ${countryName(country)}`, sourceId && enabledSources.find((s) => s.id === sourceId)?.name, language && languageName(language)].filter(Boolean).join(' · ')}
+            {' · '}<button type="button" onClick={() => { setCountry(ANY); setSourceId(ANY); setLanguage(ANY); }}>Clear filters</button>
           </p>
         )}
         {epg.status === 'error' && <p className="inline-note" role="status">Programme guide unavailable. <button type="button" onClick={epg.retry}>Retry</button></p>}
@@ -168,6 +178,15 @@ export function LiveTv() {
               {filteredCountries.length === 0 && <p className="inline-note">No countries found.</p>}
             </section>
           )}
+          {languages.length > 1 && (
+            <section className="stack-sm">
+              <h3 className="nx-overline">Language</h3>
+              <OptionList label="Language" value={language}
+                options={[{ value: ANY, label: 'All languages' }, ...languages.map((l) => ({ value: l.value, label: languageName(l.value), detail: l.count.toLocaleString() }))]}
+                onChange={(v) => setLanguage(v)} />
+              {someLanguagesInferred && <p className="inline-note">Channels without a language tag are matched by their country’s main language.</p>}
+            </section>
+          )}
           {enabledSources.length > 1 && (
             <section className="stack-sm">
               <h3 className="nx-overline">Source</h3>
@@ -176,6 +195,10 @@ export function LiveTv() {
                 onChange={(v) => setSourceId(v)} />
             </section>
           )}
+          <label className="row setting-row">
+            <span>Hide duplicate channels</span>
+            <Switch checked={hideDuplicates} label="Hide duplicate channels" onChange={(v) => { setHideDuplicates(v); try { localStorage.setItem(DEDUPE_KEY, v ? '1' : '0'); } catch { /* ignore */ } }} />
+          </label>
           <label className="row setting-row">
             <span>Show adult channels</span>
             <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { setShowAdult(v); try { localStorage.setItem(ADULT_KEY, v ? '1' : '0'); } catch { /* ignore */ } }} />

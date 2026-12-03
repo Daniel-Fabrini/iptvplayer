@@ -105,6 +105,30 @@ describe('Sources', () => {
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('SPORT TV 1')]);
   });
 
+  it('filters by language and optionally hides duplicate channels', async () => {
+    localStorage.removeItem('nexus.prefs.hideDuplicates');
+    const user = userEvent.setup();
+    const { manager } = setup('/live');
+    const s = await manager.add({ type: 'm3u-file', name: 'P', text: PLAYLIST, declaredAuthorized: true });
+    await act(() => manager.sync(s.id));
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2); // listed twice by the provider
+
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.getByText(/matched by their country’s main language/)).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Hide duplicate channels' }));
+    await user.click(screen.getByRole('radio', { name: /^English/ }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(within(list).queryByRole('button', { name: /^PT: RTP UM HD/ })).not.toBeInTheDocument();
+    expect(within(list).getAllByRole('button', { name: /^BBC News/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('status')).toHaveTextContent('English');
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(1); // duplicates hidden on request
+    expect(localStorage.getItem('nexus.prefs.hideDuplicates')).toBe('1');
+    localStorage.removeItem('nexus.prefs.hideDuplicates');
+  });
+
   it('lists sources with their status and toggles a source on and off', async () => {
     const user = userEvent.setup();
     setup('/sources');
