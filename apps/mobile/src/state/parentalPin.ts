@@ -32,3 +32,20 @@ export async function verifyParentalPin(pin: string): Promise<boolean> {
     return actual.length === expected.length && actual.every((value, index) => value === expected[index]);
   } catch { return false; }
 }
+
+const LOCKED_CHANNELS_KEY = 'nexus.parental.locked-channels.v1';
+
+export function getLockedChannels(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(LOCKED_CHANNELS_KEY) ?? '[]');
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setChannelLocked(channelKey: string, locked: boolean): void {
+  const current = getLockedChannels();
+  const next = locked ? [...new Set([...current, channelKey])] : current.filter((key) => key !== channelKey);
+  localStorage.setItem(LOCKED_CHANNELS_KEY, JSON.stringify(next));
+}
