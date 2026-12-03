@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 import { localeStore, pick, useLocale, type Locale, type Msg, type Vars } from './core';
 import * as common from './messages/common';
+import * as vod from './messages/vod';
+import * as home from './messages/home';
 
 export * from './core';
 
@@ -8,7 +10,7 @@ export * from './core';
  * Message areas. To add one: create messages/<area>.ts exporting `en`, `ptPT` and `ptBR`
  * (pt-PT/pt-BR typed `Record<keyof typeof en, Msg>`), then add it to AREAS.
  */
-const AREAS = [common] as const;
+const AREAS = [common, vod, home] as const;
 
 type Union<T> = T extends readonly (infer A)[] ? A : never;
 type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never;

@@ -1,0 +1,57 @@
+/* Movies, Series, their detail sheets and the Home media rails. NEXUS Luxury Dark tokens only. */
+
+.vod-toolbar { display: flex; align-items: center; gap: var(--nx-space-sm); }
+.vod-toolbar .nx-search { flex: 1; min-width: 0; }
+
+.vod-sort { position: relative; display: flex; align-items: center; flex-shrink: 0; }
+.vod-sort__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.vod-sort select {
+  height: 44px; max-width: 46vw; padding: 0 var(--nx-space-md); border-radius: var(--nx-radius-md);
+  border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface);
+  color: var(--nx-color-semantic-text-primary); font: inherit; font-size: 14px; cursor: pointer;
+}
+.vod-sort select:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
+
+.vod-count { padding: var(--nx-space-md) var(--nx-space-lg) 0; margin: 0; font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
+.vod .poster-grid[role="list"] { padding-top: var(--nx-space-md); }
+.vod-more { display: flex; justify-content: center; padding: 0 var(--nx-space-lg) var(--nx-space-lg); }
+
+/* Champagne ring for every card and control reached with a D-pad or keyboard. */
+.vod .nx-card:focus-visible .nx-card__media,
+.vod-rail .nx-card:focus-visible .nx-card__media { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent), 0 0 0 6px rgba(214,181,110,.18); }
+.vod-detail button:focus-visible, .vod-rail button:focus-visible:not(.nx-card) { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
+
+/* ---------- detail sheet ---------- */
+.vod-detail { display: grid; gap: var(--nx-space-md); }
+.vod-detail__head { display: grid; grid-template-columns: minmax(96px, 30%) 1fr; gap: var(--nx-space-md); align-items: start; }
+.vod-detail__poster { border-radius: var(--nx-radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--nx-color-semantic-border); }
+.vod-detail__info { display: grid; gap: var(--nx-space-sm); min-width: 0; }
+.vod-detail__meta { margin: 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); }
+.vod-detail__synopsis { margin: 0; color: var(--nx-color-semantic-text-primary); opacity: .88; font-size: 14px; line-height: 1.5; }
+.vod-detail__progress { display: grid; gap: 6px; font-size: 12px; }
+.vod-detail__actions { display: flex; flex-wrap: wrap; gap: var(--nx-space-sm); }
+.vod-detail__actions > .nx-btn--block { flex: 1 1 100%; }
+.vod-detail__actions > .nx-btn:not(.nx-btn--block) { flex: 1 1 auto; }
+.vod-loading { display: flex; align-items: center; gap: var(--nx-space-sm); margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; }
+
+.vod-season-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-sm); flex-wrap: wrap; margin-bottom: var(--nx-space-xs); font-size: 13px; }
+
+.vod-episode { display: flex; align-items: stretch; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.vod-episode .episode { flex: 1; min-width: 0; border-bottom: 0; }
+.vod-episode__desc { color: var(--nx-color-semantic-text-secondary); font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.vod-episode__tick {
+  flex-shrink: 0; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; margin-left: var(--nx-space-sm);
+  border-radius: 50%; border: 1.5px solid var(--nx-color-semantic-border); background: none;
+  color: var(--nx-color-semantic-text-secondary); cursor: pointer;
+}
+.vod-episode__tick.is-on { background: var(--nx-color-semantic-accent); border-color: transparent; color: var(--nx-color-semantic-text-on-accent); }
+
+/* ---------- Home rails ---------- */
+.vod-rail-item { position: relative; }
+.vod-rail-remove {
+  position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px;
+  border-radius: 50%; border: 1px solid rgba(244,240,231,.18); background: rgba(9,9,9,.72);
+  color: var(--nx-color-semantic-text-primary); cursor: pointer; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.vod-rail-remove:hover { color: var(--nx-color-semantic-accent); }
+.vod-rail-remove:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }

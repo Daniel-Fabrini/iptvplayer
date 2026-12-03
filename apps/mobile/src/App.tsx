@@ -5,6 +5,7 @@ import { Splash } from './screens/Splash';
 import { Home } from './screens/Home';
 import { LiveTv } from './screens/LiveTv';
 import { Cinema } from './screens/Cinema';
+import { Series } from './screens/Series';
 import { Sources } from './screens/Sources';
 import { AddSource } from './screens/AddSource';
 import { Settings } from './screens/Settings';
@@ -15,6 +16,7 @@ export const TABS: readonly (Omit<TabItem, 'label'> & { label: MessageKey })[] =
   { key: 'home', label: 'nav.home', icon: 'home', href: '#/home' },
   { key: 'live', label: 'nav.live', icon: 'live', href: '#/live' },
   { key: 'cinema', label: 'nav.cinema', icon: 'cinema', href: '#/cinema' },
+  { key: 'series', label: 'nav.series', icon: 'grid', href: '#/series' },
   { key: 'settings', label: 'nav.settings', icon: 'settings', href: '#/settings' },
 ];
 
@@ -44,6 +46,7 @@ export const routes: RouteObject[] = [
       { path: '/home', element: <Home /> },
       { path: '/live', element: <LiveTv /> },
       { path: '/cinema', element: <Cinema /> },
+      { path: '/series', element: <Series /> },
       { path: '/settings', element: <Settings /> },
       { path: '/sources', element: <Sources /> },
       { path: '/sources/new', element: <AddSource /> },
