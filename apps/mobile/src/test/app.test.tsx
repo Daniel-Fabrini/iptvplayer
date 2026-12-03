@@ -96,7 +96,7 @@ describe('Live TV', () => {
     const user = userEvent.setup();
     renderApp('/live');
     const list = await screen.findByRole('list', { name: 'Channels' });
-    await user.click(within(list).getByRole('button', { name: 'Guide' }));
+    await user.click(within(list).getByRole('button', { name: 'Guide for Aurora News' }));
     expect(await screen.findByRole('dialog', { name: /Guide · Aurora News/ })).toBeInTheDocument();
     expect(screen.getByText('World Briefing')).toBeInTheDocument();
     expect(screen.getByText(/Demonstration listing on Aurora News/)).toBeInTheDocument();
