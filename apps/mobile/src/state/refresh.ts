@@ -181,19 +181,20 @@ export class RefreshScheduler {
     }
     const s = await this.manager.get(id);
     if (!s) return this.state;
-    return this.run([s], 'manual', !!opts.guideOnly);
+    // One source, watched by the user: no silent retry; they see the error at once and can try again.
+    return this.run([s], 'manual', !!opts.guideOnly, 1);
   }
 
   /** Cancels the run in progress; sources not yet updated are left untouched. */
   cancel() { this.ctrl?.abort(); }
 
-  private run(list: SourceRecord[], reason: RunReason, guideOnly: boolean): Promise<RefreshProgress> {
+  private run(list: SourceRecord[], reason: RunReason, guideOnly: boolean, maxAttempts?: number): Promise<RefreshProgress> {
     const ctrl = new AbortController();
     this.ctrl = ctrl;
     const results: RefreshProgress['results'] = {};
     const errors: RefreshProgress['errors'] = {};
     this.set({ running: true, reason, guideOnly, total: list.length, index: 0, results, errors, attempt: undefined, finishedAt: undefined });
-    const attempts = this.deps.attempts ?? (reason === 'manual' ? 2 : 3);
+    const attempts = maxAttempts ?? this.deps.attempts ?? (reason === 'manual' ? 2 : 3);
     const baseDelayMs = this.deps.baseDelayMs ?? (reason === 'manual' ? 3000 : 20_000);
     const p = (async () => {
       for (let i = 0; i < list.length; i++) {

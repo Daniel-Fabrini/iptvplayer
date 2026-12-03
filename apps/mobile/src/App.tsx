@@ -7,6 +7,8 @@ import { LiveTv } from './screens/LiveTv';
 import { Cinema } from './screens/Cinema';
 import { Sources } from './screens/Sources';
 import { AddSource } from './screens/AddSource';
+import { SourceDetail } from './screens/SourceDetail';
+import { UpdateSettings } from './screens/UpdateSettings';
 import { Settings } from './screens/Settings';
 import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
@@ -47,6 +49,8 @@ export const routes: RouteObject[] = [
       { path: '/settings', element: <Settings /> },
       { path: '/sources', element: <Sources /> },
       { path: '/sources/new', element: <AddSource /> },
+      { path: '/sources/:id', element: <SourceDetail /> },
+      { path: '/settings/updates', element: <UpdateSettings /> },
     ],
   },
   // Lazy: keeps hls.js (~400 kB) out of the initial bundle.
