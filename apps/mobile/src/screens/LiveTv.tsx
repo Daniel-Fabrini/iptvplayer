@@ -144,6 +144,7 @@ export function LiveTv() {
               <span className="live-country-filter__hint">{country ? 'Change' : `${countries.length} countries`}</span>
               <span aria-hidden="true">⌄</span>
             </button>
+            {country && <IconButton icon="close" label="Show all countries" size="sm" onClick={() => setCountry(ANY)} />}
           </div>
         )}
         <ChipRow label="Categories">

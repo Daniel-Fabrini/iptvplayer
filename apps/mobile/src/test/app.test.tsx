@@ -196,3 +196,28 @@ describe('parental channel locks', () => {
     expect(getLockedChannels()).toEqual([]);
   });
 });
+
+describe('Live TV country filter', () => {
+  it('keeps the chosen country after leaving Live TV and offers a one-tap way back to all countries', async () => {
+    localStorage.setItem('nexus.live.country.v1', JSON.stringify('PT'));
+    const ch = (key: string, name: string, country: string) => ({ key, name, url: `https://x/${key}.m3u8`, group: 'News', epgId: '', country, hints: {} });
+    const repo: ContentRepository = {
+      channels: async () => [ch('a', 'RTP 1', 'PT'), ch('b', 'Globo', 'BR')],
+      epg: async () => EpgIndex.EMPTY,
+      media: async () => [],
+    };
+    const user = userEvent.setup();
+    const { router } = renderApp('/live', repo);
+    const button = await screen.findByRole('button', { name: /Filter by Portugal/ });
+    expect(button).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    expect(within(list).queryByText('Globo')).toBeNull();
+    await router.navigate('/home');
+    await router.navigate('/live');
+    expect(await screen.findByRole('button', { name: /Filter by Portugal/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show all countries' }));
+    expect(await screen.findByRole('button', { name: 'Filter channels by country' })).toBeInTheDocument();
+    expect(await within(screen.getByRole('list', { name: 'Channels' })).findByText('Globo')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('nexus.live.country.v1')!)).toBe('');
+  });
+});

@@ -167,7 +167,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .file-drop { position: relative; display: grid; gap: 4px; justify-items: center; text-align: center; padding: var(--nx-space-xl); border-radius: var(--nx-radius-lg); border: 1px dashed rgba(214,181,110,.5); background: rgba(214,181,110,.04); cursor: pointer; }
 .file-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .file-drop .nx-muted { font-size: 12px; }
-.live-country-filter { margin-top: calc(-1 * var(--nx-space-xs)); }
+.live-country-filter { margin-top: calc(-1 * var(--nx-space-xs)); display: flex; align-items: center; gap: var(--nx-space-xs); }
 .live-country-filter__button { width: 100%; min-height: 46px; display: flex; align-items: center; gap: var(--nx-space-sm); padding: 0 var(--nx-space-md); border: 1px solid var(--nx-color-semantic-border); border-radius: var(--nx-radius-md); background: rgba(214,181,110,.055); color: var(--nx-color-semantic-text-primary); text-align: left; cursor: pointer; }
 .live-country-filter__button.is-active { border-color: rgba(214,181,110,.65); background: rgba(214,181,110,.1); }
 .live-country-filter__icon { font-size: 19px; }
