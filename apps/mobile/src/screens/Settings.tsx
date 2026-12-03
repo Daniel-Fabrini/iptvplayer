@@ -11,6 +11,7 @@ interface SettingsLink { to: string; icon: IconName; title: MessageKey; hint: Me
  */
 const LINKS: SettingsLink[] = [
   { to: '/sources', icon: 'server', title: 'settings.sources', hint: 'settings.sourcesHint' },
+  { to: '/settings/about', icon: 'lock', title: 'about.title', hint: 'about.hint' },
 ];
 
 export function Settings() {
