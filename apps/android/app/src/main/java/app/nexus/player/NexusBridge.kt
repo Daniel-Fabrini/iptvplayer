@@ -6,7 +6,7 @@ import android.webkit.JavascriptInterface
 /**
  * JavaScript interface exposed as `window.NexusAndroid` (see apps/mobile/src/native/bridge.ts).
  * Only the bundled app can call it: MainActivity refuses to navigate to any other origin.
- * Kept deliberately small: version, play, setLocale and the encrypted settings store. Every input is
+ * Kept deliberately small: version, play, setLocale, saveDocument (backups) and the encrypted settings store. Every input is
  * size-limited and validated; malformed input returns false instead of throwing (except secureGet,
  * which fails closed on undecryptable values). Source downloads do not go through this interface:
  * see NativeHttp (streamed, same-origin fetch). Nothing here logs request contents.
@@ -51,11 +51,24 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
     fun secureSet(key: String?, value: String?): Boolean =
         key != null && value != null && SecureStore.isAllowedKey(key) && value.length <= MAX_VALUE && secure.set(key, value)
 
+    /**
+     * Saves a backup file where the user chooses (system picker). Only JSON, bounded size, a plain
+     * file name. The result comes back through window.__nexusSaveResult(ok, error).
+     */
+    @JavascriptInterface
+    fun saveDocument(name: String?, mime: String?, text: String?): Boolean {
+        if (name == null || text == null || mime != "application/json") return false
+        if (text.length > MAX_DOCUMENT || !FILE_NAME.matches(name)) return false
+        return activity.saveDocument(name, text)
+    }
+
     @JavascriptInterface
     fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
 
     private companion object {
         const val MAX_VALUE = 256 * 1024
         const val MAX_TAG = 16
+        const val MAX_DOCUMENT = 50 * 1024 * 1024
+        val FILE_NAME = Regex("^[A-Za-z0-9._-]{1,80}\\.json$")
     }
 }

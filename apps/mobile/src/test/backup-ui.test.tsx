@@ -27,3 +27,16 @@ describe('backup screen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('not a valid NEXUS backup');
   });
 });
+
+describe('saving a backup in the Android shell', () => {
+  it('hands the file to the native save picker and reports the result', async () => {
+    const { saveTextFile } = await import('../layout/saveFile');
+    const saveDocument = vi.fn((_n: string, _m: string, _t: string) => { setTimeout(() => window.__nexusSaveResult?.(true), 0); return true; });
+    window.NexusAndroid = { play: () => true, version: () => 't', saveDocument };
+    await expect(saveTextFile('nexus-backup-x.json', '{}')).resolves.toBeUndefined();
+    expect(saveDocument).toHaveBeenCalledWith('nexus-backup-x.json', 'application/json', '{}');
+    saveDocument.mockImplementation(() => { setTimeout(() => window.__nexusSaveResult?.(false, 'cancelled'), 0); return true; });
+    await expect(saveTextFile('nexus-backup-x.json', '{}')).rejects.toThrow('cancelled');
+    delete window.NexusAndroid;
+  });
+});

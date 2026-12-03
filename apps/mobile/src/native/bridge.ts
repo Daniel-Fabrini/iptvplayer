@@ -23,6 +23,8 @@ export interface NexusAndroidBridge {
   /** True only once the value is stored and read back. Keys must start with "nexus.". */
   secureSet?(key: string, value: string): boolean;
   secureRemove?(key: string): boolean;
+  /** Saves a JSON backup where the user chooses (shell 0.4.0+). Result via window.__nexusSaveResult. */
+  saveDocument?(name: string, mime: string, text: string): boolean;
   /** App language for native screens: "pt-PT", "pt-BR" or "en" (shell 0.4+). */
   setLocale?(tag: string): boolean;
 }

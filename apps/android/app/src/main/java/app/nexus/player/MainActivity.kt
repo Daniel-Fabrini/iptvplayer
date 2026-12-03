@@ -35,6 +35,35 @@ class MainActivity : AppCompatActivity() {
         fileCallback = null
     }
 
+    /** Backup file waiting for the user to pick where to save it (Storage Access Framework). */
+    private var pendingSave: String? = null
+    private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val text = pendingSave
+        pendingSave = null
+        if (uri == null || text == null) { reportSave(false, "cancelled"); return@registerForActivityResult }
+        Thread {
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: error("no stream")
+            }.isSuccess
+            runOnUiThread { reportSave(ok, if (ok) "" else "write failed") }
+        }.start()
+    }
+
+    /** Called by NexusBridge.saveDocument: opens the system "save as" picker. False while another save is pending. */
+    fun saveDocument(name: String, text: String): Boolean {
+        if (pendingSave != null) return false
+        pendingSave = text
+        runOnUiThread {
+            runCatching { saveFile.launch(name) }.onFailure { pendingSave = null; reportSave(false, "no file picker") }
+        }
+        return true
+    }
+
+    private fun reportSave(ok: Boolean, error: String) {
+        if (!::web.isInitialized) return
+        web.evaluateJavascript("window.__nexusSaveResult && window.__nexusSaveResult($ok, ${org.json.JSONObject.quote(error)})", null)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
