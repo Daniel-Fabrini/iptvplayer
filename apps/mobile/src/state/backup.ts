@@ -1,6 +1,9 @@
 import { LOCALE_KEY, localeStore, LOCALES, type Locale } from '../i18n';
 import { library } from './library';
 import { exportPlayerPrefs, importPlayerPrefs } from './playerPrefs';
+import { matchdaySettings, sanitizeMatchdaySettings } from '../matchday/settings';
+import { matchdayStore, sanitizeMatchdayData } from '../matchday/store';
+import { timeZoneStore } from '../matchday/timezone';
 import { getLockedChannels, listProfiles, parental, saveProfile, setChannelLocked, type ViewerProfile } from './parentalPin';
 
 /**
@@ -252,6 +255,35 @@ registerBackupPart({
   summarize: (d) => ({ counts: { player: isObj(d) ? 1 : 0 } }),
   // Validated and clamped by the player store; consent to hand streams to other apps is never restored.
   import: (d) => importPlayerPrefs(d),
+});
+
+/**
+ * Matchday: settings (never the football-data.org key, which only the Android Keystore holds), the app
+ * time zone, followed matches, favourite teams/competitions and manual channel links.
+ */
+registerBackupPart({
+  id: 'matchday', order: 65,
+  export: () => ({ settings: { ...matchdaySettings.get() }, timeZone: timeZoneStore.stored() ?? null, data: matchdayStore.get() }),
+  summarize: (d) => {
+    const data = sanitizeMatchdayData(isObj(d) ? d.data : undefined);
+    return { counts: { follows: Object.keys(data.follows).length, favourites: Object.keys(data.teams).length + Object.keys(data.competitions).length, links: Object.keys(data.links).length } };
+  },
+  import: (d, ctx) => {
+    if (!isObj(d)) throw new Error('invalid');
+    if (isObj(d.settings)) matchdaySettings.update(sanitizeMatchdaySettings(d.settings));
+    if (d.timeZone === null || typeof d.timeZone === 'string') timeZoneStore.set(d.timeZone);
+    const incoming = sanitizeMatchdayData(d.data);
+    if (ctx.mode === 'replace') { matchdayStore.replace(incoming); return; }
+    const cur = matchdayStore.get();
+    const links: Record<string, string[]> = { ...cur.links };
+    for (const [k, v] of Object.entries(incoming.links)) links[k] = [...new Set([...(links[k] ?? []), ...v])];
+    matchdayStore.replace({
+      follows: { ...incoming.follows, ...cur.follows },
+      teams: { ...cur.teams, ...incoming.teams },
+      competitions: { ...cur.competitions, ...incoming.competitions },
+      links,
+    });
+  },
 });
 
 export const _testing = { LOCALE_KEY };
