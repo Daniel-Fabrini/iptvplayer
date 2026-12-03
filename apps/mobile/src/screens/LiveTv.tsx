@@ -173,7 +173,7 @@ export function LiveTv() {
                   locked={lockedChannels.includes(c.key)}
                   onSelect={() => { if (lockedChannels.includes(c.key)) { setTargetChannel(c); setParentalPurpose('playback'); setParentalError(''); setParentalPinValue(''); setParentalOpen(true); } else navigate(`/player/live/${encodeURIComponent(c.key)}`); }}
                   onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
-                  onToggleLock={() => { setTargetChannel(c); setParentalPurpose('manage-lock'); setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }}
+                  onToggleLock={() => { setTargetChannel(c); setParentalPurpose('manage-lock'); setParentalPurpose('adult'); setTargetChannel(null); setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }}
                 />
                 {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" aria-label={`Guide for ${c.name}`} onClick={() => setGuideChannel(c)}>Guide</Button>}
               </div>
