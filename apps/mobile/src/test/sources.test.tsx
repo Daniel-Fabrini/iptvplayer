@@ -135,6 +135,24 @@ describe('Sources', () => {
     expect(await screen.findByRole('button', { name: /^provider\.test, Error/ })).toBeInTheDocument();
   });
 
+  it('shows a clear error when syncing an existing source fails', async () => {
+    const user = userEvent.setup();
+    const { manager } = setup('/sources');
+    const source = await manager.add({
+      type: 'm3u-url',
+      name: 'Provider',
+      url: 'https://provider.test/playlist.m3u',
+      declaredAuthorized: true,
+    });
+
+    await user.click(await screen.findByRole('button', { name: /^Provider,/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Provider' });
+    await user.click(within(sheet).getByRole('button', { name: 'Sync now' }));
+
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent(/Failed to fetch|could not be reached/i);
+    expect(await manager.get(source.id)).toMatchObject({ status: 'error' });
+  });
+
   it('removes a source after confirmation', async () => {
     const user = userEvent.setup();
     const { manager } = setup('/sources');
