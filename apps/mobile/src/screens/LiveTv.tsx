@@ -9,7 +9,7 @@ import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { VirtualList } from '../layout/VirtualList';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
-import { hasParentalPin, setParentalPin, verifyParentalPin } from '../state/parentalPin';
+import { getLockedChannels, hasParentalPin, setChannelLocked, setParentalPin, verifyParentalPin } from '../state/parentalPin';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
@@ -45,6 +45,9 @@ export function LiveTv() {
   const [parentalError, setParentalError] = useState('');
   const [parentalBusy, setParentalBusy] = useState(false);
   const [pinExists, setPinExists] = useState(() => hasParentalPin());
+  const [lockedChannels, setLockedChannels] = useState<string[]>(() => getLockedChannels());
+  const [parentalPurpose, setParentalPurpose] = useState<'adult' | 'manage-lock' | 'playback'>('adult');
+  const [targetChannel, setTargetChannel] = useState<LiveChannel | null>(null);
 
   const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
   const languages = useMemo(() => countBy(all, (c) => channelLanguage(c)?.code), [all]);
@@ -167,8 +170,10 @@ export function LiveTv() {
                   favorite={lib.favoriteChannels.includes(c.key)} active={lib.recentChannels[0] === c.key}
                   unavailable={health.isUnavailable(c.key, healthState, now)}
                   tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? 'Demo' : undefined}
-                  onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
+                  locked={lockedChannels.includes(c.key)}
+                  onSelect={() => { if (lockedChannels.includes(c.key)) { setTargetChannel(c); setParentalPurpose('playback'); setParentalError(''); setParentalPinValue(''); setParentalOpen(true); } else navigate(`/player/live/${encodeURIComponent(c.key)}`); }}
                   onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
+                  onToggleLock={() => { setTargetChannel(c); setParentalPurpose('manage-lock'); setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }}
                 />
                 {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" aria-label={`Guide for ${c.name}`} onClick={() => setGuideChannel(c)}>Guide</Button>}
               </div>
@@ -233,7 +238,7 @@ export function LiveTv() {
           </div>
         )}
       </Sheet>
-      <Sheet open={parentalOpen} title={pinExists ? 'Parental controls' : 'Set parental PIN'} onClose={() => setParentalOpen(false)}>
+      <Sheet open={parentalOpen} title={parentalPurpose === 'adult' ? (pinExists ? 'Parental controls' : 'Set parental PIN') : parentalPurpose === 'playback' ? 'Channel locked' : 'Protect channel'} onClose={() => setParentalOpen(false)}>
         <form className="settings stack-sm" onSubmit={(event) => {
           event.preventDefault();
           if (parentalBusy) return;
@@ -242,27 +247,35 @@ export function LiveTv() {
             try {
               if (pinExists) {
                 if (!await verifyParentalPin(parentalPin)) { setParentalError('Incorrect PIN. Try again.'); return; }
-                setShowAdult(true);
+                if (parentalPurpose === 'adult') { setShowAdult(true); setSheet(null); }
+                if (parentalPurpose === 'manage-lock' && targetChannel) {
+                  const nextLocked = !lockedChannels.includes(targetChannel.key);
+                  setChannelLocked(targetChannel.key, nextLocked);
+                  setLockedChannels(getLockedChannels());
+                }
+                if (parentalPurpose === 'playback' && targetChannel) navigate(`/player/live/${encodeURIComponent(targetChannel.key)}`);
                 setParentalOpen(false);
-                setSheet(null);
               } else {
                 if (!/^\\d{6}$/.test(parentalPin)) { setParentalError('Choose a six-digit PIN.'); return; }
                 if (parentalPin !== parentalConfirm) { setParentalError('The PINs do not match.'); return; }
                 await setParentalPin(parentalPin);
                 setPinExists(true);
-                setShowAdult(true);
+                if (parentalPurpose === 'adult') { setShowAdult(true); setSheet(null); }
+                if (parentalPurpose === 'manage-lock' && targetChannel) {
+                  setChannelLocked(targetChannel.key, true);
+                  setLockedChannels(getLockedChannels());
+                }
                 setParentalOpen(false);
-                setSheet(null);
               }
             } catch { setParentalError('Could not save or verify the PIN on this device.'); }
             finally { setParentalBusy(false); }
           })();
         }}>
-          <p className="inline-note">{pinExists ? 'Enter your six-digit PIN to unlock adult channels for this session.' : 'Create a six-digit PIN. It is stored as a salted, one-way hash on this device.'}</p>
+          <p className="inline-note">{pinExists ? (parentalPurpose === 'adult' ? 'Enter your six-digit PIN to unlock adult channels for this session.' : parentalPurpose === 'playback' ? `Enter your PIN to watch ${targetChannel?.name ?? 'this channel'}.` : `Enter your PIN to ${targetChannel && lockedChannels.includes(targetChannel.key) ? 'unlock' : 'lock'} ${targetChannel?.name ?? 'this channel'}.`) : 'Create a six-digit PIN. It is stored as a salted, one-way hash on this device.'}</p>
           <label className="stack-xs"><span className="nx-overline">Six-digit PIN</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6} value={parentalPin} onChange={(event) => setParentalPinValue(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} /></label>
           {!pinExists && <label className="stack-xs"><span className="nx-overline">Confirm PIN</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6} value={parentalConfirm} onChange={(event) => setParentalConfirm(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} /></label>}
           {parentalError && <p className="source-alert" role="alert">{parentalError}</p>}
-          <button className="nx-btn nx-btn--primary nx-btn--block" type="submit" disabled={parentalBusy || parentalPin.length !== 6 || (!pinExists && parentalConfirm.length !== 6)}>{parentalBusy ? "Please wait…" : pinExists ? "Unlock adult channels" : "Create PIN & unlock"}</button>
+          <button className="nx-btn nx-btn--primary nx-btn--block" type="submit" disabled={parentalBusy || parentalPin.length !== 6 || (!pinExists && parentalConfirm.length !== 6)}>{parentalBusy ? "Please wait…" : !pinExists ? "Create PIN" : parentalPurpose === 'adult' ? "Unlock adult channels" : parentalPurpose === 'playback' ? "Unlock & watch" : lockedChannels.includes(targetChannel?.key ?? '') ? "Unlock channel" : "Lock channel"}</button>
         </form>
       </Sheet>
       <Sheet open={sheet === 'groups'} title="Provider groups" onClose={() => setSheet(null)}>
