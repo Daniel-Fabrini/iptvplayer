@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { AppBar, Icon, type IconName } from '@nexus/ui';
 import { LOCALES, LOCALE_NAMES, localeStore, useLocale, useT, type MessageKey } from '../i18n';
 import { nativeBridge } from '../native/bridge';
+import './Settings.css';
 
 interface SettingsLink { to: string; icon: IconName; title: MessageKey; hint: MessageKey }
 
