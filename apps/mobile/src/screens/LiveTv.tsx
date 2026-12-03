@@ -158,13 +158,15 @@ export function LiveTv() {
             {country && <IconButton icon="close" label={t('live.showAllCountries')} size="sm" onClick={() => setCountry(ANY)} />}
           </div>
         )}
-        <ChipRow label={t('live.categories')}>
-          <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</Chip>
-          <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</Chip>
-          <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</Chip>
-          {categories.map((c) => <Chip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })}>{t(`category.${c}`)}</Chip>)}
-          {groups.length > 1 && <Chip selected={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</Chip>}
-        </ChipRow>
+        <div className="live-mobile-categories">
+          <ChipRow label={t('live.categories')}>
+            <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</Chip>
+            <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</Chip>
+            <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</Chip>
+            {categories.map((c) => <Chip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })}>{t(`category.${c}`)}</Chip>)}
+            {groups.length > 1 && <Chip selected={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</Chip>}
+          </ChipRow>
+        </div>
         {(country || sourceId || language) && (
           <p className="inline-note" role="status">
             {[country && `${countryFlagEmoji(country)} ${country$(country)}`, sourceId && enabledSources.find((s) => s.id === sourceId)?.name, language && language$(language)].filter(Boolean).join(' · ')}
@@ -173,6 +175,19 @@ export function LiveTv() {
         )}
         {epg.status === 'error' && <p className="inline-note" role="status">{t('live.guideUnavailableRetry')} <button type="button" onClick={epg.retry}>{t('common.retryShort')}</button></p>}
       </div>
+      <div className="live-layout">
+        {channels.data && all.length > 0 && (
+          <aside className="live-category-rail" aria-label={t('live.categories')}>
+            <p className="live-category-rail__eyebrow">{t('live.categories')}</p>
+            <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: ALL }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</button>
+            <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: FAVS }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</button>
+            <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: RECENT }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</button>
+            <div className="live-category-rail__divider" />
+            {categories.map((category) => <button type="button" key={category} className={`live-category-rail__item${isSel({ kind: 'category', value: category }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'category', value: category })} onClick={() => setFilter({ kind: 'category', value: category })}>{t(`category.${category}`)}</button>)}
+            {groups.length > 1 && <><div className="live-category-rail__divider" /><button type="button" className={`live-category-rail__item${filter.kind === 'group' ? ' is-active' : ''}`} aria-pressed={filter.kind === 'group'} onClick={() => setSheet('groups')}>{t('live.groupsCount', { count: groups.length })}</button></>}
+          </aside>
+        )}
+        <div className="live-content">
       {channels.status === 'error' && !channels.data ? (
         <StateView kind="error" title={t('live.loadError')} message={channels.error.message} onRetry={channels.retry} />
       ) : !channels.data ? (
@@ -206,6 +221,8 @@ export function LiveTv() {
           }}
         />
       )}
+      </div>
+      </div>
       <Sheet open={showGuideGrid} size="full" closeLabel={t('common.close')} title={listLabel === t('live.allChannels') ? t('live.tvGuide') : t('live.tvGuideFor', { label: listLabel })} onClose={() => setShowGuideGrid(false)}>
         {showGuideGrid && (!epg.data && guideLoading ? <Spinner label={t('live.loadingProgrammeGuide')} /> : !epg.data || epg.data.size === 0 ? (
           guideLoading ? <Spinner label={t('live.guideUpdating')} /> : <StateView kind="empty" title={t('live.guideUnavailable')} message={t('live.guideUnavailableHint')} />
