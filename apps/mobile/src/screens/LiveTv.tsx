@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CATEGORY_ORDER, canonicalCategory, channelLanguage, collapseDuplicates, countBy, countryFlagEmoji, countryName, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
+import { CATEGORY_ORDER, catchupInfo, isCatchupAvailable, canonicalCategory, channelLanguage, collapseDuplicates, countBy, countryFlagEmoji, countryName, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
 import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, ProgressBar, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
@@ -211,6 +211,7 @@ export function LiveTv() {
           guideLoading ? <Spinner label={t('live.guideUpdating')} /> : <StateView kind="empty" title={t('live.guideUnavailable')} message={t('live.guideUnavailableHint')} />
         ) : (
           <GuideGrid channels={visible} epg={epg.data} now={now}
+            earliest={now - Math.min(7, visible.reduce((m, c) => Math.max(m, catchupInfo(c)?.days ?? 0), 0)) * 86_400_000 - 2 * 3_600_000}
             onPlay={(c) => { setShowGuideGrid(false); play(c); }}
             onProgramme={(programme, channel) => setDetails({ programme, channel })} />
         ))}
@@ -219,6 +220,9 @@ export function LiveTv() {
         {details && (() => {
           const p = details.programme;
           const live = p.start <= now && p.stop > now;
+          const info = catchupInfo(details.channel);
+          const replay = isCatchupAvailable(details.channel, p, now);
+          const openArchive = () => { setDetails(null); setShowGuideGrid(false); navigate(`/player/catchup/${encodeURIComponent(details.channel.key)}?start=${p.start}&stop=${p.stop}`); };
           return (
             <div className="live-guide">
               <p className="live-guide__time">
@@ -230,7 +234,9 @@ export function LiveTv() {
               {live && <ProgressBar value={((now - p.start) / (p.stop - p.start)) * 100} label={t('common.progress')} />}
               {p.description && <p className="live-guide__description">{p.description}</p>}
               {p.category && <span className="live-guide__category">{p.category}</span>}
-              <Button block icon="play" onClick={() => { setDetails(null); setShowGuideGrid(false); play(details.channel); }}>{t('live.watchNow', { name: details.channel.name })}</Button>
+              {replay && <Button block icon="rewind" onClick={openArchive}>{t(live ? 'live.watchArchive' : 'live.watchArchivePast')}</Button>}
+              {p.stop <= now && !replay && <p className="nx-caption nx-muted">{info ? t('live.archiveExpired', { days: info.days }) : t('live.noArchive')}</p>}
+              <Button block variant={replay ? 'secondary' : 'primary'} icon="play" onClick={() => { setDetails(null); setShowGuideGrid(false); play(details.channel); }}>{t('live.watchNow', { name: details.channel.name })}</Button>
             </div>
           );
         })()}

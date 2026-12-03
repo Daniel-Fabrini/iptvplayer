@@ -33,3 +33,4 @@
 .epg__prog strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
 .epg__prog span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(244,240,231,.78); font-size: 11px; font-variant-numeric: tabular-nums; }
 .epg__prog.is-live span { color: var(--nx-color-semantic-accent); }
+.epg__archive { margin-inline-start: 6px; padding: 0 5px; border-radius: 4px; border: 1px solid rgba(214,181,110,.55); color: var(--nx-color-semantic-accent); font-size: 10px; font-weight: 700; }

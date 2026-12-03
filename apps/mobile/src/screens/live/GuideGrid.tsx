@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { Channel, EpgIndex, Programme } from '@nexus/core';
+import { catchupInfo, type Channel, type EpgIndex, type Programme } from '@nexus/core';
 import { ChannelLogo, IconButton } from '@nexus/ui';
 import { formatTime, formatWeekday, useLocale, useT } from '../../i18n';
 import { GUIDE_WINDOW_MS, guideTicks, layoutGuideRow } from '../guideLayout';
@@ -141,7 +141,7 @@ export function GuideGrid({ channels, epg, now, earliest = now - 2 * 3600_000, o
             <div className="epg__row" role="row" aria-rowindex={index + 2} key={channel.key} data-row={index} style={{ transform: `translateY(${index * ROW}px)` }}>
               <button type="button" className="epg__channel" onClick={() => onPlay(channel)} aria-label={t('live.watchChannel', { name: channel.name })}>
                 <ChannelLogo name={channel.name} src={channel.logo} size={32} />
-                <span className="epg__channel-text"><small>{channel.number ?? ''}</small><strong>{channel.name}</strong></span>
+                <span className="epg__channel-text"><small>{channel.number ?? ''}{catchupInfo(channel) && <span className="epg__archive">{t('live.archiveBadge', { days: catchupInfo(channel)!.days })}</span>}</small><strong>{channel.name}</strong></span>
               </button>
               <div className="epg__track" role="gridcell">
                 {nowLeft !== null && <span className="epg__nowline" style={{ left: `${nowLeft}%` }} aria-hidden="true" />}

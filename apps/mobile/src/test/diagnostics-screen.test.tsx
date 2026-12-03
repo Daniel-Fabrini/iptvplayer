@@ -23,7 +23,7 @@ describe('Test my list (/sources/:id/diagnostics)', () => {
     await user.click(await screen.findByRole('button', { name: 'Test my list' }));
     expect(router.state.location.pathname).toBe(`/sources/${s.id}/diagnostics`);
 
-    await user.click(screen.getByRole('button', { name: 'Start test' }));
+    await user.click(await screen.findByRole('button', { name: 'Start test' }));
     const result = await screen.findByRole('heading', { name: 'Result' }, { timeout: 5000 });
     const section = result.parentElement!;
     expect(within(section).getByText('Provider or server problem')).toBeInTheDocument();

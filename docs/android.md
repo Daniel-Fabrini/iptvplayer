@@ -69,6 +69,14 @@ Or copy the APK to the device and open it (allow "Install unknown apps" for the 
 never leaving the Android Keystore). The page reaches it through `NexusAndroid.secureGet/secureSet`; in a browser
 the same settings use `localStorage`. Clearing the app's storage resets parental controls.
 
+## Saving backup files
+
+`NexusAndroid.saveDocument(name, mime, text)` opens the system "Save to…" picker (`ActivityResultContracts.CreateDocument`)
+so the user chooses where the backup goes; NEXUS needs no storage permission. Only `application/json`, names matching
+`^[A-Za-z0-9._-]{1,80}\.json$` and files up to 50 MB are accepted. The result is reported back to the page through
+`window.__nexusSaveResult(ok)`. Restoring uses a normal file input. Backups never contain the parental PIN; connection
+details are only included when the user sets a backup password (AES-256-GCM, PBKDF2-SHA256 310 000 iterations).
+
 ## Debug signing in CI
 
 CI signs debug builds with one debug keystore kept in the GitHub Actions cache (`NEXUS_DEBUG_KEYSTORE`), so a

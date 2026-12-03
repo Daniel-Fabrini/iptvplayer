@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
 import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -26,6 +26,8 @@ interface Playable {
   url: string;
   live: boolean;
   channel?: Channel;
+  /** A past programme from the provider's archive (catch-up): played like VOD, no zapping. */
+  catchup?: boolean;
   /** Episodes: this one and the ones after it, in season / episode order. */
   episodes?: { id: string; title: string; url: string }[];
 }
@@ -43,11 +45,24 @@ const GUIDE_HOURS = 12;
 /** Viewer profiles (when available) block channels outright: no PIN can unlock them. */
 const profileBlocked = (par: ParentalSnapshot, c: Channel) => par.blocked(c);
 
-function usePlayable(kind?: string, id?: string): { playable?: Playable; loading: boolean; notFound: boolean; channels: Channel[] } {
+function usePlayable(kind?: string, id?: string, start?: number, stop?: number): { playable?: Playable; loading: boolean; notFound: boolean; channels: Channel[] } {
   const channels = useChannels();
   const media = useMedia();
+  const epg = useEpg();
   return useMemo(() => {
     const decoded = id ? decodeURIComponent(id) : '';
+    if (kind === 'catchup') {
+      // Only when the source really offers an archive for this channel and time (never simulated).
+      const c = channels.data?.find((x) => x.key === decoded);
+      const now = Date.now();
+      const ok = !!c && start !== undefined && stop !== undefined && stop > start && isCatchupAvailable(c, { start, stop }, now);
+      const url = ok ? catchupUrl(c!, { start: start!, stop: stop! }, now) : undefined;
+      const programme = c && start !== undefined ? epg.data?.programmeAt(c.epgId, start) : undefined;
+      return {
+        playable: c && url ? { id: `catchup:${c.key}:${start}`, title: programme?.title ?? c.name, subtitle: c.name, url, live: false, channel: c, catchup: true } : undefined,
+        loading: !channels.data && channels.status !== 'error', notFound: !!channels.data && !url, channels: [],
+      };
+    }
     if (kind === 'live') {
       const c = channels.data?.find((x) => x.key === decoded);
       return {
@@ -73,7 +88,7 @@ function usePlayable(kind?: string, id?: string): { playable?: Playable; loading
       }
     }
     return { playable: p, loading: !media.data && media.status !== 'error', notFound: !!media.data && !p, channels: [] };
-  }, [kind, id, channels.data, channels.status, media.data, media.status]);
+  }, [kind, id, start, stop, channels.data, channels.status, media.data, media.status, epg.data]);
 }
 
 /** Guide entries for the native mini-guide: what is on now and up to MAX_PROGRAMMES after it. */
@@ -89,10 +104,12 @@ const ERROR_TITLE: Record<string, MessageKey> = {
 
 export function PlayerScreen() {
   const { kind, id } = useParams();
+  const [search] = useSearchParams();
+  const num = (v: string | null) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
   const navigate = useNavigate();
   const t = useT();
   const prefs = usePlayerPrefs();
-  const { playable, loading, notFound, channels: catalogue } = usePlayable(kind, id);
+  const { playable, loading, notFound, channels: catalogue } = usePlayable(kind, id, num(search.get('start')), num(search.get('stop')));
   const par = useParental();
   // Parental controls are enforced here, where every route into playback ends up.
   // A channel blocked by the viewer profile is final; a locked one asks for the PIN.
@@ -150,12 +167,13 @@ export function PlayerScreen() {
     setNativeRefused(false);
     const at = Date.now();
     let items: (NativePlayItem & { epgId?: string })[];
-    if (playable.channel) items = channels.map((c) => ({ key: c.key, title: c.name, url: c.url, number: c.number, logo: c.logo, epgId: c.epgId }));
+    if (playable.catchup) items = [{ key: playable.id, title: `${playable.subtitle} · ${playable.title}`, url: playable.url, number: playable.channel?.number, logo: playable.channel?.logo }];
+    else if (playable.channel) items = channels.map((c) => ({ key: c.key, title: c.name, url: c.url, number: c.number, logo: c.logo, epgId: c.epgId }));
     else if (playable.episodes?.length) items = playable.episodes.map((e) => ({ key: e.id, title: e.title, url: e.url }));
     else items = [{ key: playable.id, title: playable.title, url: playable.url }];
     const saved = !playable.live ? library.get().progress[playable.id] : undefined;
     const request = buildPlayRequest(items, playable.id, {
-      live: playable.live, startAt: saved?.position, hints: playable.channel?.hints, listName: playable.channel ? scope?.label : undefined,
+      live: playable.live, startAt: saved?.position, hints: playable.channel?.hints, listName: playable.channel && !playable.catchup ? scope?.label : undefined,
       prefs: nativePrefs(prefs, playable.live), autoNext: playable.episodes ? prefs.autoNext : undefined, locale: localeStore.get(),
       guide: (it) => guideFor(epg.data, it.epgId, at),
     });
@@ -199,7 +217,7 @@ export function PlayerScreen() {
 
   // Persist VOD progress periodically and on exit.
   useEffect(() => {
-    if (!engine || !playable || playable.live) return;
+    if (!engine || !playable || playable.live || playable.catchup) return;
     const save = () => { const s = engine.getSnapshot(); library.saveProgress(playable.id, s.currentTime, s.duration); };
     const timer = setInterval(save, 5000);
     return () => { clearInterval(timer); save(); };

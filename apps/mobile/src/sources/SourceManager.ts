@@ -1,6 +1,6 @@
 import {
   SourceError, XtreamClient, canSync, clampEpgShift, migrateSourceRecord, countBy, decodePayload, displayHost, fetchBytes, normalizeChannels, normalizeServer, parseM3U,
-  shiftProgrammes, toSourceError, xtreamXmltvUrl, xtreamEpisodes,
+  shiftProgrammes, toSourceError, xtreamXmltvUrl, xtreamEpisodes, catchupInfo,
   type Channel, type Episode, type GuideMode, type MediaItem, type EncryptedBlob, type FetchLike, type Programme, type SourceAuthorization,
   type SourceErrorInfo, type SourceRecord, type SourceSecret, type SourceSettings, type SourceType,
 } from '@nexus/core';
@@ -364,6 +364,16 @@ export class SourceManager {
     return blob ? this.open<GuideChannel[]>(blob, `${id}:guideChannels`) : [];
   }
 
+  /**
+   * How much past guide to keep: the default (2 h), or the longest catch-up archive of this source's
+   * channels (capped at 7 days) so past programmes can be picked for replay.
+   */
+  private pastFor(channels: readonly Channel[]): number {
+    let days = 0;
+    for (const c of channels) { const d = catchupInfo(c)?.days ?? 0; if (d > days) days = d; }
+    return Math.max(this.past, Math.min(days, 7) * 86_400_000);
+  }
+
   isSyncing(id: string) { return this.syncing.has(id); }
   /** Phase of the running sync of `id`, if any. */
   syncPhase(id: string): SyncPhase | undefined { return this.syncing.get(id)?.phase; }
@@ -478,7 +488,7 @@ export class SourceManager {
         const text = await decodePayload(await fetchBytes(guideUrl, { ...opts, timeoutMs: this.guideTimeoutMs }));
         const t = this.now();
         const wanted = channels.map((c) => ({ epgId: (c.attrs?.['tvg-id'] ?? c.epgId) || undefined, name: c.name, aliases: c.attrs?.['tvg-name'] ? [c.attrs['tvg-name']] : undefined }));
-        const res = await this.parseGuide({ text, wanted, keepIds: this.manualGuideIds(id), from: t - this.past, to: t + this.future }, signal);
+        const res = await this.parseGuide({ text, wanted, keepIds: this.manualGuideIds(id), from: t - this.pastFor(channels), to: t + this.future }, signal);
         if (signal.aborted) throw new SourceError('cancelled', 'Cancelled.');
         if (res.programmes.length === 0) throw new SourceError('empty', 'The guide has no programmes for your channels in the coming hours.', undefined, { reason: 'no-channels' });
         channels = channels.map((c, i) => (res.matched[i] && res.matched[i] !== c.epgId ? { ...c, epgId: res.matched[i]! } : c));

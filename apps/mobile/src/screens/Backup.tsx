@@ -147,6 +147,8 @@ function RestoreSection() {
                   }} />
                   <span>{t(partKey(p.part))}</span>
                   <span className="nx-caption nx-muted">{t('backup.count', { count: total })}</span>
+                  {p.summary.warnings?.includes('no-secrets') && <span className="nx-caption nx-muted">{t('backup.noSecrets')}</span>}
+                  {p.summary.warnings?.includes('invalid') && <span className="nx-caption nx-muted">{t('backup.partInvalid')}</span>}
                 </label>
               );
             })}

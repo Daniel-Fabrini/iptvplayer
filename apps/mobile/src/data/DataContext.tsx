@@ -3,6 +3,7 @@ import type { Channel, EpgIndex, MediaItem } from '@nexus/core';
 import type { ContentRepository } from './repository';
 import { Resource, type ResourceState } from './resource';
 import { RefreshScheduler } from '../state/refresh';
+import { registerSourceBackupParts } from '../state/backupSources';
 
 interface Resources {
   repository: ContentRepository;
@@ -27,6 +28,8 @@ export function DataProvider({ repository, children, autoRefresh = import.meta.e
     epg: new Resource(() => repository.epg()),
     media: new Resource(() => repository.media()),
   }), [repository]);
+  // Backup/restore of sources and their per-source settings needs this repository's manager.
+  useEffect(() => { if (repository.sources) registerSourceBackupParts(repository.sources); }, [repository]);
   // Sources changed (added, synced, toggled, removed): refresh what screens show.
   useEffect(() => repository.subscribe?.(() => {
     if (resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true);

@@ -91,6 +91,11 @@ export const en = {
   'live.parentalSettings': 'Parental controls & profiles',
   'live.showAdult': 'Show adult channels',
   'live.profileNote': 'Profile: {name}',
+  'live.watchArchive': 'Watch from the start (archive)',
+  'live.watchArchivePast': 'Watch from the archive',
+  'live.archiveBadge': 'Archive {days} d',
+  'live.noArchive': 'This channel has no archive from your provider: past programmes can’t be replayed.',
+  'live.archiveExpired': 'This programme is older than the provider’s archive ({days} days).',
 } satisfies Record<string, Msg>;
 
 type Keys = keyof typeof en;
@@ -185,6 +190,11 @@ export const ptPT: Record<Keys, Msg> = {
   'live.parentalSettings': 'Controlo parental e perfis',
   'live.showAdult': 'Mostrar canais para adultos',
   'live.profileNote': 'Perfil: {name}',
+  'live.watchArchive': 'Ver desde o início (arquivo)',
+  'live.watchArchivePast': 'Ver a partir do arquivo',
+  'live.archiveBadge': 'Arquivo {days} d',
+  'live.noArchive': 'Este canal não tem arquivo no seu fornecedor: os programas anteriores não podem ser revistos.',
+  'live.archiveExpired': 'Este programa é anterior ao arquivo do fornecedor ({days} dias).',
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -217,4 +227,8 @@ export const ptBR: Record<Keys, Msg> = {
   'live.hideDuplicates': 'Ocultar canais duplicados',
   'live.parentalSettings': 'Controle parental e perfis',
   'live.showAdult': 'Mostrar canais adultos',
+  'live.watchArchive': 'Assistir desde o início (arquivo)',
+  'live.watchArchivePast': 'Assistir do arquivo',
+  'live.noArchive': 'Este canal não tem arquivo no seu provedor: os programas anteriores não podem ser revistos.',
+  'live.archiveExpired': 'Este programa é mais antigo que o arquivo do provedor ({days} dias).',
 };
