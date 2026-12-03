@@ -117,7 +117,7 @@ function SourceDetail({ source: s, onRemoved }: { source: SourceRecord; onRemove
       const r = await manager.sync(s.id);
       setMessage(`Imported ${r.channelCount.toLocaleString()} channels.`);
     } catch (e) {
-      setMessage(e instanceof SourceError ? undefined : describeError(e));
+      setMessage(describeError(e));
     } finally { setBusy(false); }
   };
 
@@ -149,7 +149,12 @@ function SourceDetail({ source: s, onRemoved }: { source: SourceRecord; onRemove
           {errorAdvice(s.error) && <p className="nx-muted">{errorAdvice(s.error)}</p>}
         </div>
       )}
-      {message && <p role="status" className="inline-note">{message}</p>}
+      {message && (
+        <div className="source-alert" role="alert">
+          <p>{message}</p>
+          {errorAdvice(message) && <p className="nx-muted">{errorAdvice(message)}</p>}
+        </div>
+      )}
 
       {s.authorization.level === 'unverified' && (
         <div className="stack-sm">
