@@ -48,7 +48,7 @@ describe('Movies (Cinema)', () => {
       movie('a', 'Zulu Night', { genres: ['Drama'] }),
       movie('b', 'Alpha Run', { genres: ['Action'] }),
     ]).repo);
-    const rail = await screen.findByRole('complementary', { name: 'Movies categories' });
+    const rail = await screen.findByRole('complementary', { name: 'Cinema categories' });
     expect(within(rail).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(rail).getByRole('button', { name: 'Drama' }));
     expect(within(rail).getByRole('button', { name: 'Drama' })).toHaveAttribute('aria-pressed', 'true');
