@@ -244,3 +244,5 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .settings-option.is-selected { border-color: var(--nx-color-semantic-accent); color: var(--nx-color-semantic-accent); }
 .settings-option:focus-visible, .settings-link:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
 .settings-version { padding: 0 16px; }
+.profile-row { flex-wrap: wrap; }
+.settings-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }

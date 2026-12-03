@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { canonicalCategory, type Channel } from '@nexus/core';
+import { canonicalCategory, type CanonicalCategory, type Channel } from '@nexus/core';
 import { nativeBridge } from '../native/bridge';
 
 /**
@@ -15,6 +15,7 @@ import { nativeBridge } from '../native/bridge';
 
 const STORAGE_KEY = 'nexus.parental.pin.v1';
 const LOCKED_CHANNELS_KEY = 'nexus.parental.locked-channels.v1';
+const PROFILES_KEY = 'nexus.parental.profiles.v1';
 const ITERATIONS = 210_000;
 /** Wrong PINs allowed before entry is paused; each further miss doubles the pause (max 15 min). */
 const FREE_ATTEMPTS = 5;
@@ -152,6 +153,113 @@ export function setChannelLocked(channelKey: string, locked: boolean): void {
   emit();
 }
 
+// ---- Viewer profiles ----
+/**
+ * Profiles: an adult profile (the owner, default) and any number of child profiles. A child profile
+ * never shows or plays adult channels, nor the provider groups, categories and channels its parent
+ * blocked: not from Home, search, favourites, recents, numbers, zapping, the player list or deep
+ * links (enforced in the snapshot used by every one of those paths and by the player gate), and not
+ * even with the PIN (a PIN turns a child profile back into an adult one only by switching profile).
+ * Child profiles require a PIN, otherwise a child could simply switch back.
+ */
+export type ProfileKind = 'adult' | 'child';
+export interface ViewerProfile {
+  id: string;
+  /** User-chosen; empty for the built-in main profile (the UI shows a translated default). */
+  name: string;
+  kind: ProfileKind;
+  blockedGroups: string[];
+  blockedCategories: CanonicalCategory[];
+  blockedChannels: string[];
+}
+interface ProfilesRecord { profiles: ViewerProfile[]; activeId: string }
+
+export const MAIN_PROFILE_ID = 'main';
+const MAIN: ViewerProfile = { id: MAIN_PROFILE_ID, name: '', kind: 'adult', blockedGroups: [], blockedCategories: [], blockedChannels: [] };
+const DEFAULT_PROFILES: ProfilesRecord = { profiles: [MAIN], activeId: MAIN_PROFILE_ID };
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+function parseProfiles(raw: string): ProfilesRecord | null {
+  try {
+    const r = JSON.parse(raw) as { profiles?: unknown; activeId?: unknown };
+    if (!Array.isArray(r.profiles) || typeof r.activeId !== 'string') return null;
+    const profiles: ViewerProfile[] = [];
+    for (const p of r.profiles as Record<string, unknown>[]) {
+      if (!p || typeof p.id !== 'string' || (p.kind !== 'adult' && p.kind !== 'child')) return null;
+      profiles.push({
+        id: p.id, name: typeof p.name === 'string' ? p.name.slice(0, 40) : '', kind: p.kind,
+        blockedGroups: strings(p.blockedGroups), blockedCategories: strings(p.blockedCategories) as CanonicalCategory[], blockedChannels: strings(p.blockedChannels),
+      });
+    }
+    if (!profiles.some((p) => p.kind === 'adult') || !profiles.some((p) => p.id === r.activeId)) return null;
+    return { profiles, activeId: r.activeId };
+  } catch { return null; }
+}
+
+/** 'unreadable': stored but damaged → fail closed (behaves as a child profile that blocks adult content). */
+type ProfilesRead = { state: 'ok'; record: ProfilesRecord } | { state: 'unreadable' };
+function readProfiles(): ProfilesRead {
+  let raw: string | null;
+  try { raw = readStored(PROFILES_KEY); } catch { return { state: 'unreadable' }; }
+  if (!raw) return { state: 'ok', record: DEFAULT_PROFILES };
+  const record = parseProfiles(raw);
+  return record ? { state: 'ok', record } : { state: 'unreadable' };
+}
+function writeProfiles(record: ProfilesRecord): void { writeStored(PROFILES_KEY, JSON.stringify(record)); emit(); }
+function requireProfiles(): ProfilesRecord {
+  const r = readProfiles();
+  if (r.state !== 'ok') throw new ParentalStorageError();
+  return r.record;
+}
+
+export function listProfiles(): ViewerProfile[] { const r = readProfiles(); return r.state === 'ok' ? r.record.profiles : []; }
+
+/** Creates or updates a profile. Child profiles need a PIN on this device. Call only after the PIN was verified. */
+export function saveProfile(input: Omit<ViewerProfile, 'id'> & { id?: string }): ViewerProfile {
+  const rec = requireProfiles();
+  if (input.kind === 'child' && pinState() !== 'set') throw new Error('Create a parental PIN before adding a child profile.');
+  const name = input.name.trim().slice(0, 40);
+  const id = input.id ?? `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const profile: ViewerProfile = { ...input, id, name, blockedGroups: [...new Set(input.blockedGroups)], blockedCategories: [...new Set(input.blockedCategories)], blockedChannels: [...new Set(input.blockedChannels)] };
+  const exists = rec.profiles.some((p) => p.id === id);
+  const profiles = exists ? rec.profiles.map((p) => (p.id === id ? profile : p)) : [...rec.profiles, profile];
+  if (!profiles.some((p) => p.kind === 'adult')) throw new Error('At least one adult profile is required.');
+  writeProfiles({ ...rec, profiles });
+  return profile;
+}
+
+export function deleteProfile(id: string): void {
+  const rec = requireProfiles();
+  const profiles = rec.profiles.filter((p) => p.id !== id);
+  if (!profiles.some((p) => p.kind === 'adult')) throw new Error('At least one adult profile is required.');
+  const activeId = rec.activeId === id ? profiles.find((p) => p.kind === 'adult')!.id : rec.activeId;
+  writeProfiles({ profiles, activeId });
+}
+
+export type SwitchResult = { ok: true } | { ok: false; reason: 'pin-required' | 'wrong' | 'throttled' | 'unreadable' | 'missing'; retryInMs?: number };
+/**
+ * Switches the active profile. Moving to a child profile is free; leaving a child profile (or the
+ * fail-closed state) for an adult one needs the PIN.
+ */
+export async function switchProfile(id: string, pin?: string): Promise<SwitchResult> {
+  const read = readProfiles();
+  if (read.state !== 'ok') return { ok: false, reason: 'unreadable' };
+  const target = read.record.profiles.find((p) => p.id === id);
+  if (!target) return { ok: false, reason: 'missing' };
+  const current = read.record.profiles.find((p) => p.id === read.record.activeId);
+  if (target.kind === 'adult' && current?.kind === 'child') {
+    if (pin === undefined) return { ok: false, reason: 'pin-required' };
+    const r = await checkParentalPin(pin);
+    if (!r.ok) return { ok: false, reason: r.reason, retryInMs: r.retryInMs };
+  }
+  writeProfiles({ ...read.record, activeId: id });
+  if (target.kind === 'child') { adultUnlocked = false; passes.clear(); emit(); }
+  return { ok: true };
+}
+
+/** Test helper / reset: forgets stored profiles (back to the single main profile). */
+export function _resetProfiles(): void { try { localStorage.removeItem(PROFILES_KEY); } catch { /* ignore */ } nativeBridge()?.secureRemove?.(PROFILES_KEY); emit(); }
+
 // ---- Session state (memory only: cleared when the app restarts) ----
 let adultUnlocked = false;
 const passes = new Set<string>();
@@ -159,12 +267,24 @@ const passes = new Set<string>();
 export const isAdultChannel = (c: Channel): boolean => (c.category ?? canonicalCategory(c.group, c.name)) === 'adult';
 
 /** Adult channels become visible/playable for this app session (after the PIN was verified). */
-export function unlockAdult(on: boolean): void { adultUnlocked = on; if (!on) passes.clear(); emit(); }
+export function unlockAdult(on: boolean): void {
+  // A child profile (or unreadable profiles) can never unlock adult channels, even with the PIN.
+  if (on && parental().profile.kind !== 'adult') return;
+  adultUnlocked = on; if (!on) passes.clear(); emit();
+}
 /** One channel may be played for the rest of this app session (after the PIN was verified). */
 export function grantChannelPass(key: string): void { passes.add(key); emit(); }
+/** True when a verified PIN may unlock this channel (never for channels blocked by the active profile). */
+export const canUnlockWithPin = (c: Channel): boolean => !parental().blocked(c);
 
 export interface ParentalSnapshot {
   pin: PinState;
+  /** Active viewer profile (a fail-closed child stand-in when stored profiles cannot be read). */
+  profile: ViewerProfile;
+  profiles: readonly ViewerProfile[];
+  profilesUnreadable: boolean;
+  /** Not available in the active profile: never listed, never played, not even with the PIN. */
+  blocked(c: Channel): boolean;
   locked: ReadonlySet<string>;
   adultUnlocked: boolean;
   /** True when playing this channel needs the PIN first. */
@@ -181,12 +301,20 @@ export function parental(): ParentalSnapshot {
   if (snapshot) return snapshot;
   const pin = pinState();
   const locked = new Set(getLockedChannels());
-  const adult = adultUnlocked;
+  const read = readProfiles();
+  const profiles = read.state === 'ok' ? read.record.profiles : [];
+  const profile: ViewerProfile = read.state === 'ok'
+    ? read.record.profiles.find((p) => p.id === read.record.activeId) ?? MAIN
+    : { ...MAIN, id: 'unreadable', kind: 'child' };
+  const child = profile.kind === 'child';
+  const adult = adultUnlocked && !child;
   const pass = new Set(passes);
+  const groups = new Set(profile.blockedGroups), cats = new Set(profile.blockedCategories), chans = new Set(profile.blockedChannels);
+  const blocked = (c: Channel) => child && (isAdultChannel(c) || groups.has(c.group) || chans.has(c.key) || cats.has(c.category ?? canonicalCategory(c.group, c.name)));
   snapshot = {
-    pin, locked, adultUnlocked: adult,
-    hidden: (c) => !adult && isAdultChannel(c),
-    restricted: (c) => !pass.has(c.key) && (locked.has(c.key) || (!adult && isAdultChannel(c))),
+    pin, locked, adultUnlocked: adult, profile, profiles, profilesUnreadable: read.state !== 'ok', blocked,
+    hidden: (c) => blocked(c) || (!adult && isAdultChannel(c)),
+    restricted: (c) => blocked(c) || (!pass.has(c.key) && (locked.has(c.key) || (!adult && isAdultChannel(c)))),
   };
   return snapshot;
 }

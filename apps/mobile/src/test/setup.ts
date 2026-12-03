@@ -8,6 +8,7 @@ import { cleanup } from '@testing-library/react';
 import { library } from '../state/library';
 import { health } from '../state/health';
 import { localeStore } from '../i18n';
+import { resetParentalSession } from '../state/parentalPin';
 
 afterEach(() => {
   cleanup();
@@ -16,6 +17,7 @@ afterEach(() => {
   library.reload();
   health.reload();
   localeStore.reload();
+  resetParentalSession();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();
