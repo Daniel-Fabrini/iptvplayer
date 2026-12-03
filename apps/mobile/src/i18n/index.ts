@@ -14,8 +14,8 @@ import * as sources from './messages/sources';
 export * from './core';
 
 /**
- * Message areas. To add one: create messages/<area>.ts exporting `en`, `ptPT` and `ptBR`
- * (pt-PT/pt-BR typed `Record<keyof typeof en, Msg>`), then add it to AREAS.
+ * Message areas. To add one: create messages/<area>.ts exporting `en`, `ptPT`, `ptBR` and `es`
+ * (the translations typed `Record<keyof typeof en, Msg>`), then add it to AREAS.
  */
 const AREAS = [common, about, categories, parental, backup, live, vod, home, player, sources] as const;
 
@@ -28,6 +28,7 @@ export const CATALOG: Record<Locale, Record<string, Msg>> = {
   en: Object.assign({}, ...AREAS.map((a) => a.en)),
   'pt-PT': Object.assign({}, ...AREAS.map((a) => a.ptPT)),
   'pt-BR': Object.assign({}, ...AREAS.map((a) => a.ptBR)),
+  es: Object.assign({}, ...AREAS.map((a) => a.es)),
 };
 
 /** Translates outside React (uses the current locale). Falls back to English, then to the key. */

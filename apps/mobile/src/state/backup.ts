@@ -151,9 +151,13 @@ const strList = (v: unknown, max = 100_000): string[] => (Array.isArray(v) ? v.f
 
 registerBackupPart({
   id: 'language', order: 10,
-  export: () => localeStore.get(),
-  summarize: (d) => ({ counts: { language: (LOCALES as readonly unknown[]).includes(d) ? 1 : 0 } }),
-  import: (d) => { if ((LOCALES as readonly unknown[]).includes(d)) localeStore.set(d as Locale); },
+  // 'device': the language follows the device (no explicit choice). Older versions ignore it.
+  export: () => (localeStore.followsDevice() ? 'device' : localeStore.get()),
+  summarize: (d) => ({ counts: { language: d === 'device' || (LOCALES as readonly unknown[]).includes(d) ? 1 : 0 } }),
+  import: (d) => {
+    if (d === 'device') localeStore.useDevice();
+    else if ((LOCALES as readonly unknown[]).includes(d)) localeStore.set(d as Locale);
+  },
 });
 
 const LIBRARY_KEY = 'nexus.library.v1';

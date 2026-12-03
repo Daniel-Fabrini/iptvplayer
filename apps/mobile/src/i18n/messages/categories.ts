@@ -34,3 +34,18 @@ export const ptPT: Record<Keys, Msg> = {
 };
 
 export const ptBR: Record<Keys, Msg> = { ...ptPT, 'category.sports': 'Esportes', 'category.general': 'Variedades' };
+
+export const es: Record<Keys, Msg> = {
+  'category.news': 'Noticias',
+  'category.sports': 'Deportes',
+  'category.movies': 'Películas',
+  'category.series': 'Series',
+  'category.kids': 'Infantil',
+  'category.music': 'Música',
+  'category.documentary': 'Documentales',
+  'category.entertainment': 'Entretenimiento',
+  'category.lifestyle': 'Estilo de vida',
+  'category.religion': 'Religión',
+  'category.adult': 'Adultos',
+  'category.general': 'General',
+};

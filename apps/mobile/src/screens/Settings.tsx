@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { AppBar, Icon, type IconName } from '@nexus/ui';
-import { LOCALES, LOCALE_NAMES, localeStore, useLocale, useT, type MessageKey } from '../i18n';
+import { LOCALES, LOCALE_NAMES, detectLocale, localeStore, useLocale, useT, type MessageKey } from '../i18n';
 import { nativeBridge } from '../native/bridge';
 import './Settings.css';
 
@@ -24,6 +24,7 @@ const LINKS: SettingsLink[] = [
 export function Settings() {
   const t = useT();
   const locale = useLocale();
+  const auto = localeStore.followsDevice(); // re-read on every render; a locale change re-renders
   const navigate = useNavigate();
   const version = nativeBridge()?.version?.() ?? __APP_VERSION__;
   return (
@@ -32,11 +33,16 @@ export function Settings() {
       <section className="settings-section" aria-labelledby="settings-language">
         <h2 id="settings-language" className="nx-overline">{t('settings.language')}</h2>
         <div className="settings-options" role="radiogroup" aria-labelledby="settings-language">
+          <button type="button" role="radio" aria-checked={auto}
+            className={`settings-option${auto ? ' is-selected' : ''}`} onClick={() => localeStore.useDevice()}>
+            <span>{t('settings.languageDevice', { language: LOCALE_NAMES[detectLocale()] })}</span>
+            {auto && <Icon name="check" size={20} />}
+          </button>
           {LOCALES.map((l) => (
-            <button key={l} type="button" role="radio" aria-checked={locale === l} lang={l}
-              className={`settings-option${locale === l ? ' is-selected' : ''}`} onClick={() => localeStore.set(l)}>
+            <button key={l} type="button" role="radio" aria-checked={!auto && locale === l} lang={l}
+              className={`settings-option${!auto && locale === l ? ' is-selected' : ''}`} onClick={() => localeStore.set(l)}>
               <span>{LOCALE_NAMES[l]}</span>
-              {locale === l && <Icon name="check" size={20} />}
+              {!auto && locale === l && <Icon name="check" size={20} />}
             </button>
           ))}
         </div>

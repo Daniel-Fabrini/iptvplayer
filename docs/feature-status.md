@@ -39,7 +39,8 @@ The brief requires a clear line between what works and what is only shown. This 
 | Series | Mark episode / whole season watched; Continue resumes or plays the next unwatched episode | ✅ | Rows keyed by series + episode; test covers two series and a late-finishing load |
 | Library | Favourites, recents, progress, watched; schema v2 migrated in place (same key) | ✅ | `src/state/library.test.ts` |
 | Cinema / Series / Home | D-pad focus ring, focus returns to the card after the detail closes, scroll and filters kept when coming back | 🟡 | Tested in jsdom and desktop Chromium; not on an Android TV remote |
-| Cinema / Series / Home | English, European and Brazilian Portuguese | ✅ | Provider titles are never translated |
+| App | English, European Portuguese, Brazilian Portuguese and Spanish; follows the device language (any other language → English) until one is chosen in Settings | ✅ | Provider titles are never translated. Spanish added in 0.4.4; not reviewed by a native speaker |
+| Remote control | Text fields never trap the remote (Up/Down leave them; Left/Right at the caret ends); TV top navigation → Down enters the screen; focus (ivory ring) distinct from the current screen (gold) | 🟡 | jsdom tests (`remoteNavigation.test.ts`) and desktop Chromium at 960×540; not on a physical TV remote |
 | Series | Known limits | ⚠️ | Episode descriptions show only if the episode carries one: the Xtream parser does not map `info.plot` yet. Progress/watched are keyed by episode id (player contract), so two sources with identical episode ids would share them |
 | Player | HLS playback (hls.js), Safari native HLS, progressive files | ✅ | |
 | Player | Audio track selection | ✅ | Try *Obsidian Coast* (6 audio languages) |

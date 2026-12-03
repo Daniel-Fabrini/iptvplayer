@@ -1,16 +1,18 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * NEXUS localisation core. Locales: European Portuguese, Brazilian Portuguese, English.
- * - Messages live in ./messages/<area>.ts; English is the source of truth and the other two locales
+ * NEXUS localisation core. Locales: European Portuguese, Brazilian Portuguese, English, Spanish.
+ * - Messages live in ./messages/<area>.ts; English is the source of truth and the other locales
  *   are typed against it, so a missing translation is a TypeScript error (and a test failure).
- * - The choice is detected from the device on first run and then persisted.
+ * - By default the language follows the device (Android system language, read again on every start);
+ *   any other language uses English. Choosing a language in Settings stores it until "Device language"
+ *   is chosen again.
  * - Proper names (channels, films, series) are never translated: they come from the provider.
  */
-export type Locale = 'pt-PT' | 'pt-BR' | 'en';
-export const LOCALES: readonly Locale[] = ['pt-PT', 'pt-BR', 'en'];
+export type Locale = 'pt-PT' | 'pt-BR' | 'en' | 'es';
+export const LOCALES: readonly Locale[] = ['pt-PT', 'pt-BR', 'en', 'es'];
 /** Language names shown in the picker, each in its own language. */
-export const LOCALE_NAMES: Record<Locale, string> = { 'pt-PT': 'Português (Portugal)', 'pt-BR': 'Português (Brasil)', en: 'English' };
+export const LOCALE_NAMES: Record<Locale, string> = { 'pt-PT': 'Português (Portugal)', 'pt-BR': 'Português (Brasil)', en: 'English', es: 'Español' };
 
 /** A message: plain text with {placeholders}, or plural forms selected by the `count` variable. */
 export type Msg = string | { one: string; other: string; zero?: string };
@@ -18,13 +20,14 @@ export type Vars = Record<string, string | number>;
 
 export const LOCALE_KEY = 'nexus.locale.v1';
 
-/** Maps device language tags to a supported locale. Portuguese without a region → pt-PT. */
+/** Maps device language tags (in preference order) to a supported locale; none supported → English. Portuguese without a region → pt-PT. */
 export function detectLocale(tags: readonly string[] = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : []): Locale {
   for (const raw of tags) {
     const tag = (raw ?? '').toLowerCase();
     if (tag.startsWith('pt-br')) return 'pt-BR';
     if (tag.startsWith('pt')) return 'pt-PT';
     if (tag.startsWith('en')) return 'en';
+    if (tag.startsWith('es')) return 'es';
   }
   return 'en';
 }
@@ -49,6 +52,16 @@ export const localeStore = {
     if (typeof document !== 'undefined') document.documentElement.lang = next;
     listeners.forEach((l) => l());
     localeListeners.forEach((l) => l(next));
+  },
+  /** True while the language follows the device (no explicit choice stored). */
+  followsDevice: (): boolean => readStored() === undefined,
+  /** Forgets the explicit choice: the device language applies again (now and on every start). */
+  useDevice() {
+    try { localStorage.removeItem(LOCALE_KEY); } catch { /* storage unavailable */ }
+    current = detectLocale();
+    if (typeof document !== 'undefined') document.documentElement.lang = current;
+    listeners.forEach((l) => l());
+    localeListeners.forEach((l) => l(current));
   },
   /** Called with the new locale whenever the user changes it (e.g. to inform the native player). */
   onChange(l: (loc: Locale) => void) { localeListeners.add(l); return () => { localeListeners.delete(l); }; },

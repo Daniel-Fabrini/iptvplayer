@@ -45,3 +45,19 @@ export const ptBR: Record<Keys, Msg> = {
   'about.openSources': 'Abrir minhas fontes',
   'about.limitsBody': 'As listas e o guia são atualizados com o app aberto ou ao iniciá-lo; o Android não os atualiza em segundo plano. Testado com testes automáticos e streams públicos de teste; não foi certificado em todos os modelos de celular ou TV.',
 };
+
+export const es: Record<Keys, Msg> = {
+  'about.title': 'Acerca de y privacidad',
+  'about.hint': 'Sin anuncios ni compras; tus datos se quedan en este dispositivo',
+  'about.what': 'Qué es NEXUS',
+  'about.whatBody': 'NEXUS es un reproductor. No vende, aloja ni ofrece canales, películas ni series. El contenido proviene solo de las listas y cuentas que añadas, bajo tu responsabilidad ante tu proveedor.',
+  'about.privacy': 'Privacidad',
+  'about.privacyBody': 'Tus fuentes, favoritos, historial y ajustes se guardan solo en este dispositivo. Las direcciones de las listas y las contraseñas se cifran (Android Keystore en Android). NEXUS no tiene cuenta, ni analíticas, ni rastreo: la app se comunica directamente con tu proveedor y con nadie más.',
+  'about.payments': 'Anuncios y pagos',
+  'about.paymentsBody': 'NEXUS no muestra anuncios y no tiene compras ni suscripciones dentro de la app. Nunca se cobra nada desde la app.',
+  'about.problems': '¿Algo no funciona?',
+  'about.problemsBody': 'La mayoría de los problemas de reproducción vienen del proveedor (servidor caído, cuenta vencida, canal eliminado). Usa “Probar mi lista” en una fuente: te indica si el problema es del servidor, de la lista, de tu inicio de sesión, de tu conexión o del reproductor, y te da un informe sin contraseñas para enviar a tu proveedor.',
+  'about.openSources': 'Abrir mis fuentes',
+  'about.limits': 'Límites honestos de esta versión',
+  'about.limitsBody': 'Las listas y la guía se actualizan mientras la app está abierta o al iniciarla; Android no las actualiza en segundo plano. Probado con pruebas automáticas y transmisiones públicas de prueba; no se ha certificado en todos los modelos de teléfono o TV.',
+};

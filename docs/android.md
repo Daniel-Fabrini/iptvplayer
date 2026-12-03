@@ -120,7 +120,7 @@ adds channels.
   episode after a 5 s countdown that can be cancelled.
 - Open in another app: `ACTION_VIEW` chooser after a warning that the address may contain credentials;
   "Don't ask again" only when ticked; a clear message when no app can play it.
-- Native strings follow the app language (`setLocale`, English, pt-PT, pt-BR). Media3 `EventLogger` is not used;
+- Native strings follow the app language (`setLocale`, English, pt-PT, pt-BR, Spanish). Media3 `EventLogger` is not used;
   URLs and header values are never logged.
 
 **Not validated on a device** (compiled and type-checked, logic unit-tested on the JVM only): picture-in-picture

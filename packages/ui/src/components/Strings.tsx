@@ -15,6 +15,8 @@ export interface UiStrings {
   /** ", unavailable last time" suffix of a channel row's accessible name. */
   unavailableLastTime: string;
   nowPlaying: (title: string) => string;
+  /** "Next: {title}" line under a channel's current programme. */
+  upNext: (title: string) => string;
   lock: (name: string) => string;
   unlock: (name: string) => string;
   addFavorite: (name: string) => string;
@@ -31,6 +33,7 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   mainNavigation: 'Main',
   unavailableLastTime: 'unavailable last time',
   nowPlaying: (title) => `now: ${title}`,
+  upNext: (title) => `Next: ${title}`,
   lock: (name) => `Lock ${name}`,
   unlock: (name) => `Unlock ${name}`,
   addFavorite: (name) => `Add ${name} to favorites`,

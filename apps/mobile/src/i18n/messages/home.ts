@@ -68,3 +68,27 @@ export const ptBR: Record<Keys, Msg> = {
   'home.openLive': 'Abrir TV ao vivo',
   'home.footer': 'O NEXUS não inclui conteúdo. Os títulos de demonstração são fictícios e reproduzem streams de teste públicos.',
 };
+
+export const es: Record<Keys, Msg> = {
+  'home.label': 'Inicio',
+  'home.continue': 'Seguir viendo',
+  'home.removeContinue': 'Quitar {title} de Seguir viendo',
+  'home.favouriteChannels': 'Canales favoritos',
+  'home.liveNow': 'En vivo ahora',
+  'home.allChannels': 'Todos los canales',
+  'home.live': 'En vivo',
+  'home.movies': 'Películas',
+  'home.series': 'Series',
+  'home.seeAll': 'Ver todo',
+  'home.liveUnavailable': 'Los canales en vivo no están disponibles.',
+  'home.noChannels': 'Aún no hay canales en vivo. Añade una lista M3U o una fuente Xtream para empezar.',
+  'home.loadError': 'No se pudo cargar tu biblioteca',
+  'home.featured': 'De tu biblioteca',
+  'home.featuredDemo': 'Título de demostración ficticio',
+  'home.emptyBadge': 'Tu biblioteca',
+  'home.emptyTitle': 'Tu cine te espera',
+  'home.emptyText': 'Aquí aparecerán las películas y series de una fuente Xtream con VOD. Tus canales M3U en vivo siguen disponibles en TV en vivo.',
+  'home.manageSources': 'Administrar fuentes',
+  'home.openLive': 'Abrir TV en vivo',
+  'home.footer': 'NEXUS no incluye contenido. Los títulos de demostración son ficticios y reproducen transmisiones de prueba públicas.',
+};

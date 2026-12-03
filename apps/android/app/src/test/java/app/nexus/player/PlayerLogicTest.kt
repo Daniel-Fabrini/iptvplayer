@@ -229,6 +229,7 @@ class PlayerPrefsTest {
         assertEquals("pt-BR", normalizeLocaleTag("pt-br"))
         assertEquals("pt-PT", normalizeLocaleTag("pt"))
         assertEquals("en", normalizeLocaleTag("en-US"))
+        assertEquals("es", normalizeLocaleTag("es-MX"))
         assertNull(normalizeLocaleTag("fr"))
         assertNull(normalizeLocaleTag(null))
     }

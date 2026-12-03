@@ -106,6 +106,7 @@ fun normalizeLocaleTag(tag: String?): String? {
         t.startsWith("pt-br") -> "pt-BR"
         t.startsWith("pt") -> "pt-PT"
         t.startsWith("en") -> "en"
+        t.startsWith("es") -> "es"
         else -> null
     }
 }

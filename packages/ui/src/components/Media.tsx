@@ -135,7 +135,7 @@ export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange,
           <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
           {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
           {progress !== undefined && <ProgressBar value={progress} label={strings.programmeProgress} className="nx-channel__progress" />}
-          {nextTitle && <span className="nx-channel__next">Next: {nextTitle}</span>}
+          {nextTitle && <span className="nx-channel__next">{strings.upNext(nextTitle)}</span>}
         </span>
       </button>
       {onToggleLock && (
