@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button, TextField } from '@nexus/ui';
 import { checkParentalPin, setParentalPin, useParental } from '../state/parentalPin';
 
 interface Props {
@@ -54,16 +55,14 @@ export function ParentalPinForm({ prompt, submitLabel, onVerified }: Props) {
   return (
     <form className="settings stack-sm" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <p className="inline-note">{creating ? 'Create a six-digit PIN. It is stored only as a salted one-way hash on this device and is needed to watch protected channels.' : prompt}</p>
-      <label className="stack-xs"><span className="nx-overline">{creating ? 'New six-digit PIN' : 'Six-digit PIN'}</span>
-        <input className="field" type="password" inputMode="numeric" autoComplete={creating ? 'new-password' : 'current-password'} pattern="[0-9]{6}" maxLength={6}
-          value={pin} onChange={(e) => setPin(digitsOnly(e.target.value))} autoFocus /></label>
-      {creating && <label className="stack-xs"><span className="nx-overline">Confirm PIN</span>
-        <input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6}
-          value={confirm} onChange={(e) => setConfirm(digitsOnly(e.target.value))} /></label>}
+      <TextField label={creating ? 'New six-digit PIN' : 'Six-digit PIN'} type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+        autoComplete={creating ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(digitsOnly(e.target.value))} autoFocus />
+      {creating && <TextField label="Confirm PIN" type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+        autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(digitsOnly(e.target.value))} />}
       {error && <p className="source-alert" role="alert">{error}</p>}
-      <button className="nx-btn nx-btn--primary nx-btn--block" type="submit" disabled={busy || pin.length !== 6 || (creating && confirm.length !== 6)}>
+      <Button type="submit" block disabled={busy || pin.length !== 6 || (creating && confirm.length !== 6)}>
         {busy ? 'Please wait…' : creating ? 'Create PIN' : submitLabel}
-      </button>
+      </Button>
     </form>
   );
 }

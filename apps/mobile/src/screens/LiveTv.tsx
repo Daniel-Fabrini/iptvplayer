@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CATEGORY_LABELS, CATEGORY_ORDER, canonicalCategory, channelLanguage, collapseDuplicates, countBy, countryFlagEmoji, countryName, formatTimeOfDay, languageName, type CanonicalCategory, type Channel } from '@nexus/core';
-import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, StateView, Switch } from '@nexus/ui';
+import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
@@ -181,7 +181,7 @@ export function LiveTv() {
       )}
       <Sheet open={showGuideGrid} title="TV Guide · Next 6 hours" onClose={() => setShowGuideGrid(false)}>
         <div className="live-grid-guide" aria-label="Six-hour TV guide">
-          {!epg.data || epg.data.size === 0 ? (
+          {!epg.data && epg.status === 'loading' ? <Spinner label="Loading programme guide" /> : !epg.data || epg.data.size === 0 ? (
             <StateView kind="empty" title="Programme guide unavailable" message="Add a source with XMLTV programme data to see the TV guide." />
           ) : (() => {
             const from = now;
@@ -201,7 +201,7 @@ export function LiveTv() {
                         <div className="live-grid-guide__channel"><span>{channel.number ?? '—'}</span><strong>{channel.name}</strong></div>
                         <div className="live-grid-guide__track">
                           {layoutGuideRow(epg.data!.range(channel.epgId, from, to), from, to).map(({ programme, left, width, clippedStart }) => (
-                            <article className="live-grid-guide__programme" key={`${programme.start}-${programme.title}`} style={{ left: `${left}%`, width: `${width}%` }}
+                            <article className={`live-grid-guide__programme${width < 7 ? ' is-narrow' : ''}`} key={`${programme.start}-${programme.title}`} style={{ left: `${left}%`, width: `${width}%` }}
                               title={`${programme.title} · ${formatTimeOfDay(programme.start)}–${formatTimeOfDay(programme.stop)}`}>
                               <strong>{programme.title}</strong><span>{clippedStart ? `since ${formatTimeOfDay(programme.start)}` : formatTimeOfDay(programme.start)}</span>
                             </article>
@@ -220,7 +220,7 @@ export function LiveTv() {
       <Sheet open={!!guideChannel} title={guideChannel ? `Guide · ${guideChannel.name}` : 'Programme guide'} onClose={() => setGuideChannel(null)}>
         {guideChannel && (
           <div className="live-guide">
-            {!epg.data ? (
+            {!epg.data && epg.status === 'loading' ? <Spinner label="Loading programme guide" /> : !epg.data ? (
               <StateView kind="empty" title="Guide unavailable" message="No programme data is available for this channel yet." />
             ) : (() => {
               const programmes = epg.data.range(guideChannel.epgId, now, now + GUIDE_WINDOW_MS);

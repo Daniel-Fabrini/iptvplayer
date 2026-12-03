@@ -221,4 +221,6 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-grid-guide__track { position: relative; overflow: hidden; min-width: 720px; }
 .live-grid-guide__programme { position: absolute; top: 7px; bottom: 7px; display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; padding: 5px 7px; border: 1px solid rgba(214,181,110,.28); border-radius: 7px; background: rgba(214,181,110,.10); }
 .live-grid-guide__programme strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.live-grid-guide__programme span { color: var(--nx-color-semantic-text-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
+.live-grid-guide__programme.is-narrow { padding: 0; }
+.live-grid-guide__programme.is-narrow > * { display: none; }
+.live-grid-guide__programme span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nx-color-semantic-text-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
