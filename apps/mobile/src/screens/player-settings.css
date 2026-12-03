@@ -1,0 +1,12 @@
+/* Settings → Player */
+.player-settings__note { margin: 0 16px 8px; padding: 10px 12px; border-radius: var(--nx-radius-md); border: 1px solid rgba(214,181,110,.4); background: rgba(214,181,110,.08); font-size: 13px; line-height: 1.45; }
+.player-settings__group { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.player-settings__group:disabled { opacity: .5; }
+.player-settings__label { margin: 4px 0 0; font-size: 13px; font-weight: 650; color: var(--nx-color-semantic-text-secondary); }
+.player-settings__custom { display: grid; gap: 8px; }
+.player-settings__headers { display: grid; gap: 6px; }
+.player-settings__apply { gap: 12px; align-items: center; }
+.player-settings__range { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; font-size: 14px; }
+.player-settings__range input { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: var(--nx-color-semantic-accent); }
+.player-settings__range output { color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
+.screen--player-settings input:focus-visible, .screen--player-settings textarea:focus-visible { outline: 2px solid var(--nx-color-brand-champagne); outline-offset: 2px; }
