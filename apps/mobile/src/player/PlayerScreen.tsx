@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, isCatchupAvailable, formatClock, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
 import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -15,7 +15,7 @@ import { grantChannelPass, unlockAdult, useParental, type ParentalSnapshot } fro
 import { playbackList } from '../state/liveContext';
 import { ParentalPinForm } from '../layout/ParentalPin';
 import { nativePrefs, usePlayerPrefs } from '../state/playerPrefs';
-import { localeStore, useT, type MessageKey } from '../i18n';
+import { formatTime, localeStore, useT, type MessageKey } from '../i18n';
 import { backspaceDigit, commitDigits, findByNumber, isTypingTarget, pressDigit as addDigit, zapTarget } from './channelEntry';
 import { isAdultMedia } from '../screens/vodModel';
 import './player.css';
@@ -477,7 +477,7 @@ export function PlayerScreen() {
           {playable.channel?.logo && <img className="player-logo" src={playable.channel.logo} alt="" loading="lazy" referrerPolicy="no-referrer" />}
           <div className="player__titles">
             <p className="player__title">{playable.channel?.number !== undefined ? <span className="player-number">{playable.channel.number}</span> : null}{playable.title}</p>
-            <p className="player__subtitle">{nn?.now ? `${nn.now.title} · ${formatTimeOfDay(nn.now.start)}–${formatTimeOfDay(nn.now.stop)}` : playable.subtitle}</p>
+            <p className="player__subtitle">{nn?.now ? `${nn.now.title} · ${formatTime(nn.now.start)}–${formatTime(nn.now.stop)}` : playable.subtitle}</p>
           </div>
           {live && <Badge tone="live">{t('player.live')}</Badge>}
           <IconButton icon="settings" label={t('player.settings')} variant="glass" onClick={() => setSettingsOpen(true)} />
@@ -509,7 +509,7 @@ export function PlayerScreen() {
             <div className="live-bar">
               {nn?.now && <ProgressBar value={nn.progress} label={t('player.programmeProgress')} />}
               <div className="live-bar__row">
-                <span>{nn?.next ? t('player.nextProgramme', { time: formatTimeOfDay(nn.next.start), title: nn.next.title }) : t('player.live')}</span>
+                <span>{nn?.next ? t('player.nextProgramme', { time: formatTime(nn.next.start), title: nn.next.title }) : t('player.live')}</span>
                 <Button variant="ghost" onClick={() => engine?.goLive()}>{t('player.goLive')}</Button>
               </div>
             </div>
@@ -549,7 +549,7 @@ export function PlayerScreen() {
                 const label = isNow ? t('player.guideNow') : i === (guideList[0]!.start <= now ? 1 : 0) ? t('player.guideNext') : t('player.guideLater');
                 return (
                   <li key={`${p.start}-${p.title}`} className={`player-guide__item${isNow ? ' is-now' : ''}`}>
-                    <span className="player-guide__when">{label} · {formatTimeOfDay(p.start)}–{formatTimeOfDay(p.stop)}</span>
+                    <span className="player-guide__when">{label} · {formatTime(p.start)}–{formatTime(p.stop)}</span>
                     <span className="player-guide__title">{p.title}</span>
                     {isNow && <ProgressBar value={(now - p.start) / (p.stop - p.start)} label={t('player.programmeProgress')} />}
                   </li>

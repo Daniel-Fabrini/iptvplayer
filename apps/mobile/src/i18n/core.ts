@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { zoneOption } from '../matchday/timezone';
 
 /**
  * NEXUS localisation core. Locales: European Portuguese, Brazilian Portuguese, English, Spanish.
@@ -85,10 +86,10 @@ export function pick(msg: Msg, locale: Locale, vars?: Vars): string {
 }
 
 export const formatNumber = (n: number, locale: Locale = current) => new Intl.NumberFormat(locale).format(n);
-export const formatTime = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(ms);
-export const formatDate = (ms: number, locale: Locale = current, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat(locale, opts).format(ms);
-export const formatDateTime = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms);
-export const formatWeekday = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric' }).format(ms);
+export const formatTime = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', ...zoneOption() }).format(ms);
+export const formatDate = (ms: number, locale: Locale = current, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat(locale, { ...zoneOption(), ...opts }).format(ms);
+export const formatDateTime = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...zoneOption() }).format(ms);
+export const formatWeekday = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', ...zoneOption() }).format(ms);
 
 export function useLocale(): Locale {
   return useSyncExternalStore(localeStore.subscribe, localeStore.get, localeStore.get);
