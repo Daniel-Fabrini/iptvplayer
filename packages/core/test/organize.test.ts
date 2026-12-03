@@ -1,4 +1,4 @@
-import { canonicalCategory, cleanGroupLabel, countBy, detectCountry, normalizeChannels, parseM3U } from '../src';
+import { canonicalCategory, cleanGroupLabel, countBy, countryFlagEmoji, detectCountry, normalizeChannels, parseM3U } from '../src';
 import { fixture } from './fixtures';
 
 describe('country detection', () => {
@@ -14,17 +14,24 @@ describe('country detection', () => {
     [{ name: 'Jazz Lounge (FR)' }, 'FR'],
     [{ name: 'X', epgId: 'bbcone.uk' }, 'GB'],
     [{ name: 'X', epgId: 'TF1.fr@SD' }, 'FR'],
-  ])('%o → %s', (signals, code) => {
-    expect(detectCountry(signals)).toBe(code);
-  });
+  ])('%o → %s', (signals, code) => expect(detectCountry(signals)).toBe(code));
 
   it.each([
     [{ name: 'HD Showcase', group: 'TV | VIP' }],
     [{ name: 'Sports', group: 'de - Sport' }],
     [{ name: 'News 24', group: 'News' }],
     [{ name: 'X', epgId: 'channel.com' }],
-  ])('does not invent a country for %o', (signals) => {
-    expect(detectCountry(signals)).toBeUndefined();
+  ])('does not invent a country for %o', (signals) => expect(detectCountry(signals)).toBeUndefined());
+});
+
+describe('country flag presentation', () => {
+  it.each([['PT', '🇵🇹'], ['US', '🇺🇸'], ['BR', '🇧🇷'], ['GB', '🇬🇧'], ['IN', '🇮🇳'], ['RU', '🇷🇺']])(
+    'renders the ISO flag for %s', (code, flag) => expect(countryFlagEmoji(code)).toBe(flag),
+  );
+  it('normalises lowercase codes and rejects unknown values', () => {
+    expect(countryFlagEmoji('pt')).toBe('🇵🇹');
+    expect(countryFlagEmoji('ZZ')).toBe('');
+    expect(countryFlagEmoji('Portugal')).toBe('');
   });
 });
 
@@ -38,22 +45,11 @@ describe('group labels and categories', () => {
   });
 
   it.each([
-    ['PT | Desporto', '', 'sports'],
-    ['Deportes', '', 'sports'],
-    ['General', 'Eurosport 1', 'sports'],
-    ['UK: News', '', 'news'],
-    ['Notícias', '', 'news'],
-    ['Infantil', '', 'kids'],
-    ['Documentários', '', 'documentary'],
-    ['Filmes', '', 'movies'],
-    ['Music', '', 'music'],
-    ['XXX | Adults', '', 'adult'],
-    ['Adults 18+ only', '', 'adult'],
-    ['PT | Generalistas', '', 'entertainment'],
-    ['Misc', 'Random channel', 'general'],
-  ])('%s / %s → %s', (group, name, cat) => {
-    expect(canonicalCategory(group, name)).toBe(cat);
-  });
+    ['PT | Desporto', '', 'sports'], ['Deportes', '', 'sports'], ['General', 'Eurosport 1', 'sports'],
+    ['UK: News', '', 'news'], ['Notícias', '', 'news'], ['Infantil', '', 'kids'], ['Documentários', '', 'documentary'],
+    ['Filmes', '', 'movies'], ['Music', '', 'music'], ['XXX | Adults', '', 'adult'], ['Adults 18+ only', '', 'adult'],
+    ['PT | Generalistas', '', 'entertainment'], ['Misc', 'Random channel', 'general'],
+  ])('%s / %s → %s', (group, name, cat) => expect(canonicalCategory(group, name)).toBe(cat));
 });
 
 describe('normalizeChannels on a real-world style playlist', () => {
@@ -80,11 +76,6 @@ describe('normalizeChannels on a real-world style playlist', () => {
     expect(resynced.map((c) => c.key)).toEqual(keys);
   });
 
-  it('honours a source-wide country', () => {
-    expect(normalizeChannels(channels, { sourceId: 's', defaultCountry: 'AO' }).every((c) => c.country === 'AO')).toBe(true);
-  });
-
-  it('counts values for filters', () => {
-    expect(countBy(list, (c) => c.country)[0]).toEqual({ value: 'PT', count: 3 });
-  });
+  it('honours a source-wide country', () => expect(normalizeChannels(channels, { sourceId: 's', defaultCountry: 'AO' }).every((c) => c.country === 'AO')).toBe(true));
+  it('counts values for filters', () => expect(countBy(list, (c) => c.country)[0]).toEqual({ value: 'PT', count: 3 }));
 });
