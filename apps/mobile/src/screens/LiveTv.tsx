@@ -134,7 +134,7 @@ export function LiveTv() {
   };
 
   return (
-    <div className="screen">
+    <div className="screen screen--live">
       <div className="sticky-top">
         <AppBar title={<h1 className="nx-title1">{t('live.title')}</h1>} trailing={(
           <div className="row live-actions">
@@ -143,7 +143,7 @@ export function LiveTv() {
             <IconButton icon="server" label={t('live.sources')} onClick={() => navigate('/sources')} />
           </div>
         )} />
-        <div className="pad"><SearchField placeholder={t('live.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label={t('live.searchLabel')} /></div>
+        <div className="pad live-search"><SearchField placeholder={t('live.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label={t('live.searchLabel')} /></div>
         <div className="pad live-guide-entry"><Button variant="secondary" block icon="grid" onClick={() => setShowGuideGrid(true)}>{t('live.guideButton')}</Button></div>
         <AddPlaylistPrompt />
         {countries.length > 0 && (

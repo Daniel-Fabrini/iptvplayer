@@ -367,3 +367,31 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 @media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
   .sticky-top { position: relative; }
 }
+
+/* TV: the top navigation already names the screen, so Live TV, Cinema and Series put search, country,
+   guide and the screen actions on one toolbar row (the title stays for screen readers). The channel list
+   and poster grid then start near the top of a 1080p TV instead of below half the screen. */
+@media (min-width: 760px) and (orientation: landscape) {
+  .screen--live > .sticky-top, .vod > .sticky-top {
+    grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: 12px; row-gap: 10px; padding-block: 12px;
+  }
+  .screen--live > .sticky-top > *, .vod > .sticky-top > * { grid-column: 1 / -1; }
+  .screen--live > .sticky-top > .nx-appbar, .vod > .sticky-top > .nx-appbar { grid-row: 1; grid-column: 4; min-height: 0; padding: 0; grid-template-columns: auto; }
+  .screen--live > .sticky-top > .nx-appbar > .nx-appbar__leading:empty, .vod > .sticky-top > .nx-appbar > .nx-appbar__leading:empty { display: none; }
+  .screen--live > .sticky-top > .nx-appbar > .nx-appbar__title, .vod > .sticky-top > .nx-appbar > .nx-appbar__title {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .screen--live > .sticky-top > .live-search { grid-row: 1; grid-column: 1; padding: 0; }
+  .screen--live > .sticky-top > .live-country-filter { grid-row: 1; grid-column: 2; padding: 0; margin: 0; }
+  .screen--live > .sticky-top > .live-guide-entry { grid-row: 1; grid-column: 3; padding: 0; }
+  .screen--live .live-country-filter__hint { display: none; }
+  .vod > .sticky-top > .vod-toolbar { grid-row: 1; grid-column: 1 / 4; padding: 0; }
+}
+/* 1080p TVs (960×540 CSS px at 2x): denser posters and a shorter Home hero, so a second row of posters and
+   the first Home rail are visible without scrolling. */
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
+  .vod .poster-grid[role="list"] { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 16px 14px; }
+  .screen--home .nx-hero { min-height: 250px; }
+  .screen--home .hero-skeleton { height: 250px; }
+  .screen--home .home-empty-hero { min-height: 250px; }
+}

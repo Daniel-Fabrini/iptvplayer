@@ -30,6 +30,10 @@ describe('wide-screen layout guard', () => {
     expect(body).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   });
 
+  it('the compact TV toolbar keeps screen titles for screen readers (visually hidden, never display:none)', () => {
+    for (const body of rulesFor(/\.nx-appbar__title$/)) expect(body).not.toMatch(/display\s*:\s*none|visibility\s*:\s*hidden/);
+  });
+
   it('every custom focus style on TV controls keeps a visible indicator', () => {
     for (const cls of ['nx-tv-nav__item', 'live-category-rail__item', 'vod-category-rail__item', 'settings-link']) {
       const focus = rulesFor(new RegExp(`\\.${cls}:focus-visible$`));
