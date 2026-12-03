@@ -42,16 +42,20 @@ The brief requires a clear line between what works and what is only shown. This 
 | Player | Buffer management | ✅ | `BUFFER_CONFIG` in `WebPlayerEngine.ts`; buffer shown in the HUD |
 | Player | Live: channel zapping, go-to-live, EPG overlay | ✅ | Arrow keys / buttons |
 | Player | Keyboard shortcuts, fullscreen, landscape | 🟡 | |
-| Player | MPEG-TS and FLV live streams on web | ✅ | mpegts.js (lazy-loaded), same retry/backoff policy. Needs MSE: not on iPhone Safari (use HLS output) |
+| Player | MPEG-TS and FLV streams on web | ✅ | mpegts.js (lazy-loaded). Real TS decoding validated; continuous live TS from a real provider **not yet validated**. Needs MSE: not on iPhone Safari |
+| Player | Network-loss notice and immediate resume | ✅ | Validated with a real live stream |
 | Player | DASH on web | ⬜ | Clear "planned" message; dash.js in Sprint 2B |
 | Player | Numeric channel entry, last channel, channel list | ✅ | Keys 0–9 / Backspace / Enter; buttons on touch |
 | Sources | Xtream Codes: login, account status/expiry, categories, live channels | ✅ | `XtreamClient`; HLS output preferred when allowed |
 | Sources | M3U link, M3U file, M3U paste | ✅ | |
 | Sources | XMLTV guide: playlist `url-tvg`, Xtream `xmltv.php` or custom URL; `.gz`; id + name matching | ✅ | Parsed on a Web Worker; window −2 h…+36 h kept on device |
-| Sources | Status, last sync, channel count, countries, account, authorisation attestation | ✅ | Sync blocked until the user confirms authorisation |
+| Sources | Status, last sync, channel count, countries, account | ✅ | |
+| Sources | Authorisation: *not verified* / *declared by you* / *rights verified* | ✅ | A declaration is never shown as verified; only the bundled demo is "verified" (documented test streams) |
 | Sources | Encrypted at rest (credentials and channel lists) | ✅ | AES-GCM, non-extractable WebCrypto key in IndexedDB |
 | Sources | Scheduled background refresh | ⬜ | Manual "Sync now" today; scheduled refresh in a later sprint |
 | Sources | Direct provider access from the browser | 🟡 | Only when the provider allows CORS; otherwise import the file or use the native apps |
+
+**Validation against real sources:** see [`validation/sprint-2a-validation.md`](validation/sprint-2a-validation.md). Xtream and M3U-URL import against a real authorised provider, Safari and Firefox are **not yet validated**.
 
 ## Platform-wide features from the brief
 
@@ -71,6 +75,15 @@ The brief requires a clear line between what works and what is only shown. This 
 | NEXUS Cloud sync | 📐 | Phase 8 |
 | NEXUS AI | 📐 / 🎨 | `docs/architecture.md` (NEXUS AI), Phase 9 |
 | NEXUS DVR | 📐 | `docs/architecture.md` (NEXUS DVR), Phase 10; no universal-recording promise |
+
+## Demo and simulated data — how to recognise it
+
+| Data | Where | How it is labelled |
+|---|---|---|
+| NEXUS Demo source | Built in, removable | Source "NEXUS Demo (fictional)"; `DEMO DATA` badge in Live TV; `DEMO` tag on each demo channel when real sources are also shown; "Demo stream: …" credit in the player (only for demo items) |
+| Fictional channels and programmes | Demo source | Described as fictional in the source details |
+| Mock provider | `scripts/mock-provider.mjs`, local only | "Mock" in every channel name, "[Mock]" programme titles, account notice "SIMULATED ACCOUNT… Not a real provider or subscription" |
+| Demo accounts | Mock provider only (`mock` / `mock`) | Never presented as a real subscription; no real provider account is used or bundled |
 
 ## Demo content policy
 

@@ -163,3 +163,23 @@ describe('Channel health and zapping', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/player/live/${encodeURIComponent(first!.key)}`));
   });
 });
+
+describe('Provenance in the player', () => {
+  it('never labels a user source as a demo stream, even with the same public test URL', async () => {
+    const manager = new SourceManager({ fetch: () => Promise.reject(new TypeError('x')), parseGuide: async (j) => runGuideJob(j) });
+    const url = DEMO_CHANNELS[0]!.url;
+    const s = await manager.add({ type: 'm3u-file', name: 'Mine', text: `#EXTM3U\n#EXTINF:-1,Same URL as demo\n${url}\n`, declaredAuthorized: true });
+    await manager.sync(s.id);
+    const [mine] = await manager.channels(s.id);
+    renderApp(`/player/live/${encodeURIComponent(mine!.key)}`, new SourcesRepository(manager, new DemoRepository({ latency: 0, fail: false })));
+    await screen.findByLabelText('Same URL as demo video', undefined, { timeout: 4000 });
+    expect(screen.queryByText(/^Demo stream:/)).not.toBeInTheDocument();
+  });
+
+  it('still credits the demo catalogue’s public test streams', async () => {
+    const demo = DEMO_CHANNELS[0]!;
+    setup(`/player/live/${encodeURIComponent(demo.key)}`);
+    await screen.findByLabelText(`${demo.name} video`, undefined, { timeout: 4000 });
+    expect(screen.getByText(/^Demo stream:/)).toBeInTheDocument();
+  });
+});

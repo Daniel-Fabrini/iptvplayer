@@ -193,7 +193,9 @@ export function PlayerScreen() {
   }
 
   const nn = playable.channel && epg.data ? epg.data.nowNext(playable.channel.epgId, now) : undefined;
-  const credit = STREAM_BY_URL[playable.url]?.credit;
+  // Credit only for the bundled demo catalogue: a user's own source is never labelled as demo,
+  // even if it happens to point at the same public test stream.
+  const credit = !playable.channel?.sourceId ? STREAM_BY_URL[playable.url]?.credit : undefined;
   const busy = snap.status === 'loading' || snap.status === 'buffering' || snap.status === 'recovering';
   const seekable = !snap.isLive && Number.isFinite(snap.duration) && snap.duration > 0;
 
@@ -269,8 +271,8 @@ export function PlayerScreen() {
           ) : <span />}
           <div className="player__meta-row">
             <span className="player__tech">
-              {snap.activeQuality?.label ?? ''}{snap.quality === -1 && snap.activeQuality ? ' · Auto' : ''}
-              {snap.bufferedAhead > 0 ? ` · buffer ${Math.round(snap.bufferedAhead)}s` : ''}
+              {[snap.activeQuality?.label, snap.quality === -1 && snap.activeQuality ? 'Auto' : undefined,
+                snap.bufferedAhead > 0 ? `buffer ${Math.round(snap.bufferedAhead)}s` : undefined].filter(Boolean).join(' · ')}
             </span>
             <span className="row player__actions">
               {snap.isLive && previousChannel && <Button variant="ghost" onClick={() => goToChannel(previousChannel)}>Last channel</Button>}

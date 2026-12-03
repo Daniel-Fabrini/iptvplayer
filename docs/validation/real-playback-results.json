@@ -1,0 +1,104 @@
+{
+  "startedAt": "2026-12-03T01:02:36.280Z",
+  "browser": "Chromium 158.0.8127.36 (Playwright, headless, Linux)",
+  "steps": [
+    {
+      "name": "M3U file import (7 public test entries)",
+      "ok": true,
+      "imported": 7
+    },
+    {
+      "name": "XMLTV from a real remote URL (XMLTV project test data, CORS)",
+      "ok": true,
+      "guideLine": "Guide\nGuide: 0 programmes"
+    },
+    {
+      "name": "Real playback: Test · Unified Streaming live (HLS)",
+      "ok": true,
+      "kind": "HLS live (hls.js)",
+      "timeToFirstFrameMs": 1528,
+      "resolution": "1280x720",
+      "hud": "720p · Auto · buffer 5s"
+    },
+    {
+      "name": "Real playback: Test · Unified Streaming live SCTE-35 (HLS)",
+      "ok": true,
+      "kind": "HLS live (hls.js)",
+      "timeToFirstFrameMs": 1016,
+      "resolution": "1280x720",
+      "hud": "720p · Auto · buffer 8s"
+    },
+    {
+      "name": "Real playback: Test · Apple bipbop fMP4 (HLS, multi-audio)",
+      "ok": true,
+      "kind": "HLS fMP4 (hls.js)",
+      "timeToFirstFrameMs": 1527,
+      "resolution": "1920x1080",
+      "hud": "1080p · Auto · buffer 23s"
+    },
+    {
+      "name": "Real playback: Test · Mux test stream (HLS, TS segments)",
+      "ok": true,
+      "kind": "HLS with MPEG-TS segments (hls.js)",
+      "timeToFirstFrameMs": 1019,
+      "resolution": "1920x1080",
+      "hud": "1080p · Auto · buffer 29s"
+    },
+    {
+      "name": "Real playback: Test · Mux MPEG-TS segment (.ts)",
+      "ok": true,
+      "kind": "MPEG-TS direct (mpegts.js)",
+      "timeToFirstFrameMs": 508,
+      "resolution": "1280x720",
+      "hud": "buffer 3s"
+    },
+    {
+      "name": "Channel switch by number (1 → 2), real live streams",
+      "ok": true,
+      "msToPlayingIncl1500msEntryDelay": 3566
+    },
+    {
+      "name": "Last channel (Backspace), real live stream",
+      "ok": true,
+      "msToPlaying": 513
+    },
+    {
+      "name": "Reconnect after a network drop (live HLS)",
+      "ok": true,
+      "sawReconnect": true,
+      "resumed": true,
+      "before": 595.000988,
+      "after": 598.249568
+    },
+    {
+      "name": "404 stream: clear error, no retries",
+      "ok": true
+    },
+    {
+      "name": "Unreachable host: retries with backoff, then clear error",
+      "ok": true,
+      "msUntilError": 16432
+    },
+    {
+      "name": "Failed channels marked Unavailable in Live TV",
+      "ok": true,
+      "marked": 2
+    },
+    {
+      "name": "Content-Security-Policy active, no violations during the run",
+      "ok": true,
+      "violations": []
+    },
+    {
+      "name": "No credentials in console output",
+      "ok": true,
+      "consoleErrors": 8,
+      "samples": [
+        "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"
+      ]
+    }
+  ],
+  "finishedAt": "2026-12-03T01:03:28.828Z"
+}

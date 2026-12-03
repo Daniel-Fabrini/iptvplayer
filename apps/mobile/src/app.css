@@ -92,7 +92,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .player__status { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--nx-space-md); pointer-events: none; text-align: center; font-size: 13px; }
 .player__error { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(9,9,9,.85); }
 
-.player__chrome { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; pointer-events: none; opacity: 0; transition: opacity var(--nx-motion-duration-base) var(--nx-ease); z-index: 3; }
+.player__chrome { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); pointer-events: none; opacity: 0; transition: opacity var(--nx-motion-duration-base) var(--nx-ease); z-index: 3; }
 .controls-visible .player__chrome { opacity: 1; }
 .controls-visible .player__chrome > * { pointer-events: auto; }
 .player__top { display: flex; align-items: center; gap: var(--nx-space-sm); padding: calc(var(--nx-space-sm) + env(safe-area-inset-top)) var(--nx-space-sm) var(--nx-space-xxl); background: linear-gradient(rgba(9,9,9,.85), transparent); }
