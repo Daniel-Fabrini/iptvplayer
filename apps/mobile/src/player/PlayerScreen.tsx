@@ -236,6 +236,11 @@ export function PlayerScreen() {
       </div>
       <div className="player__tap" aria-hidden="true" />
 
+      {/* Keep navigation available even after playback controls auto-hide. */}
+      <div className="player__persistent-back">
+        <IconButton icon="back" label="Back to previous screen" variant="glass" onClick={back} />
+      </div>
+
       {busy && (
         <div className="player__status" role="status">
           <Spinner size={44} />
@@ -258,7 +263,6 @@ export function PlayerScreen() {
 
       <div className="player__chrome" aria-hidden={!controlsVisible}>
         <header className="player__top">
-          <IconButton icon="back" label="Back" variant="glass" onClick={back} />
           <div className="player__titles">
             <p className="player__title">{playable.title}</p>
             <p className="player__subtitle">{nn?.now ? `${nn.now.title} · ${formatTimeOfDay(nn.now.start)}–${formatTimeOfDay(nn.now.stop)}` : playable.subtitle}</p>
