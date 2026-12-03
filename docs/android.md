@@ -42,6 +42,20 @@ keyAlias=nexus
 keyPassword=…
 ```
 
+Then `./gradlew assembleRelease` produces a signed `app-release.apk`. Without that file the build stays
+unsigned on purpose (no production key is generated or stored in this repository or in CI).
+
+To sign the unsigned CI artifact by hand instead (Android build-tools 35):
+
+```bash
+keytool -genkeypair -v -keystore nexus-release.jks -alias nexus -keyalg RSA -keysize 4096 -validity 10000   # once; keep it safe and backed up
+zipalign -p -f 4 nexus-release-unsigned.apk nexus-release-aligned.apk
+apksigner sign --ks nexus-release.jks --ks-key-alias nexus --out nexus-release.apk nexus-release-aligned.apk
+apksigner verify --print-certs nexus-release.apk
+```
+
+Every future update must be signed with the same key, or Android refuses to install it over the old one.
+
 ## Install
 
 ```bash

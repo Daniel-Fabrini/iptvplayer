@@ -74,6 +74,37 @@ Regression tests were added for the Home and Cinema empty states, misleading tri
 11. **Web compatibility** — DASH is not implemented in the web player; Safari and Firefox remain unvalidated.
 12. **Android secrets** — WebCrypto key storage inside the WebView is not equivalent to an Android Keystore-wrapped key; migration remains open.
 
+## Final technical audit (second pass, same day)
+
+Method: the web UI was run in Chromium (Playwright) at 360×640, 412×915, 732×412 and 960×540, with
+Chromium's spatial navigation enabled to approximate Android TV WebView D-pad behaviour; axe-core 4.10 on
+six screens; `scripts/validation/real-playback.cjs` against public test streams; Kotlin unit tests for the
+native player logic; and the CI Android build (debug + unsigned release). **No emulator, phone or Android TV
+was used**: native playback, D-pad on a real remote and lifecycle on real hardware remain unvalidated.
+
+| # | Problem found (reproduced) | Fix |
+|---|---|---|
+| 1 | Android player played the **wrong channel** when a neighbour in the list had an unsupported URL (index shifted after filtering). | `PlayRequest.parse` recomputes the index from the requested item; a non-http(s) requested item is refused. Unit test. |
+| 2 | `rtmp://`/other schemes handed to the native player failed silently. | Bridge `play()` returns false; the screen explains that only http(s) streams are supported. Test. |
+| 3 | Expired credentials (401/403) and removed channels (404/410) were retried as network errors. | Classified: clear "subscription may have expired / connection limit" or "channel no longer offered" message, no retry. Unit test. |
+| 4 | Rotation / process death / returning from background restarted at the first channel. | Position and channel saved in `onSaveInstanceState`/`onStop`, restored with clamping. Unit test. |
+| 5 | No audio focus / becoming-noisy handling; Wi-Fi could sleep during playback. | Media3 audio attributes with focus, pause on headphone unplug, network wake lock (+ `WAKE_LOCK` permission). |
+| 6 | Channel zapping on the remote only via the on-screen button. | CH±/PAGE± and D-pad up/down (when the controller is hidden) zap; pending retries are cancelled on transition. |
+| 7 | D-pad: focus got lost in channel lists and the Cinema grid (no poster below the sticky header at 960×540); returning from the tab bar jumped to the top. | Deterministic row/column remote navigation for virtual lists and poster grids, focus memory for the tab bar. Tests. |
+| 8 | Android Back with a sheet open left the screen instead of closing the sheet. | Back asks the page first (`__nexusBack`), then history, then exits. Test. |
+| 9 | Kodi-style `url|User-Agent=…&Referer=…` M3U entries were treated as part of the URL (stream fails). Single-quoted attributes were ignored. | Parsed into request hints; both quote styles. Tests. |
+| 10 | Large provider lists: no language filter, duplicate channels everywhere. | Language filter (shown when >1 language) and a persisted "Hide duplicate channels" switch. Test. |
+| 11 | Mixed http/https content blocked inside the WebView (posters/logos). | `MIXED_CONTENT_COMPATIBILITY_MODE`. |
+| 12 | Series episodes failing to load showed nothing actionable. | Alert with "Try again". Test. |
+| 13 | axe: progress bars without names, invalid `aria-rowcount` on virtual lists. | Named progress bars, `aria-setsize/posinset`. Test. |
+| 14 | `npm audit`: 3 dev-dependency vulnerabilities (2 critical, Vitest chain). | Vitest 4.1.12 → 0 vulnerabilities (production deps were already clean). |
+
+Evidence: 210 unit tests, typecheck and web build green; 8 Kotlin tests; 15/15 real-playback checks
+(HLS live/fMP4/multi-audio/SCTE-35, MPEG-TS via mpegts.js, zapping, reconnect, 404, unreachable host,
+CSP, no credentials in console); axe clean on six screens; no horizontal overflow at the four viewports.
+These are browser/CI results; codec support on devices is **not** claimed beyond what Media3 and the
+browser played in those tests.
+
 ## Release gate
 
 Do not mark NEXUS production-ready until:

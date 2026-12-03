@@ -8,11 +8,11 @@ Verified using v4 scheme (APK Signature Scheme v4): false
 Verified for SourceStamp: false
 Number of signers: 1
 V2 Signer: certificate DN: C=US, O=Android, CN=Android Debug
-V2 Signer: certificate SHA-256 digest: 60bc62c8b684902b385a5b9eb372580abd3bd24b0842b864740fd38e89e3dbb2
-V2 Signer: certificate SHA-1 digest: 5418760e6d0262f1a32344b43e2432aff12cec67
-V2 Signer: certificate MD5 digest: 6a9ad2a47debd1d95a0837b18b29dc1d
+V2 Signer: certificate SHA-256 digest: 1845c47a80a539c9da7e5ee1273d401e685849c361a1139f3c334dcf99884063
+V2 Signer: certificate SHA-1 digest: 443926657a02a2879bd78f274d05cbf05b6f73e6
+V2 Signer: certificate MD5 digest: 4b1ed40559d6a633dc5c4adca89224ae
 V2 Signer: key algorithm: RSA
 V2 Signer: key size (bits): 2048
-V2 Signer: public key SHA-256 digest: 8137296954f2eed7b0de82f974b7653bb527fb6327d5dcea4c01effd7719c7ed
-V2 Signer: public key SHA-1 digest: 56fd4f184c0515766c8c147844882464c22cb743
-V2 Signer: public key MD5 digest: 89ea0df53878ef121a62803947dafe3e
+V2 Signer: public key SHA-256 digest: f74b6e1676bcbb80a448e02e019a977917c525dcab256e23025692290b84cb3d
+V2 Signer: public key SHA-1 digest: 38dacdb1973c1dc8395e3c96295145ae6079132a
+V2 Signer: public key MD5 digest: 2dc11f8fdc7d92ee96e1475816d3a579
