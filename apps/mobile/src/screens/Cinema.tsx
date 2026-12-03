@@ -68,7 +68,7 @@ export function Cinema() {
             const p = lib.progress[m.id];
             return (
               <div role="listitem" key={m.id}>
-                <PosterCard id={m.id} title={m.title} image={m.poster} meta={[m.year || '', m.genres[0] ?? ''].filter(Boolean).join(' · ')} progress={p ? p.position / p.duration : undefined} onSelect={() => update({ item: m.id })} />
+                <PosterCard id={m.id} title={m.title} image={m.poster} meta={[m.year || '', m.genres[0] ?? ''].filter(Boolean).join(' · ')} progress={p ? Math.max(0, Math.min(1, p.position / Math.max(1, p.duration))) : undefined} onSelect={() => update({ item: m.id })} />
               </div>
             );
           })}
