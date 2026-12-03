@@ -59,13 +59,12 @@ describe('navigation', () => {
     expect(router.state.location.pathname).toBe('/sources');
   });
 
-  it('shows an honest empty state and never claims a Premium trial is running', async () => {
+  it('shows an honest empty state without exposing unfinished account or billing controls', async () => {
     const emptyRepository: ContentRepository = {
       channels: async () => [],
       epg: async () => EpgIndex.EMPTY,
       media: async () => [],
     };
-    const user = userEvent.setup();
     renderApp('/home', emptyRepository);
 
     expect(await screen.findByRole('heading', { name: 'Your cinema is waiting' })).toBeInTheDocument();
@@ -75,8 +74,8 @@ describe('navigation', () => {
     expect(screen.queryByText(/Ask NEXUS AI/)).not.toBeInTheDocument();
     expect(screen.queryByText(/3 days of Premium remaining/)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Account/ }));
-    expect(screen.getByText(/No trial is running and no payment can be made/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Account/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No trial is running/)).not.toBeInTheDocument();
   });
 
   it('redirects unknown routes to Home', async () => {
