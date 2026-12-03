@@ -11,6 +11,7 @@ import '@nexus/ui/styles.css';
 import './app.css';
 import { routes } from './App';
 import { DataProvider } from './data/DataContext';
+import { LocalizedUi } from './i18n/UiStrings';
 import { DemoRepository, SourcesRepository, demoOptionsFromLocation } from './data/repository';
 import { SourceManager } from './sources/SourceManager';
 import { installSystemBack, nativeFetch } from './native/bridge';
@@ -24,9 +25,11 @@ const repository = new SourcesRepository(new SourceManager({ fetch: nativeFetch(
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <DataProvider repository={repository}>
-      <div className="app-frame">
-        <RouterProvider router={router} />
-      </div>
+      <LocalizedUi>
+        <div className="app-frame">
+          <RouterProvider router={router} />
+        </div>
+      </LocalizedUi>
     </DataProvider>
   </StrictMode>,
 );

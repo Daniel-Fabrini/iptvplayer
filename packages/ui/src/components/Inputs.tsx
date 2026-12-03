@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { Icon } from './Icon';
+import { useUiStrings } from './Strings';
 
 export function SearchField({ onClear, ...rest }: InputHTMLAttributes<HTMLInputElement> & { onClear?: () => void }) {
+  const strings = useUiStrings();
   return (
     <label className="nx-search">
       <Icon name="search" size={20} />
       <input type="search" autoComplete="off" spellCheck={false} {...rest} />
       {rest.value && onClear && (
-        <button type="button" className="nx-search__clear" aria-label="Clear search" onClick={onClear}><Icon name="close" size={16} /></button>
+        <button type="button" className="nx-search__clear" aria-label={strings.clearSearch} onClick={onClear}><Icon name="close" size={16} /></button>
       )}
     </label>
   );

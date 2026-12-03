@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './Button';
+import { useUiStrings } from './Strings';
 
 export interface TabItem {
   key: string;
@@ -10,9 +11,10 @@ export interface TabItem {
 }
 
 /** Bottom tab bar. Uses plain links so it works with any router (hash URLs in the prototype). */
-export function TabBar({ items, activeKey, onNavigate, label = 'Main' }: { items: readonly TabItem[]; activeKey?: string; onNavigate?: (item: TabItem) => void; label?: string }) {
+export function TabBar({ items, activeKey, onNavigate, label }: { items: readonly TabItem[]; activeKey?: string; onNavigate?: (item: TabItem) => void; label?: string }) {
+  const strings = useUiStrings();
   return (
-    <nav className="nx-tabbar" aria-label={label}>
+    <nav className="nx-tabbar" aria-label={label ?? strings.mainNavigation}>
       {items.map((it) => {
         const active = it.key === activeKey;
         return (
@@ -49,7 +51,8 @@ export interface SheetProps {
 }
 
 /** Modal bottom sheet (native <dialog>: focus trapping, Esc to close, inert background). */
-export function Sheet({ open, title, onClose, children, size = 'auto', closeLabel = 'Close' }: SheetProps) {
+export function Sheet({ open, title, onClose, children, size = 'auto', closeLabel }: SheetProps) {
+  const strings = useUiStrings();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -65,7 +68,7 @@ export function Sheet({ open, title, onClose, children, size = 'auto', closeLabe
           <span className="nx-sheet__grip" aria-hidden="true" />
           <div className="nx-sheet__header">
             <h2 className="nx-title3">{title}</h2>
-            <IconButton icon="close" label={closeLabel} size="sm" onClick={onClose} />
+            <IconButton icon="close" label={closeLabel ?? strings.close} size="sm" onClick={onClose} />
           </div>
           <div className="nx-sheet__body">{children}</div>
         </div>

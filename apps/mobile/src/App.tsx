@@ -34,7 +34,7 @@ function AppShell() {
       <main className="shell__content" id="main" ref={mainRef}>
         <Outlet />
       </main>
-      <TabBar items={tabs} label={t('nav.main')} activeKey={active} onNavigate={(x) => navigate(x.href.slice(1))} />
+      <TabBar items={tabs} activeKey={active} onNavigate={(x) => navigate(x.href.slice(1))} />
     </div>
   );
 }

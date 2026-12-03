@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Monogram, StateView, Wordmark, Spinner } from '@nexus/ui';
+import { Button, Monogram, StateView, Wordmark, Spinner } from '@nexus/ui';
 import { tokens } from '@nexus/design-tokens';
 import { usePreload } from '../data/DataContext';
+import { useT } from '../i18n';
 
 /** Splash: brand reveal while the catalogue preloads; error state with retry if loading fails. */
 export function Splash({ minDurationMs = tokens.motion.duration.splash }: { minDurationMs?: number }) {
+  const t = useT();
   const navigate = useNavigate();
   const preload = usePreload();
   const [state, setState] = useState<'loading' | 'error'>('loading');
@@ -33,9 +35,11 @@ export function Splash({ minDurationMs = tokens.motion.duration.splash }: { minD
       </div>
       <div className="splash__footer">
         {state === 'loading' ? (
-          <Spinner size={22} label="Loading library" />
+          <Spinner size={22} label={t('splash.loading')} />
         ) : (
-          <StateView kind="error" compact title="Couldn't load your library" message="Check your connection and try again." onRetry={run} />
+          // A failing source or guide must never lock the viewer out: they can always continue.
+          <StateView kind="error" compact title={t('splash.error')} message={t('splash.errorHint')} onRetry={run}
+            action={<Button variant="ghost" onClick={() => navigate('/home', { replace: true })}>{t('splash.continue')}</Button>} />
         )}
       </div>
     </div>

@@ -23,3 +23,15 @@ describe('Settings and language', () => {
     expect(screen.getByText(/stored only on this device/)).toBeInTheDocument();
   });
 });
+
+describe('design-system words follow the language', () => {
+  it('error state retry button and splash are translated', async () => {
+    const { localeStore } = await import('../i18n');
+    const { DemoRepository } = await import('../data/repository');
+    localeStore.set('pt-PT');
+    renderApp('/live', new DemoRepository({ latency: 0, fail: true }));
+    expect(await screen.findByText('Não foi possível carregar os canais')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument();
+  });
+});

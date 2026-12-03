@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon';
 import { Button } from './Button';
+import { useUiStrings } from './Strings';
 
 export function Spinner({ size = 28, label }: { size?: number; label?: string }) {
   return (
@@ -13,9 +14,10 @@ export function Skeleton({ width, height, radius, className = '' }: { width?: nu
 }
 
 export function ProgressBar({ value, label, className = '' }: { value: number; label?: string; className?: string }) {
+  const strings = useUiStrings();
   const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
   return (
-    <span className={`nx-progress ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label ?? 'Progress'}>
+    <span className={`nx-progress ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label ?? strings.progress}>
       <span className="nx-progress__fill" style={{ width: `${pct}%` }} />
     </span>
   );
@@ -37,12 +39,13 @@ export interface StateViewProps {
 
 /** Shared loading / error / empty state. */
 export function StateView({ kind, title, message, onRetry, action, compact }: StateViewProps) {
+  const strings = useUiStrings();
   return (
     <div className={`nx-state${compact ? ' nx-state--compact' : ''}`} role={kind === 'error' ? 'alert' : 'status'}>
       {kind === 'loading' ? <Spinner size={32} /> : <Icon name={kind === 'error' ? 'alert' : 'grid'} size={32} className="nx-state__icon" />}
       {title && <p className="nx-title3">{title}</p>}
       {message && <p className="nx-state__msg">{message}</p>}
-      {onRetry && <Button variant="secondary" icon="refresh" onClick={onRetry}>Try again</Button>}
+      {onRetry && <Button variant="secondary" icon="refresh" onClick={onRetry}>{strings.retry}</Button>}
       {action}
     </div>
   );
