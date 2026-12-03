@@ -97,11 +97,11 @@ describe('Live TV', () => {
     const user = userEvent.setup();
     renderApp('/live');
     await user.click(await screen.findByRole('button', { name: 'TV Guide · 6 hours' }));
-    const guide = await screen.findByRole('dialog', { name: 'TV Guide · Next 6 hours' });
+    const guide = await screen.findByRole('dialog', { name: 'TV Guide' });
     expect(await within(guide).findByText('Aurora News')).toBeInTheDocument();
     expect(within(guide).getByText('Meridian 24')).toBeInTheDocument();
     expect(within(guide).getAllByText('World Briefing').length).toBeGreaterThan(0);
-    expect(within(guide).getByRole('region', { name: 'Scroll through TV guide times' })).toBeInTheDocument();
+    expect(within(guide).getByRole('region', { name: /TV guide, scroll sideways/ })).toBeInTheDocument();
   });
 
   it('opens a six-hour programme guide for a live channel', async () => {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CATEGORY_LABELS, CATEGORY_ORDER, canonicalCategory, channelLanguage, collapseDuplicates, countBy, countryFlagEmoji, countryName, formatTimeOfDay, languageName, type CanonicalCategory, type Channel } from '@nexus/core';
-import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
+import { AppBar, Button, Chip, ChipRow, ChannelLogo, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
@@ -11,6 +11,7 @@ import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { setChannelLocked, unlockAdult, useParental } from '../state/parentalPin';
 import { ParentalPinForm } from '../layout/ParentalPin';
+import { setPlaybackList, usePersistentState } from '../state/liveContext';
 import { GUIDE_MAX_ROWS, GUIDE_WINDOW_MS, guideTicks, layoutGuideRow } from './guideLayout';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
@@ -30,12 +31,13 @@ export function LiveTv() {
   const healthState = useHealth();
   const { sources } = useSources();
   const now = useNow();
-  const [filter, setFilter] = useState<Filter>({ kind: 'special', value: ALL });
-  const [query, setQuery] = useState('');
-  const [country, setCountry] = useState(ANY);
+  // Filters survive opening a channel and coming back (and app restarts); the search only this session.
+  const [filter, setFilter] = usePersistentState<Filter>('nexus.live.filter.v1', { kind: 'special', value: ALL });
+  const [query, setQuery] = usePersistentState('nexus.live.query.v1', '', 'session');
+  const [country, setCountry] = usePersistentState('nexus.live.country.v1', ANY);
   const [countryQuery, setCountryQuery] = useState('');
-  const [sourceId, setSourceId] = useState(ANY);
-  const [language, setLanguage] = useState(ANY);
+  const [sourceId, setSourceId] = usePersistentState('nexus.live.source.v1', ANY);
+  const [language, setLanguage] = usePersistentState('nexus.live.language.v1', ANY);
   const [hideDuplicates, setHideDuplicates] = useState(() => { try { return localStorage.getItem(DEDUPE_KEY) === '1'; } catch { return false; } });
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
   const [guideChannel, setGuideChannel] = useState<LiveChannel | null>(null);
@@ -94,6 +96,19 @@ export function LiveTv() {
   }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now]);
 
   const isSel = (f: Filter) => filter.kind === f.kind && filter.value === f.value;
+
+  // What the viewer is browsing, e.g. "Brazil · News": the player zaps and lists within it.
+  const listLabel = [
+    country ? countryName(country) : '',
+    language ? languageName(language) : '',
+    filter.kind === 'category' ? CATEGORY_LABELS[filter.value] : filter.kind === 'group' ? filter.value
+      : filter.value === FAVS ? 'Favorites' : filter.value === RECENT ? 'Recent' : '',
+    query.trim() ? `“${query.trim()}”` : '',
+  ].filter(Boolean).join(' · ') || 'All channels';
+  const play = (c: LiveChannel) => {
+    setPlaybackList({ keys: visible.map((x) => x.key), label: listLabel });
+    navigate(`/player/live/${encodeURIComponent(c.key)}`);
+  };
   const filtersActive = !!country || !!sourceId || !!language;
 
   const empty = () => {
@@ -169,7 +184,7 @@ export function LiveTv() {
                   tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? 'Demo' : undefined}
                   locked={par.locked.has(c.key)}
                   // The player asks for the PIN for locked channels (same gate for every route into playback).
-                  onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
+                  onSelect={() => play(c)}
                   onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
                   onToggleLock={() => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
                 />
@@ -179,8 +194,8 @@ export function LiveTv() {
           }}
         />
       )}
-      <Sheet open={showGuideGrid} title="TV Guide · Next 6 hours" onClose={() => setShowGuideGrid(false)}>
-        <div className="live-grid-guide" aria-label="Six-hour TV guide">
+      <Sheet open={showGuideGrid} size="full" title={listLabel === 'All channels' ? 'TV Guide' : `TV Guide · ${listLabel}`} onClose={() => setShowGuideGrid(false)}>
+        <div className="epg" aria-label="Six-hour TV guide">
           {!epg.data && epg.status === 'loading' ? <Spinner label="Loading programme guide" /> : !epg.data || epg.data.size === 0 ? (
             <StateView kind="empty" title="Programme guide unavailable" message="Add a source with XMLTV programme data to see the TV guide." />
           ) : (() => {
@@ -188,32 +203,45 @@ export function LiveTv() {
             const to = now + GUIDE_WINDOW_MS;
             const rows = visible.filter((channel) => channel.epgId && epg.data!.range(channel.epgId, from, to).length > 0);
             const shown = rows.slice(0, GUIDE_MAX_ROWS);
-            return shown.length ? (
+            if (!shown.length) return <StateView kind="empty" title="No guide listings" message="None of these channels has programme data for the next six hours." />;
+            return (
               <>
-                <div className="live-grid-guide__scroller" role="region" aria-label="Scroll through TV guide times" tabIndex={0}>
-                  <div className="live-grid-guide__content">
-                    <div className="live-grid-guide__header">
-                      <div className="live-grid-guide__channel-heading">Channel</div>
-                      <div className="live-grid-guide__ruler">{guideTicks(from, to).map((t) => <span key={t.at} style={{ left: `${t.left}%` }}>{formatTimeOfDay(t.at)}</span>)}</div>
+                <div className="epg__scroll" role="region" aria-label="TV guide, scroll sideways for later programmes" tabIndex={0}>
+                  <div className="epg__grid">
+                    <div className="epg__head">
+                      <div className="epg__corner">Channel</div>
+                      <div className="epg__ruler">
+                        {guideTicks(from, to).map((t) => <span key={t.at} className={t.now ? 'is-now' : undefined} style={{ left: `${t.left}%` }}>{t.now ? `Now · ${formatTimeOfDay(t.at)}` : formatTimeOfDay(t.at)}</span>)}
+                      </div>
                     </div>
                     {shown.map((channel) => (
-                      <div className="live-grid-guide__row" key={channel.key}>
-                        <div className="live-grid-guide__channel"><span>{channel.number ?? '—'}</span><strong>{channel.name}</strong></div>
-                        <div className="live-grid-guide__track">
-                          {layoutGuideRow(epg.data!.range(channel.epgId, from, to), from, to).map(({ programme, left, width, clippedStart }) => (
-                            <article className={`live-grid-guide__programme${width < 7 ? ' is-narrow' : ''}`} key={`${programme.start}-${programme.title}`} style={{ left: `${left}%`, width: `${width}%` }}
-                              title={`${programme.title} · ${formatTimeOfDay(programme.start)}–${formatTimeOfDay(programme.stop)}`}>
-                              <strong>{programme.title}</strong><span>{clippedStart ? `since ${formatTimeOfDay(programme.start)}` : formatTimeOfDay(programme.start)}</span>
-                            </article>
-                          ))}
+                      <div className="epg__row" key={channel.key}>
+                        <button type="button" className="epg__channel" onClick={() => { setShowGuideGrid(false); play(channel); }} aria-label={`Watch ${channel.name}`}>
+                          <ChannelLogo name={channel.name} src={channel.logo} size={32} />
+                          <span className="epg__channel-text"><small>{channel.number ?? ''}</small><strong>{channel.name}</strong></span>
+                        </button>
+                        <div className="epg__track">
+                          {layoutGuideRow(epg.data!.range(channel.epgId, from, to), from, to).map(({ programme, left, width, clippedStart }) => {
+                            const live = programme.start <= now && programme.stop > now;
+                            const narrow = width < 4;
+                            return (
+                              <button type="button" key={`${programme.start}-${programme.title}`} tabIndex={narrow ? -1 : 0}
+                                className={`epg__prog${live ? ' is-live' : ''}${narrow ? ' is-narrow' : ''}`} style={{ left: `${left}%`, width: `${width}%` }}
+                                aria-label={`${programme.title}, ${formatTimeOfDay(programme.start)} to ${formatTimeOfDay(programme.stop)} on ${channel.name}${live ? ', on now' : ''}`}
+                                onClick={() => { setShowGuideGrid(false); play(channel); }}>
+                                <strong>{programme.title}</strong>
+                                <span>{clippedStart ? `Started ${formatTimeOfDay(programme.start)}` : `${formatTimeOfDay(programme.start)} – ${formatTimeOfDay(programme.stop)}`}</span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}
                   </div>
                 </div>
-                {rows.length > shown.length && <p className="inline-note">Showing {shown.length} of {rows.length.toLocaleString()} channels with listings. Use search or filters to narrow the guide.</p>}
+                {rows.length > shown.length && <p className="inline-note pad">Showing {shown.length} of {rows.length.toLocaleString()} channels with listings. Use search or filters to narrow the guide.</p>}
               </>
-            ) : <StateView kind="empty" title="No guide listings" message="None of the visible channels has programme data for the next six hours." />;
+            );
           })()}
         </div>
       </Sheet>

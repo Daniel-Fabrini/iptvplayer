@@ -16,13 +16,20 @@ import android.util.Rational
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.ListView
+import android.widget.Toast
+import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
+import androidx.media3.common.Tracks
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.updatePadding
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.AudioAttributes
@@ -52,9 +59,12 @@ import androidx.media3.ui.TrackSelectionDialogBuilder
 class PlayerActivity : AppCompatActivity() {
     private lateinit var view: PlayerView
     private lateinit var title: TextView
+    private lateinit var subtitle: TextView
     private lateinit var messagePanel: LinearLayout
     private lateinit var message: TextView
-    private lateinit var aspectButton: Button
+    private lateinit var channelScrim: View
+    private lateinit var channelList: ListView
+    private lateinit var channelAdapter: ChannelAdapter
     private var player: ExoPlayer? = null
     private lateinit var request: PlayRequest
     private val retry = RetryPolicy()
@@ -79,20 +89,68 @@ class PlayerActivity : AppCompatActivity() {
         enterImmersive()
 
         view = findViewById(R.id.player_view)
-        title = findViewById(R.id.title)
         messagePanel = findViewById(R.id.message_panel)
         message = findViewById(R.id.message)
-        aspectButton = findViewById(R.id.aspect)
-        val topBar = findViewById<View>(R.id.top_bar)
-        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> topBar.visibility = v })
-        findViewById<Button>(R.id.exit_player).setOnClickListener { finish() }
-        findViewById<Button>(R.id.quality).setOnClickListener { showQualityDialog() }
-        findViewById<Button>(R.id.channels).setOnClickListener { showChannelDialog() }
-        findViewById<Button>(R.id.channels).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
-        aspectButton.setOnClickListener { cycleAspect() }
+        // Controls live inside the PlayerView (layout/nexus_player_controls.xml) and fade with it.
+        title = view.findViewById(R.id.nx_title)
+        subtitle = view.findViewById(R.id.nx_subtitle)
+        view.findViewById<View>(R.id.nx_back).setOnClickListener { finish() }
+        view.findViewById<View>(R.id.nx_quality).setOnClickListener { showQualityDialog() }
+        view.findViewById<View>(R.id.nx_channels).setOnClickListener { showChannelPanel() }
+        view.findViewById<View>(R.id.nx_aspect).setOnClickListener { cycleAspect() }
+        view.findViewById<View>(R.id.nx_prev).setOnClickListener { zap(-1) }
+        view.findViewById<View>(R.id.nx_next).setOnClickListener { zap(+1) }
         findViewById<Button>(R.id.retry).setOnClickListener { retry.reset(); reconnect() }
         findViewById<Button>(R.id.next).setOnClickListener { zap(+1) }
-        findViewById<Button>(R.id.next).visibility = if (request.items.size > 1) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.message_back).setOnClickListener { finish() }
+
+        channelScrim = findViewById(R.id.channel_scrim)
+        channelList = findViewById(R.id.channel_list)
+        channelAdapter = ChannelAdapter()
+        channelList.adapter = channelAdapter
+        channelList.setOnItemClickListener { _, _, position, _ -> hideChannelPanel(); playIndex(position) }
+        channelScrim.setOnClickListener { hideChannelPanel() }
+        findViewById<View>(R.id.channel_close).setOnClickListener { hideChannelPanel() }
+
+        // Back closes the channel list first, then leaves the player.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (channelScrim.visibility == View.VISIBLE) hideChannelPanel() else finish() }
+        })
+        // Keep the controls clear of a camera cutout / rounded corners (the video itself may use them).
+        ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
+            val c = insets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemGestures())
+            val base = (12 * resources.displayMetrics.density).toInt()
+            view.findViewById<View>(R.id.nx_top)?.updatePadding(left = base + c.left, top = base + c.top, right = base + c.right)
+            view.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.updatePadding(left = base + c.left, right = base + c.right, bottom = base + c.bottom)
+            insets
+        }
+        configureControls()
+    }
+
+    /** Live: channel buttons and LIVE badge, no seeking. VOD: seek bar and ±10 s, no channel buttons. */
+    private fun configureControls() {
+        val live = request.live
+        val zappable = live && request.items.size > 1
+        fun show(id: Int, visible: Boolean) { view.findViewById<View>(id)?.visibility = if (visible) View.VISIBLE else View.GONE }
+        show(R.id.nx_prev, zappable)
+        show(R.id.nx_next, zappable)
+        show(R.id.nx_channels, zappable)
+        show(androidx.media3.ui.R.id.exo_rew, !live)
+        show(androidx.media3.ui.R.id.exo_ffwd, !live)
+        show(androidx.media3.ui.R.id.exo_progress, !live)
+        show(androidx.media3.ui.R.id.exo_position, !live)
+        show(androidx.media3.ui.R.id.exo_duration, !live)
+        show(R.id.nx_time_separator, !live)
+        show(R.id.nx_live_badge, live)
+        view.setShowRewindButton(!live)
+        view.setShowFastForwardButton(!live)
+        view.setShowPreviousButton(false)
+        view.setShowNextButton(false)
+        findViewById<View>(R.id.next).visibility = if (request.items.size > 1) View.VISIBLE else View.GONE
+        val listName = if (zappable) getString(R.string.player_channel_count, request.listName ?: getString(R.string.player_all_channels), request.items.size) else ""
+        view.findViewById<TextView>(R.id.nx_list_name).text = listName
+        findViewById<TextView>(R.id.channel_list_name).text = listName
+        channelAdapter.notifyDataSetChanged()
     }
 
     override fun onStart() {
@@ -131,10 +189,10 @@ class PlayerActivity : AppCompatActivity() {
         savedPositionMs = C.TIME_UNSET
         retry.reset()
         hideMessage()
+        hideChannelPanel()
         releasePlayer()
         initPlayer()
-        findViewById<View>(R.id.next).visibility = if (request.items.size > 1) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.channels).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
+        configureControls()
     }
 
     private fun initPlayer() {
@@ -201,6 +259,14 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) = updatePip(isPlaying)
 
+        // The subtitles button only appears when the stream has subtitles (no dead, greyed-out button).
+        override fun onTracksChanged(tracks: Tracks) {
+            val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.length > 0 }
+            view.findViewById<View>(androidx.media3.ui.R.id.exo_subtitle)?.visibility = if (hasText) View.VISIBLE else View.GONE
+            val hasVideoChoice = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.length > 1 }
+            view.findViewById<View>(R.id.nx_quality)?.visibility = if (hasVideoChoice) View.VISIBLE else View.GONE
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             val p = player ?: return
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -232,8 +298,12 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun updateTitle() {
-        val item = request.items.getOrNull(player?.currentMediaItemIndex ?: request.index) ?: return
-        title.text = listOfNotNull(item.number?.toString(), item.title.ifBlank { null }).joinToString("  ")
+        val index = player?.currentMediaItemIndex ?: request.index
+        val item = request.items.getOrNull(index) ?: return
+        title.text = item.title.ifBlank { getString(R.string.player_channels) }
+        subtitle.text = item.number?.let { "Ch $it" }.orEmpty()
+        subtitle.visibility = if (subtitle.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        channelAdapter.notifyDataSetChanged()
     }
 
     private fun showMessage(text: String, buttons: Boolean = true) {
@@ -245,27 +315,45 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun hideMessage() { messagePanel.visibility = View.GONE }
 
-    /** Lets viewers jump directly to any channel in the current live playlist. */
-    private fun showChannelDialog() {
+    /** Channel panel: the current list (e.g. one country), current channel highlighted, remote-friendly. */
+    private fun showChannelPanel() {
         if (!request.live || request.items.size < 2) return
+        view.hideController()
         val current = player?.currentMediaItemIndex ?: request.index
-        val labels = request.items.mapIndexed { index, item ->
-            val number = item.number?.let { "$it  " }.orEmpty()
-            number + item.title.ifBlank { "Channel ${index + 1}" }
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.player_channels)
-            .setSingleChoiceItems(labels, current) { dialog, which ->
-                val p = player
-                if (p != null && which in 0 until p.mediaItemCount) {
-                    p.seekToDefaultPosition(which)
-                    if (p.playbackState == Player.STATE_IDLE) p.prepare()
-                    p.play()
-                }
-                dialog.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        channelAdapter.notifyDataSetChanged()
+        channelScrim.visibility = View.VISIBLE
+        channelList.setItemChecked(current, true)
+        channelList.setSelection((current - 3).coerceAtLeast(0))
+        channelList.requestFocus()
+    }
+
+    private fun hideChannelPanel() {
+        if (channelScrim.visibility != View.VISIBLE) return
+        channelScrim.visibility = View.GONE
+    }
+
+    private fun playIndex(index: Int) {
+        val p = player ?: return
+        if (index !in 0 until p.mediaItemCount) return
+        p.seekToDefaultPosition(index)
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        p.play()
+    }
+
+    private inner class ChannelAdapter : BaseAdapter() {
+        override fun getCount() = request.items.size
+        override fun getItem(position: Int) = request.items[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView ?: layoutInflater.inflate(R.layout.item_nx_channel, parent, false)
+            val item = request.items[position]
+            row.findViewById<TextView>(R.id.nx_row_number).text = item.number?.toString().orEmpty()
+            row.findViewById<TextView>(R.id.nx_row_name).text = item.title.ifBlank { "Channel ${position + 1}" }
+            val playing = position == (player?.currentMediaItemIndex ?: request.index)
+            row.findViewById<View>(R.id.nx_row_playing).visibility = if (playing) View.VISIBLE else View.GONE
+            row.findViewById<TextView>(R.id.nx_row_name).setTextColor(getColor(if (playing) R.color.champagne else R.color.ivory))
+            return row
+        }
     }
 
     /** Lists only the video renditions present in the stream; "Auto" restores adaptive selection. */
@@ -274,6 +362,7 @@ class PlayerActivity : AppCompatActivity() {
         val hasVideo = p.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 }
         if (!hasVideo) return
         TrackSelectionDialogBuilder(this, getString(R.string.player_quality), p, C.TRACK_TYPE_VIDEO)
+            .setTheme(R.style.ThemeOverlay_Nexus_Dialog)
             .setAllowAdaptiveSelections(true)
             .setShowDisableOption(false)
             .build()
@@ -283,7 +372,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun cycleAspect() {
         resizeIndex = (resizeIndex + 1) % RESIZE_MODES.size
         view.resizeMode = RESIZE_MODES[resizeIndex]
-        aspectButton.setText(ASPECT_LABELS[resizeIndex])
+        Toast.makeText(this, getString(R.string.player_aspect_changed, getString(ASPECT_LABELS[resizeIndex])), Toast.LENGTH_SHORT).show()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -308,7 +397,7 @@ class PlayerActivity : AppCompatActivity() {
         p.play()
     }
 
-    private fun zapAllowed() = request.live && request.items.size > 1 && !view.isControllerFullyVisible
+    private fun zapAllowed() = request.live && request.items.size > 1 && !view.isControllerFullyVisible && channelScrim.visibility != View.VISIBLE
 
     /** PlayerView consumes D-pad keys to show its controls; zapping must be handled before it. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -322,9 +411,7 @@ class PlayerActivity : AppCompatActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         // The PiP window shows only the video.
         view.useController = !isInPictureInPictureMode
-        findViewById<View>(R.id.top_bar).visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.exit_player).visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
-        if (isInPictureInPictureMode) messagePanel.visibility = View.GONE
+        if (isInPictureInPictureMode) { messagePanel.visibility = View.GONE; hideChannelPanel() }
     }
 
     @RequiresApi(Build.VERSION_CODES.O)

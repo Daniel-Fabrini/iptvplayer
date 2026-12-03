@@ -38,9 +38,9 @@ describe('Sources', () => {
     expect(screen.queryByRole('button', { name: /Add your playlist/ })).toBeNull();
   });
 
-  it('adds a pasted M3U playlist and shows its channels in Live TV next to the demo', async () => {
+  it('adds a pasted M3U playlist, switches the fictional demo off once, and tags demo channels if it is turned back on', async () => {
     const user = userEvent.setup();
-    const { router } = setup('/sources/new');
+    const { router, manager } = setup('/sources/new');
     await addPlaylistByPaste(user);
     const submit = screen.getByRole('button', { name: 'Add source' });
     expect(submit).toBeDisabled(); // authorisation attestation required
@@ -51,8 +51,15 @@ describe('Sources', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/live'));
     const list = await screen.findByRole('list', { name: 'Channels' });
     expect(await within(list).findAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2); // the fixture lists it twice
+    // The user's own list replaced the demo…
+    expect(within(list).queryByRole('button', { name: /^Aurora News/ })).toBeNull();
+    expect((await manager.get('demo'))!.enabled).toBe(false);
+    // …and turning the demo back on is respected (no second automatic switch-off).
+    await manager.update('demo', { enabled: true });
+    await manager.list();
+    expect((await manager.get('demo'))!.enabled).toBe(true);
     // Fictional demo channels shown next to real ones are tagged individually.
-    expect(within(list).getByRole('button', { name: /^Aurora News \(Demo\)/ })).toBeInTheDocument();
+    expect(await within(list).findByRole('button', { name: /^Aurora News \(Demo\)/ })).toBeInTheDocument();
     expect(within(list).getAllByRole('button', { name: 'PT: RTP UM HD' })).toHaveLength(2); // real channels: no tag
   });
 
@@ -195,6 +202,7 @@ describe('Channel numbering across sources', () => {
     const repo = new SourcesRepository(manager, new DemoRepository({ latency: 0, fail: false }));
     const s = await manager.add({ type: 'm3u-file', name: 'P', text: '#EXTM3U\n#EXTINF:-1 tvg-chno="1",Mine One\nhttp://a/1.m3u8\n#EXTINF:-1 tvg-chno="2",Mine Two\nhttp://a/2.m3u8\n', declaredAuthorized: true });
     await manager.sync(s.id);
+    await manager.update('demo', { enabled: true }); // the user turned the demo back on
     const channels = await repo.channels();
     const numbers = channels.map((c) => c.number);
     expect(new Set(numbers).size).toBe(numbers.length);

@@ -12,6 +12,8 @@ data class PlayRequest(
     val startAtSec: Double?,
     val userAgent: String?,
     val referrer: String?,
+    /** What the viewer was browsing, e.g. "Brazil · News" (channel panel heading). */
+    val listName: String? = null,
 ) {
     companion object {
         /** Parses and validates a request from the WebView. Only http(s) stream URLs are accepted. */
@@ -39,6 +41,7 @@ data class PlayRequest(
                 startAtSec = if (o.has("startAt") && !o.isNull("startAt")) o.getDouble("startAt") else null,
                 userAgent = o.optString("userAgent").ifBlank { null },
                 referrer = o.optString("referrer").ifBlank { null },
+                listName = o.optString("listName").ifBlank { null },
             )
         }
 

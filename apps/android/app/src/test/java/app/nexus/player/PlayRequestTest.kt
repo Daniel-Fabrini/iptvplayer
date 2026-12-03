@@ -14,6 +14,9 @@ class PlayRequestTest {
         assertEquals(1, r.index)
         assertEquals("UA", r.userAgent)
         assertNull(r.items[1].number)
+        assertNull(r.listName)
+        val named = PlayRequest.parse("""{"index":0,"listName":"Brazil · News","items":[{"key":"a","url":"https://x/a.m3u8"}]}""")
+        assertEquals("Brazil · News", named.listName)
     }
 
     @Test fun dropsNonHttpNeighboursButKeepsTheRequestedItem() {

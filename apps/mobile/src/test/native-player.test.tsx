@@ -27,3 +27,28 @@ describe('Android shell playback hand-off', () => {
     expect(router.state.location.pathname).toBe(path);
   });
 });
+
+describe('playing from a filtered Live TV list', () => {
+  afterEach(() => { delete window.NexusAndroid; });
+
+  it('keeps zapping and the channel list inside the chosen filter, and remembers the filter', async () => {
+    const play = vi.fn((_request: string) => true);
+    window.NexusAndroid = { play, version: () => 'test' };
+    const user = (await import('@testing-library/user-event')).default.setup();
+    const { router } = renderApp('/live');
+    await user.click(await screen.findByRole('button', { name: 'Sports' }));
+    const { within } = await import('@testing-library/react');
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    const rows = within(list).getAllByRole('button', { name: /, now: / });
+    await user.click(rows[0]!);
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    const req = JSON.parse(play.mock.calls[0]![0]) as { items: { key: string }[]; listName: string };
+    const sports = DEMO_CHANNELS.filter((c) => c.group === 'Sports').map((c) => c.key);
+    expect(req.listName).toBe('Sports');
+    expect(req.items.length).toBeGreaterThan(0);
+    expect(req.items.every((i) => sports.includes(i.key))).toBe(true);
+    // Back in Live TV, the Sports filter is still selected.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/live'));
+    expect(await screen.findByRole('button', { name: 'Sports', pressed: true })).toBeInTheDocument();
+  });
+});

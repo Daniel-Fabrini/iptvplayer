@@ -15,4 +15,17 @@
     <string name="player_retry">Retry</string>
     <string name="player_next">Next channel</string>
     <string name="player_back">Back</string>
+    <string name="player_live">LIVE</string>
+    <string name="player_prev_channel">Previous channel</string>
+    <string name="player_next_channel">Next channel</string>
+    <string name="player_rewind">Back 10 seconds</string>
+    <string name="player_forward">Forward 10 seconds</string>
+    <string name="player_subtitles">Subtitles</string>
+    <string name="player_audio_settings">Audio and speed</string>
+    <string name="player_aspect">Picture size</string>
+    <string name="player_close">Close</string>
+    <string name="player_now_playing">ON NOW</string>
+    <string name="player_channel_count">%1$s · %2$d channels</string>
+    <string name="player_all_channels">All channels</string>
+    <string name="player_aspect_changed">Picture: %1$s</string>
 </resources>

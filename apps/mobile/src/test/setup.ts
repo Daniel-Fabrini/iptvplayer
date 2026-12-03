@@ -11,6 +11,7 @@ import { health } from '../state/health';
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
   library.reload();
   health.reload();
   window.location.hash = '';

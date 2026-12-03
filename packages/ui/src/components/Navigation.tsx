@@ -42,10 +42,12 @@ export interface SheetProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** 'full': fills the screen (wide content such as the TV guide). */
+  size?: 'auto' | 'full';
 }
 
 /** Modal bottom sheet (native <dialog>: focus trapping, Esc to close, inert background). */
-export function Sheet({ open, title, onClose, children }: SheetProps) {
+export function Sheet({ open, title, onClose, children, size = 'auto' }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -54,7 +56,7 @@ export function Sheet({ open, title, onClose, children }: SheetProps) {
     if (!open && d.open) d.close?.() ?? d.removeAttribute('open');
   }, [open]);
   return (
-    <dialog ref={ref} className="nx-sheet" aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref={ref} className={`nx-sheet${size === 'full' ? ' nx-sheet--full' : ''}`} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       {open && (
         <div className="nx-sheet__panel">

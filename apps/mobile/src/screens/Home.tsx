@@ -8,6 +8,7 @@ import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { useParental } from '../state/parentalPin';
+import { setPlaybackList } from '../state/liveContext';
 
 export const metaLine = (m: MediaItem) =>
   [m.year, m.genres.slice(0, 2).join(' · '), m.durationSec ? formatDuration(m.durationSec) : m.episodes ? `${new Set(m.episodes.map((e) => e.season)).size} season(s)` : '']
@@ -134,7 +135,7 @@ export function Home() {
                   return (
                     <div role="listitem" key={c.key}>
                       <PosterCard id={c.key} shape="landscape" title={c.name} meta={nn?.now?.title ?? c.group}
-                        progress={nn?.progress} badge={<Badge tone="live">Live</Badge>} onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)} />
+                        progress={nn?.progress} badge={<Badge tone="live">Live</Badge>} onSelect={() => { setPlaybackList(null); navigate(`/player/live/${encodeURIComponent(c.key)}`); }} />
                     </div>
                   );
                 })}

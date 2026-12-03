@@ -12,6 +12,7 @@ import { useNow } from '../layout/common';
 import { WebPlayerEngine } from './WebPlayerEngine';
 import { buildPlayRequest, nativeBridge } from '../native/bridge';
 import { grantChannelPass, useParental } from '../state/parentalPin';
+import { playbackList } from '../state/liveContext';
 import { ParentalPinForm } from '../layout/ParentalPin';
 
 interface Playable {
@@ -64,7 +65,16 @@ export function PlayerScreen() {
   // Parental controls are enforced here, where every route into playback ends up.
   const blocked = !!playable?.channel && par.restricted(playable.channel);
   // Zapping, numeric entry, the channel list and the native player only ever see channels that may be played.
-  const channels = useMemo(() => catalogue.filter((c) => c.key === playable?.id || !par.restricted(c)), [catalogue, par, playable?.id]);
+  // …and stay inside the list the viewer chose in Live TV (e.g. only Brazil), when the channel came from it.
+  const scope = playbackList();
+  const channels = useMemo(() => {
+    let list = catalogue;
+    if (scope && playable && scope.keys.includes(playable.id)) {
+      const byKey = new Map(catalogue.map((c) => [c.key, c]));
+      list = scope.keys.map((k) => byKey.get(k)).filter((c): c is Channel => !!c);
+    }
+    return list.filter((c) => c.key === playable?.id || !par.restricted(c));
+  }, [catalogue, par, playable, scope]);
   const epg = useEpg();
   const now = useNow(15_000);
 
@@ -93,7 +103,7 @@ export function PlayerScreen() {
     const items = list.length ? list.map((c) => ({ key: c.key, title: c.name, url: c.url, number: c.number })) : [{ key: playable.id, title: playable.title, url: playable.url }];
     const saved = !playable.live ? library.get().progress[playable.id] : undefined;
     // The shell refuses streams it cannot open (only http/https); say so instead of silently going back.
-    const accepted = native.play(JSON.stringify(buildPlayRequest(items, playable.id, { live: playable.live, startAt: saved?.position, hints: playable.channel?.hints })));
+    const accepted = native.play(JSON.stringify(buildPlayRequest(items, playable.id, { live: playable.live, startAt: saved?.position, hints: playable.channel?.hints, listName: playable.channel ? scope?.label : undefined })));
     if (!accepted) { setNativeRefused(true); return; }
     if (playable.live) library.markChannelWatched(playable.id);
     back();

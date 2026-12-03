@@ -7,62 +7,21 @@
     <androidx.media3.ui.PlayerView
         android:id="@+id/player_view"
         android:layout_width="match_parent" android:layout_height="match_parent"
+        app:animation_enabled="false"
+        app:controller_layout_id="@layout/nexus_player_controls"
+        app:keep_content_on_player_reset="true"
         app:show_buffering="when_playing"
-        app:show_subtitle_button="true"
-        app:show_next_button="true"
-        app:show_previous_button="true"
-        app:keep_content_on_player_reset="true" />
+        app:show_timeout="4000" />
 
-    <LinearLayout
-        android:id="@+id/top_bar"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:background="#99090909"
-        android:gravity="center_vertical" android:orientation="horizontal"
-        android:paddingHorizontal="12dp" android:paddingVertical="6dp">
-        <TextView
-            android:id="@+id/title"
-            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:layout_marginStart="72dp"
-            android:ellipsize="end" android:maxLines="1" android:paddingHorizontal="8dp"
-            android:textColor="@color/ivory" android:textSize="17sp" android:textStyle="bold" />
-        <Button
-            android:id="@+id/channels"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/player_channels" android:textAllCaps="false" android:textColor="@color/champagne" />
-        <Button
-            android:id="@+id/quality"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/player_quality" android:textAllCaps="false" android:textColor="@color/champagne" />
-        <Button
-            android:id="@+id/aspect"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/aspect_fit" android:textAllCaps="false" android:textColor="@color/champagne" />
-    </LinearLayout>
-
-    <Button
-        android:id="@+id/exit_player"
-        style="?android:attr/borderlessButtonStyle"
-        android:layout_width="wrap_content" android:layout_height="48dp"
-        android:layout_gravity="top|start"
-        android:layout_marginStart="8dp" android:layout_marginTop="8dp"
-        android:background="#99090909"
-        android:contentDescription="@string/player_back"
-        android:minWidth="64dp"
-        android:text="@string/player_back"
-        android:textAllCaps="false"
-        android:textColor="@color/ivory" />
-
+    <!-- Errors and reconnection status. -->
     <LinearLayout
         android:id="@+id/message_panel"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="#E6141414"
+        android:layout_marginHorizontal="24dp"
+        android:background="@drawable/bg_nx_dialog"
         android:gravity="center" android:orientation="vertical"
-        android:padding="24dp" android:visibility="gone">
+        android:padding="40dp" android:visibility="gone">
         <TextView
             android:id="@+id/message"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -73,14 +32,71 @@
             android:layout_marginTop="16dp" android:orientation="horizontal">
             <Button
                 android:id="@+id/retry"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/player_retry" android:textColor="@color/champagne" />
+                style="@style/NexusTextButton"
+                android:text="@string/player_retry" />
             <Button
                 android:id="@+id/next"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/player_next" android:textColor="@color/champagne" />
+                style="@style/NexusTextButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/player_next" />
+            <Button
+                android:id="@+id/message_back"
+                style="@style/NexusTextButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/player_back" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Channel list: the list the viewer was browsing (e.g. one country), not the whole catalogue. -->
+    <FrameLayout
+        android:id="@+id/channel_scrim"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#99000000"
+        android:clickable="true" android:focusable="false"
+        android:visibility="gone">
+        <LinearLayout
+            android:id="@+id/channel_panel"
+            android:layout_width="380dp" android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="@drawable/bg_nx_panel"
+            android:clickable="true"
+            android:orientation="vertical">
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="20dp" android:paddingTop="20dp" android:paddingEnd="12dp" android:paddingBottom="12dp">
+                <LinearLayout
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/player_channels"
+                        android:textColor="@color/ivory" android:textSize="20sp" android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/channel_list_name"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end" android:maxLines="1"
+                        android:textColor="@color/muted" android:textSize="13sp" />
+                </LinearLayout>
+                <ImageButton
+                    android:id="@+id/channel_close"
+                    style="@style/NexusPlayerIcon"
+                    android:contentDescription="@string/player_close"
+                    android:src="@drawable/ic_nx_close" />
+            </LinearLayout>
+            <View
+                android:layout_width="match_parent" android:layout_height="1dp"
+                android:background="#26F4F0E7" />
+            <ListView
+                android:id="@+id/channel_list"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:choiceMode="singleChoice"
+                android:divider="@null"
+                android:listSelector="@drawable/bg_nx_row"
+                android:drawSelectorOnTop="false"
+                android:fastScrollEnabled="true"
+                android:scrollbarStyle="outsideOverlay" />
+        </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

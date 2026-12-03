@@ -73,7 +73,7 @@ export class SourceManager {
   /** First run: the built-in demo source is added once (the user may remove it). */
   private init(): Promise<void> {
     this.ready ??= (async () => {
-      if (await this.store.get('meta', 'seeded')) return;
+      if (await this.store.get('meta', 'seeded')) { await this.retireDemoOnce(); return; }
       await this.store.set<SourceRecord>('sources', DEMO_SOURCE_ID, {
         id: DEMO_SOURCE_ID, name: 'NEXUS Demo (fictional)', type: 'demo', enabled: true, status: 'ok',
         authorization: { level: 'verified', verifiedAt: this.now(), verifiedBy: 'NEXUS (bundled demo)', evidence: DEMO_EVIDENCE },
@@ -82,6 +82,20 @@ export class SourceManager {
       await this.store.set('meta', 'seeded', true);
     })().catch((e) => { this.ready = undefined; throw e; });
     return this.ready;
+  }
+
+  /**
+   * Once the user has a source of their own, the fictional demo is switched off (once: if they turn it
+   * back on in Sources, it stays on). Otherwise demo movies and "Demo data" badges mix with real content.
+   */
+  private async retireDemoOnce(): Promise<void> {
+    if (await this.store.get('meta', 'demoRetired')) return;
+    const all = await this.store.all<SourceRecord>('sources');
+    if (!all.some((s) => s.type !== 'demo')) return;
+    const demo = all.find((s) => s.id === DEMO_SOURCE_ID);
+    if (demo?.enabled) await this.store.set('sources', DEMO_SOURCE_ID, { ...demo, enabled: false });
+    await this.store.set('meta', 'demoRetired', true);
+    this.emit();
   }
 
   async list(): Promise<SourceRecord[]> {
@@ -145,7 +159,9 @@ export class SourceManager {
       secret: await this.seal(secret, `${id}:secret`),
     };
     if (fileChannels) await this.saveChannels(rec, fileChannels);
-    return this.put(rec);
+    const saved = await this.put(rec);
+    await this.retireDemoOnce();
+    return saved;
   }
 
   /**

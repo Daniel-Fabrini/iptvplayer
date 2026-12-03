@@ -37,6 +37,8 @@ export interface NativePlayRequest {
   startAt?: number;
   userAgent?: string;
   referrer?: string;
+  /** Name of the list being zapped through, e.g. "Brazil · News" (native channel panel title). */
+  listName?: string;
 }
 
 declare global {
@@ -51,7 +53,7 @@ export const nativeBridge = (): NexusAndroidBridge | undefined => (typeof window
 
 /** Builds a play request with at most `window` neighbours on each side (keeps the intent small for 10k-channel lists). */
 export function buildPlayRequest(
-  items: readonly NativePlayItem[], currentKey: string, opts: { live: boolean; startAt?: number; hints?: Record<string, string> }, window = 200,
+  items: readonly NativePlayItem[], currentKey: string, opts: { live: boolean; startAt?: number; hints?: Record<string, string>; listName?: string }, window = 200,
 ): NativePlayRequest {
   const i = Math.max(0, items.findIndex((x) => x.key === currentKey));
   const from = Math.max(0, i - window);
@@ -63,6 +65,7 @@ export function buildPlayRequest(
     startAt: opts.startAt,
     userAgent: opts.hints?.['http-user-agent'],
     referrer: opts.hints?.['http-referrer'],
+    listName: opts.listName,
   };
 }
 

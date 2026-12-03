@@ -36,12 +36,15 @@ describe('TV guide layout', () => {
     expect(layoutGuideRow([p(10 * H, 11 * H)], to, from)).toEqual([]);
   });
 
-  it('puts ruler ticks on whole hours after the window start', () => {
-    const start = new Date(2026, 11, 3, 14, 37).getTime();
+  it('marks "now", then every half hour, never two labels within 20 minutes', () => {
+    const start = new Date(2026, 11, 3, 12, 46).getTime();
     const ticks = guideTicks(start, start + 6 * H);
-    expect(ticks[0]).toEqual({ at: start, left: 0 });
-    expect(new Date(ticks[1]!.at).getMinutes()).toBe(0);
-    expect(ticks.length).toBe(7);
+    expect(ticks[0]).toEqual({ at: start, left: 0, now: true });
+    expect(new Date(ticks[1]!.at).getHours()).toBe(13);
+    expect(new Date(ticks[1]!.at).getMinutes()).toBe(30); // 13:00 is only 14 minutes after 12:46
+    for (let i = 1; i < ticks.length; i++) expect(ticks[i]!.at - ticks[i - 1]!.at).toBeGreaterThanOrEqual(20 * 60_000);
     expect(ticks.every((t) => t.left >= 0 && t.left < 100)).toBe(true);
+    const onHalf = guideTicks(new Date(2026, 11, 3, 12, 5).getTime(), new Date(2026, 11, 3, 18, 5).getTime());
+    expect(onHalf.slice(1, 3).map((t) => new Date(t.at).getMinutes())).toEqual([30, 0]);
   });
 });

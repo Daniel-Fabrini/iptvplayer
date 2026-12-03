@@ -34,12 +34,18 @@ export function layoutGuideRow(programmes: readonly Programme[], from: number, t
   return out;
 }
 
-/** Hour marks for the ruler: the window start, then each following whole hour. */
-export function guideTicks(from: number, to: number): { at: number; left: number }[] {
-  const hour = 60 * 60 * 1000;
+/**
+ * Ruler marks: "now" at the start, then every half hour. A mark closer than 20 minutes to "now" is
+ * dropped so labels never collide (e.g. 12:46 next to 13:00).
+ */
+export function guideTicks(from: number, to: number): { at: number; left: number; now?: boolean }[] {
+  const half = 30 * 60 * 1000;
   const first = new Date(from);
-  first.setMinutes(0, 0, 0);
-  const ticks = [{ at: from, left: 0 }];
-  for (let t = first.getTime() + hour; t < to; t += hour) ticks.push({ at: t, left: ((t - from) / (to - from)) * 100 });
+  first.setMinutes(first.getMinutes() < 30 ? 0 : 30, 0, 0);
+  const ticks: { at: number; left: number; now?: boolean }[] = [{ at: from, left: 0, now: true }];
+  for (let t = first.getTime() + half; t < to; t += half) {
+    if (t - from < 20 * 60 * 1000) continue;
+    ticks.push({ at: t, left: ((t - from) / (to - from)) * 100 });
+  }
   return ticks;
 }
