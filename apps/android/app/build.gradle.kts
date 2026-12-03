@@ -52,9 +52,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    testOptions {
+        unitTests.all { it.testLogging { events("passed", "skipped", "failed"); showStandardStreams = false } }
+    }
     buildFeatures { buildConfig = true }
     lint { abortOnError = false }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 // The approved NEXUS UI is the React build (apps/mobile/dist), bundled as local assets
