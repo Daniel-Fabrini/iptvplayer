@@ -33,6 +33,7 @@
 .screen--settings .settings-link:hover, .screen--settings .settings-link:focus-visible {
   border-color: rgba(214,181,110,.24); background: rgba(214,181,110,.065); outline: none;
 }
+.screen--settings .settings-link:focus-visible { border-color: var(--nx-color-semantic-accent); box-shadow: 0 0 0 1px var(--nx-color-semantic-accent); }
 .screen--settings .settings-version { margin: 22px 18px; text-align: center; letter-spacing: .08em; }
 @media (min-width: 760px) and (orientation: landscape) {
   .screen--settings { max-width: 1120px; margin-inline: auto; }

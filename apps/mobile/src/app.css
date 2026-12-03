@@ -19,7 +19,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .stack-lg { display: grid; gap: var(--nx-space-xxl); }
 .row { display: flex; align-items: center; gap: var(--nx-space-md); }
 .row.wrap { flex-wrap: wrap; }
-.sticky-top { position: sticky; top: 0; z-index: 5; display: grid; gap: var(--nx-space-md); padding-bottom: var(--nx-space-md); background: rgba(9,9,9,.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--nx-color-semantic-border); }
+.sticky-top { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-md); padding-bottom: var(--nx-space-md); background: rgba(9,9,9,.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--nx-color-semantic-border); }
 .inline-note { padding: 0 var(--nx-space-lg); font-size: 13px; color: var(--nx-color-semantic-text-secondary); }
 .inline-note button { background: none; border: 0; color: var(--nx-color-semantic-accent); cursor: pointer; padding: 0; font-weight: 600; }
 
@@ -246,13 +246,16 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
     border-radius: 10px; transition: color 160ms ease, background 160ms ease;
   }
   .nx-tv-nav__item:hover, .nx-tv-nav__item:focus-visible { color: var(--nx-color-semantic-text-primary); background: rgba(244,240,231,.06); outline: none; }
+  .nx-tv-nav__item:focus-visible { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
   .nx-tv-nav__item.is-active { color: var(--nx-color-semantic-accent); background: rgba(214,181,110,.09); }
   .nx-tv-nav__item.is-active::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: -15px; height: 2px; border-radius: 2px; background: var(--nx-gold-gradient); box-shadow: 0 0 14px rgba(214,181,110,.4); }
   .shell > .nx-tabbar { display: none; }
   .shell__content { width: 100%; }
   .shell__content > * { max-width: 1680px; margin-inline: auto; }
-  .nx-appbar { display: none; }
-  .home-top { display: none; }
+  /* App bars stay: they carry back buttons, screen actions (Live TV filters, source picker) and the demo badge. */
+  .nx-appbar { min-height: 52px; padding-inline: clamp(24px, 3vw, 48px) clamp(16px, 2.5vw, 40px); }
+  /* Home: the top bar already shows the brand; keep only the demo badge. */
+  .home-top .nx-appbar__leading { visibility: hidden; }
   .nx-hero { min-height: clamp(300px, 48vh, 500px); }
   .hero-skeleton { height: clamp(300px, 48vh, 500px); }
   .home-empty-hero { min-height: clamp(300px, 48vh, 480px); }
@@ -300,14 +303,16 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .live-category-rail__item:hover, .live-category-rail__item:focus-visible {
     color: var(--nx-color-semantic-text-primary); background: rgba(244,240,231,.055); outline: none;
   }
+
   .live-category-rail__item.is-active {
     color: var(--nx-color-semantic-accent); border-color: rgba(214,181,110,.25);
     background: linear-gradient(90deg, rgba(214,181,110,.14), rgba(214,181,110,.035));
     box-shadow: inset 2px 0 0 var(--nx-color-semantic-accent);
   }
+  .live-category-rail__item:focus-visible, .live-category-rail__item.is-active:focus-visible { border-color: var(--nx-color-semantic-accent); box-shadow: 0 0 0 1px var(--nx-color-semantic-accent), inset 3px 0 0 var(--nx-color-semantic-accent); }
   .live-category-rail__divider { height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
   .live-mobile-categories { display: none; }
-  .live-content > .virtual-list, .live-content > .list-skeleton { padding-inline: clamp(20px, 2.5vw, 40px); }
+  .live-content > .vlist, .live-content > .list-skeleton { padding-inline: clamp(20px, 2.5vw, 40px); }
   .live-content > .state-view { margin-inline: clamp(20px, 2.5vw, 40px); }
 }
 @media (min-width: 760px) and (orientation: landscape) and (max-height: 560px) {
@@ -355,4 +360,10 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 @media (prefers-reduced-motion: reduce) {
   .screen--home .nx-rail > [role="listitem"] { transition: none; }
   .screen--home .nx-rail > [role="listitem"]:hover { transform: none; }
+}
+
+/* Short landscape screens (1080p TVs at 2x, phones on their side): a sticky header with search,
+   guide and prompts would cover most of the screen. It scrolls away instead; the category rail stays. */
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
+  .sticky-top { position: relative; }
 }
