@@ -124,3 +124,8 @@ Planned additions (see the roadmap): `apps/android` (Kotlin, Compose, Media3), `
 - **ChatGPT:** product design direction, branding, UX/UI specifications, design reviews.
 - **Claude:** technical implementation and development.
 - **Project owner:** final approval.
+
+
+## Android
+
+The Android app lives in `apps/android` (Kotlin, Media3). Build and install: [docs/android.md](docs/android.md). Latest report: [docs/FINAL_OVERNIGHT_REPORT.md](docs/FINAL_OVERNIGHT_REPORT.md).

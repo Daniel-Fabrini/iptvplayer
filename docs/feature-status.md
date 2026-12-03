@@ -94,3 +94,16 @@ The brief requires a clear line between what works and what is only shown. This 
 - Each stream's credit is shown in the player and in the detail sheet.
 - No third-party artwork is bundled.
 - NEXUS ships no content. Users add sources they are authorised to use.
+
+## Autonomous mission (2026-12-03)
+
+| Feature | Status |
+|---|---|
+| Android APK (Kotlin shell, bundled UI, native Media3 player, native HTTP) | ✅ built and verified in CI · ⚠️ not run on a device or emulator |
+| Android player: HLS / DASH / MPEG-TS, ABR, quality, tracks, aspect, prev/next, reconnect, offline, PiP | 🧪 implemented; logic unit-tested; playback not device-tested |
+| Cinema from Xtream VOD/series (encrypted, on-demand episodes) | ✅ tested against fixtures · ⚠️ no authorised real account yet |
+| Language detection, duplicate detection | ✅ core + tests · ⏳ UI pending |
+| Local suggestions (not AI) | ✅ core + tests · ⏳ UI pending |
+| Licensing state machine (3-day trial, €6.99 lifetime) | ✅ core + tests · ❌ no payment provider configured |
+| Sports | ✅ provider abstraction + labelled demo data · ⏳ UI pending · ❌ no licensed data API |
+| DVR, account sync | 📐 architecture only |
