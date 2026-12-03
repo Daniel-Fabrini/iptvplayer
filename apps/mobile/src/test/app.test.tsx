@@ -71,10 +71,11 @@ describe('navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Your cinema is waiting' })).toBeInTheDocument();
     expect(screen.getByText(/Movies and series from an Xtream source with VOD/)).toBeInTheDocument();
     expect(screen.queryByText('Demo data')).not.toBeInTheDocument();
-    expect(screen.getByText('Premium preview')).toBeInTheDocument();
+    expect(screen.queryByText('Premium preview')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ask NEXUS AI/)).not.toBeInTheDocument();
     expect(screen.queryByText(/3 days of Premium remaining/)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Account and Premium features/ }));
+    await user.click(screen.getByRole('button', { name: /Account/ }));
     expect(screen.getByText(/No trial is running and no payment can be made/)).toBeInTheDocument();
   });
 
