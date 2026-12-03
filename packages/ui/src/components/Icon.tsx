@@ -36,6 +36,8 @@ const PATHS = {
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   alert: 'M12 4 2.5 20h19zM12 10v4M12 17h.01',
   user: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
+  lockOpen: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 7.5-2',
 } as const;
 
 export type IconName = keyof typeof PATHS;
