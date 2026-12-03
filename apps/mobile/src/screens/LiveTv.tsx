@@ -14,7 +14,6 @@ import { hasParentalPin, setParentalPin, verifyParentalPin } from '../state/pare
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
 const ROW_HEIGHT = 84;
-const ADULT_KEY = 'nexus.prefs.showAdult';
 const DEDUPE_KEY = 'nexus.prefs.hideDuplicates';
 
 type Filter = { kind: 'special'; value: string } | { kind: 'category'; value: CanonicalCategory } | { kind: 'group'; value: string };
