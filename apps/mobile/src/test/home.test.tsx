@@ -41,7 +41,8 @@ describe('Home', () => {
     expect(screen.queryByText(/Demo titles are fictional/)).toBeNull();
     expect(within(screen.getByRole('list', { name: 'Movies' })).getByRole('button', { name: /^Real Film Two/ })).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Series' })).getByRole('button', { name: /^Real Series/ })).toBeInTheDocument();
-    expect(within(await screen.findByRole('list', { name: 'Live now' })).getByText('RTP 1')).toBeInTheDocument();
+    // Home shows favourite channels, not every live channel: none favourited yet, so the hint.
+    expect(await screen.findByText(/No favourite channels yet/)).toBeInTheDocument();
     // No "add your playlist" prompt for someone who already has one.
     expect(screen.queryByRole('button', { name: /Add your playlist/ })).toBeNull();
   });

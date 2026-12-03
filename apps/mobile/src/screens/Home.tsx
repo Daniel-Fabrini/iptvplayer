@@ -80,11 +80,6 @@ export function Home() {
     return lib.favoriteChannels.map((k) => byKey.get(k)).filter((c): c is Channel => !!c);
   }, [liveChannels, lib.favoriteChannels]);
 
-  const liveNow = useMemo(() => {
-    const rank = (k: string) => { const i = lib.recentChannels.indexOf(k); return i < 0 ? Infinity : i; };
-    return [...liveChannels].sort((a, b) => rank(a.key) - rank(b.key)).slice(0, 8);
-  }, [liveChannels, lib.recentChannels]);
-
   const playChannel = (c: Channel) => { setPlaybackList(null); navigate(`/player/live/${encodeURIComponent(c.key)}`); };
   const channelCard = (c: Channel) => {
     const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
@@ -169,25 +164,19 @@ export function Home() {
           </section>
         )}
 
-        {favouriteChannels.length > 0 && (
-          <section className="vod-rail">
-            <SectionHeader title={t('home.favouriteChannels')} />
-            <Rail label={t('home.favouriteChannels')}>{favouriteChannels.map(channelCard)}</Rail>
-          </section>
-        )}
 
         <section className="vod-rail">
-          <SectionHeader title={t('home.liveNow')} action={<Button variant="ghost" onClick={() => navigate('/live')}>{t('home.allChannels')}</Button>} />
+          <SectionHeader title={t('home.favouriteChannels')} action={<Button variant="ghost" onClick={() => navigate('/live')}>{t('home.allChannels')}</Button>} />
           {channels.status === 'error' && !channels.data ? (
             <StateView kind="error" compact message={t('home.liveUnavailable')} onRetry={channels.retry} />
           ) : !channels.data ? (
-            <Rail label={t('home.liveNow')}>
+            <Rail label={t('home.favouriteChannels')}>
               {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} width={240} height={135} />)}
             </Rail>
-          ) : liveNow.length === 0 ? (
-            <p className="inline-note">{t('home.noChannels')}</p>
+          ) : favouriteChannels.length === 0 ? (
+            <p className="inline-note">{t('home.noFavouriteChannels')}</p>
           ) : (
-            <Rail label={t('home.liveNow')}>{liveNow.map(channelCard)}</Rail>
+            <Rail label={t('home.favouriteChannels')}>{favouriteChannels.map(channelCard)}</Rail>
           )}
         </section>
 

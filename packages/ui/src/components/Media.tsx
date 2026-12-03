@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { useUiStrings } from './Strings';
 import { ProgressBar, Badge } from './Feedback';
@@ -97,9 +97,11 @@ export function PosterCard({ id, title, meta, progress, shape = 'poster', badge,
 
 export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: string; size?: number }) {
   const initials = name.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  // A logo URL that fails to load shows the initials, never the browser's broken-image icon.
+  const [failed, setFailed] = useState<string | undefined>();
   return (
     <span className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      {src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" /> : initials}
+      {src && failed !== src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(src)} /> : initials}
     </span>
   );
 }
