@@ -88,6 +88,12 @@ describe('Sources', () => {
     await screen.findByRole('button', { name: /^PT: SPORT TV 1 FHD/ });
 
     await user.click(screen.getByRole('button', { name: 'Filters' }));
+    const countrySearch = screen.getByRole('searchbox', { name: 'Search countries' });
+    await user.type(countrySearch, 'Brazil');
+    expect(screen.getByRole('radio', { name: /Brazil/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Portugal/ })).not.toBeInTheDocument();
+    await user.clear(countrySearch);
+    expect(screen.getByRole('radio', { name: /Portugal/ })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: /Portugal/ }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
     const list = screen.getByRole('list', { name: 'Channels' });
