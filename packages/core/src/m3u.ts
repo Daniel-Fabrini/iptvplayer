@@ -30,6 +30,8 @@ export function parseM3U(text: string): M3UResult {
 
     if (line.startsWith('#EXTINF:')) {
       const attrs = parseAttrs(line);
+      // Catch-up declared once in the #EXTM3U header applies to every channel that doesn't override it.
+      for (const k of HEADER_INHERITED) if (header[k] !== undefined && attrs[k] === undefined) attrs[k] = header[k]!;
       const chno = Number.parseInt(attrs['tvg-chno'] ?? '', 10);
       pending = {
         epgId: attrs['tvg-id'] ?? '',
@@ -86,6 +88,9 @@ function extractName(line: string): string {
   const comma = line.indexOf(',', from);
   return comma >= 0 ? line.slice(comma + 1).trim() : '';
 }
+
+/** #EXTM3U header attributes inherited by channels (Kodi IPTV Simple convention). */
+const HEADER_INHERITED = ['catchup', 'catchup-type', 'catchup-days', 'catchup-source', 'timeshift'] as const;
 
 const HEADER_HINTS: Record<string, string> = { 'user-agent': 'http-user-agent', referer: 'http-referrer', referrer: 'http-referrer', origin: 'http-origin' };
 
