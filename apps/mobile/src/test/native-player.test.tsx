@@ -36,7 +36,7 @@ describe('playing from a filtered Live TV list', () => {
     window.NexusAndroid = { play, version: () => 'test' };
     const user = (await import('@testing-library/user-event')).default.setup();
     const { router } = renderApp('/live');
-    await user.click(await screen.findByRole('button', { name: 'Sports' }));
+    await user.click((await import('@testing-library/react')).within(document.querySelector('.live-category-rail')!).getByRole('button', { name: 'Sports' }));
     const { within } = await import('@testing-library/react');
     const list = await screen.findByRole('list', { name: 'Channels' });
     const rows = within(list).getAllByRole('button', { name: /, now: / });
