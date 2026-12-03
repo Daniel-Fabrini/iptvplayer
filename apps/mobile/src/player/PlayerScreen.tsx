@@ -11,12 +11,13 @@ import { STREAM_BY_URL } from '../data/demo';
 import { useNow } from '../layout/common';
 import { FAILURE_SOURCE, WebPlayerEngine, type WebPlayerSnapshot } from './WebPlayerEngine';
 import { MAX_PROGRAMMES, buildPlayRequest, nativeBridge, type NativePlayItem } from '../native/bridge';
-import { grantChannelPass, useParental, type ParentalSnapshot } from '../state/parentalPin';
+import { grantChannelPass, unlockAdult, useParental, type ParentalSnapshot } from '../state/parentalPin';
 import { playbackList } from '../state/liveContext';
 import { ParentalPinForm } from '../layout/ParentalPin';
 import { nativePrefs, usePlayerPrefs } from '../state/playerPrefs';
 import { localeStore, useT, type MessageKey } from '../i18n';
 import { backspaceDigit, commitDigits, findByNumber, isTypingTarget, pressDigit as addDigit, zapTarget } from './channelEntry';
+import { isAdultMedia } from '../screens/vodModel';
 import './player.css';
 
 interface Playable {
@@ -28,6 +29,8 @@ interface Playable {
   channel?: Channel;
   /** A past programme from the provider's archive (catch-up): played like VOD, no zapping. */
   catchup?: boolean;
+  /** Adult film or series (by genre): needs the adult unlock, never playable in a child profile. */
+  adult?: boolean;
   /** Episodes: this one and the ones after it, in season / episode order. */
   episodes?: { id: string; title: string; url: string }[];
 }
@@ -49,12 +52,18 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
   const channels = useChannels();
   const media = useMedia();
   const epg = useEpg();
+  // Fixed once per catch-up route: shift/default templates embed "now", so recomputing it would
+  // change the URL and restart the replay whenever channels or the guide reload.
+  const [routeNow] = useState(() => ({ key: `${kind}:${id}:${start}:${stop}`, at: Date.now() }));
+  const nowRef = useRef(routeNow);
+  if (nowRef.current.key !== `${kind}:${id}:${start}:${stop}`) nowRef.current = { key: `${kind}:${id}:${start}:${stop}`, at: Date.now() };
+  const catchupNow = nowRef.current.at;
   return useMemo(() => {
     const decoded = id ? decodeURIComponent(id) : '';
     if (kind === 'catchup') {
       // Only when the source really offers an archive for this channel and time (never simulated).
       const c = channels.data?.find((x) => x.key === decoded);
-      const now = Date.now();
+      const now = catchupNow;
       const ok = !!c && start !== undefined && stop !== undefined && stop > start && isCatchupAvailable(c, { start, stop }, now);
       const url = ok ? catchupUrl(c!, { start: start!, stop: stop! }, now) : undefined;
       const programme = c && start !== undefined ? epg.data?.programmeAt(c.epgId, start) : undefined;
@@ -74,7 +83,7 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
     let p: Playable | undefined;
     if (kind === 'movie') {
       const m = all.find((x) => x.id === decoded);
-      if (m?.url) p = { id: m.id, title: m.title, subtitle: `${m.year} · ${m.genres.join(' · ')}`, url: m.url, live: false };
+      if (m?.url) p = { id: m.id, title: m.title, subtitle: `${m.year} · ${m.genres.join(' · ')}`, url: m.url, live: false, adult: isAdultMedia(m) };
     } else if (kind === 'episode') {
       for (const s of all) {
         const e = s.episodes?.find((x) => x.id === decoded);
@@ -82,13 +91,13 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
         const ordered = [...(s.episodes ?? [])].filter((x) => !!x.url).sort((a, b) => a.season - b.season || a.episode - b.episode);
         const from = ordered.findIndex((x) => x.id === e.id);
         p = {
-          id: e.id, title: s.title, subtitle: `S${e.season} · E${e.episode} — ${e.title}`, url: e.url, live: false,
+          id: e.id, title: s.title, subtitle: `S${e.season} · E${e.episode} — ${e.title}`, url: e.url, live: false, adult: isAdultMedia(s),
           episodes: ordered.slice(Math.max(0, from)).map((x) => ({ id: x.id, title: `${s.title} · S${x.season} · E${x.episode} — ${x.title}`, url: x.url })),
         };
       }
     }
     return { playable: p, loading: !media.data && media.status !== 'error', notFound: !!media.data && !p, channels: [] };
-  }, [kind, id, start, stop, channels.data, channels.status, media.data, media.status, epg.data]);
+  }, [kind, id, start, stop, catchupNow, channels.data, channels.status, media.data, media.status, epg.data]);
 }
 
 /** Guide entries for the native mini-guide: what is on now and up to MAX_PROGRAMMES after it. */
@@ -113,8 +122,9 @@ export function PlayerScreen() {
   const par = useParental();
   // Parental controls are enforced here, where every route into playback ends up.
   // A channel blocked by the viewer profile is final; a locked one asks for the PIN.
-  const notInProfile = !!playable?.channel && profileBlocked(par, playable.channel);
-  const blocked = notInProfile || (!!playable?.channel && par.restricted(playable.channel));
+  const childProfile = par.profile.kind !== 'adult';
+  const notInProfile = (!!playable?.channel && profileBlocked(par, playable.channel)) || (!!playable?.adult && childProfile);
+  const blocked = notInProfile || (!!playable?.channel && par.restricted(playable.channel)) || (!!playable?.adult && !par.adultUnlocked);
   // Zapping, numeric entry, the channel list and the native player only ever see channels that may be played,
   // and stay inside the list the viewer chose in Live TV (e.g. only Brazil), when the channel came from it.
   const scope = playbackList();
@@ -225,9 +235,15 @@ export function PlayerScreen() {
 
   // Series: offer the next episode when one ends (cancellable countdown).
   const nextEpisode = playable?.episodes?.[1];
+  // Only the episode that actually ended starts the countdown: right after navigating to the next one,
+  // the engine still reports 'ended' (for the previous stream) until the new load runs.
+  const endedId = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (snap.status === 'ended' && nextEpisode && prefs.autoNext) setUpNext(UP_NEXT_SECONDS);
-  }, [snap.status, nextEpisode, prefs.autoNext]);
+    if (snap.status !== 'ended' || !playable || !nextEpisode || !prefs.autoNext) return;
+    if (endedId.current === playable.id || engine?.getSnapshot().status !== 'ended') return;
+    endedId.current = playable.id;
+    setUpNext(UP_NEXT_SECONDS);
+  }, [snap.status, playable, nextEpisode, prefs.autoNext, engine]);
   useEffect(() => {
     if (upNext === undefined || !nextEpisode) return;
     if (upNext <= 0) { setUpNext(undefined); navigate(`/player/episode/${encodeURIComponent(nextEpisode.id)}`, { replace: true }); return; }
@@ -365,7 +381,7 @@ export function PlayerScreen() {
         <div className="player__gate" role="dialog" aria-modal="true" aria-label={t('player.protectedLabel')}>
           <h1 className="nx-title2">{t('player.protectedTitle', { title: playable.title })}</h1>
           <ParentalPinForm prompt={t('player.protectedPrompt', { title: playable.title })} submitLabel={t('player.unlock')}
-            onVerified={() => grantChannelPass(playable.id)} />
+            onVerified={() => (playable.channel ? grantChannelPass(playable.channel.key) : unlockAdult(true))} />
           <Button variant="ghost" block onClick={back}>{t('player.goBack')}</Button>
         </div>
       </div>

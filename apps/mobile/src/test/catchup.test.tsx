@@ -5,6 +5,7 @@ import { renderApp } from './renderApp';
 import { DemoRepository, SourcesRepository } from '../data/repository';
 import { SourceManager } from '../sources/SourceManager';
 import { runGuideJob } from '../sources/guide';
+import { setChannelLocked, setParentalPin } from '../state/parentalPin';
 
 const H = 3_600_000;
 const now = Date.now();
@@ -73,5 +74,21 @@ describe('catch-up (archive replay)', () => {
     renderApp(`/player/catchup/${encodeURIComponent(plain.key)}?start=${pastStart}&stop=${pastStop}`, repo);
     expect(await screen.findByText(/not found|isn't available|not available/i)).toBeInTheDocument();
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it('a locked archive channel plays its past programme after the PIN (the pass is for the channel)', async () => {
+    const play = vi.fn((_r: string) => true);
+    window.NexusAndroid = { play, version: () => 'test' };
+    const user = userEvent.setup();
+    const { repo, arch } = await setup();
+    await setParentalPin('135790');
+    setChannelLocked(arch.key, true);
+    renderApp(`/player/catchup/${encodeURIComponent(arch.key)}?start=${pastStart}&stop=${pastStop}`, repo);
+    const gate = await screen.findByRole('dialog', { name: 'Protected channel' });
+    expect(play).not.toHaveBeenCalled();
+    await user.type(within(gate).getByLabelText('Six-digit PIN'), '135790');
+    await user.click(within(gate).getByRole('button', { name: 'Unlock & watch' }));
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    setChannelLocked(arch.key, false);
   });
 });
