@@ -223,21 +223,54 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .profile-row { flex-wrap: wrap; }
 .settings-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 
-/* ---------- large screens: Android TV, tablets in landscape, desktop ----------
-   Full-screen layout with a navigation rail on the left (reachable with the remote's Left key)
-   instead of the phone's bottom tab bar; content uses the width, grids get more columns. */
-@media (min-width: 840px) and (orientation: landscape) {
-  .app-frame { max-width: none; height: 100%; top: auto; transform: none; border-radius: 0; box-shadow: none; }
-  .shell { flex-direction: row; }
-  .shell > .nx-tabbar {
-    order: -1; flex: 0 0 auto; width: 112px; height: 100%;
-    grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: 76px; align-content: center; gap: var(--nx-space-xs);
-    padding: 0 0 0 env(safe-area-inset-left); border-top: 0; border-right: 1px solid var(--nx-color-semantic-border);
+/* ---------- premium TV / landscape experience ----------
+   A wide cinematic canvas and a horizontal navigation bar, inspired by the supplied TV reference.
+   Phones keep the compact bottom navigation and their full-bleed layout. */
+.nx-tv-topbar { display: none; }
+
+@media (min-width: 760px) and (orientation: landscape) {
+  .app-frame { max-width: none; width: 100%; height: 100%; top: auto; transform: none; border-radius: 0; box-shadow: none; }
+  .shell { flex-direction: column; }
+  .nx-tv-topbar {
+    position: relative; z-index: 20; display: flex; align-items: center; gap: clamp(20px, 4vw, 64px);
+    flex: 0 0 76px; min-height: 76px; padding: 0 clamp(24px, 4vw, 64px);
+    background: linear-gradient(180deg, rgba(20,19,17,.98), rgba(12,12,12,.94));
+    border-bottom: 1px solid rgba(214,181,110,.22);
+    box-shadow: 0 12px 36px rgba(0,0,0,.2);
   }
-  .shell > .nx-tabbar .nx-tabbar__item { margin: 0 var(--nx-space-sm); border-radius: var(--nx-radius-md); font-size: 12px; }
-  .shell > .nx-tabbar .nx-tabbar__item.is-active { background: rgba(214, 181, 110, .08); }
-  .shell > .nx-tabbar .nx-tabbar__item.is-active::before { top: 50%; left: calc(-1 * var(--nx-space-sm)); width: 3px; height: 32px; transform: translateY(-50%); }
-  .shell__content > * { max-width: 1280px; margin-inline: auto; }
-  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  .nx-sheet { margin: auto; max-width: 640px; }
+  .nx-tv-brand { display: inline-flex; align-items: center; gap: 12px; flex: 0 0 auto; text-decoration: none; color: var(--nx-color-semantic-text-primary); }
+  .nx-tv-nav { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 1.8vw, 28px); flex: 1; min-width: 0; }
+  .nx-tv-nav__item {
+    position: relative; display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 12px;
+    color: var(--nx-color-semantic-text-secondary); text-decoration: none; font-size: clamp(14px, 1.25vw, 18px); font-weight: 650;
+    border-radius: 10px; transition: color 160ms ease, background 160ms ease;
+  }
+  .nx-tv-nav__item:hover, .nx-tv-nav__item:focus-visible { color: var(--nx-color-semantic-text-primary); background: rgba(244,240,231,.06); outline: none; }
+  .nx-tv-nav__item.is-active { color: var(--nx-color-semantic-accent); background: rgba(214,181,110,.09); }
+  .nx-tv-nav__item.is-active::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: -15px; height: 2px; border-radius: 2px; background: var(--nx-gold-gradient); box-shadow: 0 0 14px rgba(214,181,110,.4); }
+  .shell > .nx-tabbar { display: none; }
+  .shell__content { width: 100%; }
+  .shell__content > * { max-width: 1680px; margin-inline: auto; }
+  .nx-appbar { display: none; }
+  .home-top { display: none; }
+  .nx-hero { min-height: clamp(300px, 48vh, 500px); }
+  .hero-skeleton { height: clamp(300px, 48vh, 500px); }
+  .home-empty-hero { min-height: clamp(300px, 48vh, 480px); }
+  .home-sections { gap: clamp(24px, 3vh, 36px); }
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 24px 18px; padding-inline: clamp(24px, 3vw, 48px); }
+  .nx-rail { gap: 20px; padding-inline: clamp(24px, 3vw, 48px); }
+  .nx-section-header { padding-inline: clamp(24px, 3vw, 48px); }
+  .nx-card--landscape { width: clamp(210px, 19vw, 300px); }
+  .nx-card--poster { width: clamp(132px, 12vw, 190px); }
+  .sticky-top { padding-inline: clamp(24px, 3vw, 48px); }
+  .nx-sheet { margin: auto; max-width: 760px; }
+  :where(button, a, input, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 3px solid var(--nx-color-semantic-accent); outline-offset: 4px;
+  }
+}
+
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 560px) {
+  .nx-tv-topbar { flex-basis: 62px; min-height: 62px; }
+  .nx-tv-nav__item { min-height: 40px; font-size: 14px; }
+  .nx-tv-nav__item.is-active::after { bottom: -11px; }
 }
