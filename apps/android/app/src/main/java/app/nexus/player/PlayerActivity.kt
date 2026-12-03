@@ -18,6 +18,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -84,6 +85,8 @@ class PlayerActivity : AppCompatActivity() {
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> topBar.visibility = v })
         findViewById<Button>(R.id.exit_player).setOnClickListener { finish() }
         findViewById<Button>(R.id.quality).setOnClickListener { showQualityDialog() }
+        findViewById<Button>(R.id.channels).setOnClickListener { showChannelDialog() }
+        findViewById<Button>(R.id.channels).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
         aspectButton.setOnClickListener { cycleAspect() }
         findViewById<Button>(R.id.retry).setOnClickListener { retry.reset(); reconnect() }
         findViewById<Button>(R.id.next).setOnClickListener { zap(+1) }
@@ -236,6 +239,29 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun hideMessage() { messagePanel.visibility = View.GONE }
+
+    /** Lets viewers jump directly to any channel in the current live playlist. */
+    private fun showChannelDialog() {
+        if (!request.live || request.items.size < 2) return
+        val current = player?.currentMediaItemIndex ?: request.index
+        val labels = request.items.mapIndexed { index, item ->
+            val number = item.number?.let { "$it  " }.orEmpty()
+            number + item.title.ifBlank { "Channel ${index + 1}" }
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_channels)
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                val p = player
+                if (p != null && which in 0 until p.mediaItemCount) {
+                    p.seekToDefaultPosition(which)
+                    if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                    p.play()
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     /** Lists only the video renditions present in the stream; "Auto" restores adaptive selection. */
     private fun showQualityDialog() {
