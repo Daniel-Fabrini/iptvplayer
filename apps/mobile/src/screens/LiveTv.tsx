@@ -162,7 +162,7 @@ export function LiveTv() {
                   onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
                   onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
                 />
-                {c.epgId && <Button size="sm" variant="ghost" onClick={() => setGuideChannel(c)}>Guide</Button>}
+                {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" onClick={() => setGuideChannel(c)}>Guide</Button>}
               </div>
             );
           }}
