@@ -1,8 +1,8 @@
 > Task :app:testDebugUnitTest
 > Task :app:lintAnalyzeDebugAndroidTest
-> Task :app:lintAnalyzeDebug
 > Task :app:lintAnalyzeDebugUnitTest
 > Task :app:assembleDebug
+> Task :app:lintAnalyzeDebug
 > Task :app:lintReportDebug
 > Task :app:lintDebug
 > Task :app:lintVitalAnalyzeRelease
@@ -10,4 +10,4 @@
 > Task :app:lintVitalRelease
 > Task :app:minifyReleaseWithR8
 > Task :app:assembleRelease
-BUILD SUCCESSFUL in 6m 32s
+BUILD SUCCESSFUL in 4m 23s
