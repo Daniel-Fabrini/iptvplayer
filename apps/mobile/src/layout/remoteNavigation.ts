@@ -75,7 +75,7 @@ function isRail(tabbar: HTMLElement): boolean {
 }
 
 /** Collections navigated item by item: the virtualised channel list and the poster grid. */
-const COLLECTIONS = '.vlist, .poster-grid';
+const COLLECTIONS = '.vlist, .poster-grid, .md-list';
 
 function moveInCollection(main: HTMLElement, active: HTMLElement, key: string): boolean {
   const collection = active.closest<HTMLElement>(COLLECTIONS);
