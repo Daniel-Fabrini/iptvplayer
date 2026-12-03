@@ -1,45 +1,84 @@
-import { createEpgMatcher, parseXmltv, parseXmltvChannels, isXmltv, SourceError, type Programme } from '@nexus/core';
+import { createEpgMatcher, parseXmltv, parseXmltvChannels, parseXmltvChunked, isXmltv, SourceError, type Programme, type XmltvChannel } from '@nexus/core';
 
 export interface GuideJob {
   text: string;
   /** Channels to match against the guide (index-aligned with the result's `matched`). */
-  wanted: { epgId?: string; name: string }[];
+  wanted: { epgId?: string; name: string; aliases?: string[] }[];
+  /** Guide channel ids whose programmes must be kept even if no channel matches them (manual mappings). */
+  keepIds?: string[];
   from: number;
   to: number;
 }
+
+/** Guide channel as stored for the manual mapping screen. */
+export interface GuideChannel { id: string; name: string }
 
 export interface GuideResult {
   /** XMLTV channel id matched for each wanted channel, or null. */
   matched: (string | null)[];
   programmes: Programme[];
+  /** Channels declared by the guide (id + first display name), from the last parse. */
+  guideChannels: GuideChannel[];
 }
 
-/** Pure guide processing: match channels (id, then normalised name) and keep only a time window of their programmes. */
-export function runGuideJob({ text, wanted, from, to }: GuideJob): GuideResult {
-  if (!isXmltv(text)) throw new SourceError('invalid', 'The guide is not an XMLTV file.');
-  const match = createEpgMatcher(parseXmltvChannels(text));
+function prepare({ text, wanted, keepIds = [] }: GuideJob) {
+  if (!isXmltv(text)) throw new SourceError('invalid', 'The guide is not an XMLTV file.', undefined, { reason: 'not-xmltv' });
+  const declared = parseXmltvChannels(text);
+  const match = createEpgMatcher(declared);
   const matched = wanted.map((w) => match(w) ?? null);
   // Guides sometimes omit <channel> declarations: fall back to the raw tvg-id.
-  const ids = new Set<string>();
+  const ids = new Set<string>(keepIds);
   matched.forEach((m, i) => { const id = m ?? wanted[i]!.epgId; if (id) ids.add(id); });
   wanted.forEach((w, i) => { if (!matched[i] && w.epgId) matched[i] = w.epgId; });
-  return { matched, programmes: parseXmltv(text, { from, to, channels: ids }) };
+  const guideChannels = toGuideChannels(declared);
+  return { matched, ids, guideChannels };
 }
 
-export type GuideParser = (job: GuideJob) => Promise<GuideResult>;
+const toGuideChannels = (list: readonly XmltvChannel[]): GuideChannel[] => list.map((c) => ({ id: c.id, name: c.names[0] ?? c.id }));
 
-/** Parses on a Web Worker when available (keeps the UI responsive with 100 MB guides), else inline. */
-export const defaultGuideParser: GuideParser = (job) => {
-  if (typeof Worker === 'undefined') return Promise.resolve().then(() => runGuideJob(job));
-  return new Promise((resolve, reject) => {
-    const w = new Worker(new URL('./guide.worker.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (e: MessageEvent<{ ok: true; result: GuideResult } | { ok: false; kind?: string; message: string }>) => {
-      w.terminate();
+/** Pure guide processing: match channels (id, normalised name, aliases) and keep only a time window of their programmes. */
+export function runGuideJob(job: GuideJob): GuideResult {
+  const { matched, ids, guideChannels } = prepare(job);
+  return { matched, guideChannels, programmes: parseXmltv(job.text, { from: job.from, to: job.to, channels: ids }) };
+}
+
+/** Same as runGuideJob, but yields to the event loop while parsing (main-thread fallback: the UI keeps responding). */
+export async function runGuideJobChunked(job: GuideJob, signal?: AbortSignal): Promise<GuideResult> {
+  await new Promise((r) => setTimeout(r, 0));
+  const { matched, ids, guideChannels } = prepare(job);
+  const programmes = await parseXmltvChunked(job.text, { from: job.from, to: job.to, channels: ids }, { signal });
+  return { matched, guideChannels, programmes };
+}
+
+export type GuideParser = (job: GuideJob, signal?: AbortSignal) => Promise<GuideResult>;
+
+type WorkerReply = { ok: true; result: GuideResult } | { ok: false; kind?: string; reason?: string; message: string };
+
+/**
+ * Parses on a Web Worker when available (keeps the UI responsive with 100 MB guides). Without
+ * workers, or if the worker cannot start (old WebView, CSP), it falls back to a chunked parse on
+ * the main thread that yields every 2 000 programmes.
+ */
+export const defaultGuideParser: GuideParser = (job, signal) => {
+  if (typeof Worker === 'undefined') return runGuideJobChunked(job, signal);
+  return new Promise<GuideResult>((resolve, reject) => {
+    let w: Worker;
+    try {
+      w = new Worker(new URL('./guide.worker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      return void runGuideJobChunked(job, signal).then(resolve, reject);
+    }
+    const onAbort = () => { w.terminate(); reject(new SourceError('cancelled', 'Cancelled.')); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const done = () => { w.terminate(); signal?.removeEventListener('abort', onAbort); };
+    w.onmessage = (e: MessageEvent<WorkerReply>) => {
+      done();
       const d = e.data;
       if (d.ok) resolve(d.result);
-      else reject(d.kind ? new SourceError(d.kind as never, d.message) : new Error(d.message));
+      else reject(d.kind ? new SourceError(d.kind as never, d.message, undefined, d.reason ? { reason: d.reason as never } : {}) : new Error(d.message));
     };
-    w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'Guide worker failed.')); };
+    // The worker script failed to load or crashed: parse here instead of failing the guide.
+    w.onerror = (e) => { e.preventDefault?.(); done(); void runGuideJobChunked(job, signal).then(resolve, reject); };
     w.postMessage(job);
   });
 };

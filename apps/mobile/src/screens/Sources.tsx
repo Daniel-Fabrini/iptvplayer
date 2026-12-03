@@ -20,6 +20,7 @@ const STATUS: Record<SourceRecord['status'], { label: string; tone: 'gold' | 'ne
   error: { label: 'Error', tone: 'live' },
   'never-synced': { label: 'Not synced', tone: 'demo' },
   'needs-authorization': { label: 'Not verified', tone: 'demo' },
+  'needs-credentials': { label: 'Needs connection details', tone: 'demo' },
 };
 
 /** Advice for the error the user is most likely to hit on the web. */

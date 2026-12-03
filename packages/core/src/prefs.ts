@@ -144,11 +144,12 @@ export function assignUniqueNumbers(channels: readonly Channel[], userSet: Reado
 /**
  * The customised list every screen uses: channels from all sources (in source order) with each
  * source's prefs applied, then unique numbers. Hidden channels never appear.
+ * Channels without `sourceId` use the prefs of `defaultSourceId` (the app's built-in demo source).
  */
-export function applyChannelPrefs(channels: readonly Channel[], prefs: ChannelPrefs = EMPTY_CHANNEL_PREFS): Channel[] {
+export function applyChannelPrefs(channels: readonly Channel[], prefs: ChannelPrefs = EMPTY_CHANNEL_PREFS, defaultSourceId = ''): Channel[] {
   const bySource = new Map<string, Channel[]>();
   for (const c of channels) {
-    const s = c.sourceId ?? '';
+    const s = c.sourceId ?? defaultSourceId;
     const list = bySource.get(s);
     if (list) list.push(c); else bySource.set(s, [c]);
   }

@@ -25,6 +25,10 @@ export function DataProvider({ repository, children }: { repository: ContentRepo
     if (resources.epg.getSnapshot().status !== 'idle') void resources.epg.load(true);
     if (resources.media.getSnapshot().status !== 'idle') void resources.media.load(true);
   }), [repository, resources]);
+  // Channel customisation changed (hide, reorder, numbers, guide mapping): only the channel list changes.
+  useEffect(() => repository.subscribeChannelPrefs?.(() => {
+    if (resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true);
+  }), [repository, resources]);
   return <Ctx.Provider value={resources}>{children}</Ctx.Provider>;
 }
 
