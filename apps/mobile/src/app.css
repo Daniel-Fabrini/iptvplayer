@@ -36,11 +36,13 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .screen--home { position: relative; }
 .brand-lockup { display: flex; align-items: center; gap: var(--nx-space-sm); }
 .hero-skeleton { height: 440px; }
-.home-sections { display: grid; gap: var(--nx-space-xl); margin-top: var(--nx-space-sm); }
+.home-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-xl); margin-top: var(--nx-space-sm); }
 .ai-search, .trial-banner {
   margin: 0 var(--nx-space-lg); display: flex; align-items: center; gap: var(--nx-space-md); text-align: left; cursor: pointer;
   border-radius: var(--nx-radius-md); border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface);
 }
+.ai-search, .trial-banner { min-width: 0; } /* grid items: shrink to the track instead of overflowing the screen */
+.add-playlist { width: calc(100% - 2 * var(--nx-space-lg)); margin-bottom: var(--nx-space-sm); } /* <button> does not stretch by default */
 .ai-search { min-height: 50px; padding: 0 var(--nx-space-md); color: var(--nx-color-semantic-text-secondary); font-size: 14px; }
 .ai-search svg { color: var(--nx-color-semantic-accent); flex-shrink: 0; }
 .ai-search > span:nth-child(2) { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

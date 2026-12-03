@@ -6,7 +6,7 @@ import {
 } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
-import { DemoBadge, MockupSheet, useNow } from '../layout/common';
+import { AddPlaylistPrompt, DemoBadge, MockupSheet, useNow } from '../layout/common';
 
 export const metaLine = (m: MediaItem) =>
   [m.year, m.genres.slice(0, 2).join(' · '), m.durationSec ? formatDuration(m.durationSec) : m.episodes ? `${new Set(m.episodes.map((e) => e.season)).size} season(s)` : '']
@@ -86,6 +86,7 @@ export function Home() {
       )}
 
       <div className="home-sections">
+        <AddPlaylistPrompt />
         <button type="button" className="ai-search" onClick={() => setSheet('ai')}>
           <Icon name="sparkle" size={20} />
           <span>Ask NEXUS AI — “a slow-burn thriller under two hours”</span>

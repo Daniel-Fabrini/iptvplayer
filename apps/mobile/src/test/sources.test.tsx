@@ -25,6 +25,19 @@ async function addPlaylistByPaste(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('Sources', () => {
+  it('points first-time users to adding their own playlist from Live TV, and hides the prompt afterwards', async () => {
+    const user = userEvent.setup();
+    const { router } = setup('/live');
+    await user.click(await screen.findByRole('button', { name: /Add your playlist/ }));
+    expect(router.state.location.pathname).toBe('/sources/new');
+    await addPlaylistByPaste(user);
+    await user.click(screen.getByText(/I declare that I am authorised/));
+    await user.click(screen.getByRole('button', { name: 'Add source' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/live'));
+    await screen.findByRole('list', { name: 'Channels' });
+    expect(screen.queryByRole('button', { name: /Add your playlist/ })).toBeNull();
+  });
+
   it('adds a pasted M3U playlist and shows its channels in Live TV next to the demo', async () => {
     const user = userEvent.setup();
     const { router } = setup('/sources/new');

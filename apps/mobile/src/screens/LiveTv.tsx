@@ -5,7 +5,7 @@ import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, Sear
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
-import { DemoBadge, useNow } from '../layout/common';
+import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { VirtualList } from '../layout/VirtualList';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
@@ -95,6 +95,7 @@ export function LiveTv() {
           </div>
         )} />
         <div className="pad"><SearchField placeholder="Search channels or programmes" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label="Search channels" /></div>
+        <AddPlaylistPrompt />
         <ChipRow label="Categories">
           <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>All</Chip>
           <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>Favorites</Chip>
