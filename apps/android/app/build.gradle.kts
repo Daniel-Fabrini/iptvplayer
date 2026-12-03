@@ -1,0 +1,87 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// Release signing is read from keystore.properties (never committed). Without it the release APK is unsigned.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+android {
+    namespace = "app.nexus.player"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "app.nexus.player"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.3.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (keystoreProps.isNotEmpty()) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { buildConfig = true }
+    lint { abortOnError = false }
+}
+
+// The approved NEXUS UI is the React build (apps/mobile/dist), bundled as local assets
+// and served through WebViewAssetLoader. Build it first: `npm run build` at the repo root.
+val webDist = rootProject.file("../mobile/dist")
+val copyWebUi by tasks.registering(Copy::class) {
+    from(webDist)
+    into(layout.projectDirectory.dir("src/main/assets/www"))
+    doFirst {
+        check(webDist.resolve("index.html").exists()) { "Missing ${webDist}/index.html — run `npm run build` at the repository root first." }
+    }
+}
+tasks.named("preBuild") { dependsOn(copyWebUi) }
+
+val media3 = "1.8.0"
+dependencies {
+    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.webkit:webkit:1.14.0")
+    implementation("androidx.security:security-crypto:1.1.0")
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-exoplayer-dash:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
+}

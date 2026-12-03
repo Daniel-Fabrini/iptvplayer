@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Many IPTV providers still serve playlists and streams over plain HTTP, so cleartext is permitted
+  for user-configured sources. The app warns about http:// sources (Sources screen); credentials in
+  such URLs travel unencrypted — this is a property of the provider, documented in docs/security.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -11,3 +11,7 @@ export * from './net';
 export * from './organize';
 export * from './channels';
 export * from './sources';
+export * from './catalog';
+export * from './recommend';
+export * from './licensing';
+export * from './sports';

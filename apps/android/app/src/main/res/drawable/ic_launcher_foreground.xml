@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NEXUS "N" monogram: champagne strokes on the obsidian background, within the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#D6B56E" android:pathData="M38,36h6v36h-6z" />
+    <path android:fillColor="#D6B56E" android:pathData="M64,36h6v36h-6z" />
+    <path android:fillColor="#D6B56E" android:pathData="M38,36h6.6l25.4,32.2v3.8h-6.6l-25.4,-32.2z" />
+</vector>

@@ -10,6 +10,7 @@ import { ChannelRow } from '@nexus/ui';
 import { STREAM_BY_URL } from '../data/demo';
 import { useNow } from '../layout/common';
 import { WebPlayerEngine } from './WebPlayerEngine';
+import { buildPlayRequest, nativeBridge } from '../native/bridge';
 
 interface Playable {
   id: string;
@@ -75,8 +76,20 @@ export function PlayerScreen() {
 
   const back = useCallback(() => (window.history.length > 1 ? navigate(-1) : navigate(playable?.live ? '/live' : '/cinema')), [navigate, playable?.live]);
 
+  // Android shell: playback is handed to the native Media3 player; the web player is not mounted.
+  const native = nativeBridge();
+  useEffect(() => {
+    if (!native || !playable) return;
+    const list = playable.channel ? channels : [];
+    const items = list.length ? list.map((c) => ({ key: c.key, title: c.name, url: c.url, number: c.number })) : [{ key: playable.id, title: playable.title, url: playable.url }];
+    const saved = !playable.live ? library.get().progress[playable.id] : undefined;
+    native.play(JSON.stringify(buildPlayRequest(items, playable.id, { live: playable.live, startAt: saved?.position, hints: playable.channel?.hints })));
+    if (playable.live) library.markChannelWatched(playable.id);
+    back();
+  }, [native, playable?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Engine lifecycle: one engine per mounted <video> (the element mounts once the item resolves).
-  const hasVideo = !!playable;
+  const hasVideo = !!playable && !native;
   useEffect(() => {
     if (!hasVideo || !videoRef.current) return;
     const e = new WebPlayerEngine(videoRef.current);

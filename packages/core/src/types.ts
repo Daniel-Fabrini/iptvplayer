@@ -19,6 +19,8 @@ export interface Channel {
   country?: string;
   /** Canonical category for cross-provider grouping. */
   category?: import('./organize').CanonicalCategory;
+  /** Keys of duplicate copies of this channel (fallbacks), set by collapseDuplicates. */
+  alternates?: string[];
 }
 
 export interface Programme {
@@ -54,4 +56,8 @@ export interface MediaItem {
   url?: string;
   episodes?: Episode[];
   credits?: string;
+  /** Poster / cover image URL (provider artwork). */
+  poster?: string;
+  /** Owning source; absent for the fictional demo catalogue. */
+  sourceId?: string;
 }
