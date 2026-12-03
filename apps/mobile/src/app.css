@@ -190,7 +190,8 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .home-empty-hero__content h2, .home-empty-hero__content p { margin: 0; }
 
 
-.live-channel-with-guide { display: flex; align-items: center; gap: 4px; padding-right: var(--nx-space-sm); }
+.live-channel-with-guide { display: flex; align-items: center; gap: 4px; padding-right: var(--nx-space-sm); border-bottom: 1px solid var(--nx-color-semantic-border); }
+.live-channel-with-guide > .nx-channel { border-bottom: 0; }
 .live-channel-with-guide > :first-child { flex: 1; min-width: 0; }
 .live-guide { display: grid; gap: 0; }
 .live-guide__programme { padding: var(--nx-space-md) 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
@@ -221,3 +222,22 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .settings-version { padding: 0 16px; }
 .profile-row { flex-wrap: wrap; }
 .settings-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+
+/* ---------- large screens: Android TV, tablets in landscape, desktop ----------
+   Full-screen layout with a navigation rail on the left (reachable with the remote's Left key)
+   instead of the phone's bottom tab bar; content uses the width, grids get more columns. */
+@media (min-width: 840px) and (orientation: landscape) {
+  .app-frame { max-width: none; height: 100%; top: auto; transform: none; border-radius: 0; box-shadow: none; }
+  .shell { flex-direction: row; }
+  .shell > .nx-tabbar {
+    order: -1; flex: 0 0 auto; width: 112px; height: 100%;
+    grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: 76px; align-content: center; gap: var(--nx-space-xs);
+    padding: 0 0 0 env(safe-area-inset-left); border-top: 0; border-right: 1px solid var(--nx-color-semantic-border);
+  }
+  .shell > .nx-tabbar .nx-tabbar__item { margin: 0 var(--nx-space-sm); border-radius: var(--nx-radius-md); font-size: 12px; }
+  .shell > .nx-tabbar .nx-tabbar__item.is-active { background: rgba(214, 181, 110, .08); }
+  .shell > .nx-tabbar .nx-tabbar__item.is-active::before { top: 50%; left: calc(-1 * var(--nx-space-sm)); width: 3px; height: 32px; transform: translateY(-50%); }
+  .shell__content > * { max-width: 1280px; margin-inline: auto; }
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .nx-sheet { margin: auto; max-width: 640px; }
+}

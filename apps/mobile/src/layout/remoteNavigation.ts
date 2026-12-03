@@ -43,7 +43,7 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
     if (moved) { e.preventDefault(); return; }
     if (nothing && remoteLikely()) {
       target = visibleFocusables(main)[0];
-    } else if (inTabbar && e.key === 'ArrowUp') {
+    } else if (inTabbar && e.key === (isRail(active!.closest<HTMLElement>(tabbarSelector)!) ? 'ArrowRight' : 'ArrowUp')) {
       target = last && last.isConnected && main.contains(last) ? last : visibleFocusables(main).at(-1);
     }
     if (!target) return;
@@ -57,6 +57,11 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
     main.removeEventListener('focusin', onFocusIn);
     document.removeEventListener('keydown', onKeyDown);
   };
+}
+
+/** True when the tab bar is laid out as a vertical rail (large screens): the content is to its right. */
+function isRail(tabbar: HTMLElement): boolean {
+  return getComputedStyle(tabbar).gridAutoFlow.startsWith('row');
 }
 
 /** Collections navigated item by item: the virtualised channel list and the poster grid. */
