@@ -58,4 +58,39 @@ describe('remote navigation', () => {
     key('Enter');
     expect(document.activeElement?.id).toBe('p0');
   });
+
+  it('Down from the TV top navigation enters the screen', () => {
+    document.body.insertAdjacentHTML('afterbegin', '<header class="nx-tv-topbar"><a href="#/live" id="top">Live TV</a></header>');
+    place(document.getElementById('top')!, 0, -60, 100, 40);
+    document.getElementById('top')!.focus();
+    key('ArrowDown');
+    expect(document.activeElement?.id).toBe('search');
+  });
+
+  it('a text field never traps the remote: Up/Down leave it, Left/Right only at the caret ends', () => {
+    const sticky = document.querySelector('.sticky-top')!;
+    sticky.innerHTML = '<input id="q" type="search" value="abc"><button id="guide">Guide</button>';
+    place(document.getElementById('q')!, 0, 10, 200, 40);
+    place(document.getElementById('guide')!, 210, 10, 90, 40);
+    const q = document.getElementById('q') as HTMLInputElement;
+    q.focus(); q.setSelectionRange(1, 1);
+    key('ArrowRight'); expect(document.activeElement).toBe(q); // caret moves inside the text
+    key('ArrowLeft'); expect(document.activeElement).toBe(q);
+    q.setSelectionRange(3, 3);
+    key('ArrowRight'); expect(document.activeElement?.id).toBe('guide');
+    q.focus();
+    key('ArrowDown'); expect(document.activeElement?.id).toBe('p0'); // nearest below, not the far tab bar
+    q.focus();
+    key('ArrowUp'); expect(document.activeElement).toBe(q); // nothing above: stays (default handling)
+  });
+
+  it('leaving a text field inside a dialog stays inside the dialog', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog" id="d"><input id="pin" type="password"><button id="ok">OK</button></div>');
+    place(document.getElementById('pin')!, 0, 200, 100, 40);
+    place(document.getElementById('ok')!, 0, 260, 100, 40);
+    document.getElementById('pin')!.focus();
+    key('ArrowDown'); expect(document.activeElement?.id).toBe('ok');
+    document.getElementById('pin')!.focus();
+    key('ArrowUp'); expect(document.activeElement?.id).toBe('pin'); // the screen behind the dialog is not a target
+  });
 });

@@ -7,7 +7,7 @@ export function SearchField({ onClear, ...rest }: InputHTMLAttributes<HTMLInputE
   return (
     <label className="nx-search">
       <Icon name="search" size={20} />
-      <input type="search" autoComplete="off" spellCheck={false} {...rest} />
+      <input type="search" autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" {...rest} />
       {rest.value && onClear && (
         <button type="button" className="nx-search__clear" aria-label={strings.clearSearch} onClick={onClear}><Icon name="close" size={16} /></button>
       )}

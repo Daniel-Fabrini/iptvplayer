@@ -148,7 +148,8 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
         <AppBar title={<h1 className="nx-title1">{title}</h1>} trailing={all.some(isDemoMedia) ? <DemoBadge /> : undefined} />
         <div className="pad vod-toolbar">
           <SearchField placeholder={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')} aria-label={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')}
-            value={input} onChange={(e) => setInput(e.target.value)} onClear={() => { setInput(''); setQuery(''); }} />
+            value={input} onChange={(e) => setInput(e.target.value)} onClear={() => { setInput(''); setQuery(''); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') setQuery(input); }} />
           <label className="vod-sort">
             <span className="vod-sort__label">{t('vod.sort')}</span>
             <select value={effectiveSort} onChange={(e) => setSort(e.target.value as SortKey)}>

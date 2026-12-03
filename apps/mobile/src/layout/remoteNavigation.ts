@@ -8,6 +8,11 @@
  *  3. Inside a channel list or a poster grid, arrows move item by item (row by row, column by column)
  *     and keep the item clear of the sticky header. Otherwise items under the header are skipped,
  *     and on a 960×540 TV screen no poster fits fully below the Cinema header at all.
+ *  4. TV top navigation → Down: like the tab bar, focus goes into the screen (it is outside `main`).
+ *  5. Text fields never trap the remote: Up / Down always leave the field, and Left / Right leave it
+ *     once the caret is at the start / end, to the nearest control in that direction (inside an open
+ *     dialog, only its controls). Typing itself (OK opens the keyboard, Enter / Next from the keyboard)
+ *     is left to the system.
  */
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -24,7 +29,7 @@ function visibleFocusables(main: HTMLElement): HTMLElement[] {
 /** Android shell or a device with no pointer (TV): arrows are for focus, not page scrolling. */
 const remoteLikely = () => !!window.NexusAndroid || (typeof matchMedia === 'function' && matchMedia('(pointer: none)').matches);
 
-export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx-tabbar'): () => void {
+export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx-tabbar', topbarSelector = '.nx-tv-topbar'): () => void {
   let last: HTMLElement | null = null;
 
   const onFocusIn = (e: FocusEvent) => {
@@ -43,6 +48,11 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
     if (moved) { e.preventDefault(); return; }
     if (nothing && remoteLikely()) {
       target = visibleFocusables(main)[0];
+    } else if (active?.closest(topbarSelector) && e.key === 'ArrowDown') {
+      const visible = visibleFocusables(main);
+      target = last && visible.includes(last) ? last : visible[0];
+    } else if (active && leavesTextField(active, e.key)) {
+      target = nearestInDirection(active, e.key);
     } else if (inTabbar && e.key === (isRail(active!.closest<HTMLElement>(tabbarSelector)!) ? 'ArrowRight' : 'ArrowUp')) {
       target = last && last.isConnected && main.contains(last) ? last : visibleFocusables(main).at(-1);
     }
@@ -104,4 +114,40 @@ export function revealRow(main: HTMLElement, row: HTMLElement): void {
   const r = row.getBoundingClientRect();
   if (r.top < top || r.height > box.bottom - top) main.scrollTop -= top - r.top;
   else if (r.bottom > box.bottom) main.scrollTop += r.bottom - box.bottom;
+}
+
+const TEXT_TYPES = new Set(['text', 'search', 'url', 'email', 'password', 'number', 'tel']);
+
+/** Up/Down always leave a one-line text field; Left/Right only with the caret at that end. */
+function leavesTextField(el: HTMLElement, key: string): boolean {
+  if (!(el instanceof HTMLInputElement) || !TEXT_TYPES.has(el.type)) return false;
+  if (key === 'ArrowUp' || key === 'ArrowDown') return true;
+  let start: number | null = null;
+  let end: number | null = null;
+  try { start = el.selectionStart; end = el.selectionEnd; } catch { /* types without a caret API */ }
+  if (start === null || end === null) return true;
+  return key === 'ArrowLeft' ? start === 0 && end === 0 : start === el.value.length && end === el.value.length;
+}
+
+/** The closest visible control in the arrow's direction (gap along the axis + twice the sideways offset). */
+function nearestInDirection(from: HTMLElement, key: string): HTMLElement | undefined {
+  const scope: ParentNode = from.closest('[role="dialog"], [aria-modal="true"]') ?? document;
+  const a = from.getBoundingClientRect();
+  let best: HTMLElement | undefined;
+  let bestScore = Infinity;
+  for (const el of scope.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    if (el === from || from.contains(el) || el.contains(from)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const xGap = Math.max(0, r.left - a.right, a.left - r.right);
+    const yGap = Math.max(0, r.top - a.bottom, a.top - r.bottom);
+    let score: number;
+    if (key === 'ArrowDown' && r.top >= a.bottom - 1) score = r.top - a.bottom + 2 * xGap;
+    else if (key === 'ArrowUp' && r.bottom <= a.top + 1) score = a.top - r.bottom + 2 * xGap;
+    else if (key === 'ArrowRight' && r.left >= a.right - 1 && yGap === 0) score = r.left - a.right;
+    else if (key === 'ArrowLeft' && r.right <= a.left + 1 && yGap === 0) score = a.left - r.right;
+    else continue;
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  return best;
 }
