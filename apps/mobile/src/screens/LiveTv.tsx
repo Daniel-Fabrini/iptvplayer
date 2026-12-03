@@ -36,6 +36,7 @@ export function LiveTv() {
   const [language, setLanguage] = useState(ANY);
   const [hideDuplicates, setHideDuplicates] = useState(() => { try { return localStorage.getItem(DEDUPE_KEY) === '1'; } catch { return false; } });
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
+  const [guideChannel, setGuideChannel] = useState<LiveChannel | null>(null);
   const [showAdult, setShowAdult] = useState(() => localStorage.getItem(ADULT_KEY) === '1');
 
   const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
@@ -147,21 +148,45 @@ export function LiveTv() {
         <VirtualList label="Channels" items={visible} rowHeight={ROW_HEIGHT} getKey={(c) => c.key}
           render={(c) => {
             const nn = epg.data?.nowNext(c.epgId, now);
-            return <ChannelRow
-              number={c.number} name={c.name} logo={c.logo}
-              nowTitle={nn?.now?.title ?? (epg.status === 'loading' ? 'Loading guide…' : undefined)}
-              timeRange={nn?.now ? `${formatTimeOfDay(nn.now.start)}–${formatTimeOfDay(nn.now.stop)}` : undefined}
-              progress={nn?.now ? nn.progress : undefined}
-              nextTitle={nn?.next ? `${formatTimeOfDay(nn.next.start)} ${nn.next.title}` : undefined}
-              favorite={lib.favoriteChannels.includes(c.key)} active={lib.recentChannels[0] === c.key}
-              unavailable={health.isUnavailable(c.key, healthState, now)}
-              tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? 'Demo' : undefined}
-              onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
-              onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
-            />;
+            return (
+              <div className="live-channel-with-guide">
+                <ChannelRow
+                  number={c.number} name={c.name} logo={c.logo}
+                  nowTitle={nn?.now?.title ?? (epg.status === 'loading' ? 'Loading guide…' : undefined)}
+                  timeRange={nn?.now ? `${formatTimeOfDay(nn.now.start)}–${formatTimeOfDay(nn.now.stop)}` : undefined}
+                  progress={nn?.now ? nn.progress : undefined}
+                  nextTitle={nn?.next ? `${formatTimeOfDay(nn.next.start)} ${nn.next.title}` : undefined}
+                  favorite={lib.favoriteChannels.includes(c.key)} active={lib.recentChannels[0] === c.key}
+                  unavailable={health.isUnavailable(c.key, healthState, now)}
+                  tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? 'Demo' : undefined}
+                  onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
+                  onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
+                />
+                {c.epgId && <Button size="sm" variant="ghost" onClick={() => setGuideChannel(c)}>Guide</Button>}
+              </div>
+            );
           }}
         />
       )}
+      <Sheet open={!!guideChannel} title={guideChannel ? `Guide · ${guideChannel.name}` : 'Programme guide'} onClose={() => setGuideChannel(null)}>
+        {guideChannel && (
+          <div className="live-guide">
+            {!epg.data ? (
+              <StateView kind="empty" title="Guide unavailable" message="No programme data is available for this channel yet." />
+            ) : (() => {
+              const programmes = epg.data.range(guideChannel.epgId, now, now + 6 * 60 * 60 * 1000);
+              return programmes.length ? programmes.map((p) => (
+                <article className="live-guide__programme" key={`${p.channelId}-${p.start}`}>
+                  <div className="live-guide__time">{formatTimeOfDay(p.start)} – {formatTimeOfDay(p.stop)}</div>
+                  <div className="live-guide__title">{p.title}</div>
+                  {p.description && <p className="live-guide__description">{p.description}</p>}
+                  {p.category && <span className="live-guide__category">{p.category}</span>}
+                </article>
+              )) : <StateView kind="empty" title="No upcoming programmes" message="The guide has no listings for the next six hours." />;
+            })()}
+          </div>
+        )}
+      </Sheet>
       <Sheet open={sheet === 'groups'} title="Provider groups" onClose={() => setSheet(null)}>
         <OptionList label="Provider groups" value={filter.kind === 'group' ? filter.value : ''}
           options={groups.map((g) => ({ value: g.value, label: g.value, detail: String(g.count) }))}
