@@ -6,11 +6,13 @@ import { _resetSecretBox } from '../storage/secretBox';
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { library } from '../state/library';
+import { health } from '../state/health';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   library.reload();
+  health.reload();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();
