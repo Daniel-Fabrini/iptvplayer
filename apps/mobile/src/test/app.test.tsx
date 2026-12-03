@@ -156,7 +156,7 @@ describe('Live TV', () => {
     const user = userEvent.setup();
     renderApp('/live');
     await user.click(await screen.findByRole('button', { name: 'Add Meridian 24 to favorites' }));
-    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await user.click(within(document.querySelector('.live-category-rail')!).getByRole('button', { name: 'Favorites' }));
     const list = screen.getByRole('list', { name: 'Channels' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     expect(within(list).getByText('Meridian 24')).toBeInTheDocument();
@@ -169,7 +169,7 @@ describe('Live TV', () => {
     await user.type(await screen.findByRole('searchbox', { name: 'Search channels' }), 'zzzz');
     expect(screen.getByText('No matches')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
-    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await user.click(within(document.querySelector('.live-category-rail')!).getByRole('button', { name: 'Favorites' }));
     expect(screen.getByText('No favourites yet')).toBeInTheDocument();
   });
 
