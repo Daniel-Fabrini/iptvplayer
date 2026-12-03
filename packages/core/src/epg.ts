@@ -8,10 +8,12 @@ const TZ_NAMES: Record<string, number> = {
 
 /**
  * Parses an XMLTV timestamp such as "20261202193000 +0100" into epoch ms.
- * Accepts numeric offsets, "Z" and common zone names ("BST"); no zone means UTC.
+ * Accepts numeric offsets ("+0100", and the non-standard "+01:00" / "+01"), "Z" and common zone
+ * names ("BST"); no zone means UTC. Daylight saving is carried by the offset of each timestamp, so a
+ * guide that switches from +0000 to +0100 at a DST change is parsed correctly.
  */
 export function parseXmltvTime(value: string): number {
-  const m = value.trim().match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4}|Z|[A-Za-z]{2,5})?$/);
+  const m = value.trim().match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{2}:?\d{2}|[+-]\d{2}|Z|[A-Za-z]{2,5})?$/);
   if (!m) return Number.NaN;
   const [, y, mo, d, h, mi, s = '00', tz] = m;
   let ms = Date.UTC(+y!, +mo! - 1, +d!, +h!, +mi!, +s);
@@ -21,7 +23,8 @@ export function parseXmltvTime(value: string): number {
     ms -= offset * 60_000;
   } else if (tz && tz !== 'Z') {
     const sign = tz[0] === '-' ? -1 : 1;
-    const offset = sign * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(3, 5)));
+    const digits = tz.slice(1).replace(':', '');
+    const offset = sign * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2, 4) || '0'));
     ms -= offset * 60_000;
   }
   return ms;
@@ -51,53 +54,104 @@ export interface XmltvParseOptions {
   channels?: ReadonlySet<string>;
 }
 
-/**
- * Dependency-free XMLTV <programme> parser. Windowing options keep memory bounded for
- * multi-day guides. Large guides should be parsed off the main thread (Web Worker / background dispatcher).
- */
-export function parseXmltv(xml: string, opts: XmltvParseOptions = {}): Programme[] {
-  const out: Programme[] = [];
+/** Incremental XMLTV programme collector (shared by the sync and the chunked async parser). */
+class ProgrammeCollector {
+  readonly out: Programme[] = [];
   /** `stop` is optional in XMLTV: such programmes end when the channel's next programme starts. */
-  const openEnded = new Map<string, Programme[]>();
-  const starts = new Map<string, number[]>();
-  const re = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
-  for (const m of xml.matchAll(re)) {
-    const attrs = m[1]!, body = m[2]!;
+  private readonly openEnded = new Map<string, Programme[]>();
+  private readonly starts = new Map<string, number[]>();
+
+  constructor(private readonly opts: XmltvParseOptions) {}
+
+  add(attrs: string, body: string): void {
+    const opts = this.opts;
     const rawChannel = attr(attrs, 'channel');
-    if (!rawChannel) continue;
+    if (!rawChannel) return;
     const channelId = decode(rawChannel);
-    if (opts.channels && !opts.channels.has(channelId)) continue;
+    if (opts.channels && !opts.channels.has(channelId)) return;
     const start = parseXmltvTime(attr(attrs, 'start') ?? '');
-    if (Number.isNaN(start)) continue;
+    if (Number.isNaN(start)) return;
     // Every start (even of a programme we skip) can mark the end of an open-ended predecessor.
-    let list = starts.get(channelId);
-    if (!list) starts.set(channelId, (list = []));
+    let list = this.starts.get(channelId);
+    if (!list) this.starts.set(channelId, (list = []));
     list.push(start);
     const rawStop = attr(attrs, 'stop');
     const stop = rawStop === undefined ? Number.NaN : parseXmltvTime(rawStop);
-    if (rawStop !== undefined && (Number.isNaN(stop) || stop <= start)) continue; // invalid or zero-length
+    if (rawStop !== undefined && (Number.isNaN(stop) || stop <= start)) return; // invalid or zero-length
     const title = tag(body, 'title');
-    if (!title) continue;
+    if (!title) return;
     const p: Programme = { channelId, title, description: tag(body, 'desc'), category: tag(body, 'category'), start, stop };
+    const subtitle = tag(body, 'sub-title');
+    if (subtitle) p.subtitle = subtitle;
+    const episode = episodeLabel(body);
+    if (episode) p.episode = episode;
     if (Number.isNaN(stop)) {
-      let pending = openEnded.get(channelId);
-      if (!pending) openEnded.set(channelId, (pending = []));
+      let pending = this.openEnded.get(channelId);
+      if (!pending) this.openEnded.set(channelId, (pending = []));
       pending.push(p);
-    } else if (inWindow(p, opts)) out.push(p);
+    } else if (inWindow(p, opts)) this.out.push(p);
   }
-  for (const [channelId, pending] of openEnded) {
-    const sorted = [...new Set(starts.get(channelId))].sort((a, b) => a - b);
-    for (const p of pending) {
-      // First start strictly after this one (binary search).
-      let lo = 0, hi = sorted.length;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid]! <= p.start) lo = mid + 1; else hi = mid; }
-      const next = sorted[lo];
-      if (next === undefined) continue; // last programme of the channel with no stop: unknown end, skipped
-      p.stop = next;
-      if (inWindow(p, opts)) out.push(p);
+
+  finish(): Programme[] {
+    for (const [channelId, pending] of this.openEnded) {
+      const sorted = [...new Set(this.starts.get(channelId))].sort((a, b) => a - b);
+      for (const p of pending) {
+        // First start strictly after this one (binary search).
+        let lo = 0, hi = sorted.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid]! <= p.start) lo = mid + 1; else hi = mid; }
+        const next = sorted[lo];
+        if (next === undefined) continue; // last programme of the channel with no stop: unknown end, skipped
+        p.stop = next;
+        if (inWindow(p, this.opts)) this.out.push(p);
+      }
+    }
+    this.openEnded.clear();
+    return this.out;
+  }
+}
+
+const PROGRAMME_RE = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
+
+/** "S1 E2" from `<episode-num system="onscreen">` or `xmltv_ns` ("0.1." → S1 E2). */
+function episodeLabel(body: string): string | undefined {
+  const onscreen = body.match(/<episode-num\b[^>]*system="onscreen"[^>]*>([\s\S]*?)<\/episode-num>/)?.[1];
+  if (onscreen) return decode(onscreen).slice(0, 40) || undefined;
+  const ns = body.match(/<episode-num\b[^>]*system="xmltv_ns"[^>]*>([\s\S]*?)<\/episode-num>/)?.[1];
+  if (!ns) return undefined;
+  const [season, episode] = ns.split('.').map((x) => Number.parseInt(x.split('/')[0]!.trim(), 10));
+  const parts = [Number.isFinite(season) ? `S${season! + 1}` : '', Number.isFinite(episode) ? `E${episode! + 1}` : ''].filter(Boolean);
+  return parts.length ? parts.join(' ') : undefined;
+}
+
+/**
+ * Dependency-free XMLTV <programme> parser. Windowing options keep memory bounded for
+ * multi-day guides. Large guides should be parsed off the main thread (Web Worker), or with
+ * parseXmltvChunked, which yields to the event loop.
+ */
+export function parseXmltv(xml: string, opts: XmltvParseOptions = {}): Programme[] {
+  const c = new ProgrammeCollector(opts);
+  for (const m of xml.matchAll(PROGRAMME_RE)) c.add(m[1]!, m[2]!);
+  return c.finish();
+}
+
+/**
+ * Same result as parseXmltv, but awaits `yieldFn` every `chunk` programmes so a main-thread
+ * fallback never freezes the UI for long. Aborting `signal` stops the parse with an AbortError.
+ */
+export async function parseXmltvChunked(
+  xml: string, opts: XmltvParseOptions = {},
+  { chunk = 2000, yieldFn = () => new Promise<void>((r) => setTimeout(r, 0)), signal }: { chunk?: number; yieldFn?: () => Promise<void>; signal?: AbortSignal } = {},
+): Promise<Programme[]> {
+  const c = new ProgrammeCollector(opts);
+  let n = 0;
+  for (const m of xml.matchAll(PROGRAMME_RE)) {
+    c.add(m[1]!, m[2]!);
+    if (++n % chunk === 0) {
+      await yieldFn();
+      if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
     }
   }
-  return out;
+  return c.finish();
 }
 
 const inWindow = (p: Programme, { from, to }: XmltvParseOptions) => (from === undefined || p.stop > from) && (to === undefined || p.start < to);
@@ -126,7 +180,7 @@ export function isXmltv(text: string): boolean {
   return /<tv[\s>]/.test(text.slice(0, 4096));
 }
 
-const QUALITY_TAGS = /\b(?:fhd|uhd|hd|sd|hq|lq|4k|8k|hevc|h\.?265|h\.?264|1080p?|720p?|50fps|60fps|backup|alt|raw|vip)\b/g;
+const QUALITY_TAGS = /\b(?:fhd|uhd|hd|sd|hq|lq|4k|8k|hevc|h\.?265|h\.?264|2160p?|1080[pi]?|720p?|576[pi]?|50fps|60fps|backup|alt|raw|vip|multi(?:audio)?)\b/g;
 
 /**
  * Normalises a channel name for EPG matching:
@@ -136,34 +190,55 @@ export function normalizeChannelName(name: string): string {
   return name
     .normalize('NFKD').replace(/[̀-ͯ]/g, '')
     .toLowerCase()
-    .replace(/^\s*[[(|]?\s*[a-z]{2,3}\s*[\])|:]\s*/, '') // "PT:", "[UK]", "|FR|"
-    .replace(/\(([a-z]{2})\)\s*$/, '')                   // "(FR)" suffix
+    .replace(/^\s*[[(|]?\s*[a-z]{2,3}\s*(?:[\])|:▎•]|\s[-–])\s*/, '') // "PT:", "[UK]", "|FR|", "PT - "
+    .replace(/[([]([a-z]{2,3})[)\]]\s*$/, '')            // "(FR)" / "[PT]" suffix
     .replace(/\+/g, 'plus').replace(/&/g, 'and')
     .replace(QUALITY_TAGS, '')
     .replace(/[^a-z0-9]/g, '');
 }
 
+/** Guide channel id without its country/domain suffix: "RTP1.pt" → "rtp1", "bbc.one.uk" → "bbcone". */
+export function guideIdAlias(id: string): string {
+  return normalizeChannelName(id.replace(/@.*$/, '').replace(/\.[a-z]{2,3}$/i, ''));
+}
+
+export interface EpgMatchCandidate {
+  epgId?: string;
+  name: string;
+  /** Other names for the same channel (e.g. M3U `tvg-name`). */
+  aliases?: readonly string[];
+}
+
 /**
- * Builds a resolver that maps a playlist channel to an XMLTV channel id:
- * exact tvg-id first (case-insensitive), then normalised display name.
+ * Builds a resolver that maps a playlist channel to an XMLTV channel id, in order:
+ * 1. exact tvg-id (case-insensitive);
+ * 2. normalised name or alias against every guide display-name (country prefixes like "PT:",
+ *    quality suffixes "HD/FHD/4K", punctuation, case and accents are ignored);
+ * 3. guide ids without their domain ("RTP1.pt" ≈ "RTP 1").
  */
-export function createEpgMatcher(channels: readonly XmltvChannel[]): (c: { epgId?: string; name: string }) => string | undefined {
+export function createEpgMatcher(channels: readonly XmltvChannel[]): (c: EpgMatchCandidate) => string | undefined {
   const byId = new Map<string, string>();
   const byName = new Map<string, string>();
+  const byIdAlias = new Map<string, string>();
   for (const c of channels) {
     byId.set(c.id.toLowerCase(), c.id);
     for (const n of c.names) {
       const key = normalizeChannelName(n);
       if (key && !byName.has(key)) byName.set(key, c.id);
     }
+    const alias = guideIdAlias(c.id);
+    if (alias && !byIdAlias.has(alias)) byIdAlias.set(alias, c.id);
   }
-  return ({ epgId, name }) => {
+  return ({ epgId, name, aliases = [] }) => {
     if (epgId) {
       const hit = byId.get(epgId.toLowerCase());
       if (hit) return hit;
     }
-    const key = normalizeChannelName(name);
-    return (key && byName.get(key)) || undefined;
+    const keys = [name, ...aliases].map(normalizeChannelName).filter(Boolean);
+    for (const k of keys) { const hit = byName.get(k); if (hit) return hit; }
+    if (epgId) { const hit = byIdAlias.get(guideIdAlias(epgId)); if (hit) return hit; }
+    for (const k of keys) { const hit = byIdAlias.get(k); if (hit) return hit; }
+    return undefined;
   };
 }
 
@@ -257,4 +332,56 @@ export class EpgIndex {
   toArray(): Programme[] {
     return [...this.byChannel.values()].flat();
   }
+
+  /** The programme airing on `channelId` at `at` (details: title, description, category, subtitle, episode). */
+  programmeAt(channelId: string | undefined, at: number): Programme | undefined {
+    const list = channelId ? this.byChannel.get(channelId) : undefined;
+    if (!list) return undefined;
+    const i = this.floor(list, at);
+    return i >= 0 && at < list[i]!.stop ? list[i] : undefined;
+  }
+
+  /** Guide channel ids present in the index. */
+  channelIds(): string[] {
+    return [...this.byChannel.keys()];
+  }
+
+  /**
+   * Programme search: title (or subtitle) contains `query`, ignoring case and accents.
+   * `when`: 'now' (on air at `now`), 'upcoming' (starts after `now`), 'all' (default: not yet ended).
+   * Restrict to `channelIds` (e.g. the visible channels' epgIds). Sorted by start time, then title.
+   */
+  search(query: string, { now = Date.now(), when = 'all', channelIds, limit = 100 }: ProgrammeSearchOptions = {}): Programme[] {
+    const q = foldText(query);
+    if (!q) return [];
+    const out: Programme[] = [];
+    const ids = channelIds ? [...new Set(channelIds)].filter(Boolean) : [...this.byChannel.keys()];
+    for (const id of ids) {
+      const list = this.byChannel.get(id);
+      if (!list) continue;
+      for (const p of list) {
+        if (p.stop <= now) continue;
+        if (when === 'now' && p.start > now) break;
+        if (when === 'upcoming' && p.start <= now) continue;
+        if (foldText(p.title).includes(q) || (p.subtitle && foldText(p.subtitle).includes(q))) out.push(p);
+      }
+    }
+    return out.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title)).slice(0, limit);
+  }
+}
+
+export interface ProgrammeSearchOptions {
+  now?: number;
+  when?: 'now' | 'upcoming' | 'all';
+  channelIds?: readonly string[];
+  limit?: number;
+}
+
+const foldText = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Shifts programme times by `minutes` (per-source manual correction for providers with wrong times). */
+export function shiftProgrammes(programmes: readonly Programme[], minutes: number): Programme[] {
+  if (!minutes) return programmes as Programme[];
+  const d = minutes * 60_000;
+  return programmes.map((p) => ({ ...p, start: p.start + d, stop: p.stop + d }));
 }

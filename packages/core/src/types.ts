@@ -55,6 +55,10 @@ export interface Programme {
   title: string;
   description?: string;
   category?: string;
+  /** XMLTV <sub-title> (episode title). */
+  subtitle?: string;
+  /** Episode label, e.g. "S2 E5" (from episode-num onscreen / xmltv_ns). */
+  episode?: string;
   start: number; // epoch ms
   stop: number;  // epoch ms
 }
