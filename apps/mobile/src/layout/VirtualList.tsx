@@ -51,9 +51,9 @@ export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 
   const end = Math.min(items.length, win.end);
   const start = Math.min(win.start, end);
   return (
-    <div ref={ref} role="list" aria-label={label} aria-rowcount={items.length} className="vlist" style={{ height: items.length * rowHeight }}>
+    <div ref={ref} role="list" aria-label={label} className="vlist" style={{ height: items.length * rowHeight }}>
       {items.slice(start, end).map((item, i) => (
-        <div role="listitem" key={getKey(item)} className="vlist__row" style={{ transform: `translateY(${(start + i) * rowHeight}px)`, height: rowHeight }}>
+        <div role="listitem" aria-setsize={items.length} aria-posinset={start + i + 1} key={getKey(item)} className="vlist__row" style={{ transform: `translateY(${(start + i) * rowHeight}px)`, height: rowHeight }}>
           {render(item, start + i)}
         </div>
       ))}

@@ -136,7 +136,7 @@ function Detail({ item }: { item: MediaItem }) {
                     <span className="episode__text">
                       <span className="episode__title">{e.title}</span>
                       <span className="nx-muted">{formatDuration(e.durationSec)}</span>
-                      {p && <ProgressBar value={p.position / p.duration} />}
+                      {p && <ProgressBar value={p.duration > 0 ? p.position / p.duration : 0} label="Watched" />}
                     </span>
                     <Icon name="play" size={18} />
                   </button>

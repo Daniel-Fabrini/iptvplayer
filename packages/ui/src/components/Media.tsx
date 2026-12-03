@@ -63,7 +63,7 @@ export function PosterCard({ id, title, meta, progress, shape = 'poster', badge,
       <span className="nx-card__media">
         <Artwork seed={id} title={title} shape={shape} image={image} />
         {badge && <span className="nx-card__badge">{badge}</span>}
-        {progress !== undefined && progress > 0 && <ProgressBar value={progress} className="nx-card__progress" />}
+        {progress !== undefined && progress > 0 && <ProgressBar value={progress} label="Watched" className="nx-card__progress" />}
       </span>
       <span className="nx-card__title">{title}</span>
       {meta && <span className="nx-card__meta">{meta}</span>}
@@ -107,7 +107,7 @@ export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange,
         <span className="nx-channel__text">
           <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
           {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
-          {progress !== undefined && <ProgressBar value={progress} className="nx-channel__progress" />}
+          {progress !== undefined && <ProgressBar value={progress} label="Programme progress" className="nx-channel__progress" />}
           {nextTitle && <span className="nx-channel__next">Next: {nextTitle}</span>}
         </span>
       </button>

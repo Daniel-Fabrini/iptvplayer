@@ -15,7 +15,7 @@ export function Skeleton({ width, height, radius, className = '' }: { width?: nu
 export function ProgressBar({ value, label, className = '' }: { value: number; label?: string; className?: string }) {
   const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
   return (
-    <span className={`nx-progress ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label}>
+    <span className={`nx-progress ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label ?? 'Progress'}>
       <span className="nx-progress__fill" style={{ width: `${pct}%` }} />
     </span>
   );
