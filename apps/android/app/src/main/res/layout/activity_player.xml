@@ -27,6 +27,11 @@
             android:ellipsize="end" android:maxLines="1" android:paddingHorizontal="8dp"
             android:textColor="@color/ivory" android:textSize="17sp" android:textStyle="bold" />
         <Button
+            android:id="@+id/channels"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/player_channels" android:textAllCaps="false" android:textColor="@color/champagne" />
+        <Button
             android:id="@+id/quality"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
