@@ -2,6 +2,8 @@ package app.nexus.player
 
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
@@ -20,6 +22,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -28,6 +31,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -55,11 +59,18 @@ class PlayerActivity : AppCompatActivity() {
     private var offline = false
     private var resizeIndex = 0
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    /** Where to resume after the activity was stopped (background, lock screen) or recreated. */
+    private var savedIndex: Int? = null
+    private var savedPositionMs: Long = C.TIME_UNSET
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val raw = intent.getStringExtra(EXTRA_REQUEST)
         request = runCatching { PlayRequest.parse(raw ?: "") }.getOrElse { finish(); return }
+        savedInstanceState?.let {
+            savedIndex = it.getInt(STATE_INDEX, request.index)
+            savedPositionMs = it.getLong(STATE_POSITION, C.TIME_UNSET)
+        }
         setContentView(R.layout.activity_player)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enterImmersive()
@@ -74,7 +85,7 @@ class PlayerActivity : AppCompatActivity() {
         findViewById<Button>(R.id.quality).setOnClickListener { showQualityDialog() }
         aspectButton.setOnClickListener { cycleAspect() }
         findViewById<Button>(R.id.retry).setOnClickListener { retry.reset(); reconnect() }
-        findViewById<Button>(R.id.next).setOnClickListener { player?.seekToNextMediaItem() }
+        findViewById<Button>(R.id.next).setOnClickListener { zap(+1) }
         findViewById<Button>(R.id.next).visibility = if (request.items.size > 1) View.VISIBLE else View.GONE
     }
 
@@ -87,7 +98,36 @@ class PlayerActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         unregisterNetwork()
-        if (!isInPictureInPictureMode) releasePlayer()
+        if (!isInPictureInPictureMode) { rememberPosition(); releasePlayer() }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        rememberPosition()
+        savedIndex?.let { outState.putInt(STATE_INDEX, it) }
+        outState.putLong(STATE_POSITION, savedPositionMs)
+    }
+
+    private fun rememberPosition() {
+        val p = player ?: return
+        savedIndex = p.currentMediaItemIndex
+        // Live streams always resume at the live edge; VOD resumes where it stopped.
+        savedPositionMs = if (request.live) C.TIME_UNSET else p.currentPosition
+    }
+
+    /** A new play request while this activity is alive (e.g. from picture-in-picture). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val next = runCatching { PlayRequest.parse(intent.getStringExtra(EXTRA_REQUEST) ?: "") }.getOrNull() ?: return
+        setIntent(intent)
+        request = next
+        savedIndex = null
+        savedPositionMs = C.TIME_UNSET
+        retry.reset()
+        hideMessage()
+        releasePlayer()
+        initPlayer()
+        findViewById<View>(R.id.next).visibility = if (request.items.size > 1) View.VISIBLE else View.GONE
     }
 
     private fun initPlayer() {
@@ -106,9 +146,18 @@ class PlayerActivity : AppCompatActivity() {
         val exo = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
             .setLoadControl(loadControl)
+            // Pause for calls / other apps, and when headphones are unplugged.
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         exo.addListener(listener)
-        exo.setMediaItems(request.items.map(::toMediaItem), request.index, request.startAtSec?.let { (it * 1000).toLong() } ?: C.TIME_UNSET)
+        val index = resumeIndex(savedIndex, request.index, request.items.size)
+        val startMs = when {
+            savedIndex != null -> savedPositionMs
+            else -> request.startAtSec?.let { (it * 1000).toLong() } ?: C.TIME_UNSET
+        }
+        exo.setMediaItems(request.items.map(::toMediaItem), index, startMs)
         exo.repeatMode = if (request.live) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         exo.playWhenReady = true
         exo.prepare()
@@ -133,6 +182,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            main.removeCallbacksAndMessages(null) // a reconnect scheduled for the previous channel must not fire
             retry.reset()
             hideMessage()
             updateTitle()
@@ -152,6 +202,12 @@ class PlayerActivity : AppCompatActivity() {
                 error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
                 error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
             if (unsupported) { showMessage(getString(R.string.player_unsupported)); return }
+            val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            when (classifyHttpStatus(status)) {
+                FailureKind.ACCESS_DENIED -> { showMessage(getString(R.string.player_access_denied)); return }
+                FailureKind.NOT_FOUND -> { showMessage(getString(R.string.player_not_found)); return }
+                else -> Unit
+            }
             val delay = retry.next()
             if (delay == null) { showMessage(getString(R.string.player_unavailable)); return }
             showMessage(getString(R.string.player_retrying, retry.attempts, retry.max), buttons = false)
@@ -199,12 +255,43 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val p = player ?: return super.onKeyDown(keyCode, event)
+        if (player == null) return super.onKeyDown(keyCode, event)
         return when (keyCode) {
-            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { p.seekToNextMediaItem(); true }
-            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { p.seekToPreviousMediaItem(); true }
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { zap(+1); true }
+            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { zap(-1); true }
+            // Android TV: with the controls hidden, D-pad up/down changes channel (live only).
+            KeyEvent.KEYCODE_DPAD_UP -> if (zapAllowed()) { zap(+1); true } else super.onKeyDown(keyCode, event)
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (zapAllowed()) { zap(-1); true } else super.onKeyDown(keyCode, event)
             else -> super.onKeyDown(keyCode, event)
         }
+    }
+
+    /** Changes channel (wrapping) and restarts playback even if the player stopped on an error. */
+    private fun zap(delta: Int) {
+        val p = player ?: return
+        val n = p.mediaItemCount
+        if (n < 2) return
+        p.seekToDefaultPosition(((p.currentMediaItemIndex + delta) % n + n) % n)
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        p.play()
+    }
+
+    private fun zapAllowed() = request.live && request.items.size > 1 && !view.isControllerFullyVisible
+
+    /** PlayerView consumes D-pad keys to show its controls; zapping must be handled before it. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) && zapAllowed()) {
+            return onKeyDown(event.keyCode, event)
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        // The PiP window shows only the video.
+        view.useController = !isInPictureInPictureMode
+        findViewById<View>(R.id.top_bar).visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        if (isInPictureInPictureMode) messagePanel.visibility = View.GONE
     }
 
     override fun onUserLeaveHint() {
@@ -258,6 +345,8 @@ class PlayerActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_REQUEST = "app.nexus.player.REQUEST"
+        private const val STATE_INDEX = "index"
+        private const val STATE_POSITION = "position"
         private val RESIZE_MODES = intArrayOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM,

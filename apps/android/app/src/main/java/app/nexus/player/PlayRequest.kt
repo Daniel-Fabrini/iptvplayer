@@ -18,7 +18,7 @@ data class PlayRequest(
         fun parse(json: String): PlayRequest {
             val o = JSONObject(json)
             val arr = o.getJSONArray("items")
-            val items = (0 until arr.length()).map { i ->
+            val all = (0 until arr.length()).map { i ->
                 val it = arr.getJSONObject(i)
                 PlayItem(
                     key = it.getString("key"),
@@ -26,9 +26,12 @@ data class PlayRequest(
                     url = it.getString("url"),
                     number = if (it.has("number") && !it.isNull("number")) it.getInt("number") else null,
                 )
-            }.filter { isAllowedUrl(it.url) }
-            require(items.isNotEmpty()) { "No playable items" }
-            val index = o.optInt("index", 0).coerceIn(0, items.size - 1)
+            }
+            // The requested item itself must be playable; never fall back to a neighbour silently.
+            val current = all.getOrNull(o.optInt("index", 0)) ?: throw IllegalArgumentException("Index out of range")
+            require(isAllowedUrl(current.url)) { "Unsupported stream URL" }
+            val items = all.filter { isAllowedUrl(it.url) }
+            val index = items.indexOf(current)
             return PlayRequest(
                 live = o.optBoolean("live", true),
                 index = index,
@@ -83,3 +86,25 @@ fun resolveRedirect(current: String, location: String?): String? {
     val next = runCatching { java.net.URL(java.net.URL(current), location).toString() }.getOrNull() ?: return null
     return if (PlayRequest.isAllowedUrl(next)) next else null
 }
+
+/** What the player should do after a stream failure. */
+enum class FailureKind {
+    /** Transient (network, timeout, 5xx): retry with backoff. */
+    RETRY,
+    /** 401 / 403: credentials expired, account disabled or connection limit reached. */
+    ACCESS_DENIED,
+    /** 404 / 410: the provider no longer serves this channel. */
+    NOT_FOUND,
+    /** Container or codec this device cannot play. */
+    UNSUPPORTED,
+}
+
+/** Classifies an HTTP status from the stream (null when the failure was not an HTTP status). */
+fun classifyHttpStatus(status: Int?): FailureKind = when (status) {
+    401, 403 -> FailureKind.ACCESS_DENIED
+    404, 410 -> FailureKind.NOT_FOUND
+    else -> FailureKind.RETRY
+}
+
+/** Index to resume at after the activity comes back, clamped to the playlist. */
+fun resumeIndex(saved: Int?, fallback: Int, size: Int): Int = (saved ?: fallback).coerceIn(0, (size - 1).coerceAtLeast(0))

@@ -78,12 +78,16 @@ export function PlayerScreen() {
 
   // Android shell: playback is handed to the native Media3 player; the web player is not mounted.
   const native = nativeBridge();
+  const [nativeRefused, setNativeRefused] = useState(false);
   useEffect(() => {
     if (!native || !playable) return;
+    setNativeRefused(false);
     const list = playable.channel ? channels : [];
     const items = list.length ? list.map((c) => ({ key: c.key, title: c.name, url: c.url, number: c.number })) : [{ key: playable.id, title: playable.title, url: playable.url }];
     const saved = !playable.live ? library.get().progress[playable.id] : undefined;
-    native.play(JSON.stringify(buildPlayRequest(items, playable.id, { live: playable.live, startAt: saved?.position, hints: playable.channel?.hints })));
+    // The shell refuses streams it cannot open (only http/https); say so instead of silently going back.
+    const accepted = native.play(JSON.stringify(buildPlayRequest(items, playable.id, { live: playable.live, startAt: saved?.position, hints: playable.channel?.hints })));
+    if (!accepted) { setNativeRefused(true); return; }
     if (playable.live) library.markChannelWatched(playable.id);
     back();
   }, [native, playable?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -197,6 +201,18 @@ export function PlayerScreen() {
   const setAspectMode = (m: AspectMode) => { setAspect(m); try { localStorage.setItem('nexus.player.aspect', m); } catch { /* ignore */ } };
 
   if (loading) return <div className="player player--center"><Spinner size={40} label="Loading" /></div>;
+  // In the Android shell the native player takes over; render nothing heavy meanwhile.
+  if (native && playable && !nativeRefused) return <div className="player player--center"><Spinner size={40} label="Opening player" /></div>;
+  if (nativeRefused && playable) {
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(playable.url)?.[1]?.toLowerCase();
+    return (
+      <div className="player player--center">
+        <StateView kind="error" title="Can't play this stream"
+          message={`${playable.title}: ${scheme ? `${scheme}:// streams are` : 'this stream address is'} not supported by the NEXUS Android player, which opens http:// and https:// stream addresses only.`}
+          action={<Button variant="secondary" onClick={back}>Go back</Button>} />
+      </div>
+    );
+  }
   if (notFound || !playable) {
     return (
       <div className="player player--center">

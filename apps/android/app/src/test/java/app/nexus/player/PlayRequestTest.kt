@@ -16,10 +16,14 @@ class PlayRequestTest {
         assertNull(r.items[1].number)
     }
 
-    @Test fun dropsNonHttpUrlsAndClampsIndex() {
-        val r = PlayRequest.parse("""{"index":9,"items":[{"key":"a","url":"file:///etc/hosts"},{"key":"b","url":"https://x/b.mpd"}]}""")
-        assertEquals(1, r.items.size)
-        assertEquals(0, r.index)
+    @Test fun dropsNonHttpNeighboursButKeepsTheRequestedItem() {
+        val r = PlayRequest.parse("""{"index":2,"items":[{"key":"a","url":"https://x/a.m3u8"},{"key":"b","url":"rtmp://x/b"},{"key":"c","url":"https://x/c.mpd"}]}""")
+        assertEquals(listOf("a", "c"), r.items.map { it.key })
+        assertEquals("c", r.items[r.index].key) // regression: index must follow the requested item, not shift to a neighbour
+        assertThrows(IllegalArgumentException::class.java) {
+            PlayRequest.parse("""{"index":1,"items":[{"key":"a","url":"https://x/a.m3u8"},{"key":"b","url":"rtmp://x/b"}]}""")
+        }
+        assertThrows(IllegalArgumentException::class.java) { PlayRequest.parse("""{"index":9,"items":[{"key":"a","url":"https://x/a"}]}""") }
         assertThrows(IllegalArgumentException::class.java) { PlayRequest.parse("""{"items":[{"key":"a","url":"javascript:alert(1)"}]}""") }
     }
 
@@ -49,5 +53,23 @@ class RedirectTest {
         assertEquals("https://p.example/b/list.m3u", resolveRedirect("https://p.example/a/get.php", "/b/list.m3u"))
         assertNull(resolveRedirect("https://p.example/", "file:///etc/passwd"))
         assertNull(resolveRedirect("https://p.example/", null))
+    }
+}
+
+class FailureTest {
+    @Test fun classifiesHttpStatuses() {
+        assertEquals(FailureKind.ACCESS_DENIED, classifyHttpStatus(401))
+        assertEquals(FailureKind.ACCESS_DENIED, classifyHttpStatus(403))
+        assertEquals(FailureKind.NOT_FOUND, classifyHttpStatus(404))
+        assertEquals(FailureKind.NOT_FOUND, classifyHttpStatus(410))
+        assertEquals(FailureKind.RETRY, classifyHttpStatus(503))
+        assertEquals(FailureKind.RETRY, classifyHttpStatus(null))
+    }
+
+    @Test fun resumeIndexIsClamped() {
+        assertEquals(3, resumeIndex(3, 0, 10))
+        assertEquals(0, resumeIndex(null, 0, 10))
+        assertEquals(9, resumeIndex(42, 0, 10))
+        assertEquals(0, resumeIndex(5, 0, 0))
     }
 }

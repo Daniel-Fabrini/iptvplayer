@@ -9,8 +9,8 @@ import type { FetchLike } from '@nexus/core';
  *   native HTTP in the shell (no CORS restriction, streamed, follows https→http redirects).
  */
 export interface NexusAndroidBridge {
-  /** JSON-encoded NativePlayRequest. */
-  play(request: string): void;
+  /** JSON-encoded NativePlayRequest. False when the shell cannot play it (only http/https streams are accepted). */
+  play(request: string): boolean;
   /** Version of the shell, for diagnostics. */
   version(): string;
 }

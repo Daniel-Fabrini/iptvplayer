@@ -13,10 +13,12 @@ class NexusBridge(private val activity: MainActivity) {
     fun version(): String = BuildConfig.VERSION_NAME
 
     @JavascriptInterface
-    fun play(request: String) {
-        if (runCatching { PlayRequest.parse(request) }.isFailure) return // invalid or no http(s) items
+    /** Returns false when nothing in the request is playable natively (e.g. rtmp://, udp://), so the page can say so. */
+    fun play(request: String): Boolean {
+        if (runCatching { PlayRequest.parse(request) }.isFailure) return false
         activity.runOnUiThread {
             activity.startActivity(Intent(activity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_REQUEST, request))
         }
+        return true
     }
 }
