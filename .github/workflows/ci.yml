@@ -51,12 +51,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Same debug signing key on every run, so a newer debug APK installs over an older one.
+      # The key lives only in the Actions cache (never in the repository) and is a debug key, not a release key.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: nexus-android-debug-keystore-v1
       - run: npm ci
       - name: Build web UI bundled into the APK
         run: npm run build
       - name: Unit tests, debug and release builds
         working-directory: apps/android
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
       - name: Verify package id and signature
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -68,7 +74,11 @@ jobs:
           "$BT/apksigner" verify --print-certs -v out/nexus-debug.apk | tee out/signature-debug.txt
           ("$BT/apksigner" verify out/nexus-release-unsigned.apk && echo "UNEXPECTED: release is signed" || echo "Release APK is unsigned (expected: signing keys are never committed)") | tee out/signature-release.txt
           sha256sum out/*.apk | tee out/SHA256SUMS
+      - name: Keep the Android lint report
+        if: always()
+        run: mkdir -p out && cp apps/android/app/build/reports/lint-results-debug.* out/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: nexus-android
           path: out

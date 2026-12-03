@@ -7,6 +7,7 @@ import {
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
+import { useParental } from '../state/parentalPin';
 
 export const metaLine = (m: MediaItem) =>
   [m.year, m.genres.slice(0, 2).join(' · '), m.durationSec ? formatDuration(m.durationSec) : m.episodes ? `${new Set(m.episodes.map((e) => e.season)).size} season(s)` : '']
@@ -44,11 +45,12 @@ export function Home() {
       .filter((x) => x.r);
   }, [lib.progress, media.data]);
 
+  const par = useParental();
   const recentFirst = useMemo(() => {
-    const list = channels.data ?? [];
+    const list = (channels.data ?? []).filter((c) => !par.hidden(c)); // adult channels stay out of Home until unlocked
     const rank = (k: string) => { const i = lib.recentChannels.indexOf(k); return i < 0 ? Infinity : i; };
     return [...list].sort((a, b) => rank(a.key) - rank(b.key));
-  }, [channels.data, lib.recentChannels]);
+  }, [channels.data, lib.recentChannels, par]);
 
   const header = (
     <AppBar

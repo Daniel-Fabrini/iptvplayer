@@ -9,7 +9,9 @@ import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { VirtualList } from '../layout/VirtualList';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
-import { getLockedChannels, hasParentalPin, setChannelLocked, setParentalPin, verifyParentalPin } from '../state/parentalPin';
+import { setChannelLocked, unlockAdult, useParental } from '../state/parentalPin';
+import { ParentalPinForm } from '../layout/ParentalPin';
+import { GUIDE_MAX_ROWS, GUIDE_WINDOW_MS, guideTicks, layoutGuideRow } from './guideLayout';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
@@ -38,27 +40,22 @@ export function LiveTv() {
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
   const [guideChannel, setGuideChannel] = useState<LiveChannel | null>(null);
   const [showGuideGrid, setShowGuideGrid] = useState(false);
-  const [showAdult, setShowAdult] = useState(false);
-  const [parentalOpen, setParentalOpen] = useState(false);
-  const [parentalPin, setParentalPinValue] = useState('');
-  const [parentalConfirm, setParentalConfirm] = useState('');
-  const [parentalError, setParentalError] = useState('');
-  const [parentalBusy, setParentalBusy] = useState(false);
-  const [pinExists, setPinExists] = useState(() => hasParentalPin());
-  const [lockedChannels, setLockedChannels] = useState<string[]>(() => getLockedChannels());
-  const [parentalPurpose, setParentalPurpose] = useState<'adult' | 'manage-lock' | 'playback'>('adult');
-  const [targetChannel, setTargetChannel] = useState<LiveChannel | null>(null);
+  const par = useParental();
+  const showAdult = par.adultUnlocked;
+  // What the PIN sheet is for: unlocking adult channels, or locking/unlocking one channel.
+  const [pinFor, setPinFor] = useState<null | { kind: 'adult' } | { kind: 'lock'; channel: LiveChannel }>(null);
+  const [lockError, setLockError] = useState('');
 
   const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
   const languages = useMemo(() => countBy(all, (c) => channelLanguage(c)?.code), [all]);
   const someLanguagesInferred = useMemo(() => all.some((c) => channelLanguage(c)?.inferred), [all]);
   const base = useMemo(() => {
-    const filtered = all.filter((c) => (showAdult || c.cat !== 'adult')
+    const filtered = all.filter((c) => !par.hidden(c)
       && (!country || c.country === country) && (!sourceId || (c.sourceId ?? DEMO_SOURCE_ID) === sourceId)
       && (!language || channelLanguage(c)?.code === language));
     // Opt-in only: the same broadcast listed in several groups/sources is shown once (best claimed quality).
     return hideDuplicates ? (collapseDuplicates(filtered) as LiveChannel[]) : filtered;
-  }, [all, showAdult, country, sourceId, language, hideDuplicates]);
+  }, [all, par, country, sourceId, language, hideDuplicates]);
 
   const categories = useMemo(() => {
     const present = new Set(base.map((c) => c.cat));
@@ -170,10 +167,11 @@ export function LiveTv() {
                   favorite={lib.favoriteChannels.includes(c.key)} active={lib.recentChannels[0] === c.key}
                   unavailable={health.isUnavailable(c.key, healthState, now)}
                   tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? 'Demo' : undefined}
-                  locked={lockedChannels.includes(c.key)}
-                  onSelect={() => { if (lockedChannels.includes(c.key)) { setTargetChannel(c); setParentalPurpose('playback'); setParentalError(''); setParentalPinValue(''); setParentalOpen(true); } else navigate(`/player/live/${encodeURIComponent(c.key)}`); }}
+                  locked={par.locked.has(c.key)}
+                  // The player asks for the PIN for locked channels (same gate for every route into playback).
+                  onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
                   onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
-                  onToggleLock={() => { setTargetChannel(c); setParentalPurpose('manage-lock'); setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }}
+                  onToggleLock={() => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
                 />
                 {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" aria-label={`Guide for ${c.name}`} onClick={() => setGuideChannel(c)}>Guide</Button>}
               </div>
@@ -187,34 +185,34 @@ export function LiveTv() {
             <StateView kind="empty" title="Programme guide unavailable" message="Add a source with XMLTV programme data to see the TV guide." />
           ) : (() => {
             const from = now;
-            const to = now + 6 * 60 * 60 * 1000;
-            const guideRows = visible.filter((channel) => channel.epgId && epg.data!.range(channel.epgId, from, to).length > 0);
-            return guideRows.length ? (
-              <div className="live-grid-guide__scroller" role="region" aria-label="Scroll through TV guide times" tabIndex={0}>
-                <div className="live-grid-guide__content">
-                  <div className="live-grid-guide__header">
-                    <div className="live-grid-guide__channel-heading">Channel</div>
-                    <div className="live-grid-guide__ruler">{Array.from({ length: 7 }, (_, i) => <span key={i}>{formatTimeOfDay(from + i * 60 * 60 * 1000)}</span>)}</div>
-                  </div>
-                  {guideRows.map((channel) => {
-                    const programmes = epg.data!.range(channel.epgId, from, to);
-                    return (
+            const to = now + GUIDE_WINDOW_MS;
+            const rows = visible.filter((channel) => channel.epgId && epg.data!.range(channel.epgId, from, to).length > 0);
+            const shown = rows.slice(0, GUIDE_MAX_ROWS);
+            return shown.length ? (
+              <>
+                <div className="live-grid-guide__scroller" role="region" aria-label="Scroll through TV guide times" tabIndex={0}>
+                  <div className="live-grid-guide__content">
+                    <div className="live-grid-guide__header">
+                      <div className="live-grid-guide__channel-heading">Channel</div>
+                      <div className="live-grid-guide__ruler">{guideTicks(from, to).map((t) => <span key={t.at} style={{ left: `${t.left}%` }}>{formatTimeOfDay(t.at)}</span>)}</div>
+                    </div>
+                    {shown.map((channel) => (
                       <div className="live-grid-guide__row" key={channel.key}>
                         <div className="live-grid-guide__channel"><span>{channel.number ?? '—'}</span><strong>{channel.name}</strong></div>
                         <div className="live-grid-guide__track">
-                          {programmes.map((programme) => {
-                            const left = Math.max(0, (programme.start - from) / (6 * 60 * 60 * 1000) * 100);
-                            const width = Math.max(3, (Math.min(programme.stop, to) - Math.max(programme.start, from)) / (6 * 60 * 60 * 1000) * 100);
-                            return <article className="live-grid-guide__programme" key={`${programme.channelId}-${programme.start}`} style={{ left: `${left}%`, width: `${width}%` }} title={programme.title}>
-                              <strong>{programme.title}</strong><span>{formatTimeOfDay(programme.start)}</span>
-                            </article>;
-                          })}
+                          {layoutGuideRow(epg.data!.range(channel.epgId, from, to), from, to).map(({ programme, left, width, clippedStart }) => (
+                            <article className="live-grid-guide__programme" key={`${programme.start}-${programme.title}`} style={{ left: `${left}%`, width: `${width}%` }}
+                              title={`${programme.title} · ${formatTimeOfDay(programme.start)}–${formatTimeOfDay(programme.stop)}`}>
+                              <strong>{programme.title}</strong><span>{clippedStart ? `since ${formatTimeOfDay(programme.start)}` : formatTimeOfDay(programme.start)}</span>
+                            </article>
+                          ))}
                         </div>
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
+                {rows.length > shown.length && <p className="inline-note">Showing {shown.length} of {rows.length.toLocaleString()} channels with listings. Use search or filters to narrow the guide.</p>}
+              </>
             ) : <StateView kind="empty" title="No guide listings" message="None of the visible channels has programme data for the next six hours." />;
           })()}
         </div>
@@ -225,7 +223,7 @@ export function LiveTv() {
             {!epg.data ? (
               <StateView kind="empty" title="Guide unavailable" message="No programme data is available for this channel yet." />
             ) : (() => {
-              const programmes = epg.data.range(guideChannel.epgId, now, now + 6 * 60 * 60 * 1000);
+              const programmes = epg.data.range(guideChannel.epgId, now, now + GUIDE_WINDOW_MS);
               return programmes.length ? programmes.map((p) => (
                 <article className="live-guide__programme" key={`${p.channelId}-${p.start}`}>
                   <div className="live-guide__time">{formatTimeOfDay(p.start)} – {formatTimeOfDay(p.stop)}</div>
@@ -238,45 +236,24 @@ export function LiveTv() {
           </div>
         )}
       </Sheet>
-      <Sheet open={parentalOpen} title={parentalPurpose === 'adult' ? (pinExists ? 'Parental controls' : 'Set parental PIN') : parentalPurpose === 'playback' ? 'Channel locked' : 'Protect channel'} onClose={() => setParentalOpen(false)}>
-        <form className="settings stack-sm" onSubmit={(event) => {
-          event.preventDefault();
-          if (parentalBusy) return;
-          setParentalBusy(true); setParentalError('');
-          void (async () => {
-            try {
-              if (pinExists) {
-                if (!await verifyParentalPin(parentalPin)) { setParentalError('Incorrect PIN. Try again.'); return; }
-                if (parentalPurpose === 'adult') { setShowAdult(true); setSheet(null); }
-                if (parentalPurpose === 'manage-lock' && targetChannel) {
-                  const nextLocked = !lockedChannels.includes(targetChannel.key);
-                  setChannelLocked(targetChannel.key, nextLocked);
-                  setLockedChannels(getLockedChannels());
-                }
-                if (parentalPurpose === 'playback' && targetChannel) navigate(`/player/live/${encodeURIComponent(targetChannel.key)}`);
-                setParentalOpen(false);
-              } else {
-                if (!/^\d{6}$/.test(parentalPin)) { setParentalError('Choose a six-digit PIN.'); return; }
-                if (parentalPin !== parentalConfirm) { setParentalError('The PINs do not match.'); return; }
-                await setParentalPin(parentalPin);
-                setPinExists(true);
-                if (parentalPurpose === 'adult') { setShowAdult(true); setSheet(null); }
-                if (parentalPurpose === 'manage-lock' && targetChannel) {
-                  setChannelLocked(targetChannel.key, true);
-                  setLockedChannels(getLockedChannels());
-                }
-                setParentalOpen(false);
-              }
-            } catch { setParentalError('Could not save or verify the PIN on this device.'); }
-            finally { setParentalBusy(false); }
-          })();
-        }}>
-          <p className="inline-note">{pinExists ? (parentalPurpose === 'adult' ? 'Enter your six-digit PIN to unlock adult channels for this session.' : parentalPurpose === 'playback' ? `Enter your PIN to watch ${targetChannel?.name ?? 'this channel'}.` : `Enter your PIN to ${targetChannel && lockedChannels.includes(targetChannel.key) ? 'unlock' : 'lock'} ${targetChannel?.name ?? 'this channel'}.`) : 'Create a six-digit PIN. It is stored as a salted, one-way hash on this device.'}</p>
-          <label className="stack-xs"><span className="nx-overline">Six-digit PIN</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6} value={parentalPin} onChange={(event) => setParentalPinValue(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} /></label>
-          {!pinExists && <label className="stack-xs"><span className="nx-overline">Confirm PIN</span><input className="field" type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" maxLength={6} value={parentalConfirm} onChange={(event) => setParentalConfirm(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} /></label>}
-          {parentalError && <p className="source-alert" role="alert">{parentalError}</p>}
-          <button className="nx-btn nx-btn--primary nx-btn--block" type="submit" disabled={parentalBusy || parentalPin.length !== 6 || (!pinExists && parentalConfirm.length !== 6)}>{parentalBusy ? "Please wait…" : !pinExists ? "Create PIN" : parentalPurpose === 'adult' ? "Unlock adult channels" : parentalPurpose === 'playback' ? "Unlock & watch" : lockedChannels.includes(targetChannel?.key ?? '') ? "Unlock channel" : "Lock channel"}</button>
-        </form>
+      <Sheet open={!!pinFor} title={pinFor?.kind === 'adult' ? 'Parental controls' : pinFor && par.locked.has(pinFor.channel.key) ? 'Unlock channel' : 'Protect channel'} onClose={() => setPinFor(null)}>
+        {pinFor && (
+          <>
+            <ParentalPinForm key={pinFor.kind === 'lock' ? pinFor.channel.key : 'adult'}
+              prompt={pinFor.kind === 'adult' ? 'Enter your six-digit PIN to show adult channels until NEXUS is closed.'
+                : `Enter your PIN to ${par.locked.has(pinFor.channel.key) ? 'remove the lock from' : 'lock'} ${pinFor.channel.name}.`}
+              submitLabel={pinFor.kind === 'adult' ? 'Show adult channels' : par.locked.has(pinFor.channel.key) ? 'Unlock channel' : 'Lock channel'}
+              onVerified={(created) => {
+                if (pinFor.kind === 'adult') { unlockAdult(true); setPinFor(null); setSheet(null); return; }
+                try {
+                  // A PIN created from "lock this channel" locks it; otherwise toggle.
+                  setChannelLocked(pinFor.channel.key, created || !par.locked.has(pinFor.channel.key));
+                  setPinFor(null);
+                } catch { setLockError('The lock could not be saved on this device. Nothing was changed.'); }
+              }} />
+            {lockError && <p className="source-alert" role="alert">{lockError}</p>}
+          </>
+        )}
       </Sheet>
       <Sheet open={sheet === 'groups'} title="Provider groups" onClose={() => setSheet(null)}>
         <OptionList label="Provider groups" value={filter.kind === 'group' ? filter.value : ''}
@@ -328,7 +305,7 @@ export function LiveTv() {
           </label>
           <label className="row setting-row">
             <span>Show adult channels</span>
-            <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { if (!v) { setShowAdult(false); return; } setParentalPurpose('adult'); setTargetChannel(null); setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }} />
+            <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { if (!v) unlockAdult(false); else setPinFor({ kind: 'adult' }); }} />
           </label>
           <Button variant="secondary" block onClick={() => setSheet(null)}>Done</Button>
         </div>

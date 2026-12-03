@@ -11,6 +11,8 @@ import { STREAM_BY_URL } from '../data/demo';
 import { useNow } from '../layout/common';
 import { WebPlayerEngine } from './WebPlayerEngine';
 import { buildPlayRequest, nativeBridge } from '../native/bridge';
+import { grantChannelPass, useParental } from '../state/parentalPin';
+import { ParentalPinForm } from '../layout/ParentalPin';
 
 interface Playable {
   id: string;
@@ -57,7 +59,12 @@ function usePlayable(kind?: string, id?: string): { playable?: Playable; loading
 export function PlayerScreen() {
   const { kind, id } = useParams();
   const navigate = useNavigate();
-  const { playable, loading, notFound, channels } = usePlayable(kind, id);
+  const { playable, loading, notFound, channels: catalogue } = usePlayable(kind, id);
+  const par = useParental();
+  // Parental controls are enforced here, where every route into playback ends up.
+  const blocked = !!playable?.channel && par.restricted(playable.channel);
+  // Zapping, numeric entry, the channel list and the native player only ever see channels that may be played.
+  const channels = useMemo(() => catalogue.filter((c) => c.key === playable?.id || !par.restricted(c)), [catalogue, par, playable?.id]);
   const epg = useEpg();
   const now = useNow(15_000);
 
@@ -80,7 +87,7 @@ export function PlayerScreen() {
   const native = nativeBridge();
   const [nativeRefused, setNativeRefused] = useState(false);
   useEffect(() => {
-    if (!native || !playable) return;
+    if (!native || !playable || blocked) return;
     setNativeRefused(false);
     const list = playable.channel ? channels : [];
     const items = list.length ? list.map((c) => ({ key: c.key, title: c.name, url: c.url, number: c.number })) : [{ key: playable.id, title: playable.title, url: playable.url }];
@@ -90,10 +97,10 @@ export function PlayerScreen() {
     if (!accepted) { setNativeRefused(true); return; }
     if (playable.live) library.markChannelWatched(playable.id);
     back();
-  }, [native, playable?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [native, playable?.id, blocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Engine lifecycle: one engine per mounted <video> (the element mounts once the item resolves).
-  const hasVideo = !!playable && !native;
+  const hasVideo = !!playable && !native && !blocked;
   useEffect(() => {
     if (!hasVideo || !videoRef.current) return;
     const e = new WebPlayerEngine(videoRef.current);
@@ -201,6 +208,18 @@ export function PlayerScreen() {
   const setAspectMode = (m: AspectMode) => { setAspect(m); try { localStorage.setItem('nexus.player.aspect', m); } catch { /* ignore */ } };
 
   if (loading) return <div className="player player--center"><Spinner size={40} label="Loading" /></div>;
+  if (blocked && playable) {
+    return (
+      <div className="player player--center">
+        <div className="player__gate" role="dialog" aria-modal="true" aria-label="Protected channel">
+          <h1 className="nx-title2">{playable.title} is protected</h1>
+          <ParentalPinForm prompt={`Enter your parental PIN to watch ${playable.title}.`} submitLabel="Unlock & watch"
+            onVerified={() => grantChannelPass(playable.id)} />
+          <Button variant="ghost" block onClick={back}>Go back</Button>
+        </div>
+      </div>
+    );
+  }
   // In the Android shell the native player takes over; render nothing heavy meanwhile.
   if (native && playable && !nativeRefused) return <div className="player player--center"><Spinner size={40} label="Opening player" /></div>;
   if (nativeRefused && playable) {

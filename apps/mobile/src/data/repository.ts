@@ -1,5 +1,5 @@
 import { EpgIndex, type Channel, type MediaItem } from '@nexus/core';
-import { DEMO_SOURCE_ID, type SourceManager } from '../sources/SourceManager';
+import type { SourceManager } from '../sources/SourceManager';
 import { DEMO_CHANNELS, DEMO_MEDIA, generateDemoEpg } from './demo';
 
 /**
