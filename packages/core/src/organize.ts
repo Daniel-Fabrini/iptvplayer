@@ -51,33 +51,25 @@ export interface CountrySignals {
 
 /** Best-effort country of a channel (ISO 3166-1 alpha-2), or undefined. */
 export function detectCountry({ name, group, epgId, attrs }: CountrySignals): string | undefined {
-  // 1. Explicit attribute (may list several: "PT;BR").
   const explicit = attrs?.['tvg-country']?.split(/[;,\s]+/)[0];
   const fromAttr = toCode(explicit);
   if (fromAttr) return fromAttr;
-
-  // 2. Group prefix or a group that is just a country name.
   if (group) {
     const m = group.match(PREFIX);
-    const fromPrefix = m && /[A-Z]/.test(m[1]![0]!) ? toCode(m[1]) : undefined; // require capitals: avoid "de -"
+    const fromPrefix = m && /[A-Z]/.test(m[1]![0]!) ? toCode(m[1]) : undefined;
     if (fromPrefix) return fromPrefix;
     const g = fold(group);
     for (const [k, v] of Object.entries(NAMES)) if (g === k || g.startsWith(`${k} `) || g.endsWith(` ${k}`)) return v;
   }
-
-  // 3. Channel name prefix / suffix: "PT: RTP 1", "Canal+ (FR)".
   const np = name.match(PREFIX);
   const fromName = np && np[1] === np[1]!.toUpperCase() ? toCode(np[1]) : undefined;
   if (fromName) return fromName;
   const suffix = name.match(/\(([A-Z]{2})\)\s*$/)?.[1];
   if (toCode(suffix)) return toCode(suffix);
-
-  // 4. tvg-id TLD: "rtp1.pt", "bbcone.uk", "TF1.fr@SD".
   const tld = epgId?.split('@')[0]?.match(/\.([a-z]{2})$/i)?.[1];
   return toCode(tld);
 }
 
-/** Removes a leading country marker from a group label: "PT | Desporto" → "Desporto". */
 export function cleanGroupLabel(group: string): string {
   const m = group.match(PREFIX);
   if (m && toCode(m[1]) && /[A-Z]/.test(m[1]![0]!)) {
@@ -109,11 +101,9 @@ const CATEGORY_KEYWORDS: [CanonicalCategory, RegExp][] = [
   ['entertainment', /\b(entertainment|entretenimento|entretenimiento|generalistas?|general|variety|comedy|reality|tv ?generalista)\b/],
 ];
 
-/** Maps a provider group and channel name onto a canonical category (multilingual keywords). */
 export function canonicalCategory(group: string, name = ''): CanonicalCategory {
   const match = (text: string) => CATEGORY_KEYWORDS.find(([, re]) => re.test(text))?.[0];
   const fromGroup = match(fold(group));
-  // Generic groups ("General", "Entertainment") defer to a more specific signal in the name.
   if (fromGroup && fromGroup !== 'entertainment') return fromGroup;
   const fromName = match(fold(name));
   if (fromName && fromName !== 'entertainment') return fromName;
@@ -132,4 +122,11 @@ export function countryName(code: string, locale?: string): string {
   } catch {
     return code;
   }
+}
+
+/** Native emoji flag for an ISO 3166-1 alpha-2 country code. Unknown values return an empty string. */
+export function countryFlagEmoji(code: string): string {
+  const normalized = code.trim().toUpperCase();
+  if (!COUNTRY_CODES.has(normalized)) return '';
+  return String.fromCodePoint(...[...normalized].map((char) => 0x1f1e6 + char.charCodeAt(0) - 65));
 }
