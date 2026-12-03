@@ -111,12 +111,18 @@ export function LiveTv() {
         )} />
         <div className="pad"><SearchField placeholder="Search channels or programmes" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label="Search channels" /></div>
         <AddPlaylistPrompt />
+        {countries.length > 0 && (
+          <div className="live-country-filter pad">
+            <button type="button" className={`live-country-filter__button${country ? ' is-active' : ''}`}
+              onClick={() => setSheet('filters')} aria-label={country ? `Filter by ${countryName(country)}; change country` : 'Filter channels by country'}>
+              <span className="live-country-filter__icon">{country ? countryFlagEmoji(country) : '🌐'}</span>
+              <span className="live-country-filter__text">{country ? countryName(country) : 'Choose country'}</span>
+              <span className="live-country-filter__hint">{country ? 'Change' : `${countries.length} countries`}</span>
+              <span aria-hidden="true">⌄</span>
+            </button>
+          </div>
+        )}
         <ChipRow label="Categories">
-          {countries.length > 0 && (
-            <Chip selected={!!country} onClick={() => setSheet('filters')}>
-              {country ? `${countryFlagEmoji(country)} ${countryName(country)}` : '🌐 Country'}
-            </Chip>
-          )}
           <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>All</Chip>
           <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>Favorites</Chip>
           <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>Recent</Chip>
