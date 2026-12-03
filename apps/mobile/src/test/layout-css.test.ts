@@ -34,6 +34,13 @@ describe('wide-screen layout guard', () => {
     for (const body of rulesFor(/\.nx-appbar__title$/)) expect(body).not.toMatch(/display\s*:\s*none|visibility\s*:\s*hidden/);
   });
 
+  it('category rail dividers never shrink away when the rail scrolls (Cinema with many genres)', () => {
+    for (const cls of ['live-category-rail__divider', 'vod-category-rail__divider']) {
+      const body = rulesFor(new RegExp(`\\.${cls}$`)).join(';');
+      expect(body, cls).toMatch(/flex\s*:\s*none|flex-shrink\s*:\s*0/);
+    }
+  });
+
   it('every custom focus style on TV controls keeps a visible indicator', () => {
     for (const cls of ['nx-tv-nav__item', 'live-category-rail__item', 'vod-category-rail__item', 'settings-link']) {
       const focus = rulesFor(new RegExp(`\\.${cls}:focus-visible$`));

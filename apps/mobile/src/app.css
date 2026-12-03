@@ -315,7 +315,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   }
   .live-category-rail__item:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92); }
   .live-category-rail__item.is-active:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92), inset 3px 0 0 var(--nx-color-semantic-accent); }
-  .live-category-rail__divider { height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
+  .live-category-rail__divider { flex: none; height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
   .live-mobile-categories { display: none; }
   .live-content > .vlist, .live-content > .list-skeleton { padding-inline: clamp(20px, 2.5vw, 40px); }
   .live-content > .state-view { margin-inline: clamp(20px, 2.5vw, 40px); }

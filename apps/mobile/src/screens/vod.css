@@ -91,7 +91,8 @@
   }
   .vod-category-rail__item:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92); }
   .vod-category-rail__item.is-active:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92), inset 3px 0 0 var(--nx-color-semantic-accent); }
-  .vod-category-rail__divider { height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
+  /* flex: none — in a rail that scrolls (many genres) a 1px divider would otherwise shrink to nothing. */
+  .vod-category-rail__divider { flex: none; height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
   .vod-mobile-genres { display: none; }
   .vod-toolbar { padding-top: 20px; }
   .vod-count { padding-inline: clamp(24px, 3vw, 48px); }
