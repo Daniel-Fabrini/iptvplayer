@@ -29,6 +29,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 @keyframes glow { from { opacity: .55; transform: scale(.96); } to { opacity: 1; transform: scale(1.04); } }
 .splash__brand { position: relative; display: grid; justify-items: center; gap: var(--nx-space-xl); animation: rise var(--nx-motion-duration-slow) var(--nx-motion-easing-decelerate) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.splash__credit { margin: calc(-1 * var(--nx-space-md)) 0 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-weight: 500; letter-spacing: .14em; }
 .splash__footer { position: relative; min-height: 120px; padding-bottom: calc(var(--nx-space-xxxl) + env(safe-area-inset-bottom)); display: grid; place-items: center; }
 
 /* ---------- home ---------- */
@@ -246,8 +247,11 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
     border-radius: 10px; transition: color 160ms ease, background 160ms ease;
   }
   .nx-tv-nav__item:hover, .nx-tv-nav__item:focus-visible { color: var(--nx-color-semantic-text-primary); background: rgba(244,240,231,.06); outline: none; }
-  .nx-tv-nav__item:focus-visible { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
-  .nx-tv-nav__item.is-active { color: var(--nx-color-semantic-accent); background: rgba(214,181,110,.09); }
+  /* UI guide: active = gold-filled pill (current screen); focus (remote) = ivory ring, so the two never look alike. */
+  .nx-tv-nav__item:focus-visible { box-shadow: 0 0 0 2px rgba(244,240,231,.92); }
+  .nx-tv-nav__item.is-active { color: var(--nx-color-semantic-text-primary); background: linear-gradient(180deg, rgba(214,181,110,.32), rgba(146,116,66,.2)); box-shadow: inset 0 0 0 1px rgba(214,181,110,.5); }
+  .nx-tv-nav__item.is-active .nx-icon, .nx-tv-nav__item.is-active svg { color: var(--nx-color-semantic-accent); }
+  .nx-tv-nav__item.is-active:focus-visible { box-shadow: inset 0 0 0 1px rgba(214,181,110,.5), 0 0 0 2px rgba(244,240,231,.92); }
   .nx-tv-nav__item.is-active::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: -15px; height: 2px; border-radius: 2px; background: var(--nx-gold-gradient); box-shadow: 0 0 14px rgba(214,181,110,.4); }
   .shell > .nx-tabbar { display: none; }
   .shell__content { width: 100%; }
@@ -309,7 +313,8 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
     background: linear-gradient(90deg, rgba(214,181,110,.14), rgba(214,181,110,.035));
     box-shadow: inset 2px 0 0 var(--nx-color-semantic-accent);
   }
-  .live-category-rail__item:focus-visible, .live-category-rail__item.is-active:focus-visible { border-color: var(--nx-color-semantic-accent); box-shadow: 0 0 0 1px var(--nx-color-semantic-accent), inset 3px 0 0 var(--nx-color-semantic-accent); }
+  .live-category-rail__item:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92); }
+  .live-category-rail__item.is-active:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92), inset 3px 0 0 var(--nx-color-semantic-accent); }
   .live-category-rail__divider { height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
   .live-mobile-categories { display: none; }
   .live-content > .vlist, .live-content > .list-skeleton { padding-inline: clamp(20px, 2.5vw, 40px); }
@@ -332,7 +337,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .screen--home .nx-rail > [role="listitem"]:hover { transform: translateY(-4px); }
 .screen--home .nx-card { border: 1px solid rgba(244,240,231,.07); box-shadow: 0 8px 26px rgba(0,0,0,.2); }
 .screen--home .nx-card:hover { border-color: rgba(214,181,110,.38); box-shadow: 0 14px 34px rgba(0,0,0,.32), 0 0 0 1px rgba(214,181,110,.12); }
-.screen--home .nx-card:focus-visible { outline: 3px solid var(--nx-color-semantic-accent); outline-offset: 4px; }
+.screen--home .nx-card:focus-visible { outline: none; border-color: transparent; }
 .screen--home .home-empty-hero {
   position: relative; overflow: hidden; min-height: clamp(360px, 52vh, 560px);
   padding: clamp(36px, 6vw, 88px) clamp(24px, 6vw, 88px);
@@ -368,10 +373,10 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .sticky-top { position: relative; }
 }
 
-/* TV: the top navigation already names the screen, so Live TV, Cinema and Series put search, country,
+/* 1080p TV (960×540 CSS px): the top navigation already names the screen, so Live TV, Cinema and Series put search, country,
    guide and the screen actions on one toolbar row (the title stays for screen readers). The channel list
    and poster grid then start near the top of a 1080p TV instead of below half the screen. */
-@media (min-width: 760px) and (orientation: landscape) {
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
   .screen--live > .sticky-top, .vod > .sticky-top {
     grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: 12px; row-gap: 10px; padding-block: 12px;
   }
@@ -394,4 +399,16 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .screen--home .nx-hero { min-height: 250px; }
   .screen--home .hero-skeleton { height: 250px; }
   .screen--home .home-empty-hero { min-height: 250px; }
+}
+
+/* UI guide, cards and fields on wide screens: a focused card gets a gold border with a glow and grows a
+   little; focused search boxes and form fields get a 2px ring (a 1px border is too faint from a sofa). */
+@media (min-width: 760px) and (orientation: landscape) {
+  .nx-card .nx-card__media { transition: transform 160ms ease, box-shadow 160ms ease; }
+  .nx-card:focus-visible .nx-card__media { box-shadow: 0 0 0 3px var(--nx-color-semantic-accent), 0 0 28px rgba(214,181,110,.45); transform: scale(1.04); }
+  .nx-search:focus-within { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
+  .nx-field__input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-card:focus-visible .nx-card__media { transform: none; }
 }

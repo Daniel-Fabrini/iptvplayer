@@ -32,6 +32,8 @@ export function Splash({ minDurationMs = tokens.motion.duration.splash }: { minD
       <div className="splash__brand">
         <Monogram size={112} animated />
         <Wordmark size={22} />
+        {/* Author credit, as requested by the author: a signature, so it is not translated. */}
+        <p className="splash__credit" lang="en">By Daniel Aleixo</p>
       </div>
       <div className="splash__footer">
         {state === 'loading' ? (

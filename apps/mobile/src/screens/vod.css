@@ -89,7 +89,8 @@
     background: linear-gradient(90deg, rgba(214,181,110,.14), rgba(214,181,110,.035));
     box-shadow: inset 2px 0 0 var(--nx-color-semantic-accent);
   }
-  .vod-category-rail__item:focus-visible, .vod-category-rail__item.is-active:focus-visible { border-color: var(--nx-color-semantic-accent); box-shadow: 0 0 0 1px var(--nx-color-semantic-accent), inset 3px 0 0 var(--nx-color-semantic-accent); }
+  .vod-category-rail__item:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92); }
+  .vod-category-rail__item.is-active:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92), inset 3px 0 0 var(--nx-color-semantic-accent); }
   .vod-category-rail__divider { height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
   .vod-mobile-genres { display: none; }
   .vod-toolbar { padding-top: 20px; }
