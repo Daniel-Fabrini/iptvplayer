@@ -1,0 +1,70 @@
+import type { Msg } from '../core';
+
+/** Home screen. Channel, film and series names come from the provider and are never translated. */
+export const en = {
+  'home.label': 'Home',
+  'home.continue': 'Continue watching',
+  'home.removeContinue': 'Remove {title} from Continue watching',
+  'home.favouriteChannels': 'Favourite channels',
+  'home.liveNow': 'Live now',
+  'home.allChannels': 'All channels',
+  'home.live': 'Live',
+  'home.movies': 'Movies',
+  'home.series': 'Series',
+  'home.seeAll': 'See all',
+  'home.liveUnavailable': 'Live channels are unavailable.',
+  'home.noChannels': 'No live channels yet. Add an M3U playlist or Xtream source to get started.',
+  'home.loadError': "Couldn't load your library",
+  'home.featured': 'From your library',
+  'home.featuredDemo': 'Fictional demo title',
+  'home.emptyBadge': 'Your library',
+  'home.emptyTitle': 'Your cinema is waiting',
+  'home.emptyText': 'Movies and series from an Xtream source with VOD will appear here. Your M3U live channels remain available in Live TV.',
+  'home.manageSources': 'Manage sources',
+  'home.openLive': 'Open Live TV',
+  'home.footer': 'NEXUS ships no content. Demo titles are fictional and play public test streams.',
+} satisfies Record<string, Msg>;
+
+type Keys = keyof typeof en;
+
+export const ptPT: Record<Keys, Msg> = {
+  'home.label': 'Início',
+  'home.continue': 'Continuar a ver',
+  'home.removeContinue': 'Remover {title} de Continuar a ver',
+  'home.favouriteChannels': 'Canais favoritos',
+  'home.liveNow': 'Agora em direto',
+  'home.allChannels': 'Todos os canais',
+  'home.live': 'Direto',
+  'home.movies': 'Filmes',
+  'home.series': 'Séries',
+  'home.seeAll': 'Ver tudo',
+  'home.liveUnavailable': 'Os canais em direto não estão disponíveis.',
+  'home.noChannels': 'Ainda não há canais em direto. Adicione uma lista M3U ou uma fonte Xtream para começar.',
+  'home.loadError': 'Não foi possível carregar a sua biblioteca',
+  'home.featured': 'Da sua biblioteca',
+  'home.featuredDemo': 'Título de demonstração fictício',
+  'home.emptyBadge': 'A sua biblioteca',
+  'home.emptyTitle': 'O seu cinema está à espera',
+  'home.emptyText': 'Os filmes e séries de uma fonte Xtream com VOD aparecem aqui. Os canais M3U em direto continuam disponíveis na TV em direto.',
+  'home.manageSources': 'Gerir fontes',
+  'home.openLive': 'Abrir TV em direto',
+  'home.footer': 'O NEXUS não inclui conteúdos. Os títulos de demonstração são fictícios e reproduzem streams de teste públicos.',
+};
+
+export const ptBR: Record<Keys, Msg> = {
+  ...ptPT,
+  'home.continue': 'Continuar assistindo',
+  'home.removeContinue': 'Remover {title} de Continuar assistindo',
+  'home.liveNow': 'Ao vivo agora',
+  'home.live': 'Ao vivo',
+  'home.liveUnavailable': 'Os canais ao vivo não estão disponíveis.',
+  'home.noChannels': 'Ainda não há canais ao vivo. Adicione uma lista M3U ou uma fonte Xtream para começar.',
+  'home.loadError': 'Não foi possível carregar sua biblioteca',
+  'home.featured': 'Da sua biblioteca',
+  'home.emptyBadge': 'Sua biblioteca',
+  'home.emptyTitle': 'Seu cinema está esperando',
+  'home.emptyText': 'Os filmes e séries de uma fonte Xtream com VOD aparecem aqui. Os canais M3U ao vivo continuam disponíveis na TV ao vivo.',
+  'home.manageSources': 'Gerenciar fontes',
+  'home.openLive': 'Abrir TV ao vivo',
+  'home.footer': 'O NEXUS não inclui conteúdo. Os títulos de demonstração são fictícios e reproduzem streams de teste públicos.',
+};

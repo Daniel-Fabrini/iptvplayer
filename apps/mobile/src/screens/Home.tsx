@@ -1,176 +1,235 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatDuration, type MediaItem } from '@nexus/core';
+import { formatClock, type Channel, type MediaItem } from '@nexus/core';
 import {
-  AppBar, Badge, Button, Hero, Monogram, PosterCard, Rail, SectionHeader, Skeleton, StateView, Wordmark,
+  AppBar, Badge, Button, Hero, IconButton, Monogram, PosterCard, Rail, SectionHeader, Skeleton, StateView, Wordmark,
 } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
-import { library, useLibrary } from '../state/library';
+import { library, progressRatio, useLibrary, type ProgressEntry } from '../state/library';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { useParental } from '../state/parentalPin';
 import { setPlaybackList } from '../state/liveContext';
+import { useSources } from '../sources/useSources';
+import { DEMO_SOURCE_ID } from '../sources/SourceManager';
+import { useT } from '../i18n';
+import { cardMeta, isAdultMedia, isDemoMedia, mediaMeta } from './vodModel';
+import './vod.css';
 
-export const metaLine = (m: MediaItem) =>
-  [m.year, m.genres.slice(0, 2).join(' · '), m.durationSec ? formatDuration(m.durationSec) : m.episodes ? `${new Set(m.episodes.map((e) => e.season)).size} season(s)` : '']
-    .filter(Boolean).join('  ·  ');
+type T = ReturnType<typeof useT>;
+const RAIL_SIZE = 12;
 
-/** Resolves a progress key (movie id or episode id) back to a playable item. */
-function resolveProgress(media: MediaItem[], id: string) {
+const isDemoChannel = (c: Channel) => !c.sourceId || c.sourceId === DEMO_SOURCE_ID;
+
+interface ContinueEntry { key: string; progressId: string; item: MediaItem; title: string; meta: string; route: string; progress: ProgressEntry }
+
+/** Resolves a progress key (movie id or episode id) to a playable item of the visible catalogue. */
+function resolveProgress(media: readonly MediaItem[], id: string, p: ProgressEntry, t: T): ContinueEntry | undefined {
+  const left = t('vod.timeLeft', { time: formatClock(Math.max(0, p.duration - p.position)) });
   for (const m of media) {
-    if (m.id === id) return { item: m, title: m.title, sub: metaLine(m), route: `/player/movie/${m.id}` };
+    if (m.kind === 'movie' && m.id === id) return { key: id, progressId: id, item: m, title: m.title, meta: left, route: `/player/movie/${encodeURIComponent(m.id)}`, progress: p };
     const ep = m.episodes?.find((e) => e.id === id);
-    if (ep) return { item: m, title: m.title, sub: `S${ep.season} · E${ep.episode} — ${ep.title}`, route: `/player/episode/${ep.id}` };
+    if (ep) return { key: `${m.id}::${ep.id}`, progressId: ep.id, item: m, title: m.title, meta: `${t('vod.episodeCode', { s: ep.season, e: ep.episode })} · ${left}`, route: `/player/episode/${encodeURIComponent(ep.id)}`, progress: p };
   }
   return undefined;
 }
 
+/**
+ * Home: only real, useful content. Continue watching, favourite channels, live now, movies and
+ * series from the viewer's sources. Once they have a source of their own, the fictional demo
+ * catalogue is never shown here (no demo hero, no demo rails). Adult and PIN-locked content stays out.
+ */
 export function Home() {
+  const t = useT();
   const navigate = useNavigate();
   const media = useMedia();
   const channels = useChannels();
   const epg = useEpg();
   const lib = useLibrary();
   const now = useNow();
-
-  const movies = useMemo(() => media.data?.filter((m) => m.kind === 'movie') ?? [], [media.data]);
-  const series = useMemo(() => media.data?.filter((m) => m.kind === 'series') ?? [], [media.data]);
-  const featured = movies[0];
-  const hasDemoContent = !!media.data?.some((m) => !m.sourceId)
-    || !!channels.data?.some((c) => !c.sourceId || c.sourceId === 'demo');
-
-  const continueWatching = useMemo(() => {
-    if (!media.data) return [];
-    return Object.entries(lib.progress)
-      .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
-      .map(([id, p]) => ({ id, p, r: resolveProgress(media.data!, id) }))
-      .filter((x) => x.r);
-  }, [lib.progress, media.data]);
-
   const par = useParental();
-  const recentFirst = useMemo(() => {
-    const list = (channels.data ?? []).filter((c) => !par.hidden(c)); // adult channels stay out of Home until unlocked
+  const { sources } = useSources();
+
+  const ownSource = !!sources?.some((s) => s.enabled && s.id !== DEMO_SOURCE_ID)
+    || !!media.data?.some((m) => !isDemoMedia(m))
+    || !!channels.data?.some((c) => !isDemoChannel(c));
+
+  const catalogue = useMemo(
+    () => (media.data ?? []).filter((m) => (!ownSource || !isDemoMedia(m)) && (par.adultUnlocked || !isAdultMedia(m))),
+    [media.data, ownSource, par.adultUnlocked],
+  );
+  const movies = useMemo(() => catalogue.filter((m) => m.kind === 'movie'), [catalogue]);
+  const series = useMemo(() => catalogue.filter((m) => m.kind === 'series'), [catalogue]);
+  // Adult channels (until unlocked) and channels locked with the parental PIN never appear on Home.
+  const liveChannels = useMemo(
+    () => (channels.data ?? []).filter((c) => (!ownSource || !isDemoChannel(c)) && !par.restricted(c)),
+    [channels.data, ownSource, par],
+  );
+  const featured = movies[0];
+  const demoShown = catalogue.some(isDemoMedia) || liveChannels.some(isDemoChannel);
+
+  const continueWatching = useMemo(() => Object.entries(lib.progress)
+    .filter(([id, p]) => progressRatio(p) > 0 && !(lib.watched[id] && lib.watched[id]!.at >= p.updatedAt))
+    .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
+    .map(([id, p]) => resolveProgress(catalogue, id, p, t))
+    .filter((x): x is ContinueEntry => !!x)
+    .slice(0, 20), [lib.progress, lib.watched, catalogue, t]);
+
+  const favouriteChannels = useMemo(() => {
+    const byKey = new Map(liveChannels.map((c) => [c.key, c]));
+    return lib.favoriteChannels.map((k) => byKey.get(k)).filter((c): c is Channel => !!c);
+  }, [liveChannels, lib.favoriteChannels]);
+
+  const liveNow = useMemo(() => {
     const rank = (k: string) => { const i = lib.recentChannels.indexOf(k); return i < 0 ? Infinity : i; };
-    return [...list].sort((a, b) => rank(a.key) - rank(b.key));
-  }, [channels.data, lib.recentChannels, par]);
+    return [...liveChannels].sort((a, b) => rank(a.key) - rank(b.key)).slice(0, 8);
+  }, [liveChannels, lib.recentChannels]);
+
+  const playChannel = (c: Channel) => { setPlaybackList(null); navigate(`/player/live/${encodeURIComponent(c.key)}`); };
+  const channelCard = (c: Channel) => {
+    const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
+    return (
+      <div role="listitem" key={c.key}>
+        <PosterCard id={c.key} shape="landscape" title={c.name} meta={nn?.now?.title ?? (c.group || undefined)}
+          progress={nn?.progress} progressLabel={t('common.progress')} badge={<Badge tone="live">{t('home.live')}</Badge>} onSelect={() => playChannel(c)} />
+      </div>
+    );
+  };
 
   const header = (
     <AppBar
       leading={<span className="brand-lockup"><Monogram size={30} /><Wordmark size={15} /></span>}
-      trailing={hasDemoContent ? <DemoBadge /> : undefined}
+      trailing={demoShown ? <DemoBadge /> : undefined}
     />
   );
 
   if (media.status === 'error' && !media.data) {
-    return <div className="screen">{header}<StateView kind="error" title="Couldn't load your library" message={media.error.message} onRetry={media.retry} /></div>;
+    return <div className="screen">{header}<StateView kind="error" title={t('home.loadError')} message={media.error.message} onRetry={media.retry} /></div>;
   }
+
+  const featuredProgress = featured ? lib.progress[featured.id] : undefined;
+  const featuredFav = !!featured && lib.favoriteMedia.includes(featured.id);
 
   return (
     <div className="screen screen--home">
       <div className="home-top">{header}</div>
 
-      {!featured ? (
-        media.status === 'loading' || !media.data
-          ? <div className="hero-skeleton"><Skeleton height={440} radius={0} /></div>
-          : (
-            <section className="home-empty-hero" aria-label="Cinema library">
-              <div className="home-empty-hero__content">
-                <Badge tone="neutral">Your library</Badge>
-                <h2 className="nx-title1">Your cinema is waiting</h2>
-                <p className="nx-muted">Movies and series from an Xtream source with VOD will appear here. Your M3U live channels remain available in Live TV.</p>
-                <div className="row wrap">
-                  <Button size="lg" onClick={() => navigate('/sources')}>Manage sources</Button>
-                  <Button size="lg" variant="secondary" onClick={() => navigate('/live')}>Open Live TV</Button>
-                </div>
-              </div>
-            </section>
-          )
-      ) : (
+      {!media.data ? (
+        <div className="hero-skeleton" role="status" aria-label={t('common.loading')}><Skeleton height={440} radius={0} /></div>
+      ) : featured ? (
         <Hero
           id={featured.id}
-          overline="Featured tonight"
+          image={featured.poster}
+          overline={isDemoMedia(featured) ? t('home.featuredDemo') : t('home.featured')}
           title={featured.title}
-          meta={metaLine(featured)}
-          synopsis={featured.synopsis}
+          meta={mediaMeta(featured, t) || undefined}
+          synopsis={featured.synopsis || undefined}
           actions={<>
-            <Button icon="play" size="lg" onClick={() => navigate(`/player/movie/${featured.id}`)}>
-              {lib.progress[featured.id] ? 'Resume' : 'Play'}
+            <Button icon="play" size="lg" disabled={!featured.url} onClick={() => navigate(`/player/movie/${encodeURIComponent(featured.id)}`)}>
+              {featuredProgress ? t('vod.resumeAt', { time: formatClock(featuredProgress.position) }) : t('vod.play')}
             </Button>
-            <Button variant="secondary" size="lg" icon={lib.favoriteMedia.includes(featured.id) ? 'check' : 'star'}
+            <Button variant="secondary" size="lg" icon={featuredFav ? 'check' : 'star'} aria-pressed={featuredFav}
               onClick={() => library.toggleFavoriteMedia(featured.id)}>
-              My List
+              {t('vod.favourite')}
             </Button>
           </>}
         />
-      )}
+      ) : series.length === 0 ? (
+        <section className="home-empty-hero" aria-label={t('home.emptyBadge')}>
+          <div className="home-empty-hero__content">
+            <Badge tone="neutral">{t('home.emptyBadge')}</Badge>
+            <h2 className="nx-title1">{t('home.emptyTitle')}</h2>
+            <p className="nx-muted">{t('home.emptyText')}</p>
+            <div className="row wrap">
+              <Button size="lg" onClick={() => navigate('/sources')}>{t('home.manageSources')}</Button>
+              <Button size="lg" variant="secondary" onClick={() => navigate('/live')}>{t('home.openLive')}</Button>
+            </div>
+          </div>
+        </section>
+      ) : <div className="home-spacer" aria-hidden="true" />}
 
       <div className="home-sections">
         <AddPlaylistPrompt />
+
         {continueWatching.length > 0 && (
-          <section>
-            <SectionHeader title="Continue watching" />
-            <Rail label="Continue watching">
-              {continueWatching.map(({ id, p, r }) => (
-                <div role="listitem" key={id}>
-                  <PosterCard id={r!.item.id} shape="landscape" title={r!.title} meta={r!.sub} progress={Math.max(0, Math.min(1, p.position / Math.max(1, p.duration)))} onSelect={() => navigate(r!.route)} />
+          <section className="vod-rail">
+            <SectionHeader title={t('home.continue')} />
+            <Rail label={t('home.continue')}>
+              {continueWatching.map((x) => (
+                <div role="listitem" key={x.key} className="vod-rail-item">
+                  <PosterCard id={x.item.id} title={x.title} meta={x.meta} image={x.item.poster}
+                    progress={progressRatio(x.progress)} progressLabel={t('vod.progress')} onSelect={() => navigate(x.route)} />
+                  <IconButton icon="close" size="sm" className="vod-rail-remove" label={t('home.removeContinue', { title: x.title })}
+                    onClick={() => library.removeFromContinue(x.progressId)} />
                 </div>
               ))}
             </Rail>
           </section>
         )}
 
-        <section>
-          <SectionHeader title="Live now" action={<Button variant="ghost" onClick={() => navigate('/live')}>All channels</Button>} />
+        {favouriteChannels.length > 0 && (
+          <section className="vod-rail">
+            <SectionHeader title={t('home.favouriteChannels')} />
+            <Rail label={t('home.favouriteChannels')}>{favouriteChannels.map(channelCard)}</Rail>
+          </section>
+        )}
+
+        <section className="vod-rail">
+          <SectionHeader title={t('home.liveNow')} action={<Button variant="ghost" onClick={() => navigate('/live')}>{t('home.allChannels')}</Button>} />
           {channels.status === 'error' && !channels.data ? (
-            <StateView kind="error" compact message="Live channels are unavailable." onRetry={channels.retry} />
+            <StateView kind="error" compact message={t('home.liveUnavailable')} onRetry={channels.retry} />
           ) : !channels.data ? (
-            <Rail label="Live now">
+            <Rail label={t('home.liveNow')}>
               {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} width={240} height={135} />)}
             </Rail>
-          ) : channels.data.length === 0 ? (
-            <p className="inline-note">No live channels yet. Add an M3U playlist or Xtream source to get started.</p>
+          ) : liveNow.length === 0 ? (
+            <p className="inline-note">{t('home.noChannels')}</p>
           ) : (
-            <Rail label="Live now">
-              {recentFirst.slice(0, 8).map((c) => {
-                  const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
-                  return (
-                    <div role="listitem" key={c.key}>
-                      <PosterCard id={c.key} shape="landscape" title={c.name} meta={nn?.now?.title ?? c.group}
-                        progress={nn?.progress} badge={<Badge tone="live">Live</Badge>} onSelect={() => { setPlaybackList(null); navigate(`/player/live/${encodeURIComponent(c.key)}`); }} />
-                    </div>
-                  );
-                })}
-            </Rail>
+            <Rail label={t('home.liveNow')}>{liveNow.map(channelCard)}</Rail>
           )}
         </section>
 
-        {(media.status === 'loading' || !media.data || movies.length > 1) && (
-          <MediaRail title="Trending films" items={movies.slice(1)} loading={!media.data} onSelect={(m) => navigate(`/cinema?item=${m.id}`)} />
+        {(!media.data || movies.length > 1) && (
+          <MediaRail title={t('home.movies')} items={movies.slice(1, RAIL_SIZE + 1)} loading={!media.data} seeAll={() => navigate('/cinema')}
+            onSelect={(m) => navigate(`/cinema?item=${encodeURIComponent(m.id)}`)} />
         )}
-        {(media.status === 'loading' || !media.data || series.length > 0) && (
-          <MediaRail title="Series" items={series} loading={!media.data} onSelect={(m) => navigate(`/cinema?tab=series&item=${m.id}`)} />
+        {(!media.data || series.length > 0) && (
+          <MediaRail title={t('home.series')} items={series.slice(0, RAIL_SIZE)} loading={!media.data} seeAll={() => navigate('/series')}
+            onSelect={(m) => navigate(`/series?item=${encodeURIComponent(m.id)}`)} />
         )}
 
-        <footer className="home-footer">
-          <p className="nx-muted">NEXUS ships no content. Demo titles are fictional and play public test streams.</p>
-        </footer>
+        {demoShown && (
+          <footer className="home-footer">
+            <p className="nx-muted">{t('home.footer')}</p>
+          </footer>
+        )}
       </div>
-
     </div>
   );
 }
 
-function MediaRail({ title, items, loading, onSelect }: { title: string; items: MediaItem[]; loading: boolean; onSelect: (m: MediaItem) => void }) {
+function MediaRail({ title, items, loading, onSelect, seeAll }: { title: string; items: MediaItem[]; loading: boolean; onSelect: (m: MediaItem) => void; seeAll: () => void }) {
+  const t = useT();
+  const lib = useLibrary();
   return (
-    <section>
-      <SectionHeader title={title} />
+    <section className="vod-rail">
+      <SectionHeader title={title} action={loading ? undefined : <Button variant="ghost" onClick={seeAll}>{t('home.seeAll')}</Button>} />
       <Rail label={title}>
         {loading
           ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} width={128} height={192} />)
-          : items.map((m) => (
-            <div role="listitem" key={m.id}>
-              <PosterCard id={m.id} title={m.title} meta={`${m.year} · ${m.genres[0]}`} onSelect={() => onSelect(m)} />
-            </div>
-          ))}
+          : items.map((m) => {
+            const p = lib.progress[m.id];
+            const watched = !!lib.watched[m.id] && !p;
+            const meta = cardMeta(m);
+            return (
+              <div role="listitem" key={m.id}>
+                <PosterCard id={m.id} title={m.title} image={m.poster} meta={meta || undefined}
+                  progress={p ? progressRatio(p) : undefined} progressLabel={t('vod.progress')}
+                  watched={watched} watchedLabel={t('vod.watched')}
+                  ariaLabel={[m.title, meta, watched ? t('vod.watched') : ''].filter(Boolean).join(', ')}
+                  onSelect={() => onSelect(m)} />
+              </div>
+            );
+          })}
       </Rail>
     </section>
   );

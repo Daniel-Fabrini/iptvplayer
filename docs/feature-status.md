@@ -19,9 +19,8 @@ The brief requires a clear line between what works and what is only shown. This 
 |---|---|---|---|
 | Navigation | Splash → Home, bottom tabs, deep links, back | ✅ | Hash routing; covered by `src/test/app.test.tsx` |
 | Splash | Brand reveal, preload, error + retry | ✅ | Try `?fail=1` to see the error state |
-| Home | Featured hero, Live now, Trending, Series rails | 🟡 | Demo catalogue |
-| Home | Continue watching | ✅ | Real progress, saved locally every 5 s |
-| Home | My List (favourite media) | ✅ | Local |
+| Home | Featured title, Live now, Favourite channels, Movies and Series rails | ✅ | From the user's sources; once a real source exists no demo hero/rail/channel is shown. Adult and PIN-locked items hidden. `src/test/home.test.tsx` |
+| Home | Continue watching | ✅ | Movies and episodes with progress and time left; finished (>95 %) excluded; each item removable |
 | Home | NEXUS AI search bar | 🎨 | Opens an explanatory sheet (Phase 9) |
 | Home | Premium trial banner, account button | 🎨 | Opens an explanatory sheet (Phase 3) |
 | Live TV | Channel list, categories, search (name, number, current programme) | ✅ | Virtualised: tested with 3,000 channels from the mock provider |
@@ -31,8 +30,17 @@ The brief requires a clear line between what works and what is only shown. This 
 | Live TV | Unavailable-stream marker | ✅ | Channel health store: failures in the last 12 h |
 | Live TV | Favourites, Recently watched | ✅ | Local; cloud sync is Phase 8 |
 | Live TV | Loading / empty / error states | ✅ | |
-| Cinema | Movies / Series, genres, My List filter, search | ✅ | Demo catalogue |
-| Cinema | Detail sheet, seasons and episodes, resume | ✅ | |
+| Cinema (movies) | Real posters (initials placeholder when missing), title shown once, metadata only when known | ✅ | `src/test/vod.test.tsx`, `poster-card.test.tsx` |
+| Cinema (movies) | Sort (recently added / A–Z / year / rating when the provider gives star ratings), genre and favourites filters, debounced search | ✅ | Sort remembered per device |
+| Cinema (movies) | Large catalogues | ✅ | Incremental grid: 48 cards per step (IntersectionObserver + "Show more"); tested with 5,000 movies. Not a true virtualised grid: the DOM grows as the viewer scrolls far |
+| Cinema (movies) | Detail: synopsis, Play / Resume mm:ss, Restart, Favourite, Mark as watched / unwatched | ✅ | Restart clears the resume point, then plays |
+| Series | Own tab (`/series`), season picker, episodes (number, title, duration, description when provided, progress, watched tick) | ✅ | Old `/cinema?tab=series` links forward to `/series` |
+| Series | Episodes loaded on demand (Xtream `get_series_info`), loading / error / retry | ✅ | Fakes and fixtures only |
+| Series | Mark episode / whole season watched; Continue resumes or plays the next unwatched episode | ✅ | Rows keyed by series + episode; test covers two series and a late-finishing load |
+| Library | Favourites, recents, progress, watched; schema v2 migrated in place (same key) | ✅ | `src/state/library.test.ts` |
+| Cinema / Series / Home | D-pad focus ring, focus returns to the card after the detail closes, scroll and filters kept when coming back | 🟡 | Tested in jsdom and desktop Chromium; not on an Android TV remote |
+| Cinema / Series / Home | English, European and Brazilian Portuguese | ✅ | Provider titles are never translated |
+| Series | Known limits | ⚠️ | Episode descriptions show only if the episode carries one: the Xtream parser does not map `info.plot` yet. Progress/watched are keyed by episode id (player contract), so two sources with identical episode ids would share them |
 | Player | HLS playback (hls.js), Safari native HLS, progressive files | ✅ | |
 | Player | Audio track selection | ✅ | Try *Obsidian Coast* (6 audio languages) |
 | Player | Subtitle selection | ✅ | Same title (4 subtitle languages) |
@@ -101,7 +109,7 @@ The brief requires a clear line between what works and what is only shown. This 
 |---|---|
 | Android APK (Kotlin shell, bundled UI, native Media3 player, native HTTP) | ✅ built and verified in CI · ⚠️ not run on a device or emulator |
 | Android player: HLS / DASH / MPEG-TS, ABR, quality, tracks, aspect, prev/next, reconnect, offline, PiP | 🧪 implemented; logic unit-tested; playback not device-tested |
-| Cinema from Xtream VOD/series (encrypted, on-demand episodes) | ✅ tested against fixtures · ⚠️ no authorised real account yet |
+| Cinema from Xtream VOD/series (encrypted, on-demand episodes) | ✅ tested against fixtures and fakes only · ⚠️ no authorised real account yet: real posters, large real catalogues and episode metadata unvalidated |
 | Language detection, duplicate detection | ✅ core + tests · ⏳ UI pending |
 | Local suggestions (not AI) | ✅ core + tests · ⏳ UI pending |
 | Licensing state machine (3-day trial, €6.99 lifetime) | ✅ core + tests · ❌ no payment provider configured |

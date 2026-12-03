@@ -172,6 +172,14 @@ a { color: inherit; text-decoration: none; }
   text-shadow: 0 1px 12px rgba(0,0,0,.6);
 }
 .nx-art { container-type: inline-size; }
+/* Placeholder for missing/failed provider artwork: the title's initials, never a fake poster. */
+.nx-art__mono {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--nx-font-family-heading); font-weight: 700; letter-spacing: 0.08em;
+  font-size: clamp(16px, 24cqw, 56px); color: var(--nx-color-semantic-accent); opacity: .9;
+  text-shadow: 0 1px 12px rgba(0,0,0,.5);
+}
+.nx-art--landscape .nx-art__mono { font-size: clamp(16px, 13cqw, 40px); }
 
 .nx-card { display: grid; gap: 6px; align-content: start; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .nx-card--poster { width: var(--nx-size-poster-width); }
@@ -182,7 +190,9 @@ a { color: inherit; text-decoration: none; }
 .nx-card:focus-visible .nx-card__media, .nx-card:hover .nx-card__media { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
 .nx-card__badge { position: absolute; top: 8px; left: 8px; }
 .nx-card__progress { position: absolute; left: 8px; right: 8px; bottom: 8px; }
-.nx-card__title { font-weight: 600; font-size: 14px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-card__watched { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--nx-color-semantic-accent); color: var(--nx-color-semantic-text-on-accent); box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+/* Title shown once, under the art: two lines so long provider titles stay readable. */
+.nx-card__title { font-weight: 600; font-size: 14px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .nx-card__meta { font-size: 12px; color: var(--nx-color-semantic-text-secondary); margin-top: -4px; }
 
 .nx-logo {
