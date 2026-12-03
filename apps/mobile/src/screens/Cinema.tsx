@@ -89,13 +89,14 @@ function Detail({ item }: { item: MediaItem }) {
   // Xtream series: episodes are fetched on first open (one API call), then cached encrypted.
   const needsEpisodes = item.kind === 'series' && !!item.sourceId && !item.episodes?.length;
   const [episodesState, setEpisodesState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!needsEpisodes || !sources || !item.sourceId) return;
     let live = true;
     setEpisodesState('loading');
     sources.loadEpisodes(item.sourceId, item.id).then(() => live && setEpisodesState('idle'), () => live && setEpisodesState('error'));
     return () => { live = false; };
-  }, [needsEpisodes, sources, item.sourceId, item.id]);
+  }, [needsEpisodes, sources, item.sourceId, item.id, attempt]);
   const seasons = useMemo(() => [...new Set(item.episodes?.map((e) => e.season) ?? [])], [item]);
   const [season, setSeason] = useState(seasons[0] ?? 1);
   const inList = lib.favoriteMedia.includes(item.id);
@@ -146,7 +147,12 @@ function Detail({ item }: { item: MediaItem }) {
         </section>
       )}
       {episodesState === 'loading' && <p className="nx-muted">Loading episodes…</p>}
-      {episodesState === 'error' && <p className="nx-muted">Couldn't load the episodes from the provider. Try again later.</p>}
+      {episodesState === 'error' && (
+        <div className="stack-sm" role="alert">
+          <p className="nx-muted">Couldn't load the episodes from the provider.</p>
+          <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+        </div>
+      )}
       {item.credits && <p className="detail__credits">{item.sourceId ? `Cast: ${item.credits}` : `Demo stream: ${item.credits}`}</p>}
     </div>
   );
