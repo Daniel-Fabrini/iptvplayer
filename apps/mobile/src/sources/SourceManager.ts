@@ -1,6 +1,6 @@
 import {
   SourceError, XtreamClient, canSync, migrateSourceRecord, countBy, decodePayload, displayHost, fetchBytes, normalizeChannels, normalizeServer, parseM3U,
-  xtreamXmltvUrl, type Channel, type EncryptedBlob, type FetchLike, type Programme, type SourceRecord, type SourceSecret,
+  xtreamXmltvUrl, xtreamEpisodes, type Channel, type Episode, type MediaItem, type EncryptedBlob, type FetchLike, type Programme, type SourceRecord, type SourceSecret,
 } from '@nexus/core';
 import { idb } from '../storage/idb';
 import { open as openBlob, seal as sealBlob } from '../storage/secretBox';
@@ -13,9 +13,9 @@ export type NewSource =
   | { type: 'xtream'; name: string; server: string; username: string; password: string; epgUrl?: string; country?: string; declaredAuthorized: boolean };
 
 export interface SourceStore {
-  get<T>(store: 'sources' | 'channels' | 'epg' | 'meta', key: string): Promise<T | undefined>;
-  set<T>(store: 'sources' | 'channels' | 'epg' | 'meta', key: string, value: T): Promise<void>;
-  delete(store: 'sources' | 'channels' | 'epg' | 'meta', key: string): Promise<void>;
+  get<T>(store: 'sources' | 'channels' | 'epg' | 'meta' | 'vod', key: string): Promise<T | undefined>;
+  set<T>(store: 'sources' | 'channels' | 'epg' | 'meta' | 'vod', key: string, value: T): Promise<void>;
+  delete(store: 'sources' | 'channels' | 'epg' | 'meta' | 'vod', key: string): Promise<void>;
   all<T>(store: 'sources'): Promise<T[]>;
 }
 
@@ -169,6 +169,7 @@ export class SourceManager {
     await this.require(id);
     await this.store.delete('channels', id);
     await this.store.delete('epg', id);
+    await this.store.delete('vod', id);
     await this.store.delete('sources', id);
     this.emit();
   }
@@ -177,6 +178,29 @@ export class SourceManager {
   async channels(id: string): Promise<Channel[]> {
     const blob = await this.store.get<EncryptedBlob>('channels', id);
     return blob ? this.open<Channel[]>(blob, `${id}:channels`) : [];
+  }
+
+  /** Movies and series imported from an Xtream source (sealed: they reveal the subscription). */
+  async media(id: string): Promise<MediaItem[]> {
+    const blob = await this.store.get<EncryptedBlob>('vod', id);
+    return blob ? this.open<MediaItem[]>(blob, `${id}:vod`) : [];
+  }
+
+  /** Loads a series' episodes on demand (one API call) and caches them with the catalogue. */
+  async loadEpisodes(sourceId: string, seriesItemId: string): Promise<Episode[]> {
+    const r = await this.require(sourceId);
+    if (!r.secret) throw new SourceError('invalid', 'This source has no saved connection details.');
+    const secret = await this.open<SourceSecret>(r.secret, `${sourceId}:secret`);
+    if (secret.type !== 'xtream') return [];
+    const items = await this.media(sourceId);
+    const item = items.find((m) => m.id === seriesItemId);
+    if (!item) return [];
+    if (item.episodes?.length) return item.episodes;
+    const info = await new XtreamClient(secret, { fetch: this.f }).seriesInfo(seriesItemId.replace(/^xtseries:/, ''));
+    const episodes = xtreamEpisodes(secret, info);
+    await this.store.set('vod', sourceId, await this.seal(items.map((m) => (m.id === seriesItemId ? { ...m, episodes } : m)), `${sourceId}:vod`));
+    this.emit();
+    return episodes;
   }
 
   /** The guide is sealed too: it reveals which channels a user's playlist contains. */
@@ -210,6 +234,7 @@ export class SourceManager {
     let raw: Channel[];
     let guideUrl = secret.epgUrl;
     let account: SourceRecord['account'];
+    let vod: MediaItem[] | undefined;
     try {
       if (secret.type === 'm3u-url') {
         const text = await decodePayload(await fetchBytes(secret.url, opts));
@@ -222,6 +247,8 @@ export class SourceManager {
         const acc = await client.login();
         account = { status: acc.status, expiresAt: acc.expiresAt, maxConnections: acc.maxConnections, isTrial: acc.isTrial, message: acc.message };
         raw = await client.liveChannels(acc);
+        // Movies and series are optional: a failure here never fails the live sync.
+        vod = await client.catalogue().catch(() => undefined);
         guideUrl ??= xtreamXmltvUrl(secret);
       } else {
         raw = await this.channels(id); // file source: re-organise what was imported
@@ -233,6 +260,7 @@ export class SourceManager {
       throw e;
     }
 
+    if (vod) await this.store.set('vod', id, await this.seal(vod.map((m) => ({ ...m, sourceId: id })), `${id}:vod`));
     let channels = normalizeChannels(raw, { sourceId: id, defaultCountry: r.country });
     let epg: Pick<SourceRecord, 'epgStatus' | 'epgError' | 'epgProgrammeCount'> = { epgStatus: 'none', epgProgrammeCount: 0 };
     if (guideUrl) {
@@ -252,6 +280,7 @@ export class SourceManager {
     await this.saveChannels(latest, channels);
     return this.put({
       ...latest, ...epg, status: 'ok', error: undefined, lastSyncAt: this.now(), channelCount: channels.length, account,
+      ...(vod ? { vodCount: vod.length } : {}),
       countries: countBy(channels, (c) => c.country).slice(0, 5).map(({ value, count }) => ({ code: value, count })),
     });
   }

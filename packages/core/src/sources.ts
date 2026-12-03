@@ -75,6 +75,8 @@ export interface SourceRecord {
   createdAt: number;
   lastSyncAt?: number;
   channelCount: number;
+  /** Movies + series imported (Xtream sources). */
+  vodCount?: number;
   epgProgrammeCount?: number;
   epgStatus?: 'none' | 'ok' | 'error';
   epgError?: string;

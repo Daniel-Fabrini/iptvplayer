@@ -88,6 +88,35 @@ describe('SourceManager', () => {
     expect((await m.channels(s.id))[0]!.url).toContain('hunter2'); // decrypts for playback
   });
 
+  it('imports Xtream movies and series (sealed) and loads episodes on demand', async () => {
+    const api = 'http://provider.test/player_api.php?username=u&password=hunter2';
+    const p = provider({
+      [`${api}&action=get_live_categories`]: fx('xtream-live-categories.json'),
+      [`${api}&action=get_live_streams`]: fx('xtream-live-streams.json'),
+      [`${api}&action=get_vod_categories`]: JSON.stringify([{ category_id: '9', category_name: 'Drama', parent_id: 0 }]),
+      [`${api}&action=get_vod_streams`]: JSON.stringify([{ stream_id: 501, name: 'Secret Film (2020)', category_id: '9', container_extension: 'mkv' }]),
+      [`${api}&action=get_series_categories`]: '[]',
+      [`${api}&action=get_series_info`]: JSON.stringify({ episodes: { '1': [{ id: 9001, episode_num: 1, title: 'Pilot', container_extension: 'mp4' }] } }),
+      [`${api}&action=get_series`]: JSON.stringify([{ series_id: 77, name: 'Hidden Show' }]),
+      [api]: fx('xtream-user.json'),
+    });
+    const m = manager(p.fetch);
+    const s = await m.add({ type: 'xtream', name: 'Xtream', server: 'provider.test', username: 'u', password: 'hunter2', declaredAuthorized: true });
+    const r = await m.sync(s.id);
+    expect(r.vodCount).toBe(2);
+    const media = await m.media(s.id);
+    expect(media.map((x) => [x.id, x.sourceId])).toEqual([['xtvod:501', s.id], ['xtseries:77', s.id]]);
+    expect(media[0]!.url).toBe('http://provider.test/movie/u/hunter2/501.mkv');
+    const dump = JSON.stringify(await idb.get('vod', s.id));
+    expect(dump).not.toContain('hunter2');
+    expect(dump).not.toContain('Secret Film');
+    const eps = await m.loadEpisodes(s.id, 'xtseries:77');
+    expect(eps).toMatchObject([{ id: 'xtep:9001', title: 'Pilot', url: 'http://provider.test/series/u/hunter2/9001.mp4' }]);
+    expect((await m.media(s.id))[1]!.episodes).toHaveLength(1); // cached
+    await m.remove(s.id);
+    expect(await idb.get('vod', s.id)).toBeUndefined();
+  });
+
   it('refuses to sync until the user confirms they are authorised to use the source', async () => {
     const p = provider({ 'https://provider.test/': fx('provider-playlist.m3u') });
     const m = manager(p.fetch);

@@ -94,8 +94,10 @@ export class SourcesRepository implements ContentRepository {
     return ok.length ? EpgIndex.merge(ok) : EpgIndex.EMPTY;
   }
 
+  /** Movies/series from the user's Xtream sources first, then the fictional demo catalogue (if enabled). */
   async media(): Promise<MediaItem[]> {
-    const demo = (await this.enabled()).some((s) => s.id === DEMO_SOURCE_ID);
-    return demo ? this.demo.media() : [];
+    const recs = await this.enabled();
+    const results = await Promise.allSettled(recs.map((r) => (r.type === 'demo' ? this.demo.media() : this.sources.media(r.id))));
+    return results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
   }
 }
