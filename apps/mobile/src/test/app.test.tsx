@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { renderApp } from './renderApp';
 import { EpgIndex } from '@nexus/core';
 import { DemoRepository, type ContentRepository } from '../data/repository';
+import { getLockedChannels, setChannelLocked } from '../state/parentalPin';
 
 describe('navigation', () => {
   it('shows the splash, preloads, then lands on Home', async () => {
@@ -172,5 +173,26 @@ describe('Cinema → Player', () => {
   it('shows "Not available" for unknown items', async () => {
     renderApp('/player/movie/does-not-exist');
     expect(await screen.findByText('Not available')).toBeInTheDocument();
+  });
+});
+
+
+describe('parental channel locks', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('stores, deduplicates and removes locked channel keys', () => {
+    setChannelLocked('channel:aurora', true);
+    setChannelLocked('channel:aurora', true);
+    setChannelLocked('channel:meridian', true);
+
+    expect(getLockedChannels()).toEqual(['channel:aurora', 'channel:meridian']);
+
+    setChannelLocked('channel:aurora', false);
+    expect(getLockedChannels()).toEqual(['channel:meridian']);
+  });
+
+  it('recovers safely from malformed stored lock data', () => {
+    localStorage.setItem('nexus.parental.locked-channels.v1', '{invalid');
+    expect(getLockedChannels()).toEqual([]);
   });
 });
