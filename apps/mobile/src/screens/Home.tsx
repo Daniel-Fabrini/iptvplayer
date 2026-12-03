@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDuration, type MediaItem } from '@nexus/core';
 import {
-  AppBar, Badge, Button, Hero, IconButton, Monogram, PosterCard, Rail, SectionHeader, Skeleton, StateView, Wordmark,
+  AppBar, Badge, Button, Hero, IconButton, Monogram, PosterCard, Rail, SectionHeader, Sheet, Skeleton, StateView, Wordmark,
 } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
@@ -154,9 +154,9 @@ export function Home() {
         </footer>
       </div>
 
-      <MockupSheet open={accountOpen} onClose={() => setAccountOpen(false)} title="NEXUS account" phase="Preview">
+      <Sheet open={accountOpen} onClose={() => setAccountOpen(false)} title="NEXUS account">
         <p>Account registration, Premium purchases and restore are not connected in this build. No trial is running and no payment can be made from NEXUS yet.</p>
-      </MockupSheet>
+      </Sheet>
     </div>
   );
 }
