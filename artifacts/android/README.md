@@ -9,5 +9,5 @@
 | `SHA256SUMS` | Checksums (re-verified after download) |
 | `build-log-assembleDebug.txt` | Local build attempt in the development container: fails because no Android SDK is installed there (its licence was not accepted on the owner's behalf) |
 
-Provenance: GitHub Actions run 47011080749, job "Android APK", commit `625785c`.
+Provenance: GitHub Actions run 47050248950, job "Android APK", commit `587c345` (fix: file picker + native fetch).
 Not yet installed on any device or emulator. Install: see `docs/android.md`.
