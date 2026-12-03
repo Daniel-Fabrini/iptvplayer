@@ -27,6 +27,20 @@ export interface NexusAndroidBridge {
   saveDocument?(name: string, mime: string, text: string): boolean;
   /** App language for native screens: "pt-PT", "pt-BR" or "en" (shell 0.4+). */
   setLocale?(tag: string): boolean;
+  // ---- Matchday (docs/matchday.md) ----
+  /** Stores the football-data.org token in the Keystore (never readable back through secureGet). */
+  sportsKeySet?(key: string): boolean;
+  sportsKeyPresent?(): boolean;
+  sportsKeyClear?(): boolean;
+  /** Replaces every scheduled match reminder (JSON, see docs/matchday.md). */
+  matchdaySchedule?(json: string): boolean;
+  /** System notification permission: "granted", "denied" or "default" (not asked yet). */
+  notificationStatus?(): string;
+  /** Shows the system prompt; the result arrives through window.__nexusNotifications. */
+  requestNotifications?(): boolean;
+  /** Exact alarms are allowed. */
+  exactAlarms?(): boolean;
+  openExactAlarmSettings?(): boolean;
 }
 
 /** One guide entry for the native mini-guide (epoch ms). */
@@ -74,6 +88,10 @@ declare global {
     __nexusProgress?: (json: string) => void;
     /** Called by the Android shell with a setting changed in the native player (JSON). */
     __nexusPlayerPref?: (json: string) => void;
+    /** Called by the Android shell with each posted Matchday notification (JSON MatchNotice). */
+    __nexusMatchday?: (json: string) => void;
+    /** Called by the Android shell with the notification permission after requestNotifications(). */
+    __nexusNotifications?: (status: string) => void;
   }
 }
 
