@@ -96,9 +96,11 @@ export interface ChannelRowProps {
   tag?: string;
   onSelect?: () => void;
   onToggleFavorite?: () => void;
+  locked?: boolean;
+  onToggleLock?: () => void;
 }
 
-export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, unavailable, tag, onSelect, onToggleFavorite }: ChannelRowProps) {
+export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, unavailable, tag, onSelect, onToggleFavorite, locked, onToggleLock }: ChannelRowProps) {
   return (
     <div className={`nx-channel${active ? ' is-active' : ''}${unavailable ? ' is-unavailable' : ''}`}>
       <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${tag ? ` (${tag})` : ''}${unavailable ? ', unavailable last time' : ''}${nowTitle ? `, now: ${nowTitle}` : ''}`}>
@@ -111,6 +113,12 @@ export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange,
           {nextTitle && <span className="nx-channel__next">Next: {nextTitle}</span>}
         </span>
       </button>
+      {onToggleLock && (
+        <button type="button" className={`nx-channel__fav${locked ? ' is-active' : ''}`} aria-pressed={!!locked}
+          aria-label={locked ? `Unlock ${name}` : `Lock ${name}`} onClick={onToggleLock}>
+          <Icon name={locked ? "lock" : "lockOpen"} size={18} />
+        </button>
+      )}
       {onToggleFavorite && (
         <button type="button" className={`nx-channel__fav${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
           aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`} onClick={onToggleFavorite}>
