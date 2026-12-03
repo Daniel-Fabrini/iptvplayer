@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon';
+import { useUiStrings } from './Strings';
 import { ProgressBar, Badge } from './Feedback';
 
 /** Deterministic hash for generated artwork. */
@@ -78,14 +79,15 @@ export interface PosterCardProps {
  * Poster / landscape card. The title is drawn once, under the artwork; the placeholder behind
  * missing or failed provider artwork shows the title's initials, never a fake poster.
  */
-export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image, progressLabel = 'Watched', watched, watchedLabel = 'Watched', ariaLabel }: PosterCardProps) {
+export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image, progressLabel, watched, watchedLabel, ariaLabel }: PosterCardProps) {
+  const strings = useUiStrings();
   return (
     <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={ariaLabel ?? (meta ? `${title}, ${meta}` : title)}>
       <span className="nx-card__media">
         <Artwork seed={id} title={title} shape={shape} image={image} showTitle={false} monogram />
         {badge && <span className="nx-card__badge">{badge}</span>}
-        {watched && <span className="nx-card__watched" role="img" aria-label={watchedLabel}><Icon name="check" size={14} /></span>}
-        {progress !== undefined && progress > 0 && <ProgressBar value={progress} label={progressLabel} className="nx-card__progress" />}
+        {watched && <span className="nx-card__watched" role="img" aria-label={watchedLabel ?? strings.watched}><Icon name="check" size={14} /></span>}
+        {progress !== undefined && progress > 0 && <ProgressBar value={progress} label={progressLabel ?? strings.watched} className="nx-card__progress" />}
       </span>
       <span className="nx-card__title">{title}</span>
       {meta && <span className="nx-card__meta">{meta}</span>}
@@ -123,27 +125,28 @@ export interface ChannelRowProps {
 }
 
 export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, unavailable, tag, onSelect, onToggleFavorite, locked, onToggleLock }: ChannelRowProps) {
+  const strings = useUiStrings();
   return (
     <div className={`nx-channel${active ? ' is-active' : ''}${unavailable ? ' is-unavailable' : ''}`}>
-      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${tag ? ` (${tag})` : ''}${unavailable ? ', unavailable last time' : ''}${nowTitle ? `, now: ${nowTitle}` : ''}`}>
+      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${tag ? ` (${tag})` : ''}${unavailable ? `, ${strings.unavailableLastTime}` : ''}${nowTitle ? `, ${strings.nowPlaying(nowTitle)}` : ''}`}>
         {number !== undefined && <span className="nx-channel__num">{number}</span>}
         <ChannelLogo name={name} src={logo} />
         <span className="nx-channel__text">
           <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
           {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
-          {progress !== undefined && <ProgressBar value={progress} label="Programme progress" className="nx-channel__progress" />}
+          {progress !== undefined && <ProgressBar value={progress} label={strings.programmeProgress} className="nx-channel__progress" />}
           {nextTitle && <span className="nx-channel__next">Next: {nextTitle}</span>}
         </span>
       </button>
       {onToggleLock && (
         <button type="button" className={`nx-channel__fav${locked ? ' is-active' : ''}`} aria-pressed={!!locked}
-          aria-label={locked ? `Unlock ${name}` : `Lock ${name}`} onClick={onToggleLock}>
+          aria-label={locked ? strings.unlock(name) : strings.lock(name)} onClick={onToggleLock}>
           <Icon name={locked ? "lock" : "lockOpen"} size={18} />
         </button>
       )}
       {onToggleFavorite && (
         <button type="button" className={`nx-channel__fav${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
-          aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`} onClick={onToggleFavorite}>
+          aria-label={favorite ? strings.removeFavorite(name) : strings.addFavorite(name)} onClick={onToggleFavorite}>
           <Icon name="star" size={20} filled={favorite} />
         </button>
       )}
