@@ -88,7 +88,7 @@ describe('Sources', () => {
     await screen.findByRole('button', { name: /^PT: SPORT TV 1 FHD/ });
 
     await user.click(screen.getByRole('button', { name: 'Filters' }));
-    await user.click(screen.getByRole('radio', { name: /^Portugal/ }));
+    await user.click(screen.getByRole('radio', { name: /Portugal/ }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
     const list = screen.getByRole('list', { name: 'Channels' });
     expect(within(list).queryByRole('button', { name: /^BBC News/ })).not.toBeInTheDocument();
