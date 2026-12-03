@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDuration, type MediaItem } from '@nexus/core';
 import {
-  AppBar, Badge, Button, Hero, IconButton, Monogram, PosterCard, Rail, SectionHeader, Sheet, Skeleton, StateView, Wordmark,
+  AppBar, Badge, Button, Hero, Monogram, PosterCard, Rail, SectionHeader, Skeleton, StateView, Wordmark,
 } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
@@ -29,7 +29,6 @@ export function Home() {
   const epg = useEpg();
   const lib = useLibrary();
   const now = useNow();
-  const [accountOpen, setAccountOpen] = useState(false);
 
   const movies = useMemo(() => media.data?.filter((m) => m.kind === 'movie') ?? [], [media.data]);
   const series = useMemo(() => media.data?.filter((m) => m.kind === 'series') ?? [], [media.data]);
@@ -54,7 +53,7 @@ export function Home() {
   const header = (
     <AppBar
       leading={<span className="brand-lockup"><Monogram size={30} /><Wordmark size={15} /></span>}
-      trailing={<>{hasDemoContent && <DemoBadge />}<IconButton icon="user" label="Account (preview)" onClick={() => setAccountOpen(true)} /></>}
+      trailing={hasDemoContent ? <DemoBadge /> : undefined}
     />
   );
 
@@ -150,13 +149,9 @@ export function Home() {
 
         <footer className="home-footer">
           <p className="nx-muted">NEXUS ships no content. Demo titles are fictional and play public test streams.</p>
-          <Button variant="ghost" onClick={() => navigate('/components')}>Component library</Button>
         </footer>
       </div>
 
-      <Sheet open={accountOpen} onClose={() => setAccountOpen(false)} title="NEXUS account">
-        <p>Account registration, Premium purchases and restore are not connected in this build. No trial is running and no payment can be made from NEXUS yet.</p>
-      </Sheet>
     </div>
   );
 }
