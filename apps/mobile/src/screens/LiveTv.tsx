@@ -173,7 +173,7 @@ export function LiveTv() {
                   locked={lockedChannels.includes(c.key)}
                   onSelect={() => { if (lockedChannels.includes(c.key)) { setTargetChannel(c); setParentalPurpose('playback'); setParentalError(''); setParentalPinValue(''); setParentalOpen(true); } else navigate(`/player/live/${encodeURIComponent(c.key)}`); }}
                   onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
-                  onToggleLock={() => { setTargetChannel(c); setParentalPurpose('manage-lock'); setParentalPurpose('adult'); setTargetChannel(null); setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }}
+                  onToggleLock={() => { setTargetChannel(c); setParentalPurpose('manage-lock'); setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }}
                 />
                 {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" aria-label={`Guide for ${c.name}`} onClick={() => setGuideChannel(c)}>Guide</Button>}
               </div>
@@ -256,7 +256,7 @@ export function LiveTv() {
                 if (parentalPurpose === 'playback' && targetChannel) navigate(`/player/live/${encodeURIComponent(targetChannel.key)}`);
                 setParentalOpen(false);
               } else {
-                if (!/^\\d{6}$/.test(parentalPin)) { setParentalError('Choose a six-digit PIN.'); return; }
+                if (!/^\d{6}$/.test(parentalPin)) { setParentalError('Choose a six-digit PIN.'); return; }
                 if (parentalPin !== parentalConfirm) { setParentalError('The PINs do not match.'); return; }
                 await setParentalPin(parentalPin);
                 setPinExists(true);
@@ -328,7 +328,7 @@ export function LiveTv() {
           </label>
           <label className="row setting-row">
             <span>Show adult channels</span>
-            <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { if (!v) { setShowAdult(false); return; } setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }} />
+            <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { if (!v) { setShowAdult(false); return; } setParentalPurpose('adult'); setTargetChannel(null); setParentalError(''); setParentalPinValue(''); setParentalConfirm(''); setParentalOpen(true); }} />
           </label>
           <Button variant="secondary" block onClick={() => setSheet(null)}>Done</Button>
         </div>
