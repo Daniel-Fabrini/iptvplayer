@@ -1,10 +1,40 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * Content-Security-Policy for production builds (dev needs inline scripts for hot reload).
+ * Scripts only from the app itself: the main defence against XSS, which could otherwise ask the
+ * non-extractable key to decrypt source secrets. Network, media and images stay open because
+ * playlists, streams and logos come from the user's own providers on arbitrary hosts.
+ */
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src * data: blob:",
+  "media-src * data: blob:",
+  "connect-src *",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+const securityHeaders = (): Plugin => ({
+  name: 'nexus-security-meta',
+  apply: 'build',
+  transformIndexHtml: () => [
+    { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
+    // Providers don't learn which page requested their logos and streams.
+    { tag: 'meta', attrs: { name: 'referrer', content: 'no-referrer' }, injectTo: 'head-prepend' },
+  ],
+});
 import react from '@vitejs/plugin-react';
 
 // Relative base so the static build works from any path (GitHub Pages, S3, file share).
 export default defineConfig({
   base: './',
-  plugins: [react()],
+  plugins: [react(), securityHeaders()],
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },
   build: { target: 'es2022', sourcemap: true },

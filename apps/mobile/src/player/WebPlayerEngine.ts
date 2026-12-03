@@ -240,6 +240,8 @@ export class WebPlayerEngine implements PlayerEngine {
       return;
     }
     if (gen !== this.generation) return; // a newer load() won
+    // mpegts.js logs request URLs (which embed provider credentials) to the console: keep it silent.
+    M.LoggingControl?.applyConfig({ enableAll: false, enableDebug: false, enableVerbose: false, enableInfo: false, enableWarn: false, enableError: false });
     if (!M.isSupported() || !M.getFeatureList().mseLivePlayback) {
       return this.fail('unsupported', 'This browser cannot play MPEG-TS streams (Media Source Extensions unavailable). On iPhone, choose HLS (m3u8) output for this source.');
     }

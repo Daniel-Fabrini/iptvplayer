@@ -1,5 +1,5 @@
 import {
-  SourceError, XtreamClient, countBy, decodePayload, displayHost, fetchBytes, normalizeChannels, normalizeServer, parseM3U,
+  SourceError, XtreamClient, canSync, migrateSourceRecord, countBy, decodePayload, displayHost, fetchBytes, normalizeChannels, normalizeServer, parseM3U,
   xtreamXmltvUrl, type Channel, type EncryptedBlob, type FetchLike, type Programme, type SourceRecord, type SourceSecret,
 } from '@nexus/core';
 import { idb } from '../storage/idb';
@@ -8,9 +8,9 @@ import { defaultGuideParser, type GuideParser } from './guide';
 
 /** What the add-source form collects. Secrets are sealed immediately and never stored in plaintext. */
 export type NewSource =
-  | { type: 'm3u-url'; name: string; url: string; epgUrl?: string; country?: string; authorized: boolean }
-  | { type: 'm3u-file'; name: string; text: string; epgUrl?: string; country?: string; authorized: boolean }
-  | { type: 'xtream'; name: string; server: string; username: string; password: string; epgUrl?: string; country?: string; authorized: boolean };
+  | { type: 'm3u-url'; name: string; url: string; epgUrl?: string; country?: string; declaredAuthorized: boolean }
+  | { type: 'm3u-file'; name: string; text: string; epgUrl?: string; country?: string; declaredAuthorized: boolean }
+  | { type: 'xtream'; name: string; server: string; username: string; password: string; epgUrl?: string; country?: string; declaredAuthorized: boolean };
 
 export interface SourceStore {
   get<T>(store: 'sources' | 'channels' | 'epg' | 'meta', key: string): Promise<T | undefined>;
@@ -22,8 +22,8 @@ export interface SourceStore {
 export interface SourceManagerDeps {
   store?: SourceStore;
   fetch?: FetchLike;
-  seal?: (v: unknown) => Promise<EncryptedBlob>;
-  open?: <T>(b: EncryptedBlob) => Promise<T>;
+  seal?: (v: unknown, context: string) => Promise<EncryptedBlob>;
+  open?: <T>(b: EncryptedBlob, context: string) => Promise<T>;
   parseGuide?: GuideParser;
   now?: () => number;
   /** Guide window kept on device. */
@@ -32,6 +32,8 @@ export interface SourceManagerDeps {
 }
 
 export const DEMO_SOURCE_ID = 'demo';
+/** Basis for the demo source's `verified` level (see docs/feature-status.md, "Demo content policy"). */
+export const DEMO_EVIDENCE = 'Fictional channels and programmes. Streams are public test assets published by their owners for player testing (Apple, Mux, Unified Streaming, Blender Foundation CC BY).';
 const MAX_EPG_PROGRAMMES = 400_000;
 
 /**
@@ -44,8 +46,8 @@ const MAX_EPG_PROGRAMMES = 400_000;
 export class SourceManager {
   private readonly store: SourceStore;
   private readonly f?: FetchLike;
-  private readonly seal: (v: unknown) => Promise<EncryptedBlob>;
-  private readonly open: <T>(b: EncryptedBlob) => Promise<T>;
+  private readonly seal: (v: unknown, context: string) => Promise<EncryptedBlob>;
+  private readonly open: <T>(b: EncryptedBlob, context: string) => Promise<T>;
   private readonly parseGuide: GuideParser;
   private readonly now: () => number;
   private readonly past: number;
@@ -73,7 +75,8 @@ export class SourceManager {
     this.ready ??= (async () => {
       if (await this.store.get('meta', 'seeded')) return;
       await this.store.set<SourceRecord>('sources', DEMO_SOURCE_ID, {
-        id: DEMO_SOURCE_ID, name: 'NEXUS Demo', type: 'demo', enabled: true, status: 'ok', authorized: true,
+        id: DEMO_SOURCE_ID, name: 'NEXUS Demo (fictional)', type: 'demo', enabled: true, status: 'ok',
+        authorization: { level: 'verified', verifiedAt: this.now(), verifiedBy: 'NEXUS (bundled demo)', evidence: DEMO_EVIDENCE },
         createdAt: this.now(), channelCount: 0, epgStatus: 'ok',
       });
       await this.store.set('meta', 'seeded', true);
@@ -83,12 +86,13 @@ export class SourceManager {
 
   async list(): Promise<SourceRecord[]> {
     await this.init();
-    return (await this.store.all<SourceRecord>('sources')).sort((a, b) => (a.type === 'demo' ? -1 : b.type === 'demo' ? 1 : a.createdAt - b.createdAt));
+    return (await this.store.all<SourceRecord>('sources')).map(migrateSourceRecord).sort((a, b) => (a.type === 'demo' ? -1 : b.type === 'demo' ? 1 : a.createdAt - b.createdAt));
   }
 
   async get(id: string): Promise<SourceRecord | undefined> {
     await this.init();
-    return this.store.get<SourceRecord>('sources', id);
+    const r = await this.store.get<SourceRecord>('sources', id);
+    return r && migrateSourceRecord(r);
   }
 
   private async put(r: SourceRecord) {
@@ -134,22 +138,28 @@ export class SourceManager {
     }
     const rec: SourceRecord = {
       id, name, type: input.type, displayHost: host, enabled: true,
-      status: input.authorized ? 'never-synced' : 'needs-authorization',
-      authorized: input.authorized, authorizedAt: input.authorized ? this.now() : undefined,
+      status: input.declaredAuthorized ? 'never-synced' : 'needs-authorization',
+      authorization: input.declaredAuthorized ? { level: 'declared', declaredAt: this.now() } : { level: 'unverified' },
       country: input.country || undefined, createdAt: this.now(), channelCount: 0,
-      secret: await this.seal(secret),
+      transport: transportOf(input.type === 'm3u-url' ? input.url : input.type === 'xtream' ? normalizeServer(input.server.trim()) : undefined),
+      secret: await this.seal(secret, `${id}:secret`),
     };
     if (fileChannels) await this.saveChannels(rec, fileChannels);
     return this.put(rec);
   }
 
-  async update(id: string, patch: Partial<Pick<SourceRecord, 'name' | 'enabled' | 'country' | 'authorized'>>): Promise<SourceRecord> {
+  /**
+   * `declaredAuthorized` records or withdraws the USER's declaration. It can never raise a source to
+   * `verified`, and it can't change the bundled demo source's level.
+   */
+  async update(id: string, patch: Partial<Pick<SourceRecord, 'name' | 'enabled' | 'country'>> & { declaredAuthorized?: boolean }): Promise<SourceRecord> {
     const r = await this.require(id);
-    const next: SourceRecord = { ...r, ...patch };
-    if (patch.name !== undefined) next.name = patch.name.trim() || r.name;
-    if (patch.authorized !== undefined) {
-      next.authorizedAt = patch.authorized ? this.now() : undefined;
-      if (!patch.authorized) next.status = 'needs-authorization';
+    const { declaredAuthorized, ...fields } = patch;
+    const next: SourceRecord = { ...r, ...fields };
+    if (fields.name !== undefined) next.name = fields.name.trim() || r.name;
+    if (declaredAuthorized !== undefined && r.authorization.level !== 'verified') {
+      next.authorization = declaredAuthorized ? { level: 'declared', declaredAt: this.now() } : { level: 'unverified' };
+      if (!declaredAuthorized) next.status = 'needs-authorization';
       else if (r.status === 'needs-authorization') next.status = r.lastSyncAt ? 'ok' : 'never-synced';
     }
     return this.put(next);
@@ -166,11 +176,13 @@ export class SourceManager {
   /** Decrypted channel list of a source (empty until synced). */
   async channels(id: string): Promise<Channel[]> {
     const blob = await this.store.get<EncryptedBlob>('channels', id);
-    return blob ? this.open<Channel[]>(blob) : [];
+    return blob ? this.open<Channel[]>(blob, `${id}:channels`) : [];
   }
 
+  /** The guide is sealed too: it reveals which channels a user's playlist contains. */
   async programmes(id: string): Promise<Programme[]> {
-    return (await this.store.get<Programme[]>('epg', id)) ?? [];
+    const blob = await this.store.get<EncryptedBlob>('epg', id);
+    return blob ? this.open<Programme[]>(blob, `${id}:epg`) : [];
   }
 
   isSyncing(id: string) { return this.syncing.has(id); }
@@ -187,13 +199,13 @@ export class SourceManager {
   private async doSync(id: string): Promise<SourceRecord> {
     const r = await this.require(id);
     if (r.type === 'demo') return r;
-    if (!r.authorized) {
+    if (!canSync(r.authorization)) {
       await this.put({ ...r, status: 'needs-authorization' });
-      throw new SourceError('invalid', 'Confirm that you are authorised to use this source before syncing it.');
+      throw new SourceError('invalid', 'Declare that you are authorised to use this source before syncing it.');
     }
     if (!r.secret) throw new SourceError('invalid', 'This source has no saved connection details. Remove it and add it again.');
     await this.put({ ...r, status: 'syncing', error: undefined });
-    const secret = await this.open<SourceSecret>(r.secret);
+    const secret = await this.open<SourceSecret>(r.secret, `${id}:secret`);
     const opts = { fetch: this.f };
     let raw: Channel[];
     let guideUrl = secret.epgUrl;
@@ -208,7 +220,7 @@ export class SourceManager {
       } else if (secret.type === 'xtream') {
         const client = new XtreamClient(secret, opts);
         const acc = await client.login();
-        account = { status: acc.status, expiresAt: acc.expiresAt, maxConnections: acc.maxConnections, isTrial: acc.isTrial };
+        account = { status: acc.status, expiresAt: acc.expiresAt, maxConnections: acc.maxConnections, isTrial: acc.isTrial, message: acc.message };
         raw = await client.liveChannels(acc);
         guideUrl ??= xtreamXmltvUrl(secret);
       } else {
@@ -230,7 +242,7 @@ export class SourceManager {
         const res = await this.parseGuide({ text, wanted: channels.map((c) => ({ epgId: c.epgId, name: c.name })), from: t - this.past, to: t + this.future });
         channels = channels.map((c, i) => (res.matched[i] && res.matched[i] !== c.epgId ? { ...c, epgId: res.matched[i]! } : c));
         const programmes = res.programmes.slice(0, MAX_EPG_PROGRAMMES);
-        await this.store.set('epg', id, programmes);
+        await this.store.set('epg', id, await this.seal(programmes, `${id}:epg`));
         epg = { epgStatus: 'ok', epgProgrammeCount: programmes.length };
       } catch (e) {
         epg = { epgStatus: 'error', epgError: describe(e), epgProgrammeCount: (await this.programmes(id)).length };
@@ -245,8 +257,13 @@ export class SourceManager {
   }
 
   private async saveChannels(r: SourceRecord, channels: Channel[]) {
-    await this.store.set('channels', r.id, await this.seal(channels));
+    await this.store.set('channels', r.id, await this.seal(channels, `${r.id}:channels`));
   }
+}
+
+function transportOf(url?: string): SourceRecord['transport'] {
+  if (!url) return undefined;
+  return /^https:/i.test(url) ? 'https' : 'http';
 }
 
 function assertHttpUrl(value: string, what: string) {

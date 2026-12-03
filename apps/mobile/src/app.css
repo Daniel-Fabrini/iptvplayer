@@ -173,3 +173,4 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .player__actions { gap: var(--nx-space-xs, 4px); }
 .player-channels { max-height: 60vh; overflow-y: auto; margin: 0 calc(-1 * var(--nx-space-lg)); }
 .vlist__row > * { min-height: 100%; }
+.source-warning { font-size: 12px; color: var(--nx-color-functional-danger); }

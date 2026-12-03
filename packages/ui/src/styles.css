@@ -203,6 +203,7 @@ a { color: inherit; text-decoration: none; }
 .nx-channel__progress { max-width: 180px; }
 .nx-channel__fav { display: grid; place-items: center; width: 52px; align-self: stretch; border: 0; background: none; color: var(--nx-color-semantic-text-secondary); cursor: pointer; }
 .nx-channel.is-unavailable .nx-logo, .nx-channel.is-unavailable .nx-channel__now { opacity: .5; }
+.nx-channel__tag { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px dashed rgba(214,181,110,.6); border-radius: var(--nx-radius-pill); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--nx-color-semantic-accent); vertical-align: 2px; }
 .nx-channel__warn { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--nx-color-functional-danger); vertical-align: 1px; }
 .nx-channel__fav.is-active { color: var(--nx-color-semantic-accent); }
 

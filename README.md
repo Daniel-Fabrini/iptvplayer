@@ -31,7 +31,7 @@ Open it on a phone, or in desktop Chrome with device emulation. On desktop it re
 **Local mock provider** (fictional line-up that points at public test streams, for development and e2e tests):
 
 ```sh
-npm run mock-provider -- --channels 3000   # Xtream: server http://localhost:8787, user demo, password demo
+npm run mock-provider -- --channels 3000   # SIMULATED provider. Xtream: server http://localhost:8787, user mock, password mock
 ```
 
 **Things to try:**

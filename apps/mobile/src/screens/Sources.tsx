@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { SOURCE_TYPE_LABELS, SourceError, countryName, type SourceRecord } from '@nexus/core';
+import { AUTHORIZATION_LABELS, SOURCE_TYPE_LABELS, SourceError, canSync, countryName, type SourceRecord } from '@nexus/core';
 import { AppBar, Badge, Button, CheckField, IconButton, Sheet, Spinner, StateView, Switch, TextField } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { useSources } from '../sources/useSources';
@@ -19,7 +19,7 @@ const STATUS: Record<SourceRecord['status'], { label: string; tone: 'gold' | 'ne
   syncing: { label: 'Syncing', tone: 'gold' },
   error: { label: 'Error', tone: 'live' },
   'never-synced': { label: 'Not synced', tone: 'demo' },
-  'needs-authorization': { label: 'Needs confirmation', tone: 'demo' },
+  'needs-authorization': { label: 'Not verified', tone: 'demo' },
 };
 
 /** Advice for the error the user is most likely to hit on the web. */
@@ -28,6 +28,14 @@ export function errorAdvice(message?: string): string | undefined {
     return 'Many providers don’t allow access from a web browser. Download the playlist and import it as a file, or use the NEXUS app on Android or iOS.';
   }
   return undefined;
+}
+
+/** Never presents a user declaration as verified rights. */
+export function authorizationLine(s: SourceRecord): string {
+  const a = s.authorization;
+  if (a.level === 'verified') return 'Rights verified · public test streams';
+  if (a.level === 'declared') return 'Authorisation declared by you · rights not verified by NEXUS';
+  return 'Not verified · sync blocked';
 }
 
 function guideLine(s: SourceRecord): string {
@@ -79,6 +87,7 @@ export function Sources() {
                     {guideLine(s) && ` · ${guideLine(s)}`}
                     {s.lastSyncAt ? ` · Updated ${relativeTime(s.lastSyncAt)}` : ''}
                   </span>
+                  <span className="source-card__meta">{authorizationLine(s)}</span>
                   {s.status === 'error' && <span className="source-card__error">{s.error}</span>}
                 </button>
                 <Switch checked={s.enabled} label={`Show ${s.name} in Live TV`} onChange={(v) => void manager.update(s.id, { enabled: v })} />
@@ -117,14 +126,21 @@ function SourceDetail({ source: s, onRemoved }: { source: SourceRecord; onRemove
       <dl className="source-facts">
         <div><dt>Type</dt><dd>{SOURCE_TYPE_LABELS[s.type]}</dd></div>
         {s.displayHost && <div><dt>Server</dt><dd>{s.displayHost}</dd></div>}
+        {s.transport && <div><dt>Connection</dt><dd>{s.transport === 'https' ? 'Encrypted (https)' : <span className="source-warning">Unencrypted (http): credentials travel in clear on the network</span>}</dd></div>}
         <div><dt>Status</dt><dd>{STATUS[s.status].label}</dd></div>
         {s.type !== 'demo' && <div><dt>Channels</dt><dd>{s.channelCount.toLocaleString()}</dd></div>}
+        {s.type === 'demo' && <div><dt>Content</dt><dd>Fictional channels and programme guide. Streams are public test streams. No provider, account or subscription is involved.</dd></div>}
         {s.lastSyncAt && <div><dt>Last sync</dt><dd>{new Date(s.lastSyncAt).toLocaleString()}</dd></div>}
         {s.countries && s.countries.length > 0 && <div><dt>Countries</dt><dd>{s.countries.map((c) => `${countryName(c.code)} (${c.count})`).join(', ')}</dd></div>}
         {s.country && <div><dt>Country</dt><dd>{countryName(s.country)} (set by you)</dd></div>}
         {s.epgStatus && s.type !== 'demo' && <div><dt>Guide</dt><dd>{guideLine(s) || '—'}{s.epgError ? ` — ${s.epgError}` : ''}</dd></div>}
-        {s.account && <div><dt>Account</dt><dd>{s.account.status}{s.account.expiresAt ? ` · expires ${new Date(s.account.expiresAt).toLocaleDateString()}` : ''}{s.account.maxConnections ? ` · ${s.account.maxConnections} connections` : ''}</dd></div>}
-        {s.authorizedAt && <div><dt>Authorised</dt><dd>Confirmed {new Date(s.authorizedAt).toLocaleDateString()}</dd></div>}
+        {s.account && <div><dt>Account</dt><dd>{s.account.status}{s.account.expiresAt ? ` · expires ${new Date(s.account.expiresAt).toLocaleDateString()}` : ''}{s.account.maxConnections ? ` · ${s.account.maxConnections} connections` : ''}{s.account.isTrial ? ' · trial' : ''}
+          {s.account.message && <><br /><span className="nx-muted">Provider notice: “{s.account.message}”</span></>}</dd></div>}
+        <div><dt>Authorisation</dt><dd>
+          <strong>{AUTHORIZATION_LABELS[s.authorization.level].label}</strong>
+          {s.authorization.declaredAt && ` on ${new Date(s.authorization.declaredAt).toLocaleDateString()}`}
+          <br /><span className="nx-muted">{s.authorization.level === 'verified' ? `${s.authorization.verifiedBy}: ${s.authorization.evidence}` : AUTHORIZATION_LABELS[s.authorization.level].detail}</span>
+        </dd></div>
       </dl>
 
       {s.status === 'error' && (
@@ -135,15 +151,18 @@ function SourceDetail({ source: s, onRemoved }: { source: SourceRecord; onRemove
       )}
       {message && <p role="status" className="inline-note">{message}</p>}
 
-      {!s.authorized && s.type !== 'demo' && (
+      {s.authorization.level === 'unverified' && (
         <div className="stack-sm">
-          <CheckField checked={attest} onChange={setAttest}>I confirm I am authorised to use this source and its content.</CheckField>
-          <Button variant="secondary" disabled={!attest} onClick={() => void manager.update(s.id, { authorized: true })}>Confirm</Button>
+          <CheckField checked={attest} onChange={setAttest}>I declare that I am authorised to use this source and its content.</CheckField>
+          <Button variant="secondary" disabled={!attest} onClick={() => void manager.update(s.id, { declaredAuthorized: true })}>Record declaration</Button>
         </div>
+      )}
+      {s.authorization.level === 'declared' && (
+        <Button variant="ghost" onClick={() => void manager.update(s.id, { declaredAuthorized: false })}>Withdraw my declaration</Button>
       )}
 
       {s.type !== 'demo' && (
-        <Button icon="refresh" block loading={busy || s.status === 'syncing'} disabled={!s.authorized} onClick={() => void sync()}>Sync now</Button>
+        <Button icon="refresh" block loading={busy || s.status === 'syncing'} disabled={!canSync(s.authorization)} onClick={() => void sync()}>Sync now</Button>
       )}
 
       <div className="row source-rename">

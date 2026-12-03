@@ -28,12 +28,15 @@ export function AddSource() {
   const [fileName, setFileName] = useState('');
   const [epgUrl, setEpgUrl] = useState('');
   const [country, setCountry] = useState('');
-  const [authorized, setAuthorized] = useState(false);
+  const [declared, setDeclared] = useState(false);
   const [phase, setPhase] = useState<Phase>({ step: 'idle' });
 
   const complete = kind === 'xtream' ? server.trim() && username.trim() && password : kind === 'm3u-url' ? url.trim() : text.trim();
   const busy = phase.step === 'saving' || phase.step === 'syncing';
   const countryOk = !country || /^[A-Za-z]{2}$/.test(country);
+  const address = kind === 'xtream' ? server.trim() : kind === 'm3u-url' ? url.trim() : '';
+  // Xtream servers without a scheme are contacted over http.
+  const insecure = !!address && !/^https:\/\//i.test(address);
 
   const onFile = async (f?: File) => {
     if (!f) return;
@@ -44,8 +47,8 @@ export function AddSource() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!manager || !complete || !authorized || busy || !countryOk) return;
-    const common = { name: name.trim() || defaultName(kind, server || url), epgUrl, country: country.toUpperCase() || undefined, authorized };
+    if (!manager || !complete || !declared || busy || !countryOk) return;
+    const common = { name: name.trim() || defaultName(kind, server || url), epgUrl, country: country.toUpperCase() || undefined, declaredAuthorized: declared };
     const input: NewSource = kind === 'xtream' ? { type: 'xtream', server, username, password, ...common }
       : kind === 'm3u-url' ? { type: 'm3u-url', url, ...common } : { type: 'm3u-file', text, ...common };
     setPhase({ step: 'saving' });
@@ -80,6 +83,11 @@ export function AddSource() {
           <TextField label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
           <TextField label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
         </>)}
+        {insecure && (
+          <p className="source-warning" role="note">
+            This address uses http://. Your username and password will travel unencrypted on the network. Use https:// if your provider supports it.
+          </p>
+        )}
 
         {kind === 'm3u-url' && (
           <TextField label="Playlist address" placeholder="https://…/playlist.m3u" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} required
@@ -107,8 +115,8 @@ export function AddSource() {
           </div>
         </details>
 
-        <CheckField checked={authorized} onChange={setAuthorized}>
-          I confirm I am authorised to use this source and its content. NEXUS is a player and doesn’t provide channels.
+        <CheckField checked={declared} onChange={setDeclared}>
+          I declare that I am authorised to use this source and its content. NEXUS is a player: it doesn’t provide channels and doesn’t verify broadcast rights.
         </CheckField>
 
         {phase.step === 'failed' && (
@@ -119,7 +127,7 @@ export function AddSource() {
           </div>
         )}
 
-        <Button type="submit" size="lg" block loading={busy} disabled={!complete || !authorized || !countryOk || (phase.step === 'failed' && phase.saved)}>
+        <Button type="submit" size="lg" block loading={busy} disabled={!complete || !declared || !countryOk || (phase.step === 'failed' && phase.saved)}>
           {phase.step === 'syncing' ? 'Importing channels…' : 'Add source'}
         </Button>
         {phase.step === 'syncing' && <p className="inline-note" role="status">Downloading the channel list and guide. Large guides can take a minute.</p>}

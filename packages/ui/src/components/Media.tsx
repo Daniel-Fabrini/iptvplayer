@@ -85,18 +85,20 @@ export interface ChannelRowProps {
   active?: boolean;
   /** The stream failed the last time it was played (channel health). */
   unavailable?: boolean;
+  /** Short provenance tag, e.g. "Demo" for fictional channels shown next to real ones. */
+  tag?: string;
   onSelect?: () => void;
   onToggleFavorite?: () => void;
 }
 
-export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, unavailable, onSelect, onToggleFavorite }: ChannelRowProps) {
+export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, unavailable, tag, onSelect, onToggleFavorite }: ChannelRowProps) {
   return (
     <div className={`nx-channel${active ? ' is-active' : ''}${unavailable ? ' is-unavailable' : ''}`}>
-      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${unavailable ? ', unavailable last time' : ''}${nowTitle ? `, now: ${nowTitle}` : ''}`}>
+      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${tag ? ` (${tag})` : ''}${unavailable ? ', unavailable last time' : ''}${nowTitle ? `, now: ${nowTitle}` : ''}`}>
         {number !== undefined && <span className="nx-channel__num">{number}</span>}
         <ChannelLogo name={name} src={logo} />
         <span className="nx-channel__text">
-          <span className="nx-channel__name">{name}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
+          <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
           {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
           {progress !== undefined && <ProgressBar value={progress} className="nx-channel__progress" />}
           {nextTitle && <span className="nx-channel__next">Next: {nextTitle}</span>}

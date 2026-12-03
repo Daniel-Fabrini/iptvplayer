@@ -34,16 +34,20 @@ function b64(bytes: Uint8Array): string {
 }
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-export async function seal(value: unknown): Promise<EncryptedBlob> {
+/**
+ * `context` is authenticated (AES-GCM additional data) but not encrypted: a blob sealed for one
+ * source/purpose (e.g. "src-1:secret") fails to open under another, so blobs can't be swapped.
+ */
+export async function seal(value: unknown, context = ''): Promise<EncryptedBlob> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const plain = new TextEncoder().encode(JSON.stringify(value));
-  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(), plain));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(context) }, await key(), plain));
   return { alg: ALG, iv: b64(iv), data: b64(data) };
 }
 
-export async function open<T>(blob: EncryptedBlob): Promise<T> {
+export async function open<T>(blob: EncryptedBlob, context = ''): Promise<T> {
   if (blob.alg !== ALG) throw new Error(`Unsupported secret format: ${blob.alg}`);
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, await key(), unb64(blob.data));
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv), additionalData: new TextEncoder().encode(context) }, await key(), unb64(blob.data));
   return JSON.parse(new TextDecoder().decode(plain)) as T;
 }
 

@@ -24,6 +24,13 @@ describe('secretBox', () => {
     await expect(crypto.subtle.exportKey('raw', key!)).rejects.toThrow();
   });
 
+  it('binds each blob to its context, so blobs cannot be swapped between sources', async () => {
+    const blob = await seal({ password: 'x' }, 'src-a:secret');
+    expect(await open(blob, 'src-a:secret')).toEqual({ password: 'x' });
+    await expect(open(blob, 'src-b:secret')).rejects.toThrow();
+    await expect(open(blob, 'src-a:channels')).rejects.toThrow();
+  });
+
   it('rejects tampered ciphertext', async () => {
     const blob = await seal({ a: 1 });
     const bytes = Uint8Array.from(atob(blob.data), (c) => c.charCodeAt(0));

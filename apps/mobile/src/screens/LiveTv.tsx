@@ -47,6 +47,8 @@ export function LiveTv() {
   const countries = useMemo(() => countBy(all, (c) => c.country), [all]);
   const enabledSources = (sources ?? []).filter((s) => s.enabled);
   const demoOn = enabledSources.some((s) => s.id === DEMO_SOURCE_ID);
+  // With real sources enabled too, each fictional channel carries its own "Demo" tag.
+  const tagDemo = demoOn && enabledSources.length > 1;
 
   const visible = useMemo(() => {
     let out: LiveChannel[];
@@ -132,6 +134,7 @@ export function LiveTv() {
                 favorite={lib.favoriteChannels.includes(c.key)}
                 active={lib.recentChannels[0] === c.key}
                 unavailable={health.isUnavailable(c.key, healthState, now)}
+                tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? 'Demo' : undefined}
                 onSelect={() => navigate(`/player/live/${encodeURIComponent(c.key)}`)}
                 onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
               />

@@ -20,18 +20,54 @@ export type SourceSecret =
   | { type: 'xtream'; server: string; username: string; password: string; output?: 'm3u8' | 'ts'; epgUrl?: string }
   | { type: 'm3u-file'; epgUrl?: string };
 
+/**
+ * Three distinct authorisation states. They are never merged in the UI:
+ * - `unverified`: nobody has made any statement. The source cannot sync.
+ * - `declared`: the USER declared they are authorised. NEXUS has NOT checked broadcast rights.
+ * - `verified`: rights were verified against documentation (today only the bundled demo source,
+ *   whose streams are public test assets with documented licences). Users cannot set this level.
+ */
+export type AuthorizationLevel = 'unverified' | 'declared' | 'verified';
+
+export interface SourceAuthorization {
+  level: AuthorizationLevel;
+  /** When the user made the declaration. */
+  declaredAt?: number;
+  verifiedAt?: number;
+  /** Who verified and on what basis (e.g. licence documentation). */
+  verifiedBy?: string;
+  evidence?: string;
+}
+
+export const AUTHORIZATION_LABELS: Record<AuthorizationLevel, { label: string; detail: string }> = {
+  unverified: { label: 'Not verified', detail: 'No authorisation declared. This source cannot sync until you declare you are authorised to use it.' },
+  declared: { label: 'Declared by you', detail: 'You declared you are authorised to use this source. NEXUS has not verified the broadcast rights.' },
+  verified: { label: 'Rights verified', detail: 'Rights verified against documentation.' },
+};
+
+/** Whether a source may sync (a declaration or a verification is required). */
+export const canSync = (a: SourceAuthorization | undefined) => a?.level === 'declared' || a?.level === 'verified';
+
+/** Reads records written before authorisation levels existed (`authorized: boolean`). */
+export function migrateSourceRecord(r: SourceRecord & { authorized?: boolean; authorizedAt?: number }): SourceRecord {
+  if (r.authorization) return r;
+  const { authorized, authorizedAt, ...rest } = r;
+  return { ...rest, authorization: authorized ? { level: 'declared', declaredAt: authorizedAt } : { level: 'unverified' } };
+}
+
 export interface SourceRecord {
   id: string;
   name: string;
   type: SourceType;
   /** Non-sensitive label for the UI, e.g. the server host. */
   displayHost?: string;
+  /** `http` means credentials in URLs travel unencrypted on the network (Xtream always puts them in URLs). */
+  transport?: 'https' | 'http';
   enabled: boolean;
   status: SourceStatus;
   error?: string;
-  /** User attests they are authorised to use this source. Required before syncing. */
-  authorized: boolean;
-  authorizedAt?: number;
+  /** Authorisation state. Syncing requires at least a user declaration. See AuthorizationLevel. */
+  authorization: SourceAuthorization;
   /** User-chosen country for the whole source (ISO 3166-1 alpha-2); otherwise detected per channel. */
   country?: string;
   /** Most common detected channel countries, largest first. */
@@ -43,7 +79,7 @@ export interface SourceRecord {
   epgStatus?: 'none' | 'ok' | 'error';
   epgError?: string;
   /** Provider account info (Xtream). */
-  account?: { status: string; expiresAt?: number; maxConnections?: number; isTrial?: boolean };
+  account?: { status: string; expiresAt?: number; maxConnections?: number; isTrial?: boolean; message?: string };
   secret?: EncryptedBlob;
 }
 

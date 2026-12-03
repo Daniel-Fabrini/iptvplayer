@@ -114,6 +114,8 @@ export interface XtreamAccount {
   activeConnections: number;
   maxConnections: number;
   outputFormats: string[];
+  /** Free-text notice from the provider (shown verbatim, e.g. a simulated-account warning). */
+  message?: string;
 }
 
 export interface XtreamShortEpgEntry {
@@ -159,6 +161,7 @@ export class XtreamClient {
       activeConnections: Number(u.active_cons) || 0,
       maxConnections: Number(u.max_connections) || 0,
       outputFormats: Array.isArray(u.allowed_output_formats) ? u.allowed_output_formats : [],
+      message: typeof u.message === 'string' && u.message.trim() ? u.message.trim().slice(0, 200) : undefined,
     };
   }
 
