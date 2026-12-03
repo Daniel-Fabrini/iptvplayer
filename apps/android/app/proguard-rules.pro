@@ -2,3 +2,6 @@
 -keepclassmembers class app.nexus.player.NexusBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# Only these bridge methods are reachable from JavaScript: version, play, setLocale, secureGet/Set/Remove.
+-keepattributes JavascriptInterface

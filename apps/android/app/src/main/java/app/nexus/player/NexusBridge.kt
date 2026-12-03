@@ -6,21 +6,37 @@ import android.webkit.JavascriptInterface
 /**
  * JavaScript interface exposed as `window.NexusAndroid` (see apps/mobile/src/native/bridge.ts).
  * Only the bundled app can call it: MainActivity refuses to navigate to any other origin.
- * Source downloads do not go through this interface: see NativeHttp (streamed, same-origin fetch).
+ * Kept deliberately small: version, play, setLocale and the encrypted settings store. Every input is
+ * size-limited and validated; malformed input returns false instead of throwing (except secureGet,
+ * which fails closed on undecryptable values). Source downloads do not go through this interface:
+ * see NativeHttp (streamed, same-origin fetch). Nothing here logs request contents.
  */
 class NexusBridge(private val activity: MainActivity, private val secure: SecureStore = SecureStore(activity.applicationContext)) {
     @JavascriptInterface
     fun version(): String = BuildConfig.VERSION_NAME
 
+    /**
+     * Opens the native player. The request (channel list with short guides and player settings) is
+     * handed over through PlayRequestStore, not the Intent, so large lists stay under the Binder limit.
+     * Returns false when nothing in the request is playable natively (e.g. rtmp://, udp://) or the JSON
+     * is invalid / too large, so the page can say so.
+     */
     @JavascriptInterface
-    /** Returns false when nothing in the request is playable natively (e.g. rtmp://, udp://), so the page can say so. */
-    fun play(request: String): Boolean {
-        if (runCatching { PlayRequest.parse(request) }.isFailure) return false
+    fun play(request: String?): Boolean {
+        if (request == null || request.length > PlayRequest.MAX_CHARS) return false
+        val parsed = runCatching { PlayRequest.parse(request) }.getOrNull() ?: return false
+        // The request's language is a fallback for shells where setLocale was never called.
+        parsed.locale?.let { if (PlayerSettingsStore.locale(activity) == null) PlayerSettingsStore.setLocale(activity, it) }
+        val token = PlayRequestStore.put(activity.applicationContext, request)
         activity.runOnUiThread {
-            activity.startActivity(Intent(activity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_REQUEST, request))
+            activity.startActivity(Intent(activity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TOKEN, token))
         }
         return true
     }
+
+    /** The app language ("pt-PT", "pt-BR" or "en") for native screens. False for any other tag. */
+    @JavascriptInterface
+    fun setLocale(tag: String?): Boolean = tag != null && tag.length <= MAX_TAG && PlayerSettingsStore.setLocale(activity, tag)
 
     /**
      * Encrypted settings (see SecureStore). Returns null when absent. A value that exists but cannot be
@@ -28,14 +44,18 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
      * the setting as never set.
      */
     @JavascriptInterface
-    fun secureGet(key: String): String? = secure.get(key)
+    fun secureGet(key: String?): String? = if (key != null && SecureStore.isAllowedKey(key)) secure.get(key) else null
 
     /** True only once the value is stored and verified by reading it back. */
     @JavascriptInterface
-    fun secureSet(key: String, value: String): Boolean = SecureStore.isAllowedKey(key) && value.length <= MAX_VALUE && secure.set(key, value)
+    fun secureSet(key: String?, value: String?): Boolean =
+        key != null && value != null && SecureStore.isAllowedKey(key) && value.length <= MAX_VALUE && secure.set(key, value)
 
     @JavascriptInterface
-    fun secureRemove(key: String): Boolean = SecureStore.isAllowedKey(key) && secure.remove(key)
+    fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
 
-    private companion object { const val MAX_VALUE = 256 * 1024 }
+    private companion object {
+        const val MAX_VALUE = 256 * 1024
+        const val MAX_TAG = 16
+    }
 }
