@@ -7,18 +7,23 @@ import { LiveTv } from './screens/LiveTv';
 import { Cinema } from './screens/Cinema';
 import { Sources } from './screens/Sources';
 import { AddSource } from './screens/AddSource';
+import { Settings } from './screens/Settings';
+import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
 
-export const TABS: readonly TabItem[] = [
-  { key: 'home', label: 'Home', icon: 'home', href: '#/home' },
-  { key: 'live', label: 'Live TV', icon: 'live', href: '#/live' },
-  { key: 'cinema', label: 'Cinema', icon: 'cinema', href: '#/cinema' },
+export const TABS: readonly (Omit<TabItem, 'label'> & { label: MessageKey })[] = [
+  { key: 'home', label: 'nav.home', icon: 'home', href: '#/home' },
+  { key: 'live', label: 'nav.live', icon: 'live', href: '#/live' },
+  { key: 'cinema', label: 'nav.cinema', icon: 'cinema', href: '#/cinema' },
+  { key: 'settings', label: 'nav.settings', icon: 'settings', href: '#/settings' },
 ];
 
 function AppShell() {
   const navigate = useNavigate();
+  const t = useT();
   const { pathname } = useLocation();
-  const active = TABS.find((t) => pathname.startsWith(`/${t.key}`))?.key;
+  const active = TABS.find((x) => pathname.startsWith(`/${x.key}`))?.key ?? (pathname.startsWith('/sources') ? 'settings' : undefined);
+  const tabs = TABS.map((x) => ({ ...x, label: t(x.label) }));
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => (mainRef.current ? installRemoteNavigation(mainRef.current) : undefined), []);
   return (
@@ -26,7 +31,7 @@ function AppShell() {
       <main className="shell__content" id="main" ref={mainRef}>
         <Outlet />
       </main>
-      <TabBar items={TABS} activeKey={active} onNavigate={(t) => navigate(t.href.slice(1))} />
+      <TabBar items={tabs} label={t('nav.main')} activeKey={active} onNavigate={(x) => navigate(x.href.slice(1))} />
     </div>
   );
 }
@@ -39,6 +44,7 @@ export const routes: RouteObject[] = [
       { path: '/home', element: <Home /> },
       { path: '/live', element: <LiveTv /> },
       { path: '/cinema', element: <Cinema /> },
+      { path: '/settings', element: <Settings /> },
       { path: '/sources', element: <Sources /> },
       { path: '/sources/new', element: <AddSource /> },
     ],

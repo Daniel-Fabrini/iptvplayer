@@ -30,11 +30,15 @@ const securityHeaders = (): Plugin => ({
   ],
 });
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
+
+const APP_VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 // Relative base so the static build works from any path (GitHub Pages, S3, file share).
 export default defineConfig({
   base: './',
   plugins: [react(), securityHeaders()],
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },
   build: { target: 'es2022', sourcemap: true },

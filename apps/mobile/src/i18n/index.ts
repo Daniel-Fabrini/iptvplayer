@@ -1,0 +1,34 @@
+import { useCallback } from 'react';
+import { localeStore, pick, useLocale, type Locale, type Msg, type Vars } from './core';
+import * as common from './messages/common';
+
+export * from './core';
+
+/**
+ * Message areas. To add one: create messages/<area>.ts exporting `en`, `ptPT` and `ptBR`
+ * (pt-PT/pt-BR typed `Record<keyof typeof en, Msg>`), then add it to AREAS.
+ */
+const AREAS = [common] as const;
+
+type Union<T> = T extends readonly (infer A)[] ? A : never;
+type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never;
+type EnOf<A> = A extends { en: infer E } ? E : never;
+export type MessageKey = keyof UnionToIntersection<EnOf<Union<typeof AREAS>>> & string;
+
+export const CATALOG: Record<Locale, Record<string, Msg>> = {
+  en: Object.assign({}, ...AREAS.map((a) => a.en)),
+  'pt-PT': Object.assign({}, ...AREAS.map((a) => a.ptPT)),
+  'pt-BR': Object.assign({}, ...AREAS.map((a) => a.ptBR)),
+};
+
+/** Translates outside React (uses the current locale). Falls back to English, then to the key. */
+export function t(key: MessageKey, vars?: Vars, locale: Locale = localeStore.get()): string {
+  const msg = CATALOG[locale][key] ?? CATALOG.en[key];
+  return msg === undefined ? key : pick(msg, locale, vars);
+}
+
+/** `t` bound to the current locale; components re-render when the language changes. */
+export function useT() {
+  const locale = useLocale();
+  return useCallback((key: MessageKey, vars?: Vars) => t(key, vars, locale), [locale]);
+}

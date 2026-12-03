@@ -7,6 +7,7 @@ import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { library } from '../state/library';
 import { health } from '../state/health';
+import { localeStore } from '../i18n';
 
 afterEach(() => {
   cleanup();
@@ -14,6 +15,7 @@ afterEach(() => {
   sessionStorage.clear();
   library.reload();
   health.reload();
+  localeStore.reload();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();

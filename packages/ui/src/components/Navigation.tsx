@@ -10,9 +10,9 @@ export interface TabItem {
 }
 
 /** Bottom tab bar. Uses plain links so it works with any router (hash URLs in the prototype). */
-export function TabBar({ items, activeKey, onNavigate }: { items: readonly TabItem[]; activeKey?: string; onNavigate?: (item: TabItem) => void }) {
+export function TabBar({ items, activeKey, onNavigate, label = 'Main' }: { items: readonly TabItem[]; activeKey?: string; onNavigate?: (item: TabItem) => void; label?: string }) {
   return (
-    <nav className="nx-tabbar" aria-label="Main">
+    <nav className="nx-tabbar" aria-label={label}>
       {items.map((it) => {
         const active = it.key === activeKey;
         return (
@@ -44,10 +44,12 @@ export interface SheetProps {
   children: ReactNode;
   /** 'full': fills the screen (wide content such as the TV guide). */
   size?: 'auto' | 'full';
+  /** Accessible name of the close button (localised by the app). */
+  closeLabel?: string;
 }
 
 /** Modal bottom sheet (native <dialog>: focus trapping, Esc to close, inert background). */
-export function Sheet({ open, title, onClose, children, size = 'auto' }: SheetProps) {
+export function Sheet({ open, title, onClose, children, size = 'auto', closeLabel = 'Close' }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -63,7 +65,7 @@ export function Sheet({ open, title, onClose, children, size = 'auto' }: SheetPr
           <span className="nx-sheet__grip" aria-hidden="true" />
           <div className="nx-sheet__header">
             <h2 className="nx-title3">{title}</h2>
-            <IconButton icon="close" label="Close" size="sm" onClick={onClose} />
+            <IconButton icon="close" label={closeLabel} size="sm" onClick={onClose} />
           </div>
           <div className="nx-sheet__body">{children}</div>
         </div>

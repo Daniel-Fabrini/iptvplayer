@@ -1,0 +1,82 @@
+import { useSyncExternalStore } from 'react';
+
+/**
+ * NEXUS localisation core. Locales: European Portuguese, Brazilian Portuguese, English.
+ * - Messages live in ./messages/<area>.ts; English is the source of truth and the other two locales
+ *   are typed against it, so a missing translation is a TypeScript error (and a test failure).
+ * - The choice is detected from the device on first run and then persisted.
+ * - Proper names (channels, films, series) are never translated: they come from the provider.
+ */
+export type Locale = 'pt-PT' | 'pt-BR' | 'en';
+export const LOCALES: readonly Locale[] = ['pt-PT', 'pt-BR', 'en'];
+/** Language names shown in the picker, each in its own language. */
+export const LOCALE_NAMES: Record<Locale, string> = { 'pt-PT': 'Português (Portugal)', 'pt-BR': 'Português (Brasil)', en: 'English' };
+
+/** A message: plain text with {placeholders}, or plural forms selected by the `count` variable. */
+export type Msg = string | { one: string; other: string; zero?: string };
+export type Vars = Record<string, string | number>;
+
+export const LOCALE_KEY = 'nexus.locale.v1';
+
+/** Maps device language tags to a supported locale. Portuguese without a region → pt-PT. */
+export function detectLocale(tags: readonly string[] = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : []): Locale {
+  for (const raw of tags) {
+    const tag = (raw ?? '').toLowerCase();
+    if (tag.startsWith('pt-br')) return 'pt-BR';
+    if (tag.startsWith('pt')) return 'pt-PT';
+    if (tag.startsWith('en')) return 'en';
+  }
+  return 'en';
+}
+
+const isLocale = (v: unknown): v is Locale => typeof v === 'string' && (LOCALES as readonly string[]).includes(v);
+
+function readStored(): Locale | undefined {
+  try { const v = localStorage.getItem(LOCALE_KEY); return isLocale(v) ? v : undefined; } catch { return undefined; }
+}
+
+let current: Locale = readStored() ?? detectLocale();
+const listeners = new Set<() => void>();
+const localeListeners = new Set<(l: Locale) => void>();
+
+export const localeStore = {
+  get: (): Locale => current,
+  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  set(next: Locale) {
+    if (!isLocale(next)) return;
+    current = next;
+    try { localStorage.setItem(LOCALE_KEY, next); } catch { /* storage unavailable: keep in memory */ }
+    if (typeof document !== 'undefined') document.documentElement.lang = next;
+    listeners.forEach((l) => l());
+    localeListeners.forEach((l) => l(next));
+  },
+  /** Called with the new locale whenever the user changes it (e.g. to inform the native player). */
+  onChange(l: (loc: Locale) => void) { localeListeners.add(l); return () => { localeListeners.delete(l); }; },
+  /** Re-reads storage / device (tests). */
+  reload() { current = readStored() ?? detectLocale(); listeners.forEach((l) => l()); },
+};
+
+if (typeof document !== 'undefined') document.documentElement.lang = current;
+
+export function interpolate(text: string, vars?: Vars): string {
+  if (!vars) return text;
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
+
+export function pick(msg: Msg, locale: Locale, vars?: Vars): string {
+  if (typeof msg === 'string') return interpolate(msg, vars);
+  const n = Number(vars?.count ?? 0);
+  if (n === 0 && msg.zero !== undefined) return interpolate(msg.zero, vars);
+  const form = new Intl.PluralRules(locale).select(n) === 'one' ? msg.one : msg.other;
+  return interpolate(form, { ...vars, count: formatNumber(n, locale) });
+}
+
+export const formatNumber = (n: number, locale: Locale = current) => new Intl.NumberFormat(locale).format(n);
+export const formatTime = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(ms);
+export const formatDate = (ms: number, locale: Locale = current, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat(locale, opts).format(ms);
+export const formatDateTime = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms);
+export const formatWeekday = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric' }).format(ms);
+
+export function useLocale(): Locale {
+  return useSyncExternalStore(localeStore.subscribe, localeStore.get, localeStore.get);
+}
