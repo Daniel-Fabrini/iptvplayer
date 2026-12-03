@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderApp } from './renderApp';
-import { DemoRepository } from '../data/repository';
+import { EpgIndex } from '@nexus/core';
+import { DemoRepository, type ContentRepository } from '../data/repository';
 
 describe('navigation', () => {
   it('shows the splash, preloads, then lands on Home', async () => {
@@ -41,6 +42,25 @@ describe('navigation', () => {
     await user.click(within(tabs).getByRole('link', { name: 'Cinema' }));
     expect(router.state.location.pathname).toBe('/cinema');
     expect(await screen.findByRole('heading', { name: 'Cinema' })).toBeInTheDocument();
+  });
+
+  it('shows an honest empty state and never claims a Premium trial is running', async () => {
+    const emptyRepository: ContentRepository = {
+      channels: async () => [],
+      epg: async () => EpgIndex.EMPTY,
+      media: async () => [],
+    };
+    const user = userEvent.setup();
+    renderApp('/home', emptyRepository);
+
+    expect(await screen.findByRole('heading', { name: 'Your cinema is waiting' })).toBeInTheDocument();
+    expect(screen.getByText(/Movies and series from an Xtream source with VOD/)).toBeInTheDocument();
+    expect(screen.queryByText('Demo data')).not.toBeInTheDocument();
+    expect(screen.getByText('Premium preview')).toBeInTheDocument();
+    expect(screen.queryByText(/3 days of Premium remaining/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Account and Premium features/ }));
+    expect(screen.getByText(/No trial is running and no payment can be made/)).toBeInTheDocument();
   });
 
   it('redirects unknown routes to Home', async () => {
