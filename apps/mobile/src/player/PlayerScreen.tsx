@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, formatClock, formatTimeOfDay, nowNext, type AspectMode, type Channel, type MediaItem } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, formatClock, formatTimeOfDay, type AspectMode, type Channel, type MediaItem } from '@nexus/core';
 import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -151,7 +151,7 @@ export function PlayerScreen() {
     );
   }
 
-  const nn = playable.channel && epg.data ? nowNext(epg.data, playable.channel.epgId, now) : undefined;
+  const nn = playable.channel && epg.data ? epg.data.nowNext(playable.channel.epgId, now) : undefined;
   const credit = STREAM_BY_URL[playable.url]?.credit;
   const busy = snap.status === 'loading' || snap.status === 'buffering' || snap.status === 'recovering';
   const seekable = !snap.isLive && Number.isFinite(snap.duration) && snap.duration > 0;

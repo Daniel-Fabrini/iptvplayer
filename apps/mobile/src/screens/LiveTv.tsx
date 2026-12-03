@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatTimeOfDay, nowNext, type Channel } from '@nexus/core';
+import { formatTimeOfDay, type Channel } from '@nexus/core';
 import { AppBar, Chip, ChipRow, ChannelRow, SearchField, Skeleton, StateView } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
@@ -30,7 +30,7 @@ export function LiveTv() {
     const q = query.trim().toLowerCase();
     if (q) {
       out = out.filter((c) => {
-        const nn = epg.data ? nowNext(epg.data, c.epgId, now) : undefined;
+        const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
         return [c.name, c.group, nn?.now?.title, String(c.number ?? '')].some((s) => s?.toLowerCase().includes(q));
       });
     }
@@ -64,7 +64,7 @@ export function LiveTv() {
       ) : visible.length === 0 ? empty() : (
         <div role="list" aria-label="Channels">
           {visible.map((c) => {
-            const nn = epg.data ? nowNext(epg.data, c.epgId, now) : undefined;
+            const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
             return (
               <div role="listitem" key={c.key}>
                 <ChannelRow

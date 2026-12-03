@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { nowNext, formatDuration, type MediaItem } from '@nexus/core';
+import { formatDuration, type MediaItem } from '@nexus/core';
 import {
   AppBar, Badge, Button, Hero, IconButton, Monogram, PosterCard, Rail, SectionHeader, Skeleton, StateView, Wordmark, Icon,
 } from '@nexus/ui';
@@ -123,7 +123,7 @@ export function Home() {
               {!channels.data
                 ? Array.from({ length: 3 }, (_, i) => <Skeleton key={i} width={240} height={135} />)
                 : recentFirst.slice(0, 8).map((c) => {
-                  const nn = epg.data ? nowNext(epg.data, c.epgId, now) : undefined;
+                  const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
                   return (
                     <div role="listitem" key={c.key}>
                       <PosterCard id={c.key} shape="landscape" title={c.name} meta={nn?.now?.title ?? c.group}

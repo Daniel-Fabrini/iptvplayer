@@ -34,6 +34,8 @@ export interface SourceRecord {
   authorizedAt?: number;
   /** User-chosen country for the whole source (ISO 3166-1 alpha-2); otherwise detected per channel. */
   country?: string;
+  /** Most common detected channel countries, largest first. */
+  countries?: { code: string; count: number }[];
   createdAt: number;
   lastSyncAt?: number;
   channelCount: number;

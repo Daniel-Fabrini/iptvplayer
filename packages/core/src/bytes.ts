@@ -11,6 +11,7 @@ export async function decodePayload(buffer: ArrayBuffer | Uint8Array): Promise<s
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   if (!isGzip(bytes)) return new TextDecoder().decode(bytes);
   if (typeof DecompressionStream === 'undefined') throw new Error('This platform cannot decompress gzip guides.');
-  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+  // Response.body is a ReadableStream on every platform (Blob.stream() is missing in some runtimes).
+  const stream = new Response(bytes as BodyInit).body!.pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).text();
 }
