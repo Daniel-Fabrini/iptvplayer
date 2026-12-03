@@ -8,7 +8,7 @@ import { useTimeZone } from '../timezone';
 import { matchdayService, useDayFeed } from '../service';
 import { useMatchdayData } from '../store';
 import { errorText } from '../text';
-import { Attribution, MatchdayBell, MatchRow, SetupEmpty } from './parts';
+import { Attribution, MatchdayBell, MatchRow } from './parts';
 import './matchday.css';
 
 const HOME_MATCHES = 4;
@@ -38,13 +38,16 @@ export function MatchdaySection() {
     </button>
   );
 
+  // Home shows matches or nothing: until a data source is set up, Matchday lives only in Settings.
+  if (feed.status === 'unconfigured') return null;
+
   return (
     <section className="md-home" aria-label={t('md.title')}>
       <div className="md-home__head">
         <SectionHeader overline={t('md.overline')} title={t('md.title')}
           action={<span className="row md-home__actions"><MatchdayBell /><Button variant="ghost" onClick={() => navigate('/matchday')}>{t('md.seeAll')}</Button></span>} />
       </div>
-      {feed.status === 'unconfigured' ? <SetupEmpty compact /> : feed.status === 'loading' && !feed.data ? (
+      {feed.status === 'loading' && !feed.data ? (
         <div className="md-home__body" role="status" aria-label={t('common.loading')}><Skeleton height={64} /><Skeleton height={64} /></div>
       ) : feed.status === 'error' && !feed.data ? (
         <StateView kind="error" compact message={errorText(feed.error, t)} onRetry={() => void matchdayService.refreshDay(ymd)} />

@@ -43,15 +43,13 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW)
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); delete window.NexusAndroid; });
 
 describe('Matchday without a data source', () => {
-  it('explains what is needed on Home and the screen, links to settings, never shows fixtures', async () => {
+  it('hides the Home section, explains what is needed on the screen and in settings, never shows fixtures', async () => {
     const fetchFn = stubApi();
-    const user = userEvent.setup();
     const { router } = renderApp('/home', repo());
-    const section = await screen.findByRole('region', { name: 'Matchday' });
-    expect(within(section).getByText('Set up Matchday')).toBeInTheDocument();
-    await user.click(within(section).getByRole('button', { name: 'Open Matchday settings' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/matchday'));
-    expect(screen.getByText(/can only be stored in the NEXUS Android app/)).toBeInTheDocument();
+    await screen.findByRole('main');
+    expect(screen.queryByRole('region', { name: 'Matchday' })).toBeNull();
+    await router.navigate('/settings/matchday');
+    expect(await screen.findByText(/can only be stored in the NEXUS Android app/)).toBeInTheDocument();
     await router.navigate('/matchday');
     expect(await screen.findByText('Set up Matchday')).toBeInTheDocument();
     expect(screen.queryByText(/Sporting/)).toBeNull();
