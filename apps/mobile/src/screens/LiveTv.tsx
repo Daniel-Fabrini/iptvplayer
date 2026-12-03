@@ -43,7 +43,7 @@ export function LiveTv() {
   const par = useParental();
   const showAdult = par.adultUnlocked;
   // What the PIN sheet is for: unlocking adult channels, or locking/unlocking one channel.
-  const [pinFor, setPinFor] = useState<null | { kind: 'adult' } | { kind: 'lock'; channel: LiveChannel }>(null);
+  const [pinFor, setPinFor] = useState<null | { kind: 'adult' } | { kind: 'change'; step: 'verify' | 'new' } | { kind: 'lock'; channel: LiveChannel }>(null);
   const [lockError, setLockError] = useState('');
 
   const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
@@ -236,8 +236,12 @@ export function LiveTv() {
           </div>
         )}
       </Sheet>
-      <Sheet open={!!pinFor} title={pinFor?.kind === 'adult' ? 'Parental controls' : pinFor && par.locked.has(pinFor.channel.key) ? 'Unlock channel' : 'Protect channel'} onClose={() => setPinFor(null)}>
-        {pinFor && (
+      <Sheet open={!!pinFor} title={pinFor?.kind === 'adult' ? 'Parental controls' : pinFor?.kind === 'change' ? 'Change parental PIN' : pinFor && par.locked.has(pinFor.channel.key) ? 'Unlock channel' : 'Protect channel'} onClose={() => setPinFor(null)}>
+        {pinFor?.kind === 'change' && (
+          <ParentalPinForm key={pinFor.step} replace={pinFor.step === 'new'} prompt="Enter your current PIN." submitLabel="Continue"
+            onVerified={() => { if (pinFor.step === 'verify') setPinFor({ kind: 'change', step: 'new' }); else setPinFor(null); }} />
+        )}
+        {pinFor && pinFor.kind !== 'change' && (
           <>
             <ParentalPinForm key={pinFor.kind === 'lock' ? pinFor.channel.key : 'adult'}
               prompt={pinFor.kind === 'adult' ? 'Enter your six-digit PIN to show adult channels until NEXUS is closed.'
@@ -303,6 +307,7 @@ export function LiveTv() {
             <span>Hide duplicate channels</span>
             <Switch checked={hideDuplicates} label="Hide duplicate channels" onChange={(v) => { setHideDuplicates(v); try { localStorage.setItem(DEDUPE_KEY, v ? '1' : '0'); } catch { /* ignore */ } }} />
           </label>
+          {par.pin === 'set' && <Button variant="ghost" block onClick={() => setPinFor({ kind: 'change', step: 'verify' })}>Change parental PIN</Button>}
           <label className="row setting-row">
             <span>Show adult channels</span>
             <Switch checked={showAdult} label="Show adult channels" onChange={(v) => { if (!v) unlockAdult(false); else setPinFor({ kind: 'adult' }); }} />

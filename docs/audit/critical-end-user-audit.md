@@ -105,6 +105,36 @@ CSP, no credentials in console); axe clean on six screens; no horizontal overflo
 These are browser/CI results; codec support on devices is **not** claimed beyond what Media3 and the
 browser played in those tests.
 
+## Third pass — parental controls, secure storage, TV guide (commit range 5e8a32d → final)
+
+Starting point: `5e8a32d` (parental PIN, channel locks, six-hour guides, player Back/channel list added by the
+owner). CI was **red on both jobs** at that commit.
+
+| # | Problem found (reproduced) | Fix |
+|---|---|---|
+| 1 | `NexusBridge.kt` and `native/bridge.ts` had been overwritten with a 40-character git blob id: nothing compiled (web typecheck and Android build failed). | Both restored from the last good version. |
+| 2 | "Android Keystore / EncryptedSharedPreferences" storage did not exist: JavaScript called `secureGet/secureSet`, Kotlin had no such methods; `security-crypto` was an unused dependency (and its API is deprecated since 1.1.0). | `SecureStore.kt`: AES-256-GCM with a non-exportable Android Keystore key (key alias bound as AAD), namespaced keys, `commit()` + read-back verification; exposed as `secureGet/secureSet/secureRemove`. Dependency removed. |
+| 3 | Locked channels played without a PIN from Home, Favourites/Recent, a deep link, numeric entry, zapping, the player's channel list and the native player's new channel list (only the Live TV row asked). | One policy store (`state/parentalPin.ts`); the **player** enforces it for every route; every list given to the web or native player excludes restricted channels. Tests for deep link, wrong/right PIN and the native request. |
+| 4 | Adult channels were hidden only in the Live TV list (Home "Live now" showed them; zapping reached them). | Hidden everywhere until the PIN unlocks them for the session; playing one needs the PIN. |
+| 5 | A damaged PIN record made `hasParentalPin()` true but every PIN wrong, with no explanation; an unreadable secure store was treated as "no PIN". | `pinState()` = none / set / unreadable; unreadable fails **closed** with instructions to reset via Android app storage. Tests. |
+| 6 | Unlimited PIN attempts. | 5 free attempts, then 30 s doubling to 15 min (per app session). Test. |
+| 7 | Legacy migration removed nothing safely only by chance; failures were silent. | Plain copies are deleted only after the encrypted copy reads back identically; failed writes surface an error and change nothing. Tests. |
+| 8 | No way to change the PIN. | "Change parental PIN" (current PIN first). Test. |
+| 9 | PIN fields used CSS classes that do not exist (unstyled inputs, label beside the field). | Design-system `TextField`/`Button`. |
+| 10 | Multi-channel guide: blocks could overflow the track (3 % minimum width), overlapping listings drawn on top of each other, ruler labels spread evenly instead of at their times, all channels rendered at once (10k-channel lists). | Tested layout function (clip, flag "since", push overlaps, bounds), hour-aligned ruler, 120-row cap with a note, compact blocks, contrast fix. |
+| 11 | Guides said "Programme guide unavailable" while XMLTV was still loading. | Loading state. |
+| 12 | Player title ran under the new persistent Back button. | Title padding. |
+| 13 | Android 15+ (targetSdk 35) draws edge to edge: the WebView shell did not handle insets, so the page could sit under the status/navigation bars and the keyboard. | Insets (bars, cutout, IME) applied as padding to a container; light system-bar icons. **Not verified on a device.** |
+| 14 | PiP: lint `PictureInPictureIssue`. | `setAutoEnterEnabled` (Android 12+) and source-rect hint, updated with playback state. |
+| 15 | Every CI run signed the debug APK with a new key, so a new debug APK could not be installed over the previous one. | CI creates one debug keystore and keeps it in the Actions cache (never in git). |
+| 16 | `lint { abortOnError = false }`; unused imports were not checked. | Android lint errors fail the build (0 errors); TypeScript `noUnusedLocals/Parameters`. |
+| 17 | Public demo live streams (Unified Streaming `/k8s/live/stable/`) now return 404. | Moved to `/k8s/live/trunk/` (verified 200 and playing). |
+| 18 | Component gallery reachable in the production build; dead mockup code. | Gallery only in development builds; `MockupSheet` and trial-banner CSS removed. |
+
+Still **not** validated: anything on a physical phone, emulator or Android TV — in particular Keystore storage
+at runtime, the Java→JavaScript exception path for unreadable values, edge-to-edge insets, PiP auto-enter,
+the native channel list and Back handling. These were compiled, linted and covered by JVM/JS tests only.
+
 ## Release gate
 
 Do not mark NEXUS production-ready until:

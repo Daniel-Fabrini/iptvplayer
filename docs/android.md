@@ -63,6 +63,18 @@ adb install -r nexus-debug.apk
 ```
 Or copy the APK to the device and open it (allow "Install unknown apps" for the file manager). Android 7.0 (API 24) or newer.
 
+## Secure storage
+
+`SecureStore.kt` keeps the parental PIN hash and locked channels encrypted (AES-256-GCM, key generated in and
+never leaving the Android Keystore). The page reaches it through `NexusAndroid.secureGet/secureSet`; in a browser
+the same settings use `localStorage`. Clearing the app's storage resets parental controls.
+
+## Debug signing in CI
+
+CI signs debug builds with one debug keystore kept in the GitHub Actions cache (`NEXUS_DEBUG_KEYSTORE`), so a
+newer debug APK installs over an older one. Debug APKs built before version 0.3.1 used a different key: uninstall
+those once (this deletes the app's local data, including sources) before installing 0.3.1.
+
 ## Known limitations
 
 - Not yet run on an emulator or a physical device by the NEXUS team (see `docs/FINAL_OVERNIGHT_REPORT.md`).

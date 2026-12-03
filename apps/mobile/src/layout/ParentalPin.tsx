@@ -8,18 +8,20 @@ interface Props {
   submitLabel: string;
   /** Called after the PIN was verified, or after a new PIN was created and saved. */
   onVerified: (created: boolean) => void;
+  /** Ask for a new PIN even though one exists (the caller verified the current PIN first). */
+  replace?: boolean;
 }
 
 const digitsOnly = (v: string) => v.replace(/[^0-9]/g, '').slice(0, 6);
 
 /** Create-or-verify form for the parental PIN, shared by Live TV and the player gate. */
-export function ParentalPinForm({ prompt, submitLabel, onVerified }: Props) {
+export function ParentalPinForm({ prompt, submitLabel, onVerified, replace = false }: Props) {
   const { pin: state } = useParental();
   const [pin, setPin] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const creating = state === 'none';
+  const creating = state === 'none' || (replace && state === 'set');
 
   if (state === 'unreadable') {
     return (
@@ -54,14 +56,14 @@ export function ParentalPinForm({ prompt, submitLabel, onVerified }: Props) {
 
   return (
     <form className="settings stack-sm" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <p className="inline-note">{creating ? 'Create a six-digit PIN. It is stored only as a salted one-way hash on this device and is needed to watch protected channels.' : prompt}</p>
+      <p className="inline-note">{replace ? 'Choose a new six-digit PIN.' : creating ? 'Create a six-digit PIN. It is stored only as a salted one-way hash on this device and is needed to watch protected channels.' : prompt}</p>
       <TextField label={creating ? 'New six-digit PIN' : 'Six-digit PIN'} type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
         autoComplete={creating ? 'new-password' : 'current-password'} value={pin} onChange={(e) => setPin(digitsOnly(e.target.value))} autoFocus />
       {creating && <TextField label="Confirm PIN" type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
         autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(digitsOnly(e.target.value))} />}
       {error && <p className="source-alert" role="alert">{error}</p>}
       <Button type="submit" block disabled={busy || pin.length !== 6 || (creating && confirm.length !== 6)}>
-        {busy ? 'Please wait…' : creating ? 'Create PIN' : submitLabel}
+        {busy ? 'Please wait…' : replace ? 'Save new PIN' : creating ? 'Create PIN' : submitLabel}
       </Button>
     </form>
   );

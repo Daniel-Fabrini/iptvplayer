@@ -5,7 +5,6 @@ import { Splash } from './screens/Splash';
 import { Home } from './screens/Home';
 import { LiveTv } from './screens/LiveTv';
 import { Cinema } from './screens/Cinema';
-import { ComponentGallery } from './screens/ComponentGallery';
 import { Sources } from './screens/Sources';
 import { AddSource } from './screens/AddSource';
 import { installRemoteNavigation } from './layout/remoteNavigation';
@@ -50,6 +49,7 @@ export const routes: RouteObject[] = [
     hydrateFallbackElement: <div className="player player--center"><Spinner size={40} /></div>,
     lazy: () => import('./player/PlayerScreen').then((m) => ({ Component: m.PlayerScreen })),
   },
-  { path: '/components', element: <ComponentGallery /> },
+  // Design-system gallery: development builds only (not part of the shipped app).
+  ...(import.meta.env.DEV ? [{ path: '/components', lazy: () => import('./screens/ComponentGallery').then((m) => ({ Component: m.ComponentGallery })) }] : []),
   { path: '*', element: <Navigate to="/home" replace /> },
 ];
