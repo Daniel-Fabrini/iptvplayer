@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildPlayRequest, nativeFetch, type NexusAndroidBridge } from './bridge';
+import { buildPlayRequest, handleSystemBack, nativeFetch, type NexusAndroidBridge } from './bridge';
 
 const items = Array.from({ length: 1000 }, (_, i) => ({ key: `k${i}`, title: `C${i}`, url: `https://x/${i}.m3u8`, number: i + 1 }));
 
@@ -37,5 +37,19 @@ describe('native bridge', () => {
   it('passes HTTP errors through so they map to auth/http errors', async () => {
     const f = (async () => new Response('', { status: 401 })) as unknown as typeof fetch;
     expect((await nativeFetch(bridge, f)!('https://x/')).status).toBe(401);
+  });
+});
+
+describe('Android Back button', () => {
+  it('closes the top-most open sheet through its cancel handler, else reports unhandled', () => {
+    document.body.innerHTML = '<dialog id="a" open></dialog><dialog id="b" open></dialog>';
+    const b = document.getElementById('b') as HTMLDialogElement;
+    const onCancel = vi.fn((e: Event) => { e.preventDefault(); b.removeAttribute('open'); });
+    b.addEventListener('cancel', onCancel);
+    expect(handleSystemBack()).toBe(true);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('a')!.hasAttribute('open')).toBe(true);
+    document.body.innerHTML = '';
+    expect(handleSystemBack()).toBe(false);
   });
 });

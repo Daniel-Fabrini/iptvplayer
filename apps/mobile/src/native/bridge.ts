@@ -37,6 +37,8 @@ export interface NativePlayRequest {
 declare global {
   interface Window {
     NexusAndroid?: NexusAndroidBridge;
+    /** Called by the Android shell on the system Back button; true when the page handled it. */
+    __nexusBack?: () => boolean;
   }
 }
 
@@ -71,4 +73,22 @@ export function nativeFetch(bridge: NexusAndroidBridge | undefined = nativeBridg
     if (err) throw new TypeError(err);
     return res;
   };
+}
+
+/**
+ * Android Back: closes the top-most open sheet/dialog (same path as Escape: the dialog's cancel
+ * event) and reports whether it did. Otherwise the shell navigates back in history.
+ */
+export function handleSystemBack(doc: Document = document): boolean {
+  const open = [...doc.querySelectorAll<HTMLDialogElement>('dialog[open]')];
+  const top = open[open.length - 1];
+  if (!top) return false;
+  const cancel = new Event('cancel', { cancelable: true });
+  top.dispatchEvent(cancel);
+  if (!cancel.defaultPrevented) top.close?.();
+  return true;
+}
+
+export function installSystemBack(): void {
+  window.__nexusBack = () => handleSystemBack();
 }

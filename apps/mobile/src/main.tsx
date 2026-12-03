@@ -13,7 +13,9 @@ import { routes } from './App';
 import { DataProvider } from './data/DataContext';
 import { DemoRepository, SourcesRepository, demoOptionsFromLocation } from './data/repository';
 import { SourceManager } from './sources/SourceManager';
-import { nativeFetch } from './native/bridge';
+import { installSystemBack, nativeFetch } from './native/bridge';
+
+installSystemBack();
 
 // Hash routing keeps the static build deployable anywhere without server rewrites.
 const router = createHashRouter(routes);

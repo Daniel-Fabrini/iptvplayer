@@ -84,7 +84,10 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else finish()
+                // An open sheet (filters, channel details…) closes first; then history; then exit.
+                web.evaluateJavascript("(window.__nexusBack ? window.__nexusBack() : false)") { handled ->
+                    if (handled != "true") { if (web.canGoBack()) web.goBack() else finish() }
+                }
             }
         })
     }
