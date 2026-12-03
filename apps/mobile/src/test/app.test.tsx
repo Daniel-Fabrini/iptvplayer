@@ -29,6 +29,16 @@ describe('navigation', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
   });
 
+  it('provides a premium horizontal navigation for TV and landscape layouts', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/home');
+    const nav = screen.getByRole('navigation', { name: 'TV navigation' });
+    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    await user.click(within(nav).getByRole('link', { name: 'Live TV' }));
+    expect(router.state.location.pathname).toBe('/live');
+    expect(within(nav).getByRole('link', { name: 'Live TV' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('switches between Home, Live TV and Cinema with the tab bar', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/home');
