@@ -6,22 +6,33 @@ import { DemoRepository, type ContentRepository } from '../data/repository';
 import { ParentalStorageError, getLockedChannels, parental, resetLockedChannels, setChannelLocked } from '../state/parentalPin';
 
 describe('navigation', () => {
-  it('shows the splash, preloads, then lands on Home', async () => {
+  it('first run (no list of their own): the splash leads to a welcome, never an error; the demo stays one press away', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { router } = renderApp('/');
     expect(screen.getByRole('img', { name: 'NEXUS' })).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(2000));
     vi.useRealTimers();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/welcome'));
+    expect(await screen.findByRole('heading', { name: 'Welcome to NEXUS' })).toBeInTheDocument();
+    expect(screen.getByText(/Your library is still empty/)).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load|Check your connection/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add list' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set up from your phone' })).toBeNull(); // no pairing in a browser
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Explore the demo' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
     expect(await screen.findByRole('heading', { name: 'The Gilded Hour' })).toBeInTheDocument();
   });
 
-  it('shows an error state on the splash and recovers on retry', async () => {
+  it('shows the load error (cause, nothing deleted, actions) on the splash and recovers on retry', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const opts = { latency: 0, fail: true };
     const { router } = renderApp('/', new DemoRepository(opts));
     await act(() => vi.advanceTimersByTimeAsync(2000));
-    expect(await screen.findByText("Couldn't load your library")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load your lists")).toBeInTheDocument();
+    expect(screen.getByText('Your sources and settings were not deleted.')).toBeInTheDocument();
+    expect(screen.getByText(/^Likely cause:/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Manage sources' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue without loading' })).toBeInTheDocument();
     opts.fail = false;
     await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Try again' }));
     await act(() => vi.advanceTimersByTimeAsync(2000));
@@ -166,7 +177,9 @@ describe('Live TV', () => {
   it('shows empty states for search and empty favourites', async () => {
     const user = userEvent.setup();
     renderApp('/live');
+    await user.click(await screen.findByRole('button', { name: 'Search' }));
     await user.type(await screen.findByRole('searchbox', { name: 'Search channels' }), 'zzzz');
+    await user.click(screen.getByRole('button', { name: 'Show results' }));
     expect(screen.getByText('No matches')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     await user.click(within(await screen.findByRole('complementary', { name: 'Categories' })).getByRole('button', { name: 'Favorites' }));
@@ -204,7 +217,8 @@ describe('Cinema → Player', () => {
     renderApp('/cinema?tab=series&item=sr-meridian-house');
     const sheet = await screen.findByRole('dialog', { name: 'Meridian House' });
     expect(within(sheet).getAllByRole('listitem')).toHaveLength(6);
-    await user.click(within(sheet).getByRole('button', { name: 'Season 2' }));
+    await user.click(within(sheet).getByRole('tab', { name: 'Season 2' }));
+    expect(within(sheet).getByRole('tab', { name: 'Season 2' })).toHaveAttribute('aria-selected', 'true');
     expect(within(sheet).getByText('Chapter 7')).toBeInTheDocument();
   });
 

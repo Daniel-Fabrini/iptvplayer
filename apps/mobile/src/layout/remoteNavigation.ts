@@ -119,6 +119,7 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
 
   const onFocusIn = (e: FocusEvent) => {
     const el = e.target as HTMLElement;
+    lockTextField(el);
     if (!el.closest(DIALOG)) opener = el;
     if (!main.contains(el)) return;
     lastInMain = el;
@@ -127,6 +128,9 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
     const i = focusables(main).indexOf(el);
     if (i >= 0) savedByRoute.set(routeKey(), i);
   };
+
+  // A text field left while it was locked by us gets its own read-only state back.
+  const onFocusOut = (e: FocusEvent) => unlockTextField(e.target as HTMLElement);
 
   // Closing a dialog / sheet (Back, Escape, a button) returns focus to the control that opened it.
   const onClose = () => {
@@ -145,6 +149,10 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
     const dialog = openDialog();
     const engaged = remoteLikely() || (!nothing && (main.contains(active) || !!topbar || !!tabbar || !!dialog?.contains(active)));
 
+    // OK on a text field reached with the remote: only now may the keyboard open.
+    if (e.key === 'Enter' && active && isTextField(active) && active.dataset.navLocked) {
+      e.preventDefault(); armTextField(active); return;
+    }
     if (e.key === 'Enter' && engaged && active && !nothing && !isNativeActivatable(active) && /^(button|link|tab|option|menuitem|radio|checkbox|switch)$/.test(active.getAttribute('role') ?? '')) {
       e.preventDefault(); active.click(); return;
     }
@@ -198,14 +206,54 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
   };
 
   document.addEventListener('focusin', onFocusIn);
+  document.addEventListener('focusout', onFocusOut);
+  document.addEventListener('pointerdown', onPointer, true);
+  document.addEventListener('mousedown', onPointer, true);
+  document.addEventListener('touchstart', onPointer, true);
   document.addEventListener('close', onClose, true);
   document.addEventListener('keydown', onKeyDown);
   return () => {
     document.removeEventListener('focusin', onFocusIn);
+    document.removeEventListener('focusout', onFocusOut);
+    document.removeEventListener('pointerdown', onPointer, true);
+    document.removeEventListener('mousedown', onPointer, true);
+    document.removeEventListener('touchstart', onPointer, true);
     document.removeEventListener('close', onClose, true);
     document.removeEventListener('keydown', onKeyDown);
     if (currentMain === main) currentMain = null;
   };
+}
+
+/**
+ * Keyboard only on explicit OK: with a remote, a text field that receives focus (arrow keys, a sheet
+ * opening) is made read-only, so Android TV does not open the on-screen keyboard. OK (Enter) arms it:
+ * read-only is lifted and focus is re-applied, which opens the keyboard. Leaving the field locks it again.
+ */
+let arming: HTMLElement | null = null;
+/** Time of the last touch / click: a field focused by a tap is typed into right away (phones, mouse). */
+let lastPointer = 0;
+function onPointer(e: Event): void {
+  lastPointer = Date.now();
+  const el = e.target as HTMLElement | null;
+  if (el && isTextField(el)) unlockTextField(el);
+}
+function lockTextField(el: HTMLElement): void {
+  if (el === arming || Date.now() - lastPointer < 800 || !isTextField(el) || !remoteLikely() || el.readOnly || el.disabled) return;
+  el.readOnly = true;
+  el.dataset.navLocked = '1';
+}
+function unlockTextField(el: HTMLElement): void {
+  if (!isTextField(el) || !el.dataset.navLocked) return;
+  el.readOnly = false;
+  delete el.dataset.navLocked;
+}
+export function armTextField(el: HTMLInputElement | HTMLTextAreaElement): void {
+  unlockTextField(el);
+  arming = el;
+  el.blur();
+  el.focus({ preventScroll: true });
+  try { const n = el.value.length; el.setSelectionRange(n, n); } catch { /* types without a caret */ }
+  arming = null;
 }
 
 function isNativeActivatable(el: HTMLElement): boolean {
@@ -255,6 +303,9 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
     else if (r.right > b.right) rail.scrollLeft += r.right - b.right + MARGIN;
   }
   if (!main.contains(el)) return;
+  // The top of a screen (Home's hero, `data-nav-scroll-top`) and its first control: show the whole top,
+  // not just the control (otherwise the hero's artwork and title stay scrolled away above the button).
+  if (el.closest('[data-nav-scroll-top]') || focusables(main)[0] === el) { main.scrollTop = 0; return; }
   const box = main.getBoundingClientRect();
   const header = main.querySelector<HTMLElement>('.sticky-top');
   const top = Math.max(box.top, header && !header.contains(el) ? header.getBoundingClientRect().bottom : box.top);

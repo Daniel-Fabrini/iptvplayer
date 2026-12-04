@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate, useNavigationType, type RouteObject } from 'react-router-dom';
 import { Icon, Monogram, Spinner, TabBar, Wordmark, type TabItem } from '@nexus/ui';
 import { Splash } from './screens/Splash';
 import { Home } from './screens/Home';
+import { Welcome } from './screens/Welcome';
 import { LiveTv } from './screens/LiveTv';
 import { Cinema } from './screens/Cinema';
 import { Series } from './screens/Series';
@@ -37,15 +38,48 @@ export const TABS: readonly (Omit<TabItem, 'label'> & { label: MessageKey })[] =
   { key: 'settings', label: 'nav.settings', icon: 'settings', href: '#/settings' },
 ];
 
+/** Scroll offset of `<main>` per history entry (survives the player, which is outside the shell). */
+const scrollMemory = new Map<string, number>();
+
 function AppShell() {
   const navigate = useNavigate();
   const t = useT();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const active = TABS.find((x) => pathname.startsWith(`/${x.key}`))?.key ?? (pathname.startsWith('/sources') ? 'settings' : undefined);
   const tabs = TABS.map((x) => ({ ...x, label: t(x.label) }));
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => (mainRef.current ? installRemoteNavigation(mainRef.current) : undefined), []);
   const navType = useNavigationType();
+  // Scroll position per history entry: Back restores it, any other navigation to a screen starts at the
+  // top (the content area is shared by every route, so an offset must never carry over between screens).
+  // Changes of the query only (a detail sheet opening over a grid) keep the position.
+  const entry = useRef(location.key);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const save = () => scrollMemory.set(entry.current, main.scrollTop);
+    main.addEventListener('scroll', save, { passive: true });
+    return () => main.removeEventListener('scroll', save);
+  }, []);
+  const lastPath = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    entry.current = location.key;
+    if (!main) return;
+    if (lastPath.current === pathname) { // same screen, new query: keep the position
+      if (!scrollMemory.has(location.key)) scrollMemory.set(location.key, main.scrollTop);
+      return;
+    }
+    lastPath.current = pathname;
+    const target = navType === 'POP' ? scrollMemory.get(location.key) ?? 0 : 0;
+    main.scrollTop = target;
+    scrollMemory.set(location.key, target);
+    if (!target) return;
+    // The screen may still be loading its data: try again once it has had time to render.
+    const ids = [80, 400].map((ms) => window.setTimeout(() => { if (Math.abs(main.scrollTop - target) > 2) main.scrollTop = target; }, ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // Remote: initial focus on the new screen (its primary control), or the restored one after Back.
   useEffect(() => {
     // Retried while the screen's data loads, so the primary control (e.g. Home's Play) can take over.
@@ -83,6 +117,7 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     children: [
       { path: '/home', element: <Home /> },
+      { path: '/welcome', element: <Welcome /> },
       { path: '/live', element: <LiveTv /> },
       { path: '/cinema', element: <Cinema /> },
       { path: '/series', element: <Series /> },

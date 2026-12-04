@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatClock, type Channel, type MediaItem } from '@nexus/core';
 import {
@@ -12,6 +12,9 @@ import { setPlaybackList } from '../state/liveContext';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { useT } from '../i18n';
+import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
+import { SearchButton } from '../layout/Search';
+import { GlobalSearch } from '../layout/GlobalSearch';
 import { cardMeta, isAdultMedia, isDemoMedia, mediaMeta } from './vodModel';
 import './vod.css';
 
@@ -48,6 +51,8 @@ export function Home() {
   const now = useNow();
   const par = useParental();
   const { sources } = useSources();
+  const [searching, setSearching] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const ownSource = !!sources?.some((s) => s.enabled && s.id !== DEMO_SOURCE_ID)
     || !!media.data?.some((m) => !isDemoMedia(m))
@@ -99,8 +104,18 @@ export function Home() {
     />
   );
 
+  // An empty library is not a failure: without a source of their own the viewer is welcomed; a
+  // source that exists but failed to load gets the cause and the ways out (nothing was deleted).
+  const noOwnSource = !!sources && ownSources(sources).length === 0;
   if (media.status === 'error' && !media.data) {
-    return <div className="screen">{header}<StateView kind="error" title={t('home.loadError')} message={media.error.message} onRetry={media.retry} /></div>;
+    return (
+      <div className="screen">{header}
+        {noOwnSource ? <WelcomePanel /> : <LoadErrorPanel cause={failureCause(media.error, sources)} onRetry={() => { media.retry(); channels.retry(); epg.retry(); }} />}
+      </div>
+    );
+  }
+  if (noOwnSource && media.data && catalogue.length === 0 && channels.data && liveChannels.length === 0) {
+    return <div className="screen">{header}<WelcomePanel /></div>;
   }
 
   const featuredProgress = featured ? lib.progress[featured.id] : undefined;
@@ -113,7 +128,8 @@ export function Home() {
       {!media.data ? (
         <div className="hero-skeleton" role="status" aria-label={t('common.loading')}><Skeleton height={440} radius={0} /></div>
       ) : featured ? (
-        <Hero
+        // The hero is the top of the screen: focusing its actions scrolls Home back to the very top.
+        <div className="home-hero" data-nav-scroll-top><Hero
           id={featured.id}
           image={featured.poster}
           overline={isDemoMedia(featured) ? t('home.featuredDemo') : t('home.featured')}
@@ -129,9 +145,9 @@ export function Home() {
               {t('vod.favourite')}
             </Button>
           </>}
-        />
+        /></div>
       ) : series.length === 0 ? (
-        <section className="home-empty-hero" aria-label={t('home.emptyBadge')}>
+        <section className="home-empty-hero" aria-label={t('home.emptyBadge')} data-nav-scroll-top>
           <div className="home-empty-hero__content">
             <Badge tone="neutral">{t('home.emptyBadge')}</Badge>
             <h2 className="nx-title1">{t('home.emptyTitle')}</h2>
@@ -163,6 +179,10 @@ export function Home() {
           </section>
         )}
 
+        {/* Search: an explicit button below "Continue watching" (or in its place), never a text field. */}
+        <div className="home-search">
+          <SearchButton onOpen={() => setSearching(true)} />
+        </div>
 
         <section className="vod-rail">
           <SectionHeader title={t('home.favouriteChannels')} action={<Button variant="ghost" onClick={() => navigate('/live')}>{t('home.allChannels')}</Button>} />
@@ -194,6 +214,8 @@ export function Home() {
           </footer>
         )}
       </div>
+      <GlobalSearch open={searching} onClose={() => setSearching(false)} query={searchQuery} onQuery={setSearchQuery}
+        channels={liveChannels} epg={epg.data} media={catalogue} now={now} />
     </div>
   );
 }

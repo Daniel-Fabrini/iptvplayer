@@ -443,3 +443,51 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 
 /* Remote navigation (docs/tv-navigation.md): revealed controls keep a small margin from the edges. */
 .shell__content :where(button, a, input, select, textarea, [tabindex]) { scroll-margin: 16px 24px; }
+
+/* ---------- library states (TV round 2): welcome on first run, load error with cause ---------- */
+.library-state { display: grid; justify-items: start; gap: 16px; max-width: 760px; margin: 0 auto; padding: clamp(32px, 7vh, 96px) clamp(24px, 5vw, 72px); }
+.library-state__brand { display: inline-flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.library-state__title { margin: 0; font-family: var(--nx-font-family-heading); font-size: clamp(28px, 3.4vw, 48px); line-height: 1.08; letter-spacing: -.03em; color: var(--nx-color-semantic-text-primary); }
+.library-state__text { margin: 0; max-width: 56ch; font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; color: var(--nx-color-semantic-text-primary); opacity: .86; }
+.library-state__safe { margin: 0; font-size: 14px; color: var(--nx-color-semantic-accent); }
+.library-state__note { margin: 4px 0 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); }
+.library-state__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.screen--welcome { display: grid; align-content: center; min-height: 100%;
+  background: radial-gradient(ellipse at 80% 20%, rgba(214,181,110,.12), transparent 40%), radial-gradient(ellipse at 10% 90%, rgba(214,181,110,.06), transparent 45%); }
+.splash .library-state { padding: 0 24px; justify-items: center; text-align: center; }
+.splash .library-state__actions { justify-content: center; }
+
+/* ---------- search entry (button, never a field in a navigation zone) ---------- */
+.search-launch { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.search-launch__button { min-width: 0; max-width: 100%; justify-content: flex-start; }
+.search-launch__button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-launch__button.is-active { border-color: rgba(214,181,110,.55); color: var(--nx-color-semantic-text-primary); }
+.search-sheet { display: grid; gap: var(--nx-space-md); }
+.search-sheet__hint, .search-sheet__count { margin: 0; font-size: 13px; }
+.search-results { display: grid; gap: var(--nx-space-md); }
+.search-results__group h3 { margin: 0 0 6px; font-size: 12px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; color: var(--nx-color-semantic-text-secondary); }
+.search-results__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.search-result { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 10px; background: rgba(244,240,231,.03); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.search-result:focus-visible { outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 2px; }
+.search-result__text { display: grid; min-width: 0; }
+.search-result__text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-result__meta { font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
+.home-search { padding: 0 clamp(18px, 3vw, 52px); }
+
+/* ---------- favourite feedback (Live TV) ---------- */
+.nx-toast { position: fixed; z-index: 60; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 10px 18px; border-radius: 999px;
+  background: rgba(20,20,20,.96); border: 1px solid rgba(214,181,110,.5); color: var(--nx-color-semantic-text-primary); font-size: 14px; font-weight: 600; box-shadow: 0 12px 32px rgba(0,0,0,.4); pointer-events: none; }
+.nx-toast:empty { display: none; }
+@media (min-width: 760px) and (orientation: landscape) { .nx-toast { bottom: 40px; } }
+
+/* ---------- Live TV list (TV round 2): one stable highlight, rows never move ----------
+   Rows are virtualised at one fixed height (VirtualList measures once). The focus ring is drawn
+   inside the row (rows clip their overflow, an outside ring was cut and looked like jumping bars);
+   no transition moves or resizes a row. */
+.vlist__row { transition: none; }
+.vlist__row > * { height: 100%; }
+.vlist .nx-channel { height: 100%; }
+.vlist .nx-channel__main:focus-visible, .vlist .nx-channel__fav:focus-visible, .vlist .live-variants-trigger:focus-visible {
+  outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: -3px; border-radius: 10px; }
+.vlist .nx-channel:focus-within { background: rgba(244,240,231,.05); }
+.vlist .nx-channel__fav { transition: color 120ms ease; }
