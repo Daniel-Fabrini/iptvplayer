@@ -109,6 +109,15 @@ describe('navigation', () => {
 });
 
 describe('Live TV', () => {
+  // The demo guide is generated per calendar day; pin the clock to midday so
+  // six-hour guide windows never cross midnight (CI failed at 23:20 UTC).
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it('lists channels with now/next guide data', async () => {
     renderApp('/live');
     const list = await screen.findByRole('list', { name: 'Channels' });
@@ -156,11 +165,6 @@ describe('Live TV', () => {
   });
 
   it('opens a six-hour programme guide for a live channel', async () => {
-    // The demo guide is generated per calendar day; pin the clock to midday so
-    // the six-hour window never crosses midnight (CI failed at 23:20 UTC).
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
-    onTestFinished(() => { vi.useRealTimers(); });
     const user = userEvent.setup();
     renderApp('/live');
     const list = await screen.findByRole('list', { name: 'Channels' });
