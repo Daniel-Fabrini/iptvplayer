@@ -46,6 +46,8 @@ export default defineConfig({
   // (PairingServer.kt) from the same bundled assets. Self-contained: no CDN, no fonts, no app code.
   build: {
     target: 'es2022', sourcemap: true,
-    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), pair: fileURLToPath(new URL('./pair.html', import.meta.url)) } },
+    // Built separately (vite.pair.config.ts): sharing chunks between the app and the phone page made the
+    // app's main bundle import a shared chunk that imported it back (TDZ error, black screen in 0.9.0).
+    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)) } },
   },
 });

@@ -39,9 +39,15 @@ export interface BackupPart {
   import(data: unknown, ctx: ImportContext): void | Promise<void>;
 }
 
-const parts = new Map<string, BackupPart>();
-export function registerBackupPart(p: BackupPart): void { parts.set(p.id, p); }
-export const backupParts = (): BackupPart[] => [...parts.values()].sort((a, b) => a.order - b.order);
+// Function-held registry: modules that import this file in a cycle (playerPrefs → playbackMemory → here)
+// may register parts while this module is still initialising; a top-level `const` would be in its
+// temporal dead zone then (black screen in 0.9.0).
+function registry(): Map<string, BackupPart> {
+  const g = globalThis as { __nexusBackupParts?: Map<string, BackupPart> };
+  return (g.__nexusBackupParts ??= new Map());
+}
+export function registerBackupPart(p: BackupPart): void { registry().set(p.id, p); }
+export const backupParts = (): BackupPart[] => [...registry().values()].sort((a, b) => a.order - b.order);
 
 export class BackupError extends Error {
   constructor(readonly code: 'invalid' | 'too-new' | 'password-required' | 'wrong-password' | 'too-large' | 'not-authorised', message: string) {

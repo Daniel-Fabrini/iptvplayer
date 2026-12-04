@@ -1,12 +1,12 @@
 {
   "name": "@nexus/mobile",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "type": "module",
   "description": "NEXUS Sprint 1 mobile prototype (React + TypeScript). Seed of the Web Player.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build",
+    "build": "tsc -p tsconfig.json && vite build && vite build -c vite.pair.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json"
   },
