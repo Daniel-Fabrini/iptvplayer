@@ -19,9 +19,6 @@ import { About } from './screens/About';
 import { ParentalSettings } from './screens/ParentalSettings';
 import { Backup } from './screens/Backup';
 import { PlayerSettings } from './screens/PlayerSettings';
-import { MatchdayScreen } from './matchday/ui/MatchdayScreen';
-import { MatchDetail } from './matchday/ui/MatchDetail';
-import { MatchdaySettingsScreen } from './matchday/ui/MatchdaySettings';
 import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
 
@@ -37,7 +34,7 @@ function AppShell() {
   const navigate = useNavigate();
   const t = useT();
   const { pathname } = useLocation();
-  const active = TABS.find((x) => pathname.startsWith(`/${x.key}`))?.key ?? (pathname.startsWith('/sources') ? 'settings' : pathname.startsWith('/matchday') ? 'home' : undefined);
+  const active = TABS.find((x) => pathname.startsWith(`/${x.key}`))?.key ?? (pathname.startsWith('/sources') ? 'settings' : undefined);
   const tabs = TABS.map((x) => ({ ...x, label: t(x.label) }));
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => (mainRef.current ? installRemoteNavigation(mainRef.current) : undefined), []);
@@ -79,9 +76,6 @@ export const routes: RouteObject[] = [
       { path: '/settings/parental', element: <ParentalSettings /> },
       { path: '/settings/backup', element: <Backup /> },
       { path: '/settings/player', element: <PlayerSettings /> },
-      { path: '/settings/matchday', element: <MatchdaySettingsScreen /> },
-      { path: '/matchday', element: <MatchdayScreen /> },
-      { path: '/matchday/:id', element: <MatchDetail /> },
       { path: '/sources', element: <Sources /> },
       { path: '/sources/new', element: <AddSource /> },
       { path: '/sources/:id', element: <SourceDetail /> },

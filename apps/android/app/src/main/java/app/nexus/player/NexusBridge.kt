@@ -6,8 +6,7 @@ import android.webkit.JavascriptInterface
 /**
  * JavaScript interface exposed as `window.NexusAndroid` (see apps/mobile/src/native/bridge.ts).
  * Only the bundled app can call it: MainActivity refuses to navigate to any other origin.
- * Kept deliberately small: version, play, setLocale, saveDocument (backups), the encrypted settings store
- * and Matchday (sports token, reminder schedule, notification and exact-alarm permissions). Every input is
+ * Kept deliberately small: version, play, setLocale, saveDocument (backups) and the encrypted settings store. Every input is
  * size-limited and validated; malformed input returns false instead of throwing (except secureGet,
  * which fails closed on undecryptable values). Source downloads do not go through this interface:
  * see NativeHttp (streamed, same-origin fetch). Nothing here logs request contents.
@@ -65,43 +64,6 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
 
     @JavascriptInterface
     fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
-
-    /** Native side only (MainActivity's /__nexus/sports route): the token never crosses into JavaScript. */
-    fun sportsToken(): String? = secure.sportsToken()
-
-    /** Stores the football-data.org token (`[A-Za-z0-9]{1,128}`). It can be replaced or cleared, never read back. */
-    @JavascriptInterface
-    fun sportsKeySet(key: String?): Boolean = key != null && MatchdayLogic.SPORTS_KEY.matches(key) && secure.setSportsToken(key)
-
-    @JavascriptInterface
-    fun sportsKeyPresent(): Boolean = runCatching { secure.hasSportsToken() }.getOrDefault(false)
-
-    @JavascriptInterface
-    fun sportsKeyClear(): Boolean = runCatching { secure.clearSportsToken() }.getOrDefault(false)
-
-    /**
-     * Replaces every Matchday reminder (docs/matchday.md, "Schedule JSON"). False, with nothing changed, for
-     * invalid JSON, an unknown reminder offset or more than 200 items. Past matches are ignored.
-     */
-    @JavascriptInterface
-    fun matchdaySchedule(json: String?): Boolean {
-        val schedule = MatchdayLogic.parseSchedule(json, System.currentTimeMillis()) ?: return false
-        return runCatching { MatchdayAlarms.replace(activity.applicationContext, schedule) }.isSuccess
-    }
-
-    /** "granted", "denied" or "default" (Android 13+, never asked). */
-    @JavascriptInterface
-    fun notificationStatus(): String = runCatching { MatchdayNotifier.notificationStatus(activity) }.getOrDefault("denied")
-
-    /** Result through window.__nexusNotifications(status). */
-    @JavascriptInterface
-    fun requestNotifications(): Boolean = runCatching { activity.requestNotifications() }.isSuccess
-
-    @JavascriptInterface
-    fun exactAlarms(): Boolean = runCatching { MatchdayAlarms.canScheduleExact(activity) }.getOrDefault(false)
-
-    @JavascriptInterface
-    fun openExactAlarmSettings(): Boolean = runCatching { activity.openExactAlarmSettings() }.getOrDefault(false)
 
     private companion object {
         const val MAX_VALUE = 256 * 1024

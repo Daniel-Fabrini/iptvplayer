@@ -9,10 +9,6 @@ import { library } from '../state/library';
 import { health } from '../state/health';
 import { localeStore } from '../i18n';
 import { resetParentalSession } from '../state/parentalPin';
-import { matchdaySettings } from '../matchday/settings';
-import { matchdayStore } from '../matchday/store';
-import { inbox } from '../matchday/inbox';
-import { timeZoneStore } from '../matchday/timezone';
 
 afterEach(() => {
   cleanup();
@@ -22,10 +18,6 @@ afterEach(() => {
   health.reload();
   localeStore.reload();
   resetParentalSession();
-  matchdaySettings.reload(); // also resets the Matchday service
-  matchdayStore.reload();
-  inbox.reload();
-  timeZoneStore.reload();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();

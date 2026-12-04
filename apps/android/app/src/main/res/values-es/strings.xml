@@ -78,14 +78,4 @@
     <string name="player_external_continue">Continuar</string>
     <string name="player_external_none">Ninguna app de este dispositivo puede abrir esta transmisión.</string>
     <string name="player_external_chooser">Abrir con</string>
-
-    <!-- Matchday notifications -->
-    <string name="matchday_channel">Día de partido</string>
-    <string name="matchday_vs">%1$s vs %2$s</string>
-    <string name="matchday_match_fallback">Partido</string>
-    <string name="matchday_starts_in">Empieza en %1$d min</string>
-    <string name="matchday_starting">Está empezando</string>
-    <string name="matchday_postponed">Aplazado</string>
-    <string name="matchday_cancelled">Cancelado</string>
-    <string name="matchday_time_changed">Nuevo horario: %1$s</string>
 </resources>

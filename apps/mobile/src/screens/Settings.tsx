@@ -13,7 +13,6 @@ interface SettingsLink { to: string; icon: IconName; title: MessageKey; hint: Me
 const LINKS: SettingsLink[] = [
   { to: '/sources', icon: 'server', title: 'settings.sources', hint: 'settings.sourcesHint' },
   { to: '/settings/player', icon: 'play', title: 'settings.player', hint: 'settings.playerHint' },
-  { to: '/settings/matchday', icon: 'calendar', title: 'md.settings.title', hint: 'md.settings.hint' },
   { to: '/settings/updates', icon: 'refresh', title: 'updates.title', hint: 'updates.settingsHint' },
   { to: '/settings/channels', icon: 'grid', title: 'manage.title', hint: 'manage.settingsHint' },
   { to: '/settings/diagnostics', icon: 'sparkle', title: 'diag.title', hint: 'diag.settingsHint' },

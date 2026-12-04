@@ -2,11 +2,11 @@
  * Minimal promise wrapper over IndexedDB (no dependency). One database, a few object stores.
  * Real playlists (tens of thousands of channels) and guides don't fit localStorage's ~5 MB.
  */
-export const STORES = ['sources', 'channels', 'epg', 'keys', 'meta', 'vod', 'sports'] as const;
+export const STORES = ['sources', 'channels', 'epg', 'keys', 'meta', 'vod'] as const;
 export type StoreName = (typeof STORES)[number];
 
 const DB_NAME = 'nexus';
-const DB_VERSION = 3; // v2: 'vod' store (Xtream movies/series); v3: 'sports' (Matchday cache). Upgrades only add stores.
+const DB_VERSION = 3; // v2: 'vod' store (Xtream movies/series); v3: drops the 'sports' cache of the removed Matchday (0.5.0)
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -17,6 +17,7 @@ function open(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s);
+      if (req.result.objectStoreNames.contains('sports')) req.result.deleteObjectStore('sports');
     };
     req.onsuccess = () => {
       req.result.onversionchange = () => { req.result.close(); dbPromise = null; };

@@ -12,7 +12,6 @@ import { setPlaybackList } from '../state/liveContext';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { useT } from '../i18n';
-import { MatchdaySection } from '../matchday/ui/MatchdaySection';
 import { cardMeta, isAdultMedia, isDemoMedia, mediaMeta } from './vodModel';
 import './vod.css';
 
@@ -145,8 +144,6 @@ export function Home() {
 
       <div className="home-sections">
         <AddPlaylistPrompt />
-
-        <MatchdaySection />
 
         {continueWatching.length > 0 && (
           <section className="vod-rail">

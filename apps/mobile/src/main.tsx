@@ -15,10 +15,8 @@ import { LocalizedUi } from './i18n/UiStrings';
 import { DemoRepository, SourcesRepository, demoOptionsFromLocation } from './data/repository';
 import { SourceManager } from './sources/SourceManager';
 import { installSystemBack, nativeFetch } from './native/bridge';
-import { installMatchday } from './matchday/runtime';
 
 installSystemBack();
-installMatchday();
 
 // Hash routing keeps the static build deployable anywhere without server rewrites.
 const router = createHashRouter(routes);

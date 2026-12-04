@@ -10,7 +10,6 @@ import * as vod from './messages/vod';
 import * as home from './messages/home';
 import * as player from './messages/player';
 import * as sources from './messages/sources';
-import * as matchday from './messages/matchday';
 
 export * from './core';
 
@@ -18,7 +17,7 @@ export * from './core';
  * Message areas. To add one: create messages/<area>.ts exporting `en`, `ptPT`, `ptBR` and `es`
  * (the translations typed `Record<keyof typeof en, Msg>`), then add it to AREAS.
  */
-const AREAS = [common, about, categories, parental, backup, live, vod, home, player, sources, matchday] as const;
+const AREAS = [common, about, categories, parental, backup, live, vod, home, player, sources] as const;
 
 type Union<T> = T extends readonly (infer A)[] ? A : never;
 type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never;

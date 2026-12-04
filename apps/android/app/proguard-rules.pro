@@ -3,5 +3,5 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# Only @JavascriptInterface methods are reachable from JavaScript (version, play, setLocale, secure*, saveDocument, Matchday).
+# Only these bridge methods are reachable from JavaScript: version, play, setLocale, secureGet/Set/Remove.
 -keepattributes JavascriptInterface
