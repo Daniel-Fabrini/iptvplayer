@@ -160,7 +160,7 @@ describe('Live TV', () => {
     // the six-hour window never crosses midnight (CI failed at 23:20 UTC).
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => { vi.useRealTimers(); });
     const user = userEvent.setup();
     renderApp('/live');
     const list = await screen.findByRole('list', { name: 'Channels' });
