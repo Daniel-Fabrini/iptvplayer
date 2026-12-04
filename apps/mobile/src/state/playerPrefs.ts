@@ -10,6 +10,8 @@ export type DecoderPref = 'auto' | 'hardware' | 'software';
 export type AspectPref = 'fit' | 'fill' | 'stretch';
 /** ask = confirm each time; direct = the viewer chose "Don't ask again"; off = no button. */
 export type ExternalPlayerPref = 'ask' | 'direct' | 'off';
+/** Android only, when the display supports it: off, switch only when seamless, or always (may blank briefly). */
+export type AutoFrameRatePref = 'off' | 'seamless' | 'always';
 
 export interface BufferMs { minMs: number; maxMs: number; playbackMs: number }
 export interface ContentPrefs { bufferProfile: BufferProfile; custom: BufferMs; aspect: AspectPref }
@@ -31,6 +33,7 @@ export interface PlayerPrefs {
   /** Series: play the next episode when one ends. */
   autoNext: boolean;
   externalPlayer: ExternalPlayerPref;
+  autoFrameRate: AutoFrameRatePref;
 }
 
 export const BUFFER_LIMITS = { minLow: 2000, minHigh: 60_000, maxHigh: 120_000, playbackLow: 500, playbackHigh: 10_000 } as const;
@@ -57,6 +60,7 @@ export const DEFAULT_PLAYER_PREFS: PlayerPrefs = {
   numberTimeoutMs: 2000,
   autoNext: true,
   externalPlayer: 'ask',
+  autoFrameRate: 'off',
 };
 
 export const PLAYER_PREFS_KEY = 'nexus.player.prefs.v1';
@@ -147,6 +151,7 @@ export function sanitizePlayerPrefs(v: unknown): PlayerPrefs {
     numberTimeoutMs: clamp(Math.round(num(o.numberTimeoutMs, d.numberTimeoutMs) / NUMBER_TIMEOUT.step) * NUMBER_TIMEOUT.step, NUMBER_TIMEOUT.low, NUMBER_TIMEOUT.high),
     autoNext: typeof o.autoNext === 'boolean' ? o.autoNext : d.autoNext,
     externalPlayer: oneOf(o.externalPlayer, ['ask', 'direct', 'off'] as const, d.externalPlayer),
+    autoFrameRate: oneOf(o.autoFrameRate, ['off', 'seamless', 'always'] as const, d.autoFrameRate),
   };
 }
 
@@ -170,6 +175,8 @@ export interface NativePlayerPrefs {
   aspect: AspectPref;
   numberTimeoutMs: number;
   externalPlayer: ExternalPlayerPref;
+  /** Absent = off. */
+  autoFrameRate?: AutoFrameRatePref;
 }
 
 export function nativePrefs(p: PlayerPrefs, live: boolean): NativePlayerPrefs {
@@ -184,6 +191,7 @@ export function nativePrefs(p: PlayerPrefs, live: boolean): NativePlayerPrefs {
     aspect: (live ? p.live : p.vod).aspect,
     numberTimeoutMs: p.numberTimeoutMs,
     externalPlayer: p.externalPlayer,
+    autoFrameRate: p.autoFrameRate,
   };
 }
 

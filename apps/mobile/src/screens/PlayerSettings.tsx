@@ -1,17 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppBar, Button, IconButton, OptionList, Switch, TextArea, TextField } from '@nexus/ui';
-import { useT, type MessageKey } from '../i18n';
-import { nativeBridge } from '../native/bridge';
+import { formatTimeOfDay, zapStats } from '@nexus/core';
+import { formatNumber, useT, type MessageKey } from '../i18n';
+import { autoFrameRateSupported, nativeBridge } from '../native/bridge';
+import { useZapTimes, zapTimes } from '../state/playbackMemory';
 import {
   BUFFER_LIMITS, BUFFER_PROFILES, MAX_HEADERS, NUMBER_TIMEOUT, clampBuffer, headersToLines, isValidLanguage, isValidUserAgent,
-  parseHeaderLines, playerPrefs, usePlayerPrefs, type AspectPref, type BufferMs, type BufferProfile, type DecoderPref, type ExternalPlayerPref,
+  parseHeaderLines, playerPrefs, usePlayerPrefs, type AspectPref, type BufferMs, type BufferProfile, type AutoFrameRatePref, type DecoderPref, type ExternalPlayerPref,
 } from '../state/playerPrefs';
 import './player-settings.css';
 
 const PROFILES: readonly BufferProfile[] = ['auto', 'stable', 'unstable', 'custom'];
 const ASPECTS: readonly AspectPref[] = ['fit', 'fill', 'stretch'];
 const DECODERS: readonly DecoderPref[] = ['auto', 'hardware', 'software'];
+const FRAME_RATES: readonly AutoFrameRatePref[] = ['off', 'seamless', 'always'];
 
 /** Settings → Player. Changes are validated and saved at once; the Android player reads them with each request. */
 export function PlayerSettings() {
@@ -21,6 +24,8 @@ export function PlayerSettings() {
   // Buffer, network, decoder and external-app options only exist in the Android app's native player.
   const native = !!nativeBridge();
   const [status, setStatus] = useState<string>();
+  // Only offered when the device can really switch its refresh rate (no control that does nothing).
+  const [afr] = useState(() => autoFrameRateSupported());
 
   const reset = () => { playerPrefs.reset(); setStatus(t('playerSettings.resetDone')); };
 
@@ -76,6 +81,14 @@ export function PlayerSettings() {
         <SwitchRow label={t('playerSettings.subtitles')} checked={prefs.subtitles} onChange={(subtitles) => playerPrefs.update({ subtitles })} />
       </section>
 
+      {afr && (
+        <section className="settings-section" aria-labelledby="ps-afr">
+          <h2 id="ps-afr" className="nx-overline">{t('playerSettings.afr')}</h2>
+          <OptionList label={t('playerSettings.afr')} value={prefs.autoFrameRate} onChange={(autoFrameRate) => playerPrefs.update({ autoFrameRate })}
+            options={FRAME_RATES.map((v) => ({ value: v, label: t(`playerSettings.afr.${v}` as MessageKey), detail: t(`playerSettings.afr.${v}Detail` as MessageKey) }))} />
+        </section>
+      )}
+
       <section className="settings-section" aria-labelledby="ps-channels">
         <h2 id="ps-channels" className="nx-overline">{t('playerSettings.channels')}</h2>
         <label className="player-settings__range">
@@ -100,6 +113,8 @@ export function PlayerSettings() {
         </NativeOnly>
       </section>
 
+      <ZapTimes />
+
       <section className="settings-section">
         <Button variant="secondary" onClick={reset}>{t('common.reset')}</Button>
         <p className="nx-caption nx-muted" role="status">{status}</p>
@@ -119,6 +134,36 @@ function bufferDetail(t: ReturnType<typeof useT>, p: BufferProfile, type: 'live'
 }
 
 /** Options the device cannot honour are shown disabled with the note above, never hidden. */
+/** Measured "channel selected → first frame" times (this device only; nothing is estimated). */
+function ZapTimes() {
+  const t = useT();
+  const samples = useZapTimes();
+  const stats = zapStats(samples);
+  const ms = (v: number) => t('playerSettings.zap.ms', { ms: formatNumber(Math.round(v)) });
+  return (
+    <section className="settings-section" aria-labelledby="ps-zap">
+      <h2 id="ps-zap" className="nx-overline">{t('playerSettings.zap')}</h2>
+      <p className="nx-caption nx-muted">{t('playerSettings.zap.hint')}</p>
+      {samples.length === 0 ? <p className="nx-muted" role="status">{t('playerSettings.zap.empty')}</p> : (<>
+        <p role="status">
+          {stats.zapMedianMs !== undefined && <span>{t('playerSettings.zap.medianZap', { value: ms(stats.zapMedianMs) })} </span>}
+          {stats.startMedianMs !== undefined && <span>{t('playerSettings.zap.medianStart', { value: ms(stats.startMedianMs) })}</span>}
+        </p>
+        <ol className="player-settings__zaps">
+          {[...samples].reverse().map((z, i) => (
+            <li key={i} className="nx-caption">
+              <span>{formatTimeOfDay(z.at)}</span>
+              <span>{t(z.kind === 'start' ? 'playerSettings.zap.start' : 'playerSettings.zap.change')} · {t(z.engine === 'native' ? 'playerSettings.zap.native' : 'playerSettings.zap.web')}</span>
+              <strong>{ms(z.ms)}</strong>
+            </li>
+          ))}
+        </ol>
+        <div className="row"><Button variant="secondary" onClick={() => zapTimes.clear()}>{t('playerSettings.zap.clear')}</Button></div>
+      </>)}
+    </section>
+  );
+}
+
 function NativeOnly({ native, children }: { native: boolean; children: ReactNode }) {
   return <fieldset className="player-settings__group" disabled={!native} aria-disabled={!native || undefined}>{children}</fieldset>;
 }

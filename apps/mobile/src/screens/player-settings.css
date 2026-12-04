@@ -40,3 +40,7 @@
 @media (prefers-reduced-motion: reduce) {
   .screen--player-settings * { scroll-behavior: auto !important; }
 }
+
+.player-settings__zaps { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.player-settings__zaps li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: baseline; color: var(--nx-color-semantic-text-secondary); }
+.player-settings__zaps strong { color: var(--nx-color-brand-champagne); font-variant-numeric: tabular-nums; }

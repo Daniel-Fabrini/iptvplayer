@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
 import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -15,6 +15,7 @@ import { grantChannelPass, unlockAdult, useParental, type ParentalSnapshot } fro
 import { playbackList } from '../state/liveContext';
 import { ParentalPinForm } from '../layout/ParentalPin';
 import { nativePrefs, usePlayerPrefs } from '../state/playerPrefs';
+import { seriesTracks, zapTimes } from '../state/playbackMemory';
 import { localeStore, useT, type MessageKey } from '../i18n';
 import { backspaceDigit, commitDigits, findByNumber, isTypingTarget, pressDigit as addDigit, zapTarget } from './channelEntry';
 import { isAdultMedia } from '../screens/vodModel';
@@ -33,6 +34,8 @@ interface Playable {
   adult?: boolean;
   /** Episodes: this one and the ones after it, in season / episode order. */
   episodes?: { id: string; title: string; url: string }[];
+  /** Episodes: the series, for the per-series audio / subtitle memory. */
+  seriesId?: string;
 }
 
 /** Channel watched before the current one (per tab), for the "last channel" button. */
@@ -91,13 +94,19 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
         const ordered = [...(s.episodes ?? [])].filter((x) => !!x.url).sort((a, b) => a.season - b.season || a.episode - b.episode);
         const from = ordered.findIndex((x) => x.id === e.id);
         p = {
-          id: e.id, title: s.title, subtitle: `S${e.season} · E${e.episode} — ${e.title}`, url: e.url, live: false, adult: isAdultMedia(s),
+          id: e.id, seriesId: s.id, title: s.title, subtitle: `S${e.season} · E${e.episode} — ${e.title}`, url: e.url, live: false, adult: isAdultMedia(s),
           episodes: ordered.slice(Math.max(0, from)).map((x) => ({ id: x.id, title: `${s.title} · S${x.season} · E${x.episode} — ${x.title}`, url: x.url })),
         };
       }
     }
     return { playable: p, loading: !media.data && media.status !== 'error', notFound: !!media.data && !p, channels: [] };
   }, [kind, id, start, stop, catchupNow, channels.data, channels.status, media.data, media.status, epg.data]);
+}
+
+/** The series memory sent to the native player (it reports new choices back via __nexusTrackChoice). */
+export function seriesRequest(seriesId: string) {
+  const pref = seriesTracks.get(seriesId);
+  return { id: seriesId, ...(pref?.audio ? { audio: pref.audio } : {}), ...(pref?.subtitle ? { subtitle: pref.subtitle } : {}) };
 }
 
 /** Guide entries for the native mini-guide: what is on now and up to MAX_PROGRAMMES after it. */
@@ -201,6 +210,7 @@ export function PlayerScreen() {
       live: playable.live, startAt: saved?.position, hints: playable.channel?.hints, listName: playable.channel && !playable.catchup ? scope?.label : undefined,
       prefs: nativePrefs(prefs, playable.live), autoNext: playable.episodes ? prefs.autoNext : undefined, locale: localeStore.get(), catchup: playable.catchup || undefined,
       guide: (it) => guideFor(epg.data, it.epgId, at),
+      series: playable.seriesId ? seriesRequest(playable.seriesId) : undefined,
     });
     // The shell refuses streams it cannot open (only http/https); say so instead of silently going back.
     const accepted = native.play(JSON.stringify(request));
@@ -232,6 +242,51 @@ export function PlayerScreen() {
       if (currentChannelKey !== playable.id) { lastChannelKey = currentChannelKey; currentChannelKey = playable.id; }
     }
   }, [engine, playable?.id, playable?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Zapping time (web): stream load → first 'playing' of that stream, logged in Settings → Player.
+  const zapStart = useRef<{ id: string; at: number; kind: 'start' | 'zap' }>(undefined);
+  const firstLive = useRef(true);
+  useEffect(() => {
+    if (!engine || !playable?.live) { zapStart.current = undefined; return; }
+    zapStart.current = { id: playable.id, at: performance.now(), kind: firstLive.current ? 'start' : 'zap' };
+    firstLive.current = false;
+  }, [engine, playable?.id, playable?.live]);
+  useEffect(() => {
+    const z = zapStart.current;
+    if (snap.status !== 'playing' || !z || z.id !== playable?.id) return;
+    zapStart.current = undefined;
+    zapTimes.record({ ms: performance.now() - z.at, engine: 'web', kind: z.kind });
+  }, [snap.status, playable?.id]);
+
+  // Series: apply the remembered audio / subtitle track once the episode's tracks are known; when no
+  // matching track exists the global preferences (already applied by the engine) stay.
+  const appliedTracks = useRef<{ id?: string; audio?: boolean; subtitle?: boolean }>({});
+  useEffect(() => {
+    if (!engine || !playable?.seriesId) return;
+    if (appliedTracks.current.id !== playable.id) appliedTracks.current = { id: playable.id };
+    const pref = seriesTracks.get(playable.seriesId);
+    if (!pref) return;
+    const done = appliedTracks.current;
+    if (!done.audio && snap.audioTracks.length > 1) {
+      done.audio = true;
+      const id = pickTrack(snap.audioTracks, pref.audio);
+      if (id !== undefined && id !== snap.audioTrack) engine.setAudioTrack(id);
+    }
+    if (!done.subtitle && snap.subtitleTracks.length) {
+      done.subtitle = true;
+      const id = pickSubtitle(snap.subtitleTracks, pref.subtitle);
+      if (id !== undefined && id !== snap.subtitleTrack) engine.setSubtitleTrack(id);
+    }
+  }, [engine, playable?.id, playable?.seriesId, snap.audioTracks, snap.subtitleTracks]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const chooseAudio = (id: number) => {
+    engine?.setAudioTrack(id);
+    if (playable?.seriesId) seriesTracks.remember(playable.seriesId, 'audio', choiceOf(snap.audioTracks, id));
+  };
+  const chooseSubtitle = (id: number) => {
+    engine?.setSubtitleTrack(id);
+    if (playable?.seriesId) seriesTracks.remember(playable.seriesId, 'subtitle', choiceOf(snap.subtitleTracks, id));
+  };
 
   // Channel health: remember streams that fail so Live TV can warn before zapping.
   useEffect(() => {
@@ -603,14 +658,14 @@ export function PlayerScreen() {
           <section>
             <h3 className="nx-overline">{t('player.audio')}</h3>
             {snap.audioTracks.length > 1 ? (
-              <OptionList label={t('player.audioTrack')} value={snap.audioTrack} onChange={(v) => engine?.setAudioTrack(v)}
+              <OptionList label={t('player.audioTrack')} value={snap.audioTrack} onChange={chooseAudio}
                 options={snap.audioTracks.map((tr) => ({ value: tr.id, label: tr.label }))} />
             ) : <p className="nx-muted settings__empty">{t('player.oneAudio', { label: snap.audioTracks[0]?.label ?? t('player.defaultTrack') })}</p>}
           </section>
           <section>
             <h3 className="nx-overline">{t('player.subtitles')}</h3>
             {snap.subtitleTracks.length ? (
-              <OptionList label={t('player.subtitles')} value={snap.subtitleTrack} onChange={(v) => engine?.setSubtitleTrack(v)}
+              <OptionList label={t('player.subtitles')} value={snap.subtitleTrack} onChange={chooseSubtitle}
                 options={[{ value: -1, label: t('common.off') }, ...snap.subtitleTracks.map((tr) => ({ value: tr.id, label: tr.label }))]} />
             ) : <p className="nx-muted settings__empty">{t('player.noSubtitles')}</p>}
           </section>

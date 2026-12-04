@@ -2,6 +2,8 @@ import { NetworkFailure, type FetchLike, type NetworkFailureKind } from '@nexus/
 import { localeStore } from '../i18n/core';
 import { library } from '../state/library';
 import { playerPrefs, type NativePlayerPrefs } from '../state/playerPrefs';
+import { receiveTrackChoice, receiveZapTime } from '../state/playbackMemory';
+import type { TrackChoice } from '@nexus/core';
 
 /**
  * Bridge to the NEXUS Android shell (apps/android). The shell injects `window.NexusAndroid`
@@ -40,6 +42,18 @@ export interface NexusAndroidBridge {
   exactAlarms?(): boolean;
   /** Opens the system screen to allow exact alarms (Android 12+). */
   openExactAlarmSettings?(): boolean;
+  /**
+   * Auto frame rate (shell 0.8+): true only when this display offers more than one refresh rate at its
+   * current resolution, so matching the video frame rate can actually change something.
+   */
+  autoFrameRateSupported?(): boolean;
+}
+
+/** Per-series track memory sent with episode requests (see @nexus/core trackMemory). */
+export interface NativeSeriesTracks {
+  id: string;
+  audio?: TrackChoice;
+  subtitle?: TrackChoice;
 }
 
 /** One guide entry for the native mini-guide (epoch ms). */
@@ -76,6 +90,8 @@ export interface NativePlayRequest {
   locale?: string;
   /** A programme from the provider's archive: the native player explains archive failures specifically. */
   catchup?: boolean;
+  /** Episodes: the series and its remembered tracks; the player reports changes via __nexusTrackChoice. */
+  series?: NativeSeriesTracks;
 }
 
 export const MAX_PROGRAMMES = 6;
@@ -91,6 +107,10 @@ declare global {
     __nexusPlayerPref?: (json: string) => void;
     /** Called by the Android shell with the notification permission after requestNotifications(). */
     __nexusNotifications?: (status: string) => void;
+    /** Called by the Android shell when the viewer picks an audio / subtitle track in an episode (JSON). */
+    __nexusTrackChoice?: (json: string) => void;
+    /** Called by the Android shell with a "selection → first frame" measurement (JSON {ms, kind}). */
+    __nexusZap?: (json: string) => void;
   }
 }
 
@@ -105,6 +125,7 @@ export interface PlayRequestOptions {
   autoNext?: boolean;
   locale?: string;
   catchup?: boolean;
+  series?: NativeSeriesTracks;
   /** Guide for one item (called only for the items actually sent). */
   guide?: (item: NativePlayItem & { epgId?: string }) => NativeProgramme[] | undefined;
 }
@@ -138,6 +159,7 @@ export function buildPlayRequest(
     autoNext: opts.autoNext,
     locale: opts.locale,
     ...(opts.catchup ? { catchup: true } : {}),
+    ...(opts.series ? { series: opts.series } : {}),
   };
 }
 
@@ -202,6 +224,11 @@ export function receiveNativePlayerPref(json: string): boolean {
   return false;
 }
 
+/** True when the shell can match the display refresh rate to the video (the setting is hidden otherwise). */
+export function autoFrameRateSupported(bridge: NexusAndroidBridge | undefined = nativeBridge()): boolean {
+  try { return bridge?.autoFrameRateSupported?.() === true; } catch { return false; }
+}
+
 /** Keeps the native player's language in step with the app (now and on every change). */
 export function syncNativeLocale(bridge: NexusAndroidBridge | undefined = nativeBridge()): () => void {
   if (!bridge?.setLocale) return () => {};
@@ -214,6 +241,8 @@ export function syncNativeLocale(bridge: NexusAndroidBridge | undefined = native
 export function installNativeHooks(): void {
   window.__nexusProgress = (json) => { receiveNativeProgress(json); };
   window.__nexusPlayerPref = (json) => { receiveNativePlayerPref(json); };
+  window.__nexusTrackChoice = (json) => { receiveTrackChoice(json); };
+  window.__nexusZap = (json) => { receiveZapTime(json); };
   syncNativeLocale();
 }
 

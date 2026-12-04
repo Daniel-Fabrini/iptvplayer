@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { renderApp } from './renderApp';
-import { DEMO_CHANNELS } from '../data/demo';
+import { DEMO_CHANNELS, DEMO_MEDIA } from '../data/demo';
+import { seriesTracks } from '../state/playbackMemory';
 
 describe('Android shell playback hand-off', () => {
   afterEach(() => { delete window.NexusAndroid; });
@@ -52,5 +53,22 @@ describe('playing from a filtered Live TV list', () => {
     const rail = await screen.findByRole('complementary', { name: 'Categories' });
     expect(within(rail).getByRole('button', { name: 'Sports', pressed: true })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Categories' })).getByRole('button', { name: 'Sports', pressed: true })).toBeInTheDocument();
+  });
+});
+
+describe('episodes: per-series track memory', () => {
+  afterEach(() => { delete window.NexusAndroid; seriesTracks.clear(); });
+
+  it('sends the series and its remembered tracks with the episode list', async () => {
+    const show = DEMO_MEDIA.find((m) => m.kind === 'series' && m.episodes?.some((e) => e.url))!;
+    const ep = show.episodes!.find((e) => e.url)!;
+    seriesTracks.remember(show.id, 'subtitle', { off: true });
+    const play = vi.fn((_request: string) => true);
+    window.NexusAndroid = { play, version: () => 'test' };
+    renderApp(`/player/episode/${encodeURIComponent(ep.id)}`);
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    const req = JSON.parse(play.mock.calls[0]![0]);
+    expect(req.live).toBe(false);
+    expect(req.series).toEqual({ id: show.id, subtitle: { off: true } });
   });
 });
