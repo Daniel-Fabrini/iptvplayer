@@ -87,3 +87,30 @@ are left alone.
    it; Back closes it and focus returns to the same poster.
 7. Settings and sub-screens: Up/Down through options; open a sub-screen, Back returns to the same
    option.
+
+## Auditoria TV 2
+
+Second round of reports from an LG TV (photos + video). Audit of the code **before** the fixes below.
+
+| # | Report | Where it comes from | Cause |
+|---|---|---|---|
+| 1 | First launch shows "Não foi possível carregar a biblioteca. Verifique a conexão…" with no source | `screens/Splash.tsx` (`usePreload` → `splash.error`), `screens/Home.tsx` (`media.status === 'error'` → `home.loadError` StateView), `screens/VodLibrary.tsx` (`vod.loadError`) | The splash only knows "all loaded" vs "something failed". It never asks whether the viewer **has** a source: an empty library and a failed load end in the same error copy. Any failure of the bundled demo / guide / storage on first run therefore reads as a connection problem. No welcome / onboarding state exists. |
+| 1B | After adding a list a completion step ("…foi adicionada" / "Ver TV") | `PairPhone.tsx` `case 'done'` (buttons `pair.openLive`, Sources); `AddSource.tsx` navigates to `/live` | Extra confirmation screen; success goes to Live TV instead of Home. |
+| 1C | Real failure message is vague | Splash `splash.errorHint`, Home `media.error.message` (raw English repository text) | No cause (connection / authorisation / source), no "Gerir fontes", raw provider error text. |
+| 2 | Home: after going down and back up the hero is hidden | `remoteNavigation.reveal()` | `reveal` scrolls by the *smallest* amount that shows the focused control; returning to the hero's Play button only brings the button into view, the artwork/title above stays scrolled out. |
+| 2b | Scroll offset carried over between routes | `App.tsx` / `.shell__content` | `<main>` is shared by every route and never reset; only `VodLibrary` saved its own offset (and restored it on tab switches too). Route changes that are not Back keep the old `scrollTop`. |
+| 3 | Movie detail: poster + title + year + rating + empty space, no synopsis | `MediaDetail.tsx` `MovieDetail` in a 480/760 px bottom `Sheet` | Xtream `get_vod_streams` carries no plot for most providers; `get_vod_info` was never called (`XtreamClient` had no `vodInfo`). Sheet is a narrow phone layout, no "Voltar", Play not focused on open (close × focused first). |
+| 4 | Series flow | `SeriesDetail` + `SourceManager.loadEpisodes` + core `xtreamEpisodes` | Episodes loaded on demand (good) but episode plot / thumbnail (`info.plot`, `info.movie_image`) and series details (`info` block of `get_series_info`) dropped; season chips are a horizontal `ChipRow` (not a rail zone); after playback the sheet remounts on the default season and focus goes to the close button. |
+| 5 | Live TV channel list jumps while navigating | `layout/VirtualList.tsx` | `useLayoutEffect` **without deps** re-measures *the first rendered row* on every render. Rows differ in height (with/without now/next/progress lines, guide still loading), so as the window moves the measured height flips and every row's `translateY` changes: the highlight and rows jump. |
+| 5b | Favourite gives inconsistent feedback | `LiveTv.tsx` (`visible` filter), `ChannelRow` | No confirmation; in the Favourites filter un-favouriting removes the focused row immediately → focus lost (body) and the list shifts. |
+| 6 | Search field pops the keyboard on Up | `LiveTv` `.live-search`, `VodLibrary` `.vod-toolbar` `SearchField` in the sticky header | The text field is the nearest control above the list/grid, so Up focuses it; on Android TV focusing an editable field opens the IME. |
+| 7 | Global | `remoteNavigation.ts` | Text fields are focusable by arrows with no "armed" state; otherwise the single controller is sound (no second controller found: only `GuideGrid` claims keys locally). |
+
+### Fixes (this round)
+
+- **States (1):** `Splash` decides between *welcome* (no own source and nothing loaded: `/welcome`, no error words), *Home* (loaded), and *load error* (an own source failed: cause + "your sources and settings were not deleted" + Tentar novamente / Gerir fontes / Continuar sem carregar). Home shows the same distinction. Add / pair success go straight to Home (completion step removed).
+- **Hero (2):** controls inside `[data-nav-scroll-top]` (the Home hero) and the first control of a screen scroll `<main>` to the top. The shell remembers `scrollTop` per history entry: Back restores it, any other navigation starts at the top.
+- **Movie detail (3):** `XtreamClient.vodInfo` + `xtreamVodDetails`; `SourceManager.mediaDetails` (memory cache, graceful fallback); wide TV detail panel (poster not cropped, original title, year, genres, rating, duration, synopsis, quality, director/cast), Assistir focused on open, Favorito, Voltar.
+- **Series (4):** episodes keep plot / thumbnail / duration; series details from `get_series_info`; season selector is a rail of focusable tabs; the sheet remembers season + episode per series so Back from the player lands on the same episode.
+- **Live list (5):** `VirtualList` measures once per list and only grows; rows have a fixed height; favourite toggle announces "Adicionado aos favoritos" / "Removido dos favoritos" (`aria-live` toast) and, in the Favourites filter, an un-favourited channel stays in place until the filter changes (no reorder, no focus loss).
+- **Search (6/7):** no text field sits in a navigation zone any more: Live TV / Cinema / Series show a "Pesquisar" button that opens a search sheet on OK; Home has a "Pesquisar" button (channels, programmes, films, series). The controller keeps every text field `readonly` while it is reached with the remote; OK arms it (the keyboard opens only then); Back closes the sheet and focus returns to the button.
