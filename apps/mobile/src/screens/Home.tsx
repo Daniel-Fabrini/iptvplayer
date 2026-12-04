@@ -83,9 +83,11 @@ export function Home() {
   const channelCard = (c: Channel) => {
     const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
     return (
-      <div role="listitem" key={c.key}>
+      <div role="listitem" key={c.key} className="vod-rail-item">
         <PosterCard id={c.key} shape="landscape" title={c.name} image={c.logo} logo meta={nn?.now?.title ?? (c.group || undefined)}
           progress={nn?.progress} progressLabel={t('common.progress')} badge={<Badge tone="live">{t('home.live')}</Badge>} onSelect={() => playChannel(c)} />
+        <IconButton icon="close" size="sm" className="vod-rail-remove" label={t('home.removeFavouriteChannel', { title: c.name })}
+          onClick={() => library.toggleFavoriteChannel(c.key)} />
       </div>
     );
   };

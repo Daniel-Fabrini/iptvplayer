@@ -14,9 +14,13 @@ import { DataProvider } from './data/DataContext';
 import { LocalizedUi } from './i18n/UiStrings';
 import { DemoRepository, SourcesRepository, demoOptionsFromLocation } from './data/repository';
 import { SourceManager } from './sources/SourceManager';
-import { installSystemBack, nativeFetch } from './native/bridge';
+import { setImageRetry } from '@nexus/ui';
+import { installSystemBack, nativeBridge, nativeFetch, NATIVE_FETCH_PATH } from './native/bridge';
 
 installSystemBack();
+// In the Android app, artwork that fails directly (http:// upgraded to https, servers rejecting the
+// WebView) is fetched once more through the native shell before the monogram is shown.
+if (nativeBridge()) setImageRetry((src) => (/^https?:\/\//i.test(src) ? `${NATIVE_FETCH_PATH}?url=${encodeURIComponent(src)}` : undefined));
 
 // Hash routing keeps the static build deployable anywhere without server rewrites.
 const router = createHashRouter(routes);
