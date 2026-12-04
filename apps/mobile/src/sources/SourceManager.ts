@@ -1,7 +1,7 @@
 import {
   SourceError, XtreamClient, canSync, clampEpgShift, migrateSourceRecord, countBy, decodePayload, displayHost, fetchBytes, normalizeChannels, normalizeServer, parseM3U,
-  shiftProgrammes, toSourceError, xtreamXmltvUrl, xtreamEpisodes, catchupInfo,
-  type Channel, type Episode, type GuideMode, type MediaItem, type EncryptedBlob, type FetchLike, type Programme, type SourceAuthorization,
+  shiftProgrammes, toSourceError, xtreamXmltvUrl, xtreamEpisodes, xtreamDetails, catchupInfo,
+  type Channel, type Episode, type GuideMode, type MediaItem, type MediaDetails, type EncryptedBlob, type FetchLike, type Programme, type SourceAuthorization,
   type SourceErrorInfo, type SourceRecord, type SourceSecret, type SourceSettings, type SourceType,
 } from '@nexus/core';
 import { idb } from '../storage/idb';
@@ -103,6 +103,8 @@ export class SourceManager {
   private readonly progressListeners = new Set<() => void>();
   /** Decrypted channel lists (decrypting 20k channels on every screen refresh is slow). */
   private readonly channelCache = new Map<string, Promise<Channel[]>>();
+  /** Movie / series details fetched on demand (session only). */
+  private readonly detailsCache = new Map<string, Promise<MediaDetails>>();
   /** Sources removed during this session: a sync racing with removal must not write them back. */
   private readonly removed = new Set<string>();
   private readonly syncing = new Map<string, { promise: Promise<SourceRecord>; ctrl: AbortController; phase: SyncPhase; guideOnly: boolean }>();
@@ -323,6 +325,32 @@ export class SourceManager {
     return blob ? this.open<MediaItem[]>(blob, `${id}:vod`) : [];
   }
 
+  /**
+   * Extra details of a movie / series (plot, cast, duration, original title, backdrop…) from the
+   * provider (Xtream get_vod_info / get_series_info), cached in memory for the session. Sources that
+   * cannot provide details (M3U, demo) resolve to `{}`. A failure rejects (the panel shows what it has)
+   * and is not cached, so opening the title again retries.
+   */
+  mediaDetails(sourceId: string, itemId: string): Promise<MediaDetails> {
+    const key = `${sourceId}\n${itemId}`;
+    let p = this.detailsCache.get(key);
+    if (!p) {
+      p = (async () => {
+        const r = await this.require(sourceId);
+        if (!r.secret) return {};
+        const secret = await this.open<SourceSecret>(r.secret, `${sourceId}:secret`);
+        if (secret.type !== 'xtream') return {};
+        const client = new XtreamClient(secret, { fetch: this.f });
+        if (itemId.startsWith('xtvod:')) return xtreamDetails((await client.vodInfo(itemId.slice(6))).info);
+        if (itemId.startsWith('xtseries:')) return xtreamDetails((await client.seriesInfo(itemId.slice(9))).info);
+        return {};
+      })();
+      p.catch(() => this.detailsCache.delete(key));
+      this.detailsCache.set(key, p);
+    }
+    return p;
+  }
+
   /** Loads a series' episodes on demand (one API call) and caches them with the catalogue. */
   async loadEpisodes(sourceId: string, seriesItemId: string): Promise<Episode[]> {
     const r = await this.require(sourceId);
@@ -335,6 +363,7 @@ export class SourceManager {
     if (item.episodes?.length) return item.episodes;
     const info = await new XtreamClient(secret, { fetch: this.f }).seriesInfo(seriesItemId.replace(/^xtseries:/, ''));
     const episodes = xtreamEpisodes(secret, info);
+    this.detailsCache.set(`${sourceId}\n${seriesItemId}`, Promise.resolve(xtreamDetails(info.info)));
     await this.store.set('vod', sourceId, await this.seal(items.map((m) => (m.id === seriesItemId ? { ...m, episodes } : m)), `${sourceId}:vod`));
     this.emit();
     return episodes;

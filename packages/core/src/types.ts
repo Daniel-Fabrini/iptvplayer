@@ -72,6 +72,30 @@ export interface Episode {
   title: string;
   durationSec: number;
   url: string;
+  /** Episode plot, when the provider sends one. */
+  synopsis?: string;
+  /** Still / thumbnail image URL, when the provider sends one. */
+  thumbnail?: string;
+}
+
+/**
+ * Extra details of a movie or series fetched on demand (Xtream get_vod_info / get_series_info).
+ * Every field is optional: only what the provider actually sent is filled in.
+ */
+export interface MediaDetails {
+  synopsis?: string;
+  originalTitle?: string;
+  genres?: string[];
+  year?: number;
+  releaseDate?: string;
+  rating?: string;
+  durationSec?: number;
+  cast?: string;
+  director?: string;
+  poster?: string;
+  backdrop?: string;
+  /** e.g. "1080p · H.264" from the stream's video info. */
+  quality?: string;
 }
 
 export interface MediaItem {

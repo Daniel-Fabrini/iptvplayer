@@ -1,4 +1,4 @@
-import type { CatchupInfo, Channel, Episode, MediaItem } from './types';
+import type { CatchupInfo, Channel, Episode, MediaDetails, MediaItem } from './types';
 import { decodePayload } from './bytes';
 import { fetchBytes, SourceError, type FetchOptions } from './net';
 
@@ -247,6 +247,13 @@ export class XtreamClient {
     return r;
   }
 
+  /** Details of one movie (plot, cast, duration…), fetched when its detail panel opens. */
+  async vodInfo(vodId: number | string): Promise<XtreamVodInfo> {
+    const r = await this.getJson<XtreamVodInfo>('get_vod_info', { vod_id: vodId });
+    if (!r || typeof r !== 'object') throw new SourceError('invalid', 'Unexpected response for the movie details.', undefined, { reason: 'unexpected-response' });
+    return r;
+  }
+
   /** Movies and series as NEXUS media items (series episodes are loaded later with seriesInfo). */
   async catalogue(): Promise<MediaItem[]> {
     const [vc, vs, sc, ss] = await Promise.all([this.vodCategories(), this.vodStreams(), this.seriesCategories(), this.series()]);
@@ -321,11 +328,41 @@ export interface XtreamEpisode {
   title?: string;
   container_extension?: string;
   season?: number | string;
-  info?: { duration_secs?: number | string; plot?: string };
+  info?: { duration_secs?: number | string; duration?: string; plot?: string; movie_image?: string; overview?: string };
+}
+
+/** Common detail fields of get_vod_info `info` and get_series_info `info` (providers vary). */
+export interface XtreamDetailInfo {
+  name?: string;
+  o_name?: string;
+  original_name?: string;
+  plot?: string;
+  description?: string;
+  genre?: string;
+  releasedate?: string;
+  releaseDate?: string;
+  release_date?: string;
+  rating?: string | number;
+  duration_secs?: number | string;
+  duration?: string;
+  episode_run_time?: string | number;
+  cast?: string;
+  actors?: string;
+  director?: string;
+  movie_image?: string;
+  cover_big?: string;
+  cover?: string;
+  backdrop_path?: string | string[];
+  video?: { width?: number | string; height?: number | string; codec_name?: string };
+}
+
+export interface XtreamVodInfo {
+  info?: XtreamDetailInfo | unknown[];
+  movie_data?: { name?: string };
 }
 
 export interface XtreamSeriesInfo {
-  info?: { name?: string; plot?: string };
+  info?: XtreamDetailInfo;
   episodes?: Record<string, XtreamEpisode[]> | XtreamEpisode[][];
 }
 
@@ -399,10 +436,65 @@ export function xtreamEpisodes(creds: XtreamCredentials, info: XtreamSeriesInfo)
         season,
         episode,
         title: e.title?.trim() || `Episode ${episode}`,
-        durationSec: Number(e.info?.duration_secs) || 0,
+        durationSec: Number(e.info?.duration_secs) || parseDuration(e.info?.duration) || 0,
         url: xtreamEpisodeUrl(creds, e.id, ext),
+        ...(text(e.info?.plot ?? e.info?.overview) ? { synopsis: text(e.info?.plot ?? e.info?.overview) } : {}),
+        ...(httpUrl(e.info?.movie_image) ? { thumbnail: httpUrl(e.info?.movie_image) } : {}),
       });
     }
   }
   return out.sort((a, b) => a.season - b.season || a.episode - b.episode);
+}
+
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const httpUrl = (v: unknown): string | undefined => {
+  const s = text(v);
+  return /^https?:\/\//i.test(s) ? s : undefined;
+};
+
+/** "01:42:10" / "1:42:10" / "95 min" / "95" → seconds (0 when unknown). */
+export function parseDuration(v: unknown): number {
+  const s = text(typeof v === 'number' ? String(v) : v);
+  if (!s) return 0;
+  const hms = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (hms) return hms[3] !== undefined ? Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]) : Number(hms[1]) * 3600 + Number(hms[2]) * 60;
+  const min = s.match(/^(\d{1,3})\s*(m|min|mins|minutes)?$/i);
+  return min ? Number(min[1]) * 60 : 0;
+}
+
+/**
+ * Normalises a get_vod_info / get_series_info `info` block. Only fields the provider actually sent
+ * are returned (nothing is invented); empty strings, "0" ratings and non-http images are dropped.
+ */
+export function xtreamDetails(raw: XtreamDetailInfo | unknown[] | undefined): MediaDetails {
+  if (!raw || Array.isArray(raw) || typeof raw !== 'object') return {};
+  const i = raw;
+  const out: MediaDetails = {};
+  const synopsis = text(i.plot) || text(i.description);
+  if (synopsis) out.synopsis = synopsis;
+  const name = text(i.name);
+  const original = text(i.o_name) || text(i.original_name);
+  if (original && original.toLocaleLowerCase() !== name.toLocaleLowerCase()) out.originalTitle = original;
+  const genres = text(i.genre).split(/[,/|]/).map((g) => g.trim()).filter(Boolean);
+  if (genres.length) out.genres = [...new Set(genres)];
+  const release = text(i.releasedate) || text(i.releaseDate) || text(i.release_date);
+  if (release) { out.releaseDate = release; const y = extractYear(release); if (y) out.year = y; }
+  const rating = ratingOf(i.rating);
+  if (rating) out.rating = rating;
+  const duration = Number(i.duration_secs) || parseDuration(i.duration) || (Number(i.episode_run_time) > 0 ? Number(i.episode_run_time) * 60 : 0);
+  if (duration > 0) out.durationSec = duration;
+  const cast = text(i.cast) || text(i.actors);
+  if (cast) out.cast = cast;
+  const director = text(i.director);
+  if (director) out.director = director;
+  const poster = httpUrl(i.movie_image) ?? httpUrl(i.cover_big) ?? httpUrl(i.cover);
+  if (poster) out.poster = poster;
+  const backdrop = httpUrl(Array.isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path);
+  if (backdrop) out.backdrop = backdrop;
+  const h = Number(i.video?.height);
+  const codec = text(i.video?.codec_name).toUpperCase().replace(/^H264$/, 'H.264').replace(/^HEVC$|^H265$/, 'HEVC');
+  const res = h >= 2000 ? '4K' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : h > 0 ? `${h}p` : '';
+  const quality = [res, codec].filter(Boolean).join(' · ');
+  if (quality) out.quality = quality;
+  return out;
 }
