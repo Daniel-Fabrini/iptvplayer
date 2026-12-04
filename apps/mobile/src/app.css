@@ -361,6 +361,10 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .screen--home .nx-card--poster { width: clamp(150px, 12.5vw, 202px); }
   .screen--home .nx-card--landscape { width: clamp(240px, 20vw, 330px); }
   .screen--home .home-empty-hero { margin: 0 clamp(24px, 3vw, 48px); border-radius: 0 0 18px 18px; }
+  /* Auditoria TV 3: one left edge for hero and rails (the hero's focus ring touched the screen edge). */
+  .screen--home .nx-hero__body { padding-inline: clamp(28px, 3vw, 52px); }
+  /* Rails scroll sideways, which clips them vertically: room for the focused card's ring, glow and scale. */
+  .screen--home .nx-rail, .nx-rail { padding-block: 10px 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .screen--home .nx-rail > [role="listitem"] { transition: none; }

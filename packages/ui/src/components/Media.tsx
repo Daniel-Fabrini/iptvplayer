@@ -132,7 +132,7 @@ export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: stri
   const [failed, setFailed] = useState<string | undefined>();
   return (
     <span className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      {src && failed !== src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else setFailed(src); }} /> : initials}
+      {src && failed !== src ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else setFailed(src); }} /> : initials}
     </span>
   );
 }
