@@ -65,6 +65,9 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
       <span className="nx-art__geo" />
       {showTitle && <span className="nx-art__title">{title}</span>}
       {!showTitle && monogram && <span className="nx-art__mono">{initials(title)}</span>}
+      {logo && image && /^https?:\/\//i.test(image) && (
+        <img className="nx-art__logo-bg" src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={retryOrHide} />
+      )}
       {image && /^https?:\/\//i.test(image) && (
         <img className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
           onError={retryOrHide} />

@@ -67,8 +67,17 @@ export function detectCountry({ name, group, epgId, attrs }: CountrySignals): st
   const suffix = name.match(/\(([A-Z]{2})\)\s*$/)?.[1];
   if (toCode(suffix)) return toCode(suffix);
   const tld = epgId?.split('@')[0]?.match(/\.([a-z]{2})$/i)?.[1];
-  return toCode(tld);
+  if (toCode(tld)) return toCode(tld);
+  // Last resort: Brazilian networks and Brazilian-Portuguese group words (playlists from Brazil often
+  // have no country marker at all). "Sport TV" (Portugal) is not "SporTV" (Brazil).
+  const n = fold(name);
+  if (BR_NAME.test(n)) return 'BR';
+  if (group && BR_GROUP.test(fold(group))) return 'BR';
+  return undefined;
 }
+
+const BR_NAME = /\b(globo\w*|sportv\d*|premiere|band(news|sports)?|sbt|record(\s?news)?|redetv|rede tv|telecine|multishow|gnt|megapix|canal brasil|gloob\w*|cnn brasil|jovem pan|tv cultura|tv gazeta|combate|universal tv|tv aparecida|cancao nova|rede vida|tv brasil|brasil)\b/;
+const BR_GROUP = /\b(esportes?|canais abertos|abertos|brasil|brasileiros?|br)\b/;
 
 export function cleanGroupLabel(group: string): string {
   const m = group.match(PREFIX);

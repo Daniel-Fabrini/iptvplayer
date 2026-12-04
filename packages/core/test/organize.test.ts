@@ -79,3 +79,13 @@ describe('normalizeChannels on a real-world style playlist', () => {
   it('honours a source-wide country', () => expect(normalizeChannels(channels, { sourceId: 's', defaultCountry: 'AO' }).every((c) => c.country === 'AO')).toBe(true));
   it('counts values for filters', () => expect(countBy(list, (c) => c.country)[0]).toEqual({ value: 'PT', count: 3 }));
 });
+
+import { detectCountry as dc } from '../src/organize';
+import { it as it2, expect as ex2 } from 'vitest';
+it2('detects Brazilian channels without country markers', () => {
+  ex2(dc({ name: 'SporTV 2 FHD', group: 'SPORTS WORLD' })).toBe('BR');
+  ex2(dc({ name: 'Globo SP HD', group: 'Abertos' })).toBe('BR');
+  ex2(dc({ name: 'Canal X', group: 'Esportes' })).toBe('BR');
+  ex2(dc({ name: 'SPORT TV+ HD', group: 'SPORTS WORLD' })).toBeUndefined();
+  ex2(dc({ name: 'Sport TV 1', group: 'PT | Desporto' })).toBe('PT');
+});
