@@ -20,3 +20,5 @@ export * from './catchup';
 export * from './prefs';
 export * from './diagnostics';
 export * from './variants';
+export * from './groupRules';
+export * from './cleanup';
