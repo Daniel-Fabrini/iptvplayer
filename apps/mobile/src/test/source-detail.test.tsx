@@ -77,7 +77,8 @@ describe('Source page (/sources/:id)', () => {
     await user.type(screen.getByLabelText('Password'), 'p@ss word');
     await user.click(screen.getByRole('button', { name: 'Save connection details' }));
     await waitFor(async () => expect((await manager.get(id))!.status).toBe('never-synced'));
-    expect(screen.getByRole('button', { name: 'Update now' })).toBeEnabled();
+    // The page re-reads the source after the store changes: wait for the re-render (flaky on slow CI runners).
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update now' })).toBeEnabled());
   });
 
   it('shows "not found" for a removed source', async () => {
