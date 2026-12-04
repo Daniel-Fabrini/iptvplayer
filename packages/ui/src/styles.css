@@ -163,6 +163,9 @@ a { color: inherit; text-decoration: none; }
 .nx-art--square { aspect-ratio: 1; }
 .nx-art__geo { position: absolute; inset: 0; opacity: 0.55; }
 .nx-art__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Channel logos: whole logo centred over the monogram background (hidden by it if the logo fails). */
+.nx-art__img--logo { inset: 18% 22%; width: 56%; height: 64%; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
+.nx-art:has(.nx-art__img--logo:not([hidden])) .nx-art__mono { visibility: hidden; }
 .nx-art--v0 .nx-art__geo { background: radial-gradient(circle at 78% 18%, rgba(214,181,110,.32), transparent 45%), linear-gradient(135deg, transparent 58%, rgba(214,181,110,.22) 58.3%, transparent 58.9%); }
 .nx-art--v1 .nx-art__geo { background: radial-gradient(ellipse at 20% 0%, rgba(244,240,231,.16), transparent 55%), repeating-linear-gradient(90deg, transparent 0 22%, rgba(214,181,110,.08) 22% 22.4%); }
 .nx-art--v2 .nx-art__geo { background: conic-gradient(from 210deg at 70% 35%, transparent 0 40deg, rgba(214,181,110,.2) 40deg 42deg, transparent 42deg), radial-gradient(circle at 70% 35%, rgba(146,116,66,.35), transparent 40%); }

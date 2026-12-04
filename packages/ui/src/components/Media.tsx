@@ -23,6 +23,8 @@ export interface ArtworkProps {
   showTitle?: boolean;
   className?: string;
   /** Provider artwork; the generated NEXUS artwork stays underneath as placeholder and fallback. */
+  /** `image` is a logo: shown whole, centred on the artwork, not cropped to fill. */
+  logo?: boolean;
   image?: string;
   /** Draws the title's initials as the placeholder (used when the title is already shown next to the art). */
   monogram?: boolean;
@@ -39,7 +41,7 @@ export function initials(title: string): string {
  * Generated placeholder artwork. Real artwork comes from source metadata (tvg-logo, Xtream cover)
  * or licensed metadata providers — the demo deliberately ships no third-party images.
  */
-export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image, monogram = false }: ArtworkProps) {
+export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image, monogram = false, logo = false }: ArtworkProps) {
   const h = hashString(seed);
   const [a, b] = TONES[h % TONES.length]!;
   const angle = 120 + (h % 90);
@@ -50,7 +52,7 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
       {showTitle && <span className="nx-art__title">{title}</span>}
       {!showTitle && monogram && <span className="nx-art__mono">{initials(title)}</span>}
       {image && /^https?:\/\//i.test(image) && (
-        <img className="nx-art__img" src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+        <img className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
           onError={(e) => { e.currentTarget.hidden = true; }} />
       )}
     </div>
@@ -65,6 +67,8 @@ export interface PosterCardProps {
   shape?: 'poster' | 'landscape';
   badge?: ReactNode;
   onSelect?: () => void;
+  /** `image` is a channel logo (see Artwork). */
+  logo?: boolean;
   image?: string;
   /** Accessible name of the progress bar (translated by the app). */
   progressLabel?: string;
@@ -79,12 +83,12 @@ export interface PosterCardProps {
  * Poster / landscape card. The title is drawn once, under the artwork; the placeholder behind
  * missing or failed provider artwork shows the title's initials, never a fake poster.
  */
-export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image, progressLabel, watched, watchedLabel, ariaLabel }: PosterCardProps) {
+export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image, logo, progressLabel, watched, watchedLabel, ariaLabel }: PosterCardProps) {
   const strings = useUiStrings();
   return (
     <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={ariaLabel ?? (meta ? `${title}, ${meta}` : title)}>
       <span className="nx-card__media">
-        <Artwork seed={id} title={title} shape={shape} image={image} showTitle={false} monogram />
+        <Artwork seed={id} title={title} shape={shape} image={image} logo={logo} showTitle={false} monogram />
         {badge && <span className="nx-card__badge">{badge}</span>}
         {watched && <span className="nx-card__watched" role="img" aria-label={watchedLabel ?? strings.watched}><Icon name="check" size={14} /></span>}
         {progress !== undefined && progress > 0 && <ProgressBar value={progress} label={progressLabel ?? strings.watched} className="nx-card__progress" />}

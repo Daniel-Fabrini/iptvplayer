@@ -84,7 +84,7 @@ export function Home() {
     const nn = epg.data ? epg.data.nowNext(c.epgId, now) : undefined;
     return (
       <div role="listitem" key={c.key}>
-        <PosterCard id={c.key} shape="landscape" title={c.name} meta={nn?.now?.title ?? (c.group || undefined)}
+        <PosterCard id={c.key} shape="landscape" title={c.name} image={c.logo} logo meta={nn?.now?.title ?? (c.group || undefined)}
           progress={nn?.progress} progressLabel={t('common.progress')} badge={<Badge tone="live">{t('home.live')}</Badge>} onSelect={() => playChannel(c)} />
       </div>
     );
