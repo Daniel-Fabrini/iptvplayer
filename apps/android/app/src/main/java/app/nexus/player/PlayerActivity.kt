@@ -3,6 +3,7 @@ package app.nexus.player
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import java.lang.ref.WeakReference
 import android.content.res.Configuration
 import android.graphics.Rect
@@ -15,7 +16,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Rational
+import android.view.Display
 import android.view.KeyEvent
+import android.view.Surface
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -46,6 +50,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -126,6 +132,25 @@ class PlayerActivity : AppCompatActivity() {
     private var inPip = false
     /** Overlays the viewer should see once picture-in-picture ends. */
     private val pipHidden = mutableSetOf<View>()
+    /** Episodes: the series' remembered tracks (updated when the viewer picks another one). */
+    private var seriesPref: SeriesTracks? = null
+    /** Item whose remembered tracks were already applied (once per item). */
+    private var tracksAppliedKey: String? = null
+    /** Parameters this activity set itself, so only the viewer's own changes are remembered. */
+    private var ownTrackParams: TrackSelectionParameters? = null
+    private var userTrackChange = false
+    private var lastAudioChoice: TrackChoice? = null
+    private var lastTextChoice: TrackChoice? = null
+    /** Zap measurement: elapsedRealtime when the current live item was requested (0 = nothing pending). */
+    private var zapStartedAt = 0L
+    private var zapIsStart = true
+    /** Auto frame rate: item already handled, and the display mode to restore (API < 30 path). */
+    private var frameRateKey: String? = null
+    private var displayModeChanged = false
+    private var surfaceFrameRateSet = false
+    private val pipSupported by lazy {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
     private val timeFormat by lazy { android.text.format.DateFormat.getTimeFormat(this) }
 
     private enum class StatusKind { NONE, LOADING, BUFFERING, RECONNECTING, RECOVERING, OFFLINE }
@@ -170,6 +195,7 @@ class PlayerActivity : AppCompatActivity() {
         current?.get()?.takeIf { it !== this && !it.isFinishing }?.finish()
         current = WeakReference(this)
         currentIndex = request.index
+        seriesPref = request.series
         if (savedInstanceState != null) {
             currentIndex = resumeIndex(savedInstanceState.getInt(STATE_INDEX, request.index), request.index, request.items.size)
             savedPositionMs = savedInstanceState.getLong(STATE_POSITION, C.TIME_UNSET)
@@ -234,6 +260,7 @@ class PlayerActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.nx_quality).setOnClickListener { showQualityDialog() }
         view.findViewById<View>(R.id.nx_channels).setOnClickListener { showChannelPanel(it) }
         view.findViewById<View>(R.id.nx_guide).setOnClickListener { showGuide(it) }
+        view.findViewById<View>(R.id.nx_pip_guide).setOnClickListener { openGuideInPip() }
         view.findViewById<View>(R.id.nx_aspect).setOnClickListener { cycleAspect() }
         view.findViewById<View>(R.id.nx_external).setOnClickListener { openExternal() }
         view.findViewById<View>(R.id.nx_prev).setOnClickListener { zap(-1) }
@@ -279,6 +306,7 @@ class PlayerActivity : AppCompatActivity() {
         show(R.id.nx_next, zappable)
         show(R.id.nx_channels, zappable)
         show(R.id.nx_guide, live)
+        show(R.id.nx_pip_guide, live && canOpenGuideInPip())
         show(R.id.nx_external, request.prefs.externalPlayer != ExternalPlayerMode.OFF)
         show(androidx.media3.ui.R.id.exo_progress, seekable)
         show(androidx.media3.ui.R.id.exo_position, seekable)
@@ -307,6 +335,7 @@ class PlayerActivity : AppCompatActivity() {
         super.onStop()
         unregisterNetwork()
         if (!isInPictureInPictureMode) {
+            restoreFrameRate()
             rememberPosition()
             reportProgress()
             releasePlayer()
@@ -345,6 +374,8 @@ class PlayerActivity : AppCompatActivity() {
         setIntent(intent)
         request = next
         currentIndex = next.index
+        seriesPref = next.series
+        zapIsStart = true
         savedPositionMs = if (next.live) C.TIME_UNSET else next.startAtSec?.let { (it * 1000).toLong() } ?: C.TIME_UNSET
         planner.reset()
         zapper.cancel()
@@ -396,6 +427,9 @@ class PlayerActivity : AppCompatActivity() {
             .setPreferredTextLanguage(prefs.subtitleLanguage)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !prefs.subtitles)
             .build()
+        // Auto frame rate on Android 11+: this activity sets the surface frame rate itself (FIXED_SOURCE),
+        // so Media3's own default hint is turned off to avoid two conflicting requests.
+        if (afrEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) exo.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
         exo.addListener(listener)
         view.player = exo
         player = exo
@@ -425,6 +459,11 @@ class PlayerActivity : AppCompatActivity() {
         cancelUpNext()
         hideMessage()
         if (dvr) { dvr = false; configureControls() }
+        tracksAppliedKey = null
+        frameRateKey = null
+        // Zap time: from this request to the first rendered frame (onRenderedFirstFrame). The same
+        // ExoPlayer instance is reused for every channel: setMediaItem replaces the previous stream.
+        zapStartedAt = if (request.live) SystemClock.elapsedRealtime() else 0L
         p.setMediaItem(toMediaItem(item), startMs)
         p.prepare()
         p.playWhenReady = true
@@ -496,6 +535,21 @@ class PlayerActivity : AppCompatActivity() {
             view.setShowSubtitleButton(tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.length > 0 })
             val hasVideoChoice = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.length > 1 }
             view.findViewById<View>(R.id.nx_quality)?.visibility = if (hasVideoChoice) View.VISIBLE else View.GONE
+            onSeriesTracks(tracks)
+            applyFrameRate(tracks)
+        }
+
+        // Only parameters this activity did not set itself are the viewer's choice (track dialogs).
+        override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
+            if (seriesPref != null && parameters != ownTrackParams) userTrackChange = true
+        }
+
+        override fun onRenderedFirstFrame() {
+            val started = zapStartedAt
+            if (started <= 0L) return
+            zapStartedAt = 0L
+            PlayerEvents.zap(SystemClock.elapsedRealtime() - started, zapIsStart, System.currentTimeMillis())?.let { PlayerSettingsStore.queueEvent(this@PlayerActivity, it) }
+            zapIsStart = false
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -609,6 +663,149 @@ class PlayerActivity : AppCompatActivity() {
         }
         channelAdapter.notifyDataSetChanged()
         guideAdapter.notifyDataSetChanged()
+    }
+
+    // ---------- per-series audio / subtitle memory ----------
+
+    private class TrackRef(val option: TrackOption, val group: Tracks.Group, val index: Int)
+
+    private fun trackRefs(tracks: Tracks, type: Int): List<TrackRef> {
+        val out = ArrayList<TrackRef>()
+        for (g in tracks.groups) {
+            if (g.type != type) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                val f = g.getTrackFormat(i)
+                out += TrackRef(TrackOption(out.size, f.language, f.label), g, i)
+            }
+        }
+        return out
+    }
+
+    /** What is selected now: a track, subtitles off (text tracks exist, none or only forced selected), or unknown. */
+    private fun selectedChoice(tracks: Tracks, type: Int): TrackChoice? {
+        val refs = trackRefs(tracks, type)
+        if (refs.isEmpty()) return null
+        val selected = refs.firstOrNull { r ->
+            r.group.isTrackSelected(r.index) && (type != C.TRACK_TYPE_TEXT || (r.group.getTrackFormat(r.index).selectionFlags and C.SELECTION_FLAG_FORCED) == 0)
+        }
+        return if (selected == null) (if (type == C.TRACK_TYPE_TEXT) TrackChoice(off = true) else null) else TrackMemory.choiceOf(selected.option)
+    }
+
+    /**
+     * Episodes: applies the series' remembered tracks once per item when a matching track exists (else the
+     * global preferences set in initPlayer stay), then reports the viewer's own changes to the web app.
+     */
+    private fun onSeriesTracks(tracks: Tracks) {
+        val s = seriesPref ?: return
+        val p = player ?: return
+        val key = request.items.getOrNull(currentIndex)?.key ?: return
+        if (tracksAppliedKey != key) {
+            val audio = trackRefs(tracks, C.TRACK_TYPE_AUDIO)
+            val text = trackRefs(tracks, C.TRACK_TYPE_TEXT)
+            if (audio.isEmpty() && text.isEmpty()) return
+            tracksAppliedKey = key
+            userTrackChange = false
+            val b = p.trackSelectionParameters.buildUpon()
+            var changed = false
+            if (audio.size > 1) TrackMemory.pickTrack(audio.map { it.option }, s.audio)?.let { id ->
+                val r = audio[id]
+                b.setOverrideForType(TrackSelectionOverride(r.group.mediaTrackGroup, r.index)); changed = true
+            }
+            when (val sub = if (text.isEmpty()) null else TrackMemory.pickSubtitle(text.map { it.option }, s.subtitle)) {
+                SubtitlePick.Off -> { b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true); changed = true }
+                is SubtitlePick.Track -> {
+                    val r = text[sub.id]
+                    b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(r.group.mediaTrackGroup, r.index)); changed = true
+                }
+                null -> Unit
+            }
+            if (changed) { val params = b.build(); ownTrackParams = params; p.trackSelectionParameters = params }
+            lastAudioChoice = null
+            lastTextChoice = null
+            return
+        }
+        val audioNow = selectedChoice(tracks, C.TRACK_TYPE_AUDIO)
+        val textNow = selectedChoice(tracks, C.TRACK_TYPE_TEXT)
+        if (userTrackChange) {
+            userTrackChange = false
+            val a = audioNow?.takeIf { lastAudioChoice != null && it != lastAudioChoice }
+            val t = textNow?.takeIf { lastTextChoice != null && it != lastTextChoice }
+            if (a != null || t != null) {
+                val next = s.copy(audio = a ?: s.audio, subtitle = t ?: s.subtitle)
+                seriesPref = next
+                // Both kinds are sent: a newer event for the same series replaces an older one in the queue.
+                PlayerEvents.track(next.id, next.audio, next.subtitle)?.let { PlayerSettingsStore.queueEvent(this, it) }
+            }
+        }
+        if (audioNow != null) lastAudioChoice = audioNow
+        if (textNow != null) lastTextChoice = textNow
+    }
+
+    // ---------- auto frame rate ----------
+
+    private fun afrEnabled() = request.prefs.autoFrameRate != AutoFrameRate.OFF
+
+    @Suppress("DEPRECATION")
+    private fun currentDisplay(): Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+
+    /** Matches the display to the video frame rate once per item, when the setting is on and the rate is known. */
+    private fun applyFrameRate(tracks: Tracks) {
+        if (!afrEnabled() || inPip) return
+        val key = request.items.getOrNull(currentIndex)?.key ?: return
+        if (frameRateKey == key) return
+        val fps = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSelected(it) }.map { g.getTrackFormat(it).frameRate } }
+            .firstOrNull { FrameRateLogic.isUsableFps(it) } ?: return
+        frameRateKey = key
+        val mode = request.prefs.autoFrameRate
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setSurfaceFrameRateS(fps, mode == AutoFrameRate.ALWAYS)
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mode == AutoFrameRate.SEAMLESS) setSurfaceFrameRateR(fps)
+            else if (mode == AutoFrameRate.ALWAYS) switchDisplayMode(fps)
+        }
+    }
+
+    private fun videoSurface(): Surface? = (view.videoSurfaceView as? SurfaceView)?.holder?.surface?.takeIf { it.isValid }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun setSurfaceFrameRateS(fps: Float, always: Boolean) {
+        val surface = videoSurface() ?: return
+        surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+            if (always) Surface.CHANGE_FRAME_RATE_ALWAYS else Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+        surfaceFrameRateSet = true
+    }
+
+    /** Android 11: the two-argument call only switches when seamless. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun setSurfaceFrameRateR(fps: Float) {
+        val surface = videoSurface() ?: return
+        surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        surfaceFrameRateSet = true
+    }
+
+    /** Before Android 12 ("Always"): asks for a display mode with a matching refresh rate at the same resolution. */
+    private fun switchDisplayMode(fps: Float) {
+        val d = currentDisplay() ?: return
+        val toInfo = { m: Display.Mode -> DisplayModeInfo(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate) }
+        val target = FrameRateLogic.pickMode(d.supportedModes.map(toInfo), toInfo(d.mode), fps) ?: return
+        val attrs = window.attributes
+        attrs.preferredDisplayModeId = target.id
+        window.attributes = attrs
+        displayModeChanged = true
+    }
+
+    /** Gives the display back its own refresh rate (leaving the player, background). */
+    private fun restoreFrameRate() {
+        frameRateKey = null
+        if (displayModeChanged) {
+            displayModeChanged = false
+            runCatching { val attrs = window.attributes; attrs.preferredDisplayModeId = 0; window.attributes = attrs }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && surfaceFrameRateSet) {
+            surfaceFrameRateSet = false
+            runCatching { videoSurface()?.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
+        }
     }
 
     // ---------- overlays ----------
@@ -1052,15 +1249,34 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun updatePip(playing: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isFinishing) runCatching { setPictureInPictureParams(pipParams(playing)) }
+        // Devices without the feature (many Android TV / Fire TV boxes) get no PiP at all.
+        if (pipSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isFinishing) runCatching { setPictureInPictureParams(pipParams(playing)) }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Android 8–11: PiP must be requested here; from 12 on, auto-enter (above) handles it.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < Build.VERSION_CODES.S && player?.isPlaying == true) {
+        if (pipSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < Build.VERSION_CODES.S && player?.isPlaying == true) {
             runCatching { enterPictureInPictureMode(pipParams(true)) }
         }
+    }
+
+    /**
+     * "Guide" while watching: Android 12+ moves a picture-in-picture activity into its own task, so the
+     * app's Live TV can come to the front while the channel keeps playing in the small window. Earlier
+     * versions pin the whole task, so the action is not offered there.
+     */
+    private fun canOpenGuideInPip() = pipSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    private fun openGuideInPip() {
+        if (!canOpenGuideInPip() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val entered = runCatching { enterPictureInPictureMode(pipParams(true)) }.getOrDefault(false)
+        if (!entered) return
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_ROUTE, ReminderLogic.LIVE_GUIDE_ROUTE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+        )
     }
 
     // ---------- network ----------
@@ -1126,6 +1342,7 @@ class PlayerActivity : AppCompatActivity() {
             // The stream list (URLs may carry credentials) is only kept to survive process death.
             if (isFinishing) PlayRequestStore.clear(this, intent.getStringExtra(EXTRA_TOKEN))
         }
+        restoreFrameRate()
         releasePlayer()
         main.removeCallbacksAndMessages(null)
         super.onDestroy()

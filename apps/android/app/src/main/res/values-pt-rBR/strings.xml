@@ -84,4 +84,5 @@
     <string name="player_err_catchup_gone">Este programa não está mais no arquivo do provedor.</string>
     <string name="player_err_catchup_timeout">O arquivo do provedor não respondeu a tempo.</string>
     <string name="player_err_catchup_server">O servidor de arquivo do provedor falhou. Tente mais tarde.</string>
+    <string name="player_pip_guide">Guia (continuar assistindo em uma janela pequena)</string>
 </resources>

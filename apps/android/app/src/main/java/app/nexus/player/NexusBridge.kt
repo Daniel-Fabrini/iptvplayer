@@ -89,6 +89,23 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
     @JavascriptInterface
     fun openExactAlarmSettings(): Boolean = activity.openExactAlarmSettings()
 
+    /**
+     * Auto frame rate: true only when the display offers more than one refresh rate at its current
+     * resolution (otherwise matching the video frame rate cannot change anything and the setting is hidden).
+     */
+    @JavascriptInterface
+    fun autoFrameRateSupported(): Boolean = runCatching {
+        @Suppress("DEPRECATION")
+        val d = (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) activity.display else activity.windowManager.defaultDisplay)
+            ?: return@runCatching false
+        val info = { m: android.view.Display.Mode -> DisplayModeInfo(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate) }
+        FrameRateLogic.supportsSwitching(d.supportedModes.map(info), info(d.mode))
+    }.getOrDefault(false)
+
+    /** "Only when seamless" needs Surface.setFrameRate (Android 11+); before that only "Always" can switch. */
+    @JavascriptInterface
+    fun autoFrameRateSeamless(): Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+
     @JavascriptInterface
     fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
 

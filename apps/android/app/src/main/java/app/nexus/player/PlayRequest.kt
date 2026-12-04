@@ -31,6 +31,8 @@ data class PlayRequest(
     val locale: String? = null,
     /** A programme from the provider's archive (catch-up): failures are explained as archive failures. */
     val catchup: Boolean = false,
+    /** Episodes: the series and its remembered audio / subtitle choice (TrackMemory). */
+    val series: SeriesTracks? = null,
 ) {
     companion object {
         /** Requests larger than this are refused (10k-channel lists are windowed by the web app first). */
@@ -65,6 +67,7 @@ data class PlayRequest(
                 autoNext = o.optBoolean("autoNext", false),
                 locale = normalizeLocaleTag(o.optString("locale")),
                 catchup = o.optBoolean("catchup", false),
+                series = SeriesTracks.parse(o.optJSONObject("series")),
             )
         }
 

@@ -54,6 +54,8 @@ data class PlayerPrefs(
     val aspect: AspectPref = AspectPref.FIT,
     val numberTimeoutMs: Long = 2_000,
     val externalPlayer: ExternalPlayerMode = ExternalPlayerMode.ASK,
+    /** Match the display refresh rate to the video (only acted on when the device supports it). */
+    val autoFrameRate: AutoFrameRate = AutoFrameRate.OFF,
 ) {
     fun bufferFor(live: Boolean): BufferMs = buffer ?: if (live) BufferMs.LIVE_DEFAULT else BufferMs.VOD_DEFAULT
 
@@ -91,6 +93,7 @@ data class PlayerPrefs(
                 aspect = enumOr(o.optString("aspect"), AspectPref.FIT),
                 numberTimeoutMs = o.optLong("numberTimeoutMs", 2_000).coerceIn(1_000, 5_000),
                 externalPlayer = enumOr(o.optString("externalPlayer"), ExternalPlayerMode.ASK),
+                autoFrameRate = enumOr(o.optString("autoFrameRate"), AutoFrameRate.OFF),
             )
         }
 

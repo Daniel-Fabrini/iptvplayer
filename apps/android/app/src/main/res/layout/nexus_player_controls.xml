@@ -53,6 +53,13 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/nx_pip_guide"
+            style="@style/NexusPlayerIcon"
+            android:layout_marginEnd="8dp"
+            android:visibility="gone"
+            android:contentDescription="@string/player_pip_guide"
+            android:src="@drawable/ic_nx_pip" />
+        <ImageButton
             android:id="@+id/nx_guide"
             style="@style/NexusPlayerIcon"
             android:contentDescription="@string/player_guide"

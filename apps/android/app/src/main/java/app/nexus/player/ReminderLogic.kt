@@ -103,8 +103,11 @@ object ReminderLogic {
 
     private val ROUTE = Regex("^/player/live/[A-Za-z0-9%._~!*'()-]{1,3072}$")
 
-    /** Only routes built by [routeFor] are followed (the intent extra is untrusted input). */
-    fun isAllowedRoute(route: String?): Boolean = route != null && ROUTE.matches(route)
+    /** Live TV (guide), opened by the player's "Guide" action while the video continues in picture-in-picture. */
+    const val LIVE_GUIDE_ROUTE = "/live"
+
+    /** Only routes built by [routeFor], or Live TV itself, are followed (the intent extra is untrusted input). */
+    fun isAllowedRoute(route: String?): Boolean = route != null && (route == LIVE_GUIDE_ROUTE || ROUTE.matches(route))
 
     /** Adds [id] to the posted set, keeping the most recent [max]. */
     fun remember(posted: List<String>, id: String, max: Int = MAX_POSTED): List<String> = (posted.filter { it != id } + id).takeLast(max)
