@@ -20,3 +20,9 @@ class TestPhone(private val secret: ByteArray, private val sessionId: String) {
         fun xtream() = JSONObject().put("type", "xtream").put("name", "X").put("server", "provider.example:8080").put("username", "u").put("password", "p@ss")
     }
 }
+
+/** Key order independent comparison (android.jar's org.json has no toMap()). */
+fun jsonMap(text: String): Map<String, Any?> {
+    val o = JSONObject(text)
+    return o.keys().asSequence().associateWith { o.get(it) }
+}

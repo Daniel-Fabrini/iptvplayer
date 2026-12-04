@@ -23,7 +23,7 @@ class PairingSessionTest {
         assertEquals("p@ss", (r as PairingSession.Outcome.Accepted).payload!!.getString("password"))
         assertEquals(PairingSession.Outcome.Busy, s.submit(phone.config(TestPhone.m3u())))
         assertTrue(s.report(true, "ok"))
-        assertEquals(JSONObject("""{"state":"done","result":"ok"}""").toMap(), JSONObject(s.statusJson()).toMap())
+        assertEquals(jsonMap("""{"state":"done","result":"ok"}"""), jsonMap(s.statusJson()))
         assertEquals(PairingSession.Outcome.Gone, s.submit(phone.config(TestPhone.m3u())))
         assertEquals(PairingSession.Outcome.Gone, s.hello(phone.hello()))
     }
@@ -32,7 +32,7 @@ class PairingSessionTest {
         val s = session(); val phone = TestPhone(secret, sid)
         s.hello(phone.hello()); s.submit(phone.config(TestPhone.xtream()))
         s.report(false, "auth")
-        assertEquals(JSONObject("""{"state":"failed","result":"auth"}""").toMap(), JSONObject(s.statusJson()).toMap())
+        assertEquals(jsonMap("""{"state":"failed","result":"auth"}"""), jsonMap(s.statusJson()))
         assertTrue(s.submit(phone.config(TestPhone.xtream())) is PairingSession.Outcome.Accepted)
         assertFalse(s.statusJson().contains("result"))
     }
@@ -47,7 +47,7 @@ class PairingSessionTest {
         now += PairingSession.TTL_MS
         assertEquals(PairingSession.Outcome.Gone, s.hello(phone.hello()))
         assertEquals(PairingSession.State.EXPIRED, s.state)
-        assertEquals(JSONObject("""{"state":"expired"}""").toMap(), JSONObject(s.statusJson()).toMap())
+        assertEquals(jsonMap("""{"state":"expired"}"""), jsonMap(s.statusJson()))
     }
 
     @Test fun replayedBodiesAreRejected() {
@@ -68,7 +68,7 @@ class PairingSessionTest {
         assertEquals(PairingSession.Outcome.Burned, s.hello("{not json"))
         assertEquals(PairingSession.State.BURNED, s.state)
         assertEquals(PairingSession.Outcome.Gone, s.hello(phone.hello()))
-        assertEquals(JSONObject("""{"state":"closed"}""").toMap(), JSONObject(s.statusJson()).toMap())
+        assertEquals(jsonMap("""{"state":"closed"}"""), jsonMap(s.statusJson()))
     }
 
     @Test fun wrongMessageTypeAndInvalidPayloadsAreRejected() {
