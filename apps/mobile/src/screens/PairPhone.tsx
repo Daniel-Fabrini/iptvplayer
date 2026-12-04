@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppBar, Button, CheckField, IconButton, Spinner } from '@nexus/ui';
+import { AppBar, Button, IconButton, Spinner } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { nativeBridge } from '../native/bridge';
 import { PairingController, type PairingBridge, type PairingState } from '../pairing/tvPairing';
@@ -25,7 +25,6 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
   const manager = useSourceManager();
   const controller = useMemo(() => (manager ? new PairingController({ bridge, manager, now }) : undefined), [manager, bridge, now]);
   const state = useSyncExternalStore(controller?.subscribe ?? noop, controller?.get ?? idle);
-  const [declared, setDeclared] = useState(false);
   const [clock, setClock] = useState(now());
 
   useEffect(() => {
@@ -36,7 +35,6 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
     return () => { clearInterval(tick); uninstall(); controller.stop(); };
   }, [controller, now]);
 
-  useEffect(() => { if (state.step === 'received') setDeclared(false); }, [state.step]);
 
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/sources'));
   const restart = () => controller?.start();
@@ -103,9 +101,10 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
               <dt>{t('pair.summaryHost')}</dt><dd>{s.summary.host}</dd>
               {s.code && (<><dt>{t('pair.codeLabel')}</dt><dd className="pair__code-inline">{s.code}</dd></>)}
             </dl>
-            <CheckField checked={declared} onChange={setDeclared}>{t('add.declare')}</CheckField>
+            {/* No checkbox on the TV (hard to reach with a remote): pressing Confirm is the declaration. */}
+            <p className="nx-muted pair__declare">{t('pair.declareOnConfirm')}</p>
             <div className="pair__actions">
-              <Button size="lg" disabled={!declared} onClick={() => void controller?.confirm(declared)}>{t('pair.confirm')}</Button>
+              <Button size="lg" autoFocus onClick={() => void controller?.confirm(true)}>{t('pair.confirm')}</Button>
               <Button variant="secondary" onClick={() => controller?.reject()}>{t('pair.reject')}</Button>
             </div>
           </div>

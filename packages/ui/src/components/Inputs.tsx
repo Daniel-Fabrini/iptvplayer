@@ -98,7 +98,9 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 export function CheckField({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return (
     <label className={`nx-check${checked ? ' is-checked' : ''}`}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {/* OK on a TV remote sends Enter, which browsers don't treat as a checkbox toggle. */}
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onChange(!checked); } }} />
       <span className="nx-check__box" aria-hidden="true"><Icon name="check" size={16} /></span>
       <span className="nx-check__label">{children}</span>
     </label>

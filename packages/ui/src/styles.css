@@ -150,8 +150,10 @@ a { color: inherit; text-decoration: none; }
 .nx-switch.is-on .nx-switch__thumb { transform: translateX(20px); background: var(--nx-color-semantic-accent); }
 .nx-switch:disabled { opacity: var(--nx-opacity-disabled); }
 
-.nx-check { display: flex; gap: var(--nx-space-md); align-items: flex-start; cursor: pointer; font-size: 13px; line-height: 19px; color: var(--nx-color-semantic-text-primary); }
-.nx-check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.nx-check { position: relative; display: flex; gap: var(--nx-space-md); align-items: flex-start; cursor: pointer; font-size: 13px; line-height: 19px; color: var(--nx-color-semantic-text-primary); }
+/* The (invisible) input covers the whole row so remote navigation finds it where the row is. */
+.nx-check input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.nx-check:has(input:focus-visible) { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 4px; border-radius: 8px; }
 .nx-check__box { flex-shrink: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid rgba(214,181,110,.55); color: transparent; transition: all var(--nx-motion-duration-base); }
 .nx-check.is-checked .nx-check__box { background: var(--nx-gold-gradient); border-color: transparent; color: var(--nx-color-semantic-text-on-accent); }
 .nx-check input:focus-visible + .nx-check__box { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }

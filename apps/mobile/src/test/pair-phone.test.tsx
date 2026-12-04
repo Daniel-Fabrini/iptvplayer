@@ -65,15 +65,13 @@ describe('Set up from your phone (TV screen)', () => {
     expect(document.body.textContent).not.toContain('S3CRET');
     expect(document.body.textContent).not.toContain('joao');
     const confirm = screen.getByRole('button', { name: 'Confirm and add' });
-    expect(confirm).toBeDisabled();
-    await user.click(screen.getByRole('checkbox'));
+    expect(screen.getByText(/you declare that you are authorised/)).toBeInTheDocument();
     await user.click(confirm);
     // Xtream login is refused by the fake provider (401) → failure is reported and the source removed.
     expect(await screen.findByText(/refused the username or password/)).toBeInTheDocument();
     expect(results.at(-1)).toEqual([SID, false, 'auth']);
     expect((await manager.list()).some((s) => s.name === 'Sala')).toBe(false);
     send({ type: 'payload', payload: { type: 'm3u-url', name: 'Lista', url: 'https://prov.test/list.m3u' } });
-    await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Confirm and add' }));
     expect(await screen.findByText('Done: “Lista” was added.')).toBeInTheDocument();
     expect(results.at(-1)).toEqual([SID, true, 'ok']);

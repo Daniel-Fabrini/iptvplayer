@@ -27,6 +27,7 @@ export function AddSource() {
   const [server, setServer] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState('');
@@ -108,7 +109,10 @@ export function AddSource() {
             hint={t('add.serverHint')} />
           {filled && <p className="inline-note" role="status">{t('add.linkFilled')}</p>}
           <TextField label={t('add.username')} value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
-          <TextField label={t('add.password')} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+          <TextField label={t('add.password')} type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+          <Button variant="ghost" className="add-source__reveal" aria-pressed={showPassword} onClick={() => setShowPassword((v) => !v)}>
+            {t(showPassword ? 'add.hidePassword' : 'add.showPassword')}
+          </Button>
         </>)}
         {insecure && (
           <p className="source-warning" role="note">{t('add.insecure')}</p>
