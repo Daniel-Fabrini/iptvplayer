@@ -1,18 +1,28 @@
 import { useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
-let imageRetry: ((src: string) => string | undefined) | undefined;
+let imageRetry: ((src: string) => readonly string[]) | undefined;
 /**
  * Second chance for artwork that fails to load directly (e.g. an http:// logo the WebView upgrades to
  * https, or a server that rejects the WebView). The app sets this to route through the native shell.
  */
-export function setImageRetry(fn: ((src: string) => string | undefined) | undefined) { imageRetry = fn; }
+export function setImageRetry(fn: ((src: string) => readonly string[]) | undefined) { imageRetry = fn; }
+
+/** Next URL to try after `img` failed, or undefined when every alternative was tried. */
+function nextCandidate(img: HTMLImageElement, original: string): string | undefined {
+  const list = imageRetry?.(original) ?? [];
+  const i = Number(img.dataset.attempt ?? 0);
+  if (i >= list.length) return undefined;
+  img.dataset.attempt = String(i + 1);
+  return list[i];
+}
 
 /** onError handler: retry once through `imageRetry`, then hide the image (the monogram shows). */
 function retryOrHide(e: { currentTarget: HTMLImageElement }) {
   const img = e.currentTarget;
-  const alt = !img.dataset.retried && imageRetry ? imageRetry(img.getAttribute('src') ?? '') : undefined;
-  if (alt) { img.dataset.retried = '1'; img.src = alt; } else img.hidden = true;
+  img.dataset.original ??= img.getAttribute('src') ?? '';
+  const alt = nextCandidate(img, img.dataset.original);
+  if (alt) img.src = alt; else img.hidden = true;
 }
 import { useUiStrings } from './Strings';
 import { ProgressBar, Badge } from './Feedback';
@@ -122,7 +132,7 @@ export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: stri
   const [failed, setFailed] = useState<string | undefined>();
   return (
     <span className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      {src && failed !== src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { const img = e.currentTarget; const alt = !img.dataset.retried && imageRetry ? imageRetry(src) : undefined; if (alt) { img.dataset.retried = '1'; img.src = alt; } else setFailed(src); }} /> : initials}
+      {src && failed !== src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else setFailed(src); }} /> : initials}
     </span>
   );
 }

@@ -4,6 +4,7 @@ import type { ContentRepository } from './repository';
 import { Resource, type ResourceState } from './resource';
 import { RefreshScheduler } from '../state/refresh';
 import { registerSourceBackupParts } from '../state/backupSources';
+import { loadLogoDirectory, withDirectoryLogos } from './logoDirectory';
 
 interface Resources {
   repository: ContentRepository;
@@ -20,11 +21,11 @@ const Ctx = createContext<Resources | null>(null);
  * `autoRefresh`: start automatic source updates (on start/resume and every few minutes while open).
  * Off by default under Vitest so app tests never sync in the background.
  */
-export function DataProvider({ repository, children, autoRefresh = import.meta.env.MODE !== 'test' }: { repository: ContentRepository; children: ReactNode; autoRefresh?: boolean }) {
+export function DataProvider({ repository, children, autoRefresh = import.meta.env.MODE !== 'test', logoFetch }: { repository: ContentRepository; children: ReactNode; autoRefresh?: boolean; logoFetch?: (url: string) => Promise<Response> }) {
   const resources = useMemo<Resources>(() => ({
     repository,
     refresh: repository.sources ? new RefreshScheduler(repository.sources) : undefined,
-    channels: new Resource(() => repository.channels()),
+    channels: new Resource(async () => { const list = await repository.channels(); return repository.sources ? withDirectoryLogos(list) : list; }),
     epg: new Resource(() => repository.epg()),
     media: new Resource(() => repository.media()),
   }), [repository]);
@@ -41,6 +42,13 @@ export function DataProvider({ repository, children, autoRefresh = import.meta.e
     resources.refresh.start();
     return () => resources.refresh?.stop();
   }, [autoRefresh, resources]);
+  // Logo directory: once loaded (cache or network), re-apply it to the channel list.
+  useEffect(() => {
+    if (!autoRefresh || !repository.sources || !logoFetch) return;
+    let live = true;
+    void loadLogoDirectory(logoFetch).then((ix) => { if (live && ix && resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true); });
+    return () => { live = false; };
+  }, [autoRefresh, repository, resources, logoFetch]);
   // Channel customisation changed (hide, reorder, numbers, guide mapping): only the channel list changes.
   useEffect(() => repository.subscribeChannelPrefs?.(() => {
     if (resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true);
