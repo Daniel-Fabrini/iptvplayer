@@ -169,3 +169,21 @@ export function catchupUrls(channel: Pick<Channel, 'catchup' | 'attrs' | 'url'>,
 export function catchupUrl(channel: Pick<Channel, 'catchup' | 'attrs' | 'url'>, programme: Pick<Programme, 'start' | 'stop'>, now: number, baseUrl?: string): string | undefined {
   return catchupUrls(channel, programme, now, baseUrl)[0];
 }
+
+/** Why a programme can or cannot be replayed (the UI explains each case). */
+export type CatchupAvailability =
+  | { status: 'available'; days: number }
+  /** Not started yet: nothing to replay. */
+  | { status: 'future' }
+  /** The provider declares no catch-up for this channel. */
+  | { status: 'no-catchup' }
+  /** Started before the archive window (`days`). */
+  | { status: 'outside-window'; days: number };
+
+/** Same rule as isCatchupAvailable, with the reason when it is not. */
+export function catchupAvailability(channel: Pick<Channel, 'catchup' | 'attrs'>, programme: Pick<Programme, 'start' | 'stop'>, now: number): CatchupAvailability {
+  if (!(programme.start < now)) return { status: 'future' };
+  const info = catchupInfo(channel);
+  if (!info) return { status: 'no-catchup' };
+  return isCatchupAvailable(channel, programme, now) ? { status: 'available', days: info.days } : { status: 'outside-window', days: info.days };
+}

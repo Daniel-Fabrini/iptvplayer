@@ -115,3 +115,17 @@ describe('catch-up model', () => {
     expect(catchupUrl(c, past, NOW, 'http://new.test/a.m3u8')).toMatch(/^http:\/\/new\.test\/a\.m3u8\?utc=/);
   });
 });
+
+describe('catchupAvailability', () => {
+  const now = Date.UTC(2026, 11, 4, 12);
+  const H = 3600_000, D = 86_400_000;
+  it('explains each case', async () => {
+    const { catchupAvailability } = await import('../src/catchup');
+    const ch = { catchup: { type: 'xtream' as const, days: 3 } };
+    expect(catchupAvailability(ch, { start: now - H, stop: now - 1 }, now)).toEqual({ status: 'available', days: 3 });
+    expect(catchupAvailability(ch, { start: now - 4 * D, stop: now - 4 * D + H }, now)).toEqual({ status: 'outside-window', days: 3 });
+    expect(catchupAvailability(ch, { start: now + H, stop: now + 2 * H }, now)).toEqual({ status: 'future' });
+    expect(catchupAvailability({}, { start: now - H, stop: now - 1 }, now)).toEqual({ status: 'no-catchup' });
+    expect(catchupAvailability({ attrs: { catchup: 'shift', 'catchup-days': '2' } }, { start: now - D, stop: now - D + H }, now).status).toBe('available');
+  });
+});
