@@ -32,6 +32,13 @@ const DIALOG = 'dialog[open], [role="dialog"], [aria-modal="true"]';
 const RAIL = '[data-nav-zone="rail"], .nx-rail';
 /** Collections navigated item by item: the virtualised channel list and the poster grid. */
 const COLLECTIONS = '[data-nav-zone="grid"], .vlist, .poster-grid';
+/** A vertical list of filters beside a collection (Cinema / Series genres, Live TV categories). */
+const SIDEBAR = '[data-nav-zone="sidebar"]';
+/** Secondary controls of a rail item (e.g. "remove from Continue watching"): never the landing point of a vertical move. */
+const SECONDARY = '[data-nav-secondary]';
+/** A block revealed as a whole when one of its controls gets focus (Home: section title + rail). */
+const SECTION = '[data-nav-section]';
+const TOPBAR = '[data-nav-zone="topbar"], .nx-tv-topbar';
 const MARGIN = 16;
 
 type Key = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
@@ -69,6 +76,8 @@ let currentMain: HTMLElement | null = null;
 let autoFocused: HTMLElement | null = null;
 /** Last focused item per rail: coming back to a rail lands where the viewer left it. */
 const railMemory = new WeakMap<HTMLElement, HTMLElement>();
+/** Last focused item per collection (grid / list): Right from its sidebar returns there. */
+const collectionMemory = new WeakMap<HTMLElement, HTMLElement>();
 let lastInMain: HTMLElement | null = null;
 const savedByRoute = new Map<string, number>();
 let visit: { route: string; index: number | undefined } = { route: '', index: undefined };
@@ -111,7 +120,7 @@ function primary(main: HTMLElement): HTMLElement | undefined {
   return p && sized(p) && p.matches(FOCUSABLE) ? p : visibleFocusables(main)[0];
 }
 
-export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx-tabbar', topbarSelector = '[data-nav-zone="topbar"], .nx-tv-topbar'): () => void {
+export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx-tabbar', topbarSelector = TOPBAR): () => void {
   currentMain = main;
   lastInMain = null;
   savedByRoute.clear();
@@ -124,7 +133,9 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
     if (!main.contains(el)) return;
     lastInMain = el;
     const rail = el.closest<HTMLElement>(RAIL);
-    if (rail) railMemory.set(rail, el);
+    if (rail) railMemory.set(rail, primaryOf(rail, el));
+    const collection = el.closest<HTMLElement>(COLLECTIONS);
+    if (collection) collectionMemory.set(collection, el);
     const i = focusables(main).indexOf(el);
     if (i >= 0) savedByRoute.set(routeKey(), i);
   };
@@ -185,12 +196,31 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
       if (key === into) target = lastInMain?.isConnected && main.contains(lastInMain) ? lastInMain : visibleFocusables(main).at(-1);
       else target = nearestInDirection(active!, key, tabbar);
     } else if (main.contains(active)) {
+      const sidebar = active!.closest<HTMLElement>(SIDEBAR);
+      if (sidebar && main.contains(sidebar)) {
+        // Up/Down walk the filters (Up past the first one leaves upwards); Right enters the collection
+        // beside it where the viewer left it; Left has nothing to go to.
+        if (key === 'ArrowRight') target = collectionBeside(main, sidebar);
+        else if (key !== 'ArrowLeft') target = stepInRow(focusables(sidebar), active!, key === 'ArrowUp' ? 'ArrowLeft' : 'ArrowRight');
+        if (target) { move(main, target); return; }
+        if (key !== 'ArrowUp') return;
+      }
       if (moveInCollection(main, active!, key)) return;
+      const collection = active!.closest<HTMLElement>(COLLECTIONS);
+      if (collection && main.contains(collection) && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        // Edge of a row: another control of the same item (a channel's star), else Left goes to the
+        // active filter of the sidebar beside it; never to another row.
+        const item = itemOf(collection, active!);
+        target = item ? nearestInDirection(active!, key, item) : undefined;
+        if (!target && key === 'ArrowLeft') target = sidebarBeside(main, collection);
+        if (target) move(main, target);
+        return;
+      }
       const railEl = active!.closest<HTMLElement>(RAIL);
       if (railEl && (key === 'ArrowLeft' || key === 'ArrowRight')) {
         target = stepInRow(focusables(railEl), active!, key); // stops at the rail's ends
       } else {
-        target = nearestInDirection(active!, key, main, railEl ?? active!.closest<HTMLElement>(COLLECTIONS) ?? undefined);
+        target = nearestInDirection(active!, key, main, railEl ?? collection ?? undefined);
         if (!target && key === 'ArrowUp') {
           const top = document.querySelector<HTMLElement>(topbarSelector);
           if (top && sized(top)) target = top.querySelector<HTMLElement>('[aria-current="page"], .is-active') ?? focusables(top)[0];
@@ -269,6 +299,73 @@ function enterMain(main: HTMLElement): HTMLElement | undefined {
   return byIndex(main, savedByRoute.get(routeKey())) ?? primary(main);
 }
 
+/** The item (direct child) of a collection that holds `el`. */
+function itemOf(collection: HTMLElement, el: HTMLElement): HTMLElement | undefined {
+  return ([...collection.children] as HTMLElement[]).find((it) => it.contains(el));
+}
+
+/** The main control of the rail item holding `el` (its first focusable that is not a secondary action). */
+function primaryOf(rail: HTMLElement, el: HTMLElement): HTMLElement {
+  if (!el.matches(SECONDARY)) return el;
+  const item = itemOf(rail, el);
+  return (item && focusables(item).find((x) => !x.matches(SECONDARY))) ?? el;
+}
+
+function inViewport(main: HTMLElement, el: HTMLElement): boolean {
+  const box = main.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+}
+
+/** Right from a sidebar: the collection to its right, on the item the viewer left (else its first visible item). */
+function collectionBeside(main: HTMLElement, sidebar: HTMLElement): HTMLElement | undefined {
+  const s = sidebar.getBoundingClientRect();
+  const collection = [...main.querySelectorAll<HTMLElement>(COLLECTIONS)].find((c) => sized(c) && c.getBoundingClientRect().left >= s.right - 1);
+  if (!collection) return nearestInDirection(document.activeElement as HTMLElement, 'ArrowRight', main);
+  const remembered = collectionMemory.get(collection);
+  if (remembered?.isConnected && collection.contains(remembered) && sized(remembered)) return remembered;
+  const items = focusables(collection);
+  return items.find((x) => inViewport(main, x)) ?? items[0];
+}
+
+/** Left from the first column of a collection: the active filter of the sidebar to its left (else its first filter). */
+function sidebarBeside(main: HTMLElement, collection: HTMLElement): HTMLElement | undefined {
+  const c = collection.getBoundingClientRect();
+  const sidebar = [...main.querySelectorAll<HTMLElement>(SIDEBAR)].find((x) => sized(x) && x.getBoundingClientRect().right <= c.left + 1);
+  if (!sidebar) return undefined;
+  const items = focusables(sidebar);
+  return items.find((x) => x.matches('[aria-pressed="true"], [aria-current], .is-active')) ?? items[0];
+}
+
+/**
+ * Android Back with nothing to close (see native/bridge.ts handleSystemBack): from deep inside one of
+ * the top-level screens, the first Back moves focus to that screen's tab in the top navigation (the
+ * position is kept: Down returns to it). Back pressed in the top navigation, on a sub-screen, or at
+ * the top of a screen keeps its usual meaning (history back / leave the app). Returns true when handled.
+ */
+export function remoteBack(): boolean {
+  const main = currentMain;
+  if (!main || !remoteLikely() || openDialog()) return false;
+  const active = document.activeElement as HTMLElement | null;
+  if (!active || !main.contains(active)) return false;
+  const top = document.querySelector<HTMLElement>(TOPBAR);
+  if (!top || !sized(top)) return false;
+  const tab = top.querySelector<HTMLElement>('[aria-current="page"]');
+  if (!tab || !sized(tab) || tab.getAttribute('href') !== (location.hash || '#/')) return false; // a sub-screen: history back
+  if (main.scrollTop <= 4 && firstRow(main).includes(active)) return false;
+  lastInMain = active;
+  tab.focus({ preventScroll: true });
+  return true;
+}
+
+/** The focusable controls on the first visible line of `main`. */
+function firstRow(main: HTMLElement): HTMLElement[] {
+  const items = visibleFocusables(main);
+  if (!items.length) return [];
+  const top = Math.min(...items.map((x) => x.getBoundingClientRect().top));
+  return items.filter((x) => x.getBoundingClientRect().top - top < 8);
+}
+
 /** Previous / next element of an ordered row (tabs, rail items); undefined at the ends. */
 function stepInRow(items: HTMLElement[], active: HTMLElement, key: Key): HTMLElement | undefined {
   const i = items.findIndex((x) => x === active || x.contains(active));
@@ -284,7 +381,7 @@ function move(main: HTMLElement, target: HTMLElement): void {
   const from = document.activeElement;
   if (rail && !(from && rail.contains(from))) {
     const b = rail.getBoundingClientRect();
-    const items = focusables(rail);
+    const items = focusables(rail).filter((x) => !x.matches(SECONDARY));
     const inView = (x: HTMLElement) => { const r = x.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; };
     const remembered = railMemory.get(rail);
     target = (remembered?.isConnected && items.includes(remembered) && inView(remembered) ? remembered : items.find(inView)) ?? target;
@@ -305,6 +402,15 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
     if (r.left < b.left) rail.scrollLeft -= b.left - r.left + MARGIN;
     else if (r.right > b.right) rail.scrollLeft += r.right - b.right + MARGIN;
   }
+  // A sidebar scrolls on its own (it stays in place while the collection beside it scrolls).
+  const sidebar = el.closest<HTMLElement>(SIDEBAR);
+  if (sidebar && sidebar.scrollHeight > sidebar.clientHeight + 1) {
+    const b = sidebar.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.top < b.top) sidebar.scrollTop -= b.top - r.top + MARGIN;
+    else if (r.bottom > b.bottom) sidebar.scrollTop += r.bottom - b.bottom + MARGIN;
+  }
+  if (sidebar && getComputedStyle(sidebar).position === 'sticky') return; // it never scrolls away with the page
   // Dialogs / sheets (rendered inside a screen) scroll their own body: keep the control visible there.
   if (el.closest(DIALOG)) { el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); return; }
   if (!main.contains(el)) return;
@@ -314,9 +420,13 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
   const box = main.getBoundingClientRect();
   const header = main.querySelector<HTMLElement>('.sticky-top');
   const top = Math.max(box.top, header && !header.contains(el) ? header.getBoundingClientRect().bottom : box.top);
-  const r = el.getBoundingClientRect();
-  if (r.top < top) main.scrollTop -= top - r.top + MARGIN;
-  else if (r.bottom > box.bottom) main.scrollTop += Math.min(r.bottom - box.bottom + MARGIN, r.top - top);
+  // A control of a section (Home: title + rail) reveals the whole section when it fits, so a rail is never
+  // shown without its title and its cards never sit against the top edge (focus ring + scale included).
+  const section = el.closest<HTMLElement>(SECTION);
+  const block = section && main.contains(section) && section.getBoundingClientRect().height <= box.bottom - top - 2 * MARGIN ? section : el;
+  const r = block.getBoundingClientRect();
+  if (r.top < top + MARGIN) main.scrollTop -= top - r.top + MARGIN;
+  else if (r.bottom > box.bottom - MARGIN) main.scrollTop += Math.min(r.bottom - box.bottom + MARGIN, r.top - top - MARGIN);
 }
 
 /** True when the tab bar is laid out as a vertical rail (large screens): the content is to its right. */
@@ -394,6 +504,13 @@ function leavesTextField(el: HTMLInputElement | HTMLTextAreaElement, key: Key): 
  * offset). Left/Right only consider controls on the same line. When leaving a rail / grid vertically,
  * controls beside it and items of other rails scrolled out of view sideways are skipped.
  */
+/** True when two boxes are on the same line: either's vertical centre lies within the other's band. */
+export function sameLine(a: { top: number; bottom: number }, b: { top: number; bottom: number }): boolean {
+  const ca = (a.top + a.bottom) / 2;
+  const cb = (b.top + b.bottom) / 2;
+  return (cb > a.top && cb < a.bottom) || (ca > b.top && ca < b.bottom);
+}
+
 function nearestInDirection(from: HTMLElement, key: Key, scope: HTMLElement, leavingRail?: HTMLElement): HTMLElement | undefined {
   const a = from.getBoundingClientRect();
   let best: HTMLElement | undefined;
@@ -413,13 +530,19 @@ function nearestInDirection(from: HTMLElement, key: Key, scope: HTMLElement, lea
       if (r.right > b.right + 1 || r.left < b.left - 1) continue;
     }
     const xGap = Math.max(0, r.left - a.right, a.left - r.right);
-    const yGap = Math.max(0, r.top - a.bottom, a.top - r.bottom);
     let score: number;
-    if (key === 'ArrowDown' && r.top >= a.bottom - 1) score = r.top - a.bottom + 2 * xGap;
-    else if (key === 'ArrowUp' && r.bottom <= a.top + 1) score = a.top - r.bottom + 2 * xGap;
-    else if (key === 'ArrowRight' && r.left >= a.right - 1 && yGap === 0) score = r.left - a.right;
-    else if (key === 'ArrowLeft' && r.right <= a.left + 1 && yGap === 0) score = a.left - r.right;
-    else continue;
+    // "Beyond" the focused control in the arrow's direction, judged with centres and a little tolerance:
+    // a focused card grown by `scale()` overlaps its neighbours by a few pixels and must still reach them.
+    const acx = (a.left + a.right) / 2, acy = (a.top + a.bottom) / 2, rcx = (r.left + r.right) / 2, rcy = (r.top + r.bottom) / 2;
+    if (key === 'ArrowDown' && rcy > a.bottom - 1 && r.top > acy) score = Math.max(0, r.top - a.bottom) + 2 * xGap;
+    else if (key === 'ArrowUp' && rcy < a.top + 1 && r.bottom < acy) score = Math.max(0, a.top - r.bottom) + 2 * xGap;
+    else if ((key === 'ArrowRight' && rcx > a.right - 1 && r.left > acx) || (key === 'ArrowLeft' && rcx < a.left + 1 && r.right < acx)) {
+      // Left/Right stay on the same line: the candidate must share the focused control's line (its
+      // vertical centre inside the other's band), whatever their heights. Centres are unaffected by a
+      // focus `scale()`, so a grown focused card does not reach into the row above.
+      if (!sameLine(a, r)) continue;
+      score = xGap + 4 * Math.abs((r.top + r.bottom) / 2 - (a.top + a.bottom) / 2);
+    } else continue;
     if (score < bestScore) { bestScore = score; best = el; }
   }
   return best;

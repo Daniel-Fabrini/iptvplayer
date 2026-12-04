@@ -225,7 +225,7 @@ export function LiveTv() {
       </div>
       <div className="live-layout">
         {channels.data && all.length > 0 && (
-          <aside className="live-category-rail" aria-label={t('live.categories')}>
+          <aside className="live-category-rail" data-nav-zone="sidebar" aria-label={t('live.categories')}>
             <p className="live-category-rail__eyebrow">{t('live.categories')}</p>
             <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: ALL }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</button>
             <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: FAVS }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</button>

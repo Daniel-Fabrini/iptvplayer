@@ -4,6 +4,7 @@ import { library } from '../state/library';
 import { playerPrefs, type NativePlayerPrefs } from '../state/playerPrefs';
 import { receiveTrackChoice, receiveZapTime } from '../state/playbackMemory';
 import type { TrackChoice } from '@nexus/core';
+import { remoteBack } from '../layout/remoteNavigation';
 
 /**
  * Bridge to the NEXUS Android shell (apps/android). The shell injects `window.NexusAndroid`
@@ -198,12 +199,14 @@ export function nativeFetch(bridge: NexusAndroidBridge | undefined = nativeBridg
 
 /**
  * Android Back: closes the top-most open sheet/dialog (same path as Escape: the dialog's cancel
- * event) and reports whether it did. Otherwise the shell navigates back in history.
+ * event) and reports whether it did; panels always close first. With nothing open, `remoteBack` may move
+ * focus to the screen's top tab (docs/tv-navigation.md). Otherwise the shell navigates back in history.
  */
 export function handleSystemBack(doc: Document = document): boolean {
   const open = [...doc.querySelectorAll<HTMLDialogElement>('dialog[open]')];
   const top = open[open.length - 1];
-  if (!top) return false;
+  // Nothing to close: from deep in a top-level screen, Back first moves focus to its tab (remoteBack).
+  if (!top) return remoteBack();
   const cancel = new Event('cancel', { cancelable: true });
   top.dispatchEvent(cancel);
   if (!cancel.defaultPrevented) top.close?.();

@@ -91,7 +91,7 @@ export function Home() {
       <div role="listitem" key={c.key} className="vod-rail-item">
         <PosterCard id={c.key} shape="landscape" title={c.name} image={c.logo} logo meta={nn?.now?.title ?? (c.group || undefined)}
           progress={nn?.progress} progressLabel={t('common.progress')} badge={<Badge tone="live">{t('home.live')}</Badge>} onSelect={() => playChannel(c)} />
-        <IconButton icon="close" size="sm" className="vod-rail-remove" label={t('home.removeFavouriteChannel', { title: c.name })}
+        <IconButton icon="close" size="sm" className="vod-rail-remove" data-nav-secondary label={t('home.removeFavouriteChannel', { title: c.name })}
           onClick={() => library.toggleFavoriteChannel(c.key)} />
       </div>
     );
@@ -164,14 +164,14 @@ export function Home() {
         <AddPlaylistPrompt />
 
         {continueWatching.length > 0 && (
-          <section className="vod-rail">
+          <section className="vod-rail" data-nav-section>
             <SectionHeader title={t('home.continue')} />
             <Rail label={t('home.continue')}>
               {continueWatching.map((x) => (
                 <div role="listitem" key={x.key} className="vod-rail-item">
                   <PosterCard id={x.item.id} title={x.title} meta={x.meta} image={x.item.poster}
                     progress={progressRatio(x.progress)} progressLabel={t('vod.progress')} onSelect={() => navigate(x.route)} />
-                  <IconButton icon="close" size="sm" className="vod-rail-remove" label={t('home.removeContinue', { title: x.title })}
+                  <IconButton icon="close" size="sm" className="vod-rail-remove" data-nav-secondary label={t('home.removeContinue', { title: x.title })}
                     onClick={() => library.removeFromContinue(x.progressId)} />
                 </div>
               ))}
@@ -184,7 +184,7 @@ export function Home() {
           <SearchButton onOpen={() => setSearching(true)} />
         </div>
 
-        <section className="vod-rail">
+        <section className="vod-rail" data-nav-section>
           <SectionHeader title={t('home.favouriteChannels')} action={<Button variant="ghost" onClick={() => navigate('/live')}>{t('home.allChannels')}</Button>} />
           {channels.status === 'error' && !channels.data ? (
             <StateView kind="error" compact message={t('home.liveUnavailable')} onRetry={channels.retry} />
@@ -224,7 +224,7 @@ function MediaRail({ title, items, loading, onSelect, seeAll }: { title: string;
   const t = useT();
   const lib = useLibrary();
   return (
-    <section className="vod-rail">
+    <section className="vod-rail" data-nav-section>
       <SectionHeader title={title} action={loading ? undefined : <Button variant="ghost" onClick={seeAll}>{t('home.seeAll')}</Button>} />
       <Rail label={title}>
         {loading

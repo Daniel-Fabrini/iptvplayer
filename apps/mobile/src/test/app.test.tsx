@@ -11,14 +11,16 @@ describe('navigation', () => {
     const { router } = renderApp('/');
     expect(screen.getByRole('img', { name: 'NEXUS' })).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(2000));
-    vi.useRealTimers();
     await waitFor(() => expect(router.state.location.pathname).toBe('/welcome'));
+    // Storage reads started under fake timers finish only while they still run (shouldAdvanceTime).
+    const demo = await screen.findByRole('button', { name: 'Explore the demo' });
+    vi.useRealTimers();
     expect(await screen.findByRole('heading', { name: 'Welcome to NEXUS' })).toBeInTheDocument();
     expect(screen.getByText(/Your library is still empty/)).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't load|Check your connection/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Add list' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Set up from your phone' })).toBeNull(); // no pairing in a browser
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Explore the demo' }));
+    await userEvent.setup().click(demo);
     await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
     expect(await screen.findByRole('heading', { name: 'The Gilded Hour' })).toBeInTheDocument();
   });
