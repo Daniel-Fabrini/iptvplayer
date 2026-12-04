@@ -161,6 +161,51 @@ every cause below was found by reading the code and reproducing in Chromium (Pla
   point of a vertical move and never remembered by the rail.
 - **Back to the tabs (7):** see "Quick access to the top navigation".
 
+- **Player (3):** one overlay state (`player/overlayState.ts`, Kotlin `PlayerOverlayLogic.statusOverlay`):
+  before the first frame a centred loader with the title and NO controls; after it, buffering /
+  reconnecting / paused are a discreet chip at the top and the controls stay usable; an error shows only
+  the error panel (controller disabled). JVM tests: `PlayerOverlayLogicTest`.
+- **Start-up error (4):** reproduced (mock provider, 3/3 cold starts on f315fa3): a reload queued during
+  the splash's first read (logo directory, start-up sync) left a resource "loading" when the splash
+  checked it, which was classified as a storage error. The splash now awaits `Resource.settled()`;
+  IndexedDB retries a closed connection / transient open failure once and records the technical cause
+  (`console.warn [nexus/idb]`). Tests: `test/tv3.test.tsx`, `storage/idb.test.ts`.
+- **Series (5):** details and episodes share ONE `get_series_info` (deduplicated, cached, sealed save in
+  the background); episodes notify only media listeners (channels/guide are not reloaded). The panel opens
+  with list data at once; loading / empty / provider error / invalid response are separate states with
+  Retry; season tabs show counts; Play takes focus once enabled.
+- **Performance (8):** start-up decryption (`secretBox.unb64`) used a per-character string build that blocked
+  the main thread ~1.2 s with large lists; it is a plain byte loop now.
+
+### Performance (round 3)
+
+Reproducible: `npm run build && node scripts/perf/tv-perf.cjs` (mock provider: 20 000 channels,
+10 000 movies, 3 000 series, 300 ms series-info delay; Chromium 960×540, `pointer: none`). Same machine,
+baseline = f315fa3 built from a worktree with `DIST=`.
+
+| Measure | Before (f315fa3) | After |
+| --- | --- | --- |
+| Cold start outcome (3 runs) | load-error screen 3/3 | Home 3/3 |
+| Cold start to first Home card | n/a (error) | 1.64–1.69 s (bound by the 1.6 s splash minimum; data ready ~0.43 s) |
+| Stored reads (channels/media/epg) | ~1.5 s | 0.32–0.37 s |
+| Longest main-thread task at start | 1.2–1.4 s | 0.24–0.27 s |
+| Import of the source | ~2.3 s | ~2.2 s |
+| Open a series: panel | — | ~30–40 ms |
+| Open a series: episodes listed | ~2.18 s, 2 requests | ~0.82 s, 1 request |
+| Reopen the same series | — | ~33 ms, 0 requests |
+
+Not measured: React render counts. Numbers are from desktop Chromium; a TV WebView is slower in absolute
+terms.
+
+### Validating round 3 on a real TV
+
+1. Cold start with a large list (kill the app, reopen) several times: Home must open, never the
+   "Não foi possível carregar suas listas" screen. If it appears, `adb logcat | grep nexus/idb` gives the cause.
+2. Grids (Cinema, Séries, TV): Left/Right never change row; Left from the first column lands on the active filter.
+3. Home: Up/Down never land on a × button; the focused card is never under the header.
+4. Player: opening shows only the loader with the title; a stall during playback shows the chip, controls work.
+5. Series: open one on a slow provider — "A carregar episódios" first, then the list; Back → tab → Down restores focus.
+
 ### Quick access to the top navigation (round 3)
 
 One mechanism, the Android **Back** key (`handleSystemBack` → `remoteBack`):
