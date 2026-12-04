@@ -64,6 +64,17 @@ export const channelPrefs = {
   setChannelHidden(sourceId: string, key: string, hidden: boolean) {
     patch(sourceId, (p) => ({ ...p, hiddenChannels: toggleIn(p.hiddenChannels, key, hidden) }));
   },
+  /** Hides or restores many channels at once (cleanup tool), keyed by source. */
+  setChannelsHidden(bySource: Readonly<Record<string, readonly string[]>>, hidden: boolean) {
+    const sources = { ...state.sources };
+    for (const [sourceId, keys] of Object.entries(bySource)) {
+      const p = sources[sourceId] ?? {};
+      const set = new Set(p.hiddenChannels ?? []);
+      for (const k of keys) { if (hidden) set.add(k); else set.delete(k); }
+      sources[sourceId] = { ...p, hiddenChannels: [...set] };
+    }
+    commit({ sources });
+  },
   /** Moves a channel within its group (`currentKeys` = the group's keys as shown). */
   moveChannel(sourceId: string, group: string, currentKeys: readonly string[], key: string, to: number | 'top') {
     patch(sourceId, (p) => ({ ...p, channelOrder: { ...p.channelOrder, [group]: moveItem(currentKeys, key, to) } }));

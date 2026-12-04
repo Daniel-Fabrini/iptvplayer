@@ -9,6 +9,8 @@ import { library } from '../state/library';
 import { health } from '../state/health';
 import { localeStore } from '../i18n';
 import { resetParentalSession } from '../state/parentalPin';
+import { organize } from '../state/organize';
+import { channelPrefs } from '../state/channelPrefs';
 
 afterEach(() => {
   cleanup();
@@ -18,6 +20,8 @@ afterEach(() => {
   health.reload();
   localeStore.reload();
   resetParentalSession();
+  organize.reload();
+  channelPrefs.reload();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();
