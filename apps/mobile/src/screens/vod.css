@@ -140,3 +140,7 @@
   .nx-sheet--wide .vod-episode__desc { font-size: 14px; }
   .nx-sheet--wide .season-tab:focus-visible { outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 3px; }
 }
+@media (min-width: 760px) and (orientation: landscape) {
+  /* Series: a smaller poster so seasons and episodes start higher on a 1080p TV. */
+  .nx-sheet--wide .vod-detail--series .vod-detail__head { grid-template-columns: clamp(150px, 16vw, 210px) minmax(0, 1fr); }
+}

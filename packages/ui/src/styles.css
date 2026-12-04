@@ -272,7 +272,7 @@ a { color: inherit; text-decoration: none; }
 .nx-sheet--full .nx-sheet__body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 0 var(--nx-space-sm); }
 .nx-sheet__grip { align-self: center; width: 36px; height: 4px; border-radius: 2px; background: rgba(244,240,231,.2); margin-top: 8px; }
 .nx-sheet__header { display: flex; align-items: center; justify-content: space-between; padding: var(--nx-space-sm) var(--nx-space-sm) var(--nx-space-sm) var(--nx-space-lg); }
-.nx-sheet__body { overflow-y: auto; padding: 0 var(--nx-space-lg) var(--nx-space-xl); }
+.nx-sheet__body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; padding: 0 var(--nx-space-lg) var(--nx-space-xl); }
 
 .nx-options { display: grid; }
 .nx-option { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 var(--nx-space-xs); border: 0; border-bottom: 1px solid var(--nx-color-semantic-border); background: none; text-align: left; cursor: pointer; }

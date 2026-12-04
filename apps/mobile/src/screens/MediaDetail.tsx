@@ -190,7 +190,7 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
         : next.kind === 'again' ? t('vod.watchAgain') : t('vod.play');
 
   return (
-    <div className="vod-detail">
+    <div className="vod-detail vod-detail--series">
       <DetailHead item={item} info={info}>
         <div className="vod-detail__actions">
           <Button icon="play" size="lg" data-autofocus={focusEpisode ? undefined : true} disabled={next.kind === 'none'} onClick={() => next.kind !== 'none' && play(next.episode)}>{label}</Button>

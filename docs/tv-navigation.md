@@ -114,3 +114,14 @@ Second round of reports from an LG TV (photos + video). Audit of the code **befo
 - **Series (4):** episodes keep plot / thumbnail / duration; series details from `get_series_info`; season selector is a rail of focusable tabs; the sheet remembers season + episode per series so Back from the player lands on the same episode.
 - **Live list (5):** `VirtualList` measures once per list and only grows; rows have a fixed height; favourite toggle announces "Adicionado aos favoritos" / "Removido dos favoritos" (`aria-live` toast) and, in the Favourites filter, an un-favourited channel stays in place until the filter changes (no reorder, no focus loss).
 - **Search (6/7):** no text field sits in a navigation zone any more: Live TV / Cinema / Series show a "Pesquisar" button that opens a search sheet on OK; Home has a "Pesquisar" button (channels, programmes, films, series). The controller keeps every text field `readonly` while it is reached with the remote; OK arms it (the keyboard opens only then); Back closes the sheet and focus returns to the button.
+
+### Validating round 2 on a real TV
+
+1. Fresh install (or all own sources removed): the splash leads to "Bem-vindo ao NEXUS" — no error wording; "Adicionar lista", "Configurar pelo celular" (shell with pairing) and, while the demo is on, "Explorar a demonstração".
+2. Add a list (form or phone pairing): after the import the app opens **Home** directly; older sources are still in Settings → Sources.
+3. Turn the router off and reopen: "Não foi possível carregar suas listas", a likely cause, "Suas fontes e configurações não foram apagadas", and Tentar novamente / Gerenciar fontes / Continuar sem carregar.
+4. Home: Down to the last rail, then Up all the way: when Play/Favourite of the hero get focus the whole hero (artwork + title) is visible. Open a movie from a rail, Back: same card focused, same scroll.
+5. Cinema: OK on a poster opens the large panel with Assistir focused; synopsis, duration, genres, original title / director / cast when the provider sends them ("O provedor não enviou sinopse…" otherwise). Back closes it on the same poster.
+6. Series: OK on a series, Down to the seasons, Left/Right + OK switch season, Down through episodes (the panel scrolls with focus), OK plays; Back from the player reopens the panel on that season with that episode focused.
+7. Live TV: hold Down through a long list: the rows and the highlight do not jump; Right to the star, OK: "Adicionado aos favoritos"; in Favoritos, un-favouriting keeps the row (and focus) until the category changes.
+8. Search: no text field is reachable with the arrows; "Buscar" opens the search panel, the keyboard opens only after OK on the field; Back closes the panel and focus returns to "Buscar".

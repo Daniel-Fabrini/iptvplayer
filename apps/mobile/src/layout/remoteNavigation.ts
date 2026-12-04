@@ -305,6 +305,8 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
     if (r.left < b.left) rail.scrollLeft -= b.left - r.left + MARGIN;
     else if (r.right > b.right) rail.scrollLeft += r.right - b.right + MARGIN;
   }
+  // Dialogs / sheets (rendered inside a screen) scroll their own body: keep the control visible there.
+  if (el.closest(DIALOG)) { el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); return; }
   if (!main.contains(el)) return;
   // The top of a screen (Home's hero, `data-nav-scroll-top`) and its first control: show the whole top,
   // not just the control (otherwise the hero's artwork and title stay scrolled away above the button).
