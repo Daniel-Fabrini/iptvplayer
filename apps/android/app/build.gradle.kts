@@ -19,8 +19,8 @@ android {
         applicationId = "app.nexus.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.5.5"
+        versionCode = 14
+        versionName = "0.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
