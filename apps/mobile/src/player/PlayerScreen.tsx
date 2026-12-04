@@ -9,7 +9,7 @@ import { VirtualList } from '../layout/VirtualList';
 import { ChannelRow } from '@nexus/ui';
 import { STREAM_BY_URL } from '../data/demo';
 import { useNow } from '../layout/common';
-import { FAILURE_SOURCE, WebPlayerEngine, type WebPlayerSnapshot } from './WebPlayerEngine';
+import { FAILURE_SOURCE, WebPlayerEngine, type FailureCause, type WebPlayerSnapshot } from './WebPlayerEngine';
 import { MAX_PROGRAMMES, buildPlayRequest, nativeBridge, type NativePlayItem } from '../native/bridge';
 import { grantChannelPass, unlockAdult, useParental, type ParentalSnapshot } from '../state/parentalPin';
 import { playbackList } from '../state/liveContext';
@@ -111,6 +111,21 @@ const ERROR_TITLE: Record<string, MessageKey> = {
   provider: 'player.errorTitle.provider', network: 'player.errorTitle.network', player: 'player.errorTitle.player', unknown: 'player.errorTitle.unknown',
 };
 
+/**
+ * Catch-up (archive) failures get their own message: the provider refusing the archive, the
+ * programme gone from it, or the archive not answering — never a generic "can't play".
+ * Undefined for causes that are not archive-specific (decoder, format…).
+ */
+export function catchupErrorKey(cause: FailureCause): MessageKey | undefined {
+  switch (cause) {
+    case 'access-denied': return 'player.catchup.access-denied';
+    case 'not-found': return 'player.catchup.not-found';
+    case 'network': case 'slow-start': return 'player.catchup.timeout';
+    case 'server': case 'bad-manifest': case 'stream-ended': return 'player.catchup.server';
+    default: return undefined;
+  }
+}
+
 export function PlayerScreen() {
   const { kind, id } = useParams();
   const [search] = useSearchParams();
@@ -184,7 +199,7 @@ export function PlayerScreen() {
     const saved = !playable.live ? library.get().progress[playable.id] : undefined;
     const request = buildPlayRequest(items, playable.id, {
       live: playable.live, startAt: saved?.position, hints: playable.channel?.hints, listName: playable.channel && !playable.catchup ? scope?.label : undefined,
-      prefs: nativePrefs(prefs, playable.live), autoNext: playable.episodes ? prefs.autoNext : undefined, locale: localeStore.get(),
+      prefs: nativePrefs(prefs, playable.live), autoNext: playable.episodes ? prefs.autoNext : undefined, locale: localeStore.get(), catchup: playable.catchup || undefined,
       guide: (it) => guideFor(epg.data, it.epgId, at),
     });
     // The shell refuses streams it cannot open (only http/https); say so instead of silently going back.
@@ -467,7 +482,9 @@ export function PlayerScreen() {
 
       {snap.status === 'error' && snap.error && (
         <div className="player__error">
-          <StateView kind="error" title={t(ERROR_TITLE[FAILURE_SOURCE[cause]]!)} message={t(`player.cause.${cause}` as MessageKey)} onRetry={() => engine?.retry()}
+          <StateView kind="error"
+            title={playable.catchup && catchupErrorKey(cause) ? t('player.catchupErrorTitle') : t(ERROR_TITLE[FAILURE_SOURCE[cause]]!)}
+            message={t((playable.catchup ? catchupErrorKey(cause) : undefined) ?? (`player.cause.${cause}` as MessageKey))} onRetry={() => engine?.retry()}
             action={<Button variant="ghost" onClick={back}>{t('common.back')}</Button>} />
         </div>
       )}

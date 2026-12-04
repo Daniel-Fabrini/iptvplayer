@@ -27,6 +27,19 @@ export interface NexusAndroidBridge {
   saveDocument?(name: string, mime: string, text: string): boolean;
   /** App language for native screens: "pt-PT", "pt-BR" or "en" (shell 0.4+). */
   setLocale?(tag: string): boolean;
+  /**
+   * Programme reminders (shell 0.7+): replaces every scheduled alarm with this JSON array of
+   * ScheduledAlarm (see @nexus/core reminders). False when the JSON is invalid.
+   */
+  remindersSchedule?(json: string): boolean;
+  /** "granted" | "denied" | "default" (Android 13+ not asked yet). */
+  notificationStatus?(): string;
+  /** Asks for POST_NOTIFICATIONS (Android 13+). Result via window.__nexusNotifications(status). */
+  requestNotifications?(): boolean;
+  /** True when exact alarms are allowed (always before Android 12). */
+  exactAlarms?(): boolean;
+  /** Opens the system screen to allow exact alarms (Android 12+). */
+  openExactAlarmSettings?(): boolean;
 }
 
 /** One guide entry for the native mini-guide (epoch ms). */
@@ -61,6 +74,8 @@ export interface NativePlayRequest {
   autoNext?: boolean;
   /** App language (fallback when setLocale is unavailable). */
   locale?: string;
+  /** A programme from the provider's archive: the native player explains archive failures specifically. */
+  catchup?: boolean;
 }
 
 export const MAX_PROGRAMMES = 6;
@@ -74,6 +89,8 @@ declare global {
     __nexusProgress?: (json: string) => void;
     /** Called by the Android shell with a setting changed in the native player (JSON). */
     __nexusPlayerPref?: (json: string) => void;
+    /** Called by the Android shell with the notification permission after requestNotifications(). */
+    __nexusNotifications?: (status: string) => void;
   }
 }
 
@@ -87,6 +104,7 @@ export interface PlayRequestOptions {
   prefs?: NativePlayerPrefs;
   autoNext?: boolean;
   locale?: string;
+  catchup?: boolean;
   /** Guide for one item (called only for the items actually sent). */
   guide?: (item: NativePlayItem & { epgId?: string }) => NativeProgramme[] | undefined;
 }
@@ -119,6 +137,7 @@ export function buildPlayRequest(
     prefs: opts.prefs,
     autoNext: opts.autoNext,
     locale: opts.locale,
+    ...(opts.catchup ? { catchup: true } : {}),
   };
 }
 

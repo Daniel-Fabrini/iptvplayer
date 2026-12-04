@@ -23,6 +23,8 @@ import { Organize } from './screens/Organize';
 import { CustomGroupEditor, CustomGroups } from './screens/CustomGroups';
 import { GroupRules } from './screens/GroupRules';
 import { Cleanup } from './screens/Cleanup';
+import { Reminders } from './screens/Reminders';
+import { ReminderAgent } from './layout/ReminderAgent';
 import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
 
@@ -61,6 +63,7 @@ function AppShell() {
       <main className="shell__content" id="main" ref={mainRef}>
         <Outlet />
       </main>
+      <ReminderAgent />
       <TabBar items={tabs} activeKey={active} onNavigate={(x) => navigate(x.href.slice(1))} />
     </div>
   );
@@ -81,6 +84,7 @@ export const routes: RouteObject[] = [
       { path: '/settings/backup', element: <Backup /> },
       { path: '/settings/player', element: <PlayerSettings /> },
       { path: '/settings/organize', element: <Organize /> },
+      { path: '/settings/reminders', element: <Reminders /> },
       { path: '/settings/organize/groups', element: <CustomGroups /> },
       { path: '/settings/organize/groups/:gid', element: <CustomGroupEditor /> },
       { path: '/settings/organize/rules', element: <GroupRules /> },

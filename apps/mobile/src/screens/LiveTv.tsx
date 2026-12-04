@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CATEGORY_ORDER, catchupInfo, isCatchupAvailable, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants, collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
-import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, ProgressBar, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
+import { CATEGORY_ORDER, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants, collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
+import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
@@ -12,11 +12,13 @@ import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { setChannelLocked, unlockAdult, useParental } from '../state/parentalPin';
 import { ParentalPinForm } from '../layout/ParentalPin';
 import { setPlaybackList, usePersistentState } from '../state/liveContext';
-import { formatNumber, formatTime, formatWeekday, languageDisplayName, regionName, useLocale, useT } from '../i18n';
+import { formatNumber, formatTime, languageDisplayName, regionName, useLocale, useT } from '../i18n';
 import { GUIDE_WINDOW_MS } from './guideLayout';
 import { GuideGrid } from './live/GuideGrid';
 import { ChannelGroupsSheet, VariantsSheet } from './live/OrganizeSheets';
 import { organize, resolveCustomGroups, useOrganize } from '../state/organize';
+import { ProgrammeDetails, programmeState } from './live/ProgrammeDetails';
+import { useReminders } from '../state/reminders';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
@@ -48,7 +50,12 @@ export function LiveTv() {
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
   const [guideChannel, setGuideChannel] = useState<LiveChannel | null>(null);
   const [showGuideGrid, setShowGuideGrid] = useState(false);
-  const [details, setDetails] = useState<{ programme: Programme; channel: Channel } | null>(null);
+  const [details, setDetails] = useState<{ programme: Programme; channel: Channel; isNext?: boolean } | null>(null);
+  // Per-channel guide sheet: how many hours before now / after the default window are shown.
+  const [guideSpan, setGuideSpan] = useState({ back: 0, ahead: 0 });
+  const reminderList = useReminders();
+  const activeReminders = reminderList.filter((r) => r.stop > now).length;
+  const reminderKeys = useMemo(() => new Set(reminderList.flatMap((r) => [r.id, `${r.channelKey}@${r.start}`])), [reminderList]);
   const par = useParental();
   const showAdult = par.adultUnlocked;
   const child = par.profile.kind !== 'adult';
@@ -158,6 +165,7 @@ export function LiveTv() {
         <AppBar title={<h1 className="nx-title1">{t('live.title')}</h1>} trailing={(
           <div className="row live-actions">
             {demoOn && <DemoBadge />}
+            <IconButton icon="bell" label={activeReminders ? `${t('reminders.title')} (${activeReminders})` : t('reminders.title')} active={activeReminders > 0} onClick={() => navigate('/settings/reminders')} />
             <IconButton icon="filter" label={t('live.filters')} active={filtersActive} onClick={() => setSheet('filters')} />
             <IconButton icon="server" label={t('live.sources')} onClick={() => navigate('/sources')} />
           </div>
@@ -174,7 +182,7 @@ export function LiveTv() {
               <span className="live-country-filter__hint">{country ? t('live.changeCountry') : t('live.countriesCount', { count: countries.length })}</span>
               <span aria-hidden="true">⌄</span>
             </button>
-            {country && <IconButton icon="close" label={t('live.showAllCountries')} size="sm" onClick={() => setCountry(ANY)} />}
+            {country && <IconButton icon="close" label={t('live.showAllCountries')} size="md" onClick={() => setCountry(ANY)} />}
           </div>
         )}
         <div className="live-mobile-categories">
@@ -230,7 +238,8 @@ export function LiveTv() {
                   nextTitle={nn?.next ? `${formatTime(nn.next.start, locale)} ${nn.next.title}` : undefined}
                   favorite={lib.favoriteChannels.includes(c.key)} active={lib.recentChannels[0] === c.key}
                   unavailable={health.isUnavailable(c.key, healthState, now)}
-                  tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? t('live.demoTag') : undefined}
+                  // Catch-up only when the provider declares it for this channel (never assumed).
+                  tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? t('live.demoTag') : catchupInfo(c) ? t('guide.catchupDays', { days: catchupInfo(c)!.days }) : undefined}
                   locked={par.locked.has(c.key)}
                   // The player asks for the PIN for locked channels (same gate for every route into playback).
                   onSelect={() => play(c)}
@@ -242,7 +251,7 @@ export function LiveTv() {
                     {t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}
                   </Button>
                 )}
-                <IconButton icon="plus" size="sm" className="live-group-trigger" label={t('groups.channelMenuLabel', { name: c.name })} onClick={() => setGroupsFor(c)} />
+                <IconButton icon="plus" size="md" className="live-group-trigger" label={t('groups.channelMenuLabel', { name: c.name })} onClick={() => setGroupsFor(c)} />
                 {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" aria-label={t('live.guideFor', { name: c.name })} onClick={() => setGuideChannel(c)}>{t('live.guide')}</Button>}
               </div>
             );
@@ -258,49 +267,48 @@ export function LiveTv() {
           <GuideGrid channels={visible} epg={epg.data} now={now}
             earliest={now - Math.min(7, visible.reduce((m, c) => Math.max(m, catchupInfo(c)?.days ?? 0), 0)) * 86_400_000 - 2 * 3_600_000}
             onPlay={(c) => { setShowGuideGrid(false); play(c); }}
-            onProgramme={(programme, channel) => setDetails({ programme, channel })} />
+            onProgramme={(programme, channel) => setDetails({ programme, channel, isNext: epg.data?.nowNext(channel.epgId, now).next?.start === programme.start })} />
         ))}
       </Sheet>
       <Sheet open={!!details} title={details?.programme.title ?? t('live.programmeDetails')} closeLabel={t('common.close')} onClose={() => setDetails(null)}>
-        {details && (() => {
-          const p = details.programme;
-          const live = p.start <= now && p.stop > now;
-          const info = catchupInfo(details.channel);
-          const replay = isCatchupAvailable(details.channel, p, now);
-          const openArchive = () => { setDetails(null); setShowGuideGrid(false); navigate(`/player/catchup/${encodeURIComponent(details.channel.key)}?start=${p.start}&stop=${p.stop}`); };
-          return (
-            <div className="live-guide">
-              <p className="live-guide__time">
-                {live ? t('live.onNow') : p.stop <= now ? t('live.ended') : t('live.upNext')}
-                {' · '}{t('live.timeRange', { day: formatWeekday(p.start, locale), start: formatTime(p.start, locale), end: formatTime(p.stop, locale) })}
-                {' · '}{t('live.durationMin', { count: Math.round((p.stop - p.start) / 60_000) })}
-              </p>
-              <p className="nx-caption nx-muted">{details.channel.name}</p>
-              {live && <ProgressBar value={((now - p.start) / (p.stop - p.start)) * 100} label={t('common.progress')} />}
-              {p.description && <p className="live-guide__description">{p.description}</p>}
-              {p.category && <span className="live-guide__category">{p.category}</span>}
-              {replay && <Button block icon="rewind" onClick={openArchive}>{t(live ? 'live.watchArchive' : 'live.watchArchivePast')}</Button>}
-              {p.stop <= now && !replay && <p className="nx-caption nx-muted">{info ? t('live.archiveExpired', { days: info.days }) : t('live.noArchive')}</p>}
-              <Button block variant={replay ? 'secondary' : 'primary'} icon="play" onClick={() => { setDetails(null); setShowGuideGrid(false); play(details.channel); }}>{t('live.watchNow', { name: details.channel.name })}</Button>
-            </div>
-          );
-        })()}
+        {details && (
+          <ProgrammeDetails programme={details.programme} channel={details.channel} now={now} isNext={details.isNext}
+            onWatch={() => { setDetails(null); setShowGuideGrid(false); setGuideChannel(null); play(details.channel); }}
+            onReplay={() => { setDetails(null); setShowGuideGrid(false); setGuideChannel(null); navigate(`/player/catchup/${encodeURIComponent(details.channel.key)}?start=${details.programme.start}&stop=${details.programme.stop}`); }} />
+        )}
       </Sheet>
-      <Sheet open={!!guideChannel} title={guideChannel ? t('live.guideTitleFor', { name: guideChannel.name }) : t('live.programmeGuide')} closeLabel={t('common.close')} onClose={() => setGuideChannel(null)}>
+      <Sheet open={!!guideChannel} title={guideChannel ? t('live.guideTitleFor', { name: guideChannel.name }) : t('live.programmeGuide')} closeLabel={t('common.close')} onClose={() => { setGuideChannel(null); setGuideSpan({ back: 0, ahead: 0 }); }}>
         {guideChannel && (
           <div className="live-guide">
             {!epg.data && guideLoading ? <Spinner label={t('live.loadingProgrammeGuide')} /> : !epg.data ? (
               <StateView kind="empty" title={t('live.guideUnavailable')} message={t('live.guideChannelUnavailable')} />
             ) : (() => {
-              const programmes = epg.data.range(guideChannel.epgId, now, now + GUIDE_WINDOW_MS);
-              return programmes.length ? programmes.map((p) => (
-                <article className="live-guide__programme" key={`${p.channelId}-${p.start}`}>
-                  <div className="live-guide__time">{formatTime(p.start, locale)} – {formatTime(p.stop, locale)}</div>
-                  <div className="live-guide__title">{p.title}</div>
-                  {p.description && <p className="live-guide__description">{p.description}</p>}
-                  {p.category && <span className="live-guide__category">{p.category}</span>}
-                </article>
-              )) : <StateView kind="empty" title={t('live.noUpcoming')} message={t('live.noUpcomingHint')} />;
+              const from = now - guideSpan.back * 3_600_000, to = now + GUIDE_WINDOW_MS + guideSpan.ahead * 3_600_000;
+              const programmes = epg.data.range(guideChannel.epgId, from, to);
+              const nextStart = programmes.find((p) => p.start > now)?.start;
+              const maxBack = Math.max(24, Math.min(7, catchupInfo(guideChannel)?.days ?? 0) * 24);
+              return (
+                <>
+                  {guideSpan.back < maxBack && (
+                    <Button variant="ghost" size="md" icon="back" onClick={() => setGuideSpan((g) => ({ ...g, back: g.back + 6 }))}>{t('guide.showEarlier')}</Button>
+                  )}
+                  {programmes.length ? programmes.map((p) => {
+                    const isNext = p.start === nextStart;
+                    return (
+                      <button type="button" className={`live-guide__programme live-guide__programme--button${p.stop <= now ? ' is-past' : p.start <= now ? ' is-live' : ''}`} key={`${p.channelId}-${p.start}`}
+                        onClick={() => setDetails({ programme: p, channel: guideChannel, isNext })}>
+                        <span className="live-guide__time">{programmeState(t, p, now, isNext, locale)} · {formatTime(p.start, locale)} – {formatTime(p.stop, locale)}{reminderKeys.has(`${guideChannel.key}@${p.start}`) ? ` · ${t('reminders.title')}` : ''}</span>
+                        <span className="live-guide__title">{p.title}</span>
+                        {p.description && <span className="live-guide__description">{p.description}</span>}
+                        {p.category && <span className="live-guide__category">{p.category}</span>}
+                      </button>
+                    );
+                  }) : <StateView kind="empty" title={t('live.noUpcoming')} message={t('live.noUpcomingHint')} />}
+                  {guideSpan.ahead < 48 && (
+                    <Button variant="ghost" size="md" icon="chevronRight" onClick={() => setGuideSpan((g) => ({ ...g, ahead: g.ahead + 6 }))}>{t('guide.showLater')}</Button>
+                  )}
+                </>
+              );
             })()}
           </div>
         )}

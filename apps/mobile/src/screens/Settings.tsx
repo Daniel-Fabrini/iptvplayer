@@ -15,6 +15,7 @@ const LINKS: SettingsLink[] = [
   { to: '/settings/player', icon: 'play', title: 'settings.player', hint: 'settings.playerHint' },
   { to: '/settings/updates', icon: 'refresh', title: 'updates.title', hint: 'updates.settingsHint' },
   { to: '/settings/channels', icon: 'grid', title: 'manage.title', hint: 'manage.settingsHint' },
+  { to: '/settings/reminders', icon: 'bell', title: 'reminders.title', hint: 'reminders.settingsHint' },
   { to: '/settings/organize', icon: 'filter', title: 'organize.title', hint: 'organize.settingsHint' },
   { to: '/settings/diagnostics', icon: 'sparkle', title: 'diag.title', hint: 'diag.settingsHint' },
   { to: '/settings/parental', icon: 'lock', title: 'parental.title', hint: 'parental.hint' },
