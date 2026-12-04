@@ -125,3 +125,53 @@ Second round of reports from an LG TV (photos + video). Audit of the code **befo
 6. Series: OK on a series, Down to the seasons, Left/Right + OK switch season, Down through episodes (the panel scrolls with focus), OK plays; Back from the player reopens the panel on that season with that episode focused.
 7. Live TV: hold Down through a long list: the rows and the highlight do not jump; Right to the star, OK: "Adicionado aos favoritos"; in Favoritos, un-favouriting keeps the row (and focus) until the category changes.
 8. Search: no text field is reachable with the arrows; "Buscar" opens the search panel, the keyboard opens only after OK on the field; Back closes the panel and focus returns to "Buscar".
+
+## Auditoria TV 3
+
+Third round of reports from a real LG / Android TV. Photos and video were not available to this audit:
+every cause below was found by reading the code and reproducing in Chromium (Playwright, 960×540 CSS px,
+`pointer: none`) or in Vitest. Nothing here has been validated on the physical TV yet.
+
+| # | Report | Where | Cause |
+|---|---|---|---|
+| 1 | Right then Left jumps to the row above (Home rails, Cinema / Series grids) | `remoteNavigation.nearestInDirection` (Left/Right fallback), `moveInCollection` edges | Left/Right geometry accepted **any** candidate whose box overlapped the focused one by a single pixel (`yGap === 0`) and scored only the horizontal gap; ties went to DOM order, i.e. the upper row. Reproduced: grid row 2 → Left lands on the nearest genre of the sidebar (any overlap) → Right lands on the first card of row 1. A focused card grown by `scale()` overlaps the row above by a few pixels and makes the same mistake possible inside free layouts. Up/Down used `r.bottom <= a.top + 1`, so the grown focused card could not even reach the row above. At the edge of a grid row the fallback was the same unconstrained geometry. |
+| 2a | Home: top cards partly hidden behind the top bar | `remoteNavigation.reveal` | Reveal scrolled by the smallest amount to show the focused **card** only, 16 px under the top edge of `<main>` — the rail's title stayed hidden and the card (with its 1.04 scale, ring and glow) sat right under the top bar and its 36 px shadow. The scroll container is already below the TV top bar (it is a flex item, not an overlay); the problem was what was revealed, not the header height. |
+| 2b | Home: Up from lower sections lands on an "X" | `Home.tsx` (`vod-rail-remove` on Continue watching / favourite channel cards), `remoteNavigation.move` / `railMemory` | The "remove" × of each rail card is a separate focusable inside the rail. Entering a rail vertically picked "its remembered item, else its first fully visible focusable": a card scrolled half out on the left still has its × fully visible, so the × was chosen; and Right from a card onto its × made the rail remember the ×. Closed sheets render nothing (`Sheet` mounts its body only while open), so no hidden dialog button was involved. |
+| 3 | Player: "Carregando…" over the central pause control | `PlayerActivity` (`nx_status` centred in `activity_player.xml` while Media3's controller, whose play/pause is also centred, can be shown), web `PlayerScreen` (`.player__status` spinner centred under `.player__center`) | One overlay was used for every non-playing state (loading, buffering, reconnecting, offline) and the controls were never told about it: a key press during loading showed the controller on top of the loader. No separate states for loading vs buffering vs paused. |
+| 4 | Startup: "Não foi possível carregar suas listas" (stored data could not be read), Retry works | `storage/idb.ts`, `Splash.tsx`, `Resource.load` | (a) `idb.open()` keeps one cached connection promise. If the WebView closes the connection (`close` event: backing store reset, memory pressure at cold start) or a `versionchange` closes it, the next `db.transaction()` throws `InvalidStateError` synchronously; on `blocked` the rejected promise stayed cached. The first read fails; the failure clears the cache, so the second attempt (Retry) opens a fresh connection and succeeds. (b) The splash reported the error as soon as `preload()` returned, even when a forced reload was already queued behind the failed read (`Resource.again`), i.e. while a read was still pending. (c) The technical cause was never logged. The exact WebView error on the TV is unknown (no device logs): the fix handles every transient case above and logs the real error name. |
+| 5A | Series detail slow to open | `SourceManager.loadEpisodes` / `mediaDetails` | Opening a series made **two** `get_series_info` calls (details and episodes, not shared), then decrypted the whole VOD catalogue, re-encrypted it with the new episodes, wrote it back and called `emit()` — which made `DataProvider` reload **channels, guide and catalogue** (tens of thousands of items decrypted again on the main thread) before the episodes could show. |
+| 5B | "No episodes" shown before episodes arrive | `MediaDetail.SeriesDetail` / `useEpisodes` | The hook went back to `idle` when the request resolved, but the episodes were read from `item.episodes`, which only changes after the full catalogue reload of 5A: in between, "idle + no episodes" rendered "no episodes". No distinction between loading, loaded, truly empty, failure and invalid response. |
+| 5C/D | Seasons/episodes and detail panel cut off | `vod.css` detail sheet | Season tabs showed no episode counts; the sheet body scrolls but the long episode list and the header shared one column on TV. (Layout reviewed in Chromium at 960×540.) |
+| 6 | Sidebar ↔ grid | `VodLibrary` / `LiveTv` sidebars had no zone | Sidebars were plain buttons reached by geometry: Left from the grid went to whichever genre overlapped, Right came back to whichever card overlapped (see 1), Up/Down inside the sidebar could leave it sideways. |
+| 7 | No quick way back to the top tabs | `bridge.handleSystemBack` | Back with nothing open went straight to history back / exit; the only way to the tabs from deep in a list was pressing Up row by row. |
+| 8 | Performance | see "Performance (round 3)" below | Measured with a generated catalogue: see the numbers there. Main cost found: series open (5A). |
+
+### Fixes (round 3)
+
+- **Rows (1):** Left/Right consider only candidates on the same line (one box's vertical centre inside the
+  other's band — centres do not move with `scale()`), scored by horizontal gap + 4× centre offset. Up/Down
+  use centres with tolerance, so a scaled focused card still reaches its neighbours. At the end of a grid
+  row nothing happens; Left from the first column goes to the sidebar's **active** filter; another control
+  of the same item (a channel's star) is still reachable.
+- **Sidebar (6):** `data-nav-zone="sidebar"` (Cinema, Series, Live TV categories): Up/Down walk the filters,
+  Up past the first leaves upwards, Left does nothing, Right enters the collection beside it on the item
+  the viewer left (else its first visible item). OK applies the filter and focus stays on the filter.
+- **Home (2):** rails sit in `data-nav-section` blocks revealed as a whole (title + rail, 16 px margin);
+  the × buttons are `data-nav-secondary`: still reachable with Right from their card, but never the landing
+  point of a vertical move and never remembered by the rail.
+- **Back to the tabs (7):** see "Quick access to the top navigation".
+
+### Quick access to the top navigation (round 3)
+
+One mechanism, the Android **Back** key (`handleSystemBack` → `remoteBack`):
+
+1. An open panel / sheet / dialog closes first (unchanged).
+2. Otherwise, on a top-level screen (Início, TV, Cinema, Séries, Definições) with focus inside the screen
+   and the screen scrolled or focus below its first line, Back moves focus to that screen's tab in the top
+   navigation. Nothing scrolls; the position is kept.
+3. Down from the tab returns to the same control. Left/Right change tabs; each screen restores its last
+   position when the viewer comes back to it.
+4. Back again (focus already in the top navigation), Back at the top of a screen, or Back on a sub-screen
+   keeps its usual meaning (history back / leave the app).
+
+Arrows are not involved, so it never conflicts with them.
