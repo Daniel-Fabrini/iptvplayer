@@ -29,6 +29,8 @@ data class PlayRequest(
     val autoNext: Boolean = false,
     /** App language at the time of the request (fallback when setLocale was never called). */
     val locale: String? = null,
+    /** A programme from the provider's archive (catch-up): failures are explained as archive failures. */
+    val catchup: Boolean = false,
 ) {
     companion object {
         /** Requests larger than this are refused (10k-channel lists are windowed by the web app first). */
@@ -62,6 +64,7 @@ data class PlayRequest(
                 prefs = PlayerPrefs.parse(o.optJSONObject("prefs")),
                 autoNext = o.optBoolean("autoNext", false),
                 locale = normalizeLocaleTag(o.optString("locale")),
+                catchup = o.optBoolean("catchup", false),
             )
         }
 

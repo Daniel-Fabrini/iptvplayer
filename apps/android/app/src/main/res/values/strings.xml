@@ -81,4 +81,18 @@
     <string name="player_external_continue">Continue</string>
     <string name="player_external_none">No app on this device can open this stream.</string>
     <string name="player_external_chooser">Open with</string>
+
+    <!-- Programme reminders (notifications) -->
+    <string name="reminders_channel">Reminders</string>
+    <string name="reminders_channel_description">Programme reminders you set in the TV guide</string>
+    <string name="reminder_title_soon">Starting soon: %1$s</string>
+    <string name="reminder_title_now">Starting now: %1$s</string>
+    <string name="reminder_body" translatable="false">%1$s · %2$s</string>
+
+    <!-- Catch-up (archive) failures -->
+    <string name="player_error_catchup">Replay unavailable</string>
+    <string name="player_err_catchup_refused">The provider refused to play this programme from its archive. Your subscription may not include catch-up for this channel.</string>
+    <string name="player_err_catchup_gone">This programme is no longer in the provider\'s archive.</string>
+    <string name="player_err_catchup_timeout">The provider\'s archive didn\'t respond in time.</string>
+    <string name="player_err_catchup_server">The provider\'s archive server failed. Try again later.</string>
 </resources>

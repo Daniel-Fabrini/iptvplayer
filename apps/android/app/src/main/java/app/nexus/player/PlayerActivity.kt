@@ -632,6 +632,27 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showError(cause: PlaybackCause) {
         hideStatus()
+        val archive = if (request.catchup) catchupFailure(cause) else null
+        if (archive != null) {
+            messageTitle.setText(R.string.player_error_catchup)
+            message.setText(
+                when (archive) {
+                    CatchupFailure.REFUSED -> R.string.player_err_catchup_refused
+                    CatchupFailure.GONE -> R.string.player_err_catchup_gone
+                    CatchupFailure.TIMEOUT -> R.string.player_err_catchup_timeout
+                    CatchupFailure.SERVER -> R.string.player_err_catchup_server
+                },
+            )
+        } else {
+            showGenericError(cause)
+        }
+        findViewById<View>(R.id.next).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
+        setOverlay(messagePanel, true)
+        view.hideController()
+        findViewById<View>(R.id.retry).requestFocus()
+    }
+
+    private fun showGenericError(cause: PlaybackCause) {
         messageTitle.setText(
             when (cause.source) {
                 ErrorSource.PROVIDER -> R.string.player_error_provider
@@ -654,10 +675,6 @@ class PlayerActivity : AppCompatActivity() {
                 PlaybackCause.BEHIND_LIVE_WINDOW, PlaybackCause.UNKNOWN -> R.string.player_err_unknown
             },
         )
-        findViewById<View>(R.id.next).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
-        setOverlay(messagePanel, true)
-        view.hideController()
-        findViewById<View>(R.id.retry).requestFocus()
     }
 
     private fun hideMessage() = setOverlay(messagePanel, false)

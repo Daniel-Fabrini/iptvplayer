@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Media3 wake lock (C.WAKE_MODE_NETWORK): keeps Wi-Fi and CPU awake while a stream plays. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Programme reminders: notifications (asked only when the first reminder is created), alarms, reschedule after reboot. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- "Open in another app" (player): lets the chooser see installed video players (VLC, MX…); no package is hard-coded. -->
     <queries>
@@ -69,5 +73,16 @@
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Nexus.Player" />
+
+        <!-- Fires one reminder; only our own alarms target it. -->
+        <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <!-- System broadcasts: reschedule stored reminders. Other actions are ignored. -->
+        <receiver android:name=".ReminderBootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

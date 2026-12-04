@@ -136,3 +136,15 @@ The brief requires a clear line between what works and what is only shown. This 
 | Backup | Sources, channel layout, update interval | ✅ tested | Parts `sources`, `channelPrefs`, `refresh` (`state/backupSources.ts`); connection details only in password-protected backups |
 | Profiles | Viewer profiles with restrictions | ✅ tested | Child profiles need a PIN to leave; restrictions apply in Live TV, guide, search, zapping and the player |
 | P2 | Multiview, Chromecast, AirPlay, recording | ❌ deferred | See `docs/audit/reliability-audit-0.4.md` |
+
+## Phase 3 (EPG) additions — branch `feature/country-flags-design-polish`
+
+| Area | Feature | Status | Notes |
+|---|---|---|---|
+| Core | Programme reminders model | ✅ tested | `packages/core/src/reminders.ts`: id = channel key + start (dedupe), lead 0/5/10/15/30 min, alarm schedule (bounded, 2-min grace), reconcile with a fresh guide (moved → follows it, removed → never fires, back → restored), expiry. Tests `packages/core/test/reminders.test.ts` |
+| Live TV | "Remind me" + Reminders screen | ✅ tested | From programme details (guide grid and per-channel guide); `/settings/reminders` (Settings and Live TV bell) to change lead time / cancel (confirmed) / open the channel. Store `state/reminders.ts` (localStorage, backup part `reminders`). Tests `state/reminders.test.ts`, `test/reminders-ui.test.tsx` |
+| Android | Reminder notifications | 🟡 CI-built, not tested on a device | `ReminderScheduler.kt` (AlarmManager exact when allowed, else inexact; reschedule on boot / app update / exact-alarm permission change), channel "Lembretes" in 4 locales, tap opens `#/player/live/<key>`, stable notification ids, bounded posted set. Permission (Android 13+) asked only when the first reminder is created. Pure logic `ReminderLogic.kt` with JVM tests |
+| Browser | Reminders | ✅ tested | Only while the app is open (in-app banner; system notification only if the browser already allows it). The UI says so |
+| Live TV | Guide states & navigation | ✅ tested | On now / Ended / Up next / At HH:MM; per-channel guide with earlier/later programmes; past programmes show "Watch from the archive" only inside the declared window, else "Not available to replay" with the reason (no catch-up on channel / older than the archive). Sheets never navigate away |
+| Live TV | Catch-up indicator | ✅ tested | "Catch-up N d" in channel rows (and the guide grid) only when the provider declares catch-up |
+| Player | Catch-up failure messages | ✅ tested (web) · 🟡 native | 403/401 → provider refused the archive, 404 → no longer in the archive, timeout → archive didn't respond, 5xx → archive server failed (web `catchupErrorKey`, native `catchupFailure`) |

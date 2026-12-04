@@ -6,7 +6,7 @@ import android.webkit.JavascriptInterface
 /**
  * JavaScript interface exposed as `window.NexusAndroid` (see apps/mobile/src/native/bridge.ts).
  * Only the bundled app can call it: MainActivity refuses to navigate to any other origin.
- * Kept deliberately small: version, play, setLocale, saveDocument (backups) and the encrypted settings store. Every input is
+ * Kept deliberately small: version, play, setLocale, saveDocument (backups), programme reminders and the encrypted settings store. Every input is
  * size-limited and validated; malformed input returns false instead of throwing (except secureGet,
  * which fails closed on undecryptable values). Source downloads do not go through this interface:
  * see NativeHttp (streamed, same-origin fetch). Nothing here logs request contents.
@@ -61,6 +61,33 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
         if (text.length > MAX_DOCUMENT || !FILE_NAME.matches(name)) return false
         return activity.saveDocument(name, text)
     }
+
+    /**
+     * Programme reminders: replaces every scheduled alarm with this JSON list (see ReminderLogic.parse).
+     * False when the JSON is invalid or too large.
+     */
+    @JavascriptInterface
+    fun remindersSchedule(json: String?): Boolean {
+        if (json == null || json.length > ReminderLogic.MAX_CHARS) return false
+        val alarms = runCatching { ReminderLogic.parse(json) }.getOrNull() ?: return false
+        return runCatching { ReminderScheduler.replaceAll(activity, alarms) }.isSuccess
+    }
+
+    /** "granted", "denied" or "default" (Android 13+, not asked yet). */
+    @JavascriptInterface
+    fun notificationStatus(): String = ReminderScheduler.notificationStatus(activity)
+
+    /** Asks for the notification permission (Android 13+). Result via window.__nexusNotifications(status). */
+    @JavascriptInterface
+    fun requestNotifications(): Boolean = activity.requestNotifications()
+
+    /** True when exact alarms are allowed (always before Android 12). */
+    @JavascriptInterface
+    fun exactAlarms(): Boolean = ReminderScheduler.canScheduleExact(activity)
+
+    /** Opens the system screen that allows exact alarms (Android 12+). False when there is none. */
+    @JavascriptInterface
+    fun openExactAlarmSettings(): Boolean = activity.openExactAlarmSettings()
 
     @JavascriptInterface
     fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)

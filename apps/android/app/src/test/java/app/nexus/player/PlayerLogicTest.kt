@@ -293,3 +293,20 @@ class PlayerEventsTest {
         assertEquals(PlayerEvents.MAX_EVENTS, PlayerEvents.parse(q).size)
     }
 }
+
+class CatchupFailureTest {
+    @Test fun explainsArchiveFailuresSpecifically() {
+        assertEquals(CatchupFailure.REFUSED, catchupFailure(classifyPlaybackError(MediaErrorCodes.IO_BAD_HTTP_STATUS, 403)))
+        assertEquals(CatchupFailure.GONE, catchupFailure(classifyPlaybackError(MediaErrorCodes.IO_BAD_HTTP_STATUS, 404)))
+        assertEquals(CatchupFailure.TIMEOUT, catchupFailure(PlaybackCause.SLOW_START))
+        assertEquals(CatchupFailure.TIMEOUT, catchupFailure(PlaybackCause.NETWORK))
+        assertEquals(CatchupFailure.SERVER, catchupFailure(PlaybackCause.SERVER_ERROR))
+        assertNull(catchupFailure(PlaybackCause.DECODER))
+        assertNull(catchupFailure(PlaybackCause.UNSUPPORTED))
+    }
+
+    @Test fun playRequestCarriesTheCatchupFlag() {
+        assertTrue(PlayRequest.parse("""{"live":false,"index":0,"catchup":true,"items":[{"key":"a","url":"https://x/a.ts"}]}""").catchup)
+        assertFalse(PlayRequest.parse("""{"index":0,"items":[{"key":"a","url":"https://x/a.ts"}]}""").catchup)
+    }
+}

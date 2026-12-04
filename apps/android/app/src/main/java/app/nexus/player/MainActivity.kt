@@ -1,6 +1,10 @@
 package app.nexus.player
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.net.Uri
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -47,6 +51,51 @@ class MainActivity : AppCompatActivity() {
             }.isSuccess
             runOnUiThread { reportSave(ok, if (ok) "" else "write failed") }
         }.start()
+    }
+
+    /** Android 13+ notification permission, asked only when the user creates their first reminder. */
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        ReminderScheduler.setNotificationsAsked(this)
+        reportNotifications()
+    }
+
+    /** Called by NexusBridge.requestNotifications. Before Android 13 there is nothing to ask: reports the status. */
+    fun requestNotifications(): Boolean {
+        runOnUiThread {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ReminderScheduler.notificationStatus(this) == "default") {
+                runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }.onFailure { reportNotifications() }
+            } else {
+                reportNotifications()
+            }
+        }
+        return true
+    }
+
+    private fun reportNotifications() {
+        if (!::web.isInitialized) return
+        val status = ReminderScheduler.notificationStatus(this)
+        web.evaluateJavascript("window.__nexusNotifications && window.__nexusNotifications(${org.json.JSONObject.quote(status)})", null)
+    }
+
+    /** Called by NexusBridge.openExactAlarmSettings (Android 12+). */
+    fun openExactAlarmSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        runOnUiThread {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            }
+        }
+        return true
+    }
+
+    /** In-app route from a reminder notification, validated (the extra is untrusted input). */
+    private fun routeOf(intent: Intent?): String? = intent?.getStringExtra(EXTRA_ROUTE)?.takeIf { ReminderLogic.isAllowedRoute(it) }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val route = routeOf(intent) ?: return
+        if (::web.isInitialized) web.evaluateJavascript("location.hash = ${org.json.JSONObject.quote(route)}", null)
     }
 
     /** Called by NexusBridge.saveDocument: opens the system "save as" picker. False while another save is pending. */
@@ -130,7 +179,8 @@ class MainActivity : AppCompatActivity() {
         web.isFocusableInTouchMode = true
         web.requestFocus()
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(START_URL)
+        val route = routeOf(intent)
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(if (route != null) "$START_URL#$route" else START_URL)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -145,6 +195,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         deliverPlayerEvents()
+        // The exact-alarm permission may have changed in system settings: schedule again with the right kind.
+        runCatching { ReminderScheduler.rescheduleStored(this) }
     }
 
     /**
@@ -173,5 +225,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val APP_HOST = "appassets.androidplatform.net"
         const val START_URL = "https://$APP_HOST/assets/www/index.html"
+        const val EXTRA_ROUTE = "app.nexus.player.ROUTE"
     }
 }

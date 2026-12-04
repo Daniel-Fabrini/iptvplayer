@@ -78,4 +78,17 @@
     <string name="player_external_continue">Continuar</string>
     <string name="player_external_none">Ninguna app de este dispositivo puede abrir esta transmisión.</string>
     <string name="player_external_chooser">Abrir con</string>
+
+    <!-- Programme reminders (notifications) -->
+    <string name="reminders_channel">Recordatorios</string>
+    <string name="reminders_channel_description">Recordatorios de programas creados en la guía de TV</string>
+    <string name="reminder_title_soon">Va a empezar: %1$s</string>
+    <string name="reminder_title_now">Empieza ahora: %1$s</string>
+
+    <!-- Catch-up (archive) failures -->
+    <string name="player_error_catchup">No se puede volver a ver</string>
+    <string name="player_err_catchup_refused">El proveedor rechazó reproducir este programa desde su archivo. Puede que tu suscripción no incluya catch-up en este canal.</string>
+    <string name="player_err_catchup_gone">Este programa ya no está en el archivo del proveedor.</string>
+    <string name="player_err_catchup_timeout">El archivo del proveedor no respondió a tiempo.</string>
+    <string name="player_err_catchup_server">El servidor de archivo del proveedor falló. Inténtalo más tarde.</string>
 </resources>

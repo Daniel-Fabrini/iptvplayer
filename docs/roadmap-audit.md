@@ -54,3 +54,14 @@ Status below is the state **before** this branch's Phase 2 work; see "After this
 | Automatic rules (+ templates, perf test 20k) | Implemented | `packages/core/src/groupRules.ts`, `screens/GroupRules.tsx` |
 | Cleanup tool | Implemented | `packages/core/src/cleanup.ts`, `screens/Cleanup.tsx` |
 | Backup | Implemented | backup part `organize` in `state/organize.ts` |
+
+## After this branch (Phase 3)
+
+| Item | Status | Where |
+|---|---|---|
+| Programme reminders (model, dedupe, schedule, reconcile, expiry) | Implemented | `packages/core/src/reminders.ts`, tests `packages/core/test/reminders.test.ts` |
+| Reminders in the app (create from programme details / channel guide, lead time, Reminders screen, backup) | Implemented | `state/reminders.ts`, `screens/live/ProgrammeDetails.tsx`, `screens/Reminders.tsx`, `layout/ReminderAgent.tsx` |
+| Android notifications (AlarmManager exact/inexact, boot/update reschedule, POST_NOTIFICATIONS on first reminder, tap opens channel) | Implemented, **not verified on a device** | `apps/android/.../ReminderScheduler.kt`, `ReminderLogic.kt` (+ `ReminderLogicTest`), `MainActivity.kt`, `NexusBridge.kt` |
+| Browser reminders | Implemented (only while the app is open; stated in the UI) | `layout/ReminderAgent.tsx` |
+| Past/now/next navigation | Implemented | Clear states; per-channel guide now has earlier/later programmes; reasons when replay is impossible (`catchupAvailability` in `core/catchup.ts`) |
+| Catch-up availability & errors | Implemented | "Catch-up N d" badge in Live TV rows; archive-specific failure messages (web `PlayerScreen.catchupErrorKey`, native `catchupFailure` + `PlayRequest.catchup`) |

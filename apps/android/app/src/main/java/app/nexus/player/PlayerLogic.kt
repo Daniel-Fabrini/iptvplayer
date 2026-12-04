@@ -39,6 +39,18 @@ object MediaErrorCodes {
 /** Who is responsible for a failure, so the message never blames the player for a provider problem. */
 enum class ErrorSource { PROVIDER, NETWORK, PLAYER, UNKNOWN }
 
+/** Archive-specific reading of a failure while playing a catch-up programme. */
+enum class CatchupFailure { REFUSED, GONE, TIMEOUT, SERVER }
+
+/** Null when the cause is not archive-specific (decoder, format…): the generic message applies. */
+fun catchupFailure(cause: PlaybackCause): CatchupFailure? = when (cause) {
+    PlaybackCause.ACCESS_DENIED -> CatchupFailure.REFUSED
+    PlaybackCause.NOT_FOUND -> CatchupFailure.GONE
+    PlaybackCause.NETWORK, PlaybackCause.SLOW_START -> CatchupFailure.TIMEOUT
+    PlaybackCause.SERVER_ERROR, PlaybackCause.BAD_MANIFEST, PlaybackCause.STREAM_ENDED -> CatchupFailure.SERVER
+    else -> null
+}
+
 /** Why playback stopped. `recoverable` failures are retried with backoff; the others show a final message. */
 enum class PlaybackCause(val source: ErrorSource, val recoverable: Boolean) {
     /** Live: the playhead fell out of the live window. Seek to the live edge and prepare again. */
