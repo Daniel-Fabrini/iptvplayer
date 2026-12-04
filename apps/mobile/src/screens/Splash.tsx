@@ -13,6 +13,9 @@ import { useT } from '../i18n';
  *  - a source exists but loading failed → what failed, the likely cause and that nothing was deleted,
  *    with Try again / Manage sources / Continue without loading.
  */
+/** User Timing marks for start-up measurements (DevTools / scripted perf runs). */
+const mark = (name: string) => { try { performance.mark(name); } catch { /* no User Timing */ } };
+
 export function Splash({ minDurationMs = tokens.motion.duration.splash }: { minDurationMs?: number }) {
   const t = useT();
   const navigate = useNavigate();
@@ -25,6 +28,7 @@ export function Splash({ minDurationMs = tokens.motion.duration.splash }: { minD
 
   const run = useCallback(async () => {
     setState({ step: 'restoring' });
+    mark('nexus:splash-start');
     const minimum = new Promise((r) => setTimeout(r, minDurationMs));
     let sources;
     try { sources = manager ? await manager.list() : undefined; } catch (e) {
@@ -34,7 +38,8 @@ export function Splash({ minDurationMs = tokens.motion.duration.splash }: { minD
       return setState({ step: 'error', cause: failureCause(e) });
     }
     setState({ step: 'loading' });
-    const [result] = await Promise.all([preload(), minimum]);
+    const [result] = await Promise.all([preload().finally(() => mark('nexus:preloaded')), minimum]);
+    mark('nexus:splash-done');
     if (manager && ownSources(sources).length === 0) return navigate('/welcome', { replace: true });
     if (result.ok) return navigate('/home', { replace: true });
     console.warn('[nexus/splash] library load failed', result.error);

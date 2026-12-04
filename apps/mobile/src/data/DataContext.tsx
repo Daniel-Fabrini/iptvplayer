@@ -17,6 +17,16 @@ interface Resources {
 
 const Ctx = createContext<Resources | null>(null);
 
+/** Each read is recorded as a User Timing measure ("nexus:channels"…): visible in DevTools / perf runs, no cost otherwise. */
+function timed<T>(name: string, load: () => Promise<T>): () => Promise<T> {
+  return async () => {
+    const start = typeof performance !== 'undefined' ? performance.now() : 0;
+    try { return await load(); } finally {
+      try { performance.measure(`nexus:${name}`, { start, end: performance.now() }); } catch { /* no User Timing */ }
+    }
+  };
+}
+
 /**
  * `autoRefresh`: start automatic source updates (on start/resume and every few minutes while open).
  * Off by default under Vitest so app tests never sync in the background.
@@ -25,9 +35,9 @@ export function DataProvider({ repository, children, autoRefresh = import.meta.e
   const resources = useMemo<Resources>(() => ({
     repository,
     refresh: repository.sources ? new RefreshScheduler(repository.sources) : undefined,
-    channels: new Resource(async () => { const list = await repository.channels(); return repository.sources ? withDirectoryLogos(list) : list; }),
-    epg: new Resource(() => repository.epg()),
-    media: new Resource(() => repository.media()),
+    channels: new Resource(timed('channels', async () => { const list = await repository.channels(); return repository.sources ? withDirectoryLogos(list) : list; })),
+    epg: new Resource(timed('epg', () => repository.epg())),
+    media: new Resource(timed('media', () => repository.media())),
   }), [repository]);
   // Backup/restore of sources and their per-source settings needs this repository's manager.
   useEffect(() => { if (repository.sources) registerSourceBackupParts(repository.sources); }, [repository]);
