@@ -106,6 +106,22 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
     @JavascriptInterface
     fun autoFrameRateSeamless(): Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
 
+    /**
+     * "Configurar através do telemóvel" (docs/qr-onboarding.md): starts the LAN pairing server and returns
+     * JSON {sessionId, url, ip, port, expiresAt, ssidAvailable} or {error: "no-network"|"no-ipv4"|"port"}.
+     * Events reach the page through window.__nexusPairing(json).
+     */
+    @JavascriptInterface
+    fun pairingStart(): String = runCatching { activity.pairing.start() }.getOrDefault("{\"error\":\"other\"}")
+
+    @JavascriptInterface
+    fun pairingStop(): Boolean = activity.pairing.stop()
+
+    /** The TV's verdict for the phone page: ok, or a result key (rejected, auth, network, empty, invalid, other). */
+    @JavascriptInterface
+    fun pairingResult(sessionId: String?, ok: Boolean, resultKey: String?): Boolean =
+        sessionId != null && sessionId.length <= 64 && (resultKey?.length ?: 0) <= 32 && activity.pairing.result(sessionId, ok, resultKey)
+
     @JavascriptInterface
     fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
 

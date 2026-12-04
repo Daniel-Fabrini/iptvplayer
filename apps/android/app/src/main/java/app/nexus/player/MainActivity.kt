@@ -33,6 +33,8 @@ import androidx.webkit.WebViewClientCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var bridge: NexusBridge
+    /** "Configurar através do telemóvel": LAN server, only while the pairing screen is open. */
+    val pairing = PairingHost(this)
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         fileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
@@ -212,12 +214,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Runs a script in the page (used by PairingHost to deliver events). UI thread only. */
+    fun evaluateScript(script: String) {
+        if (::web.isInitialized) web.evaluateJavascript(script, null)
+    }
+
+    override fun onStop() {
+        // The pairing server only runs while the TV shows the pairing screen in the foreground.
+        pairing.stopForBackground()
+        super.onStop()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
     }
 
     override fun onDestroy() {
+        pairing.stop()
         web.destroy()
         super.onDestroy()
     }
