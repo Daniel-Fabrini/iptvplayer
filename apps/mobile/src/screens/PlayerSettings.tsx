@@ -3,18 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import { AppBar, Button, IconButton, OptionList, Switch, TextArea, TextField } from '@nexus/ui';
 import { formatTimeOfDay, zapStats } from '@nexus/core';
 import { formatNumber, useT, type MessageKey } from '../i18n';
-import { autoFrameRateSupported, nativeBridge } from '../native/bridge';
+import { autoFrameRateOptions, nativeBridge } from '../native/bridge';
 import { useZapTimes, zapTimes } from '../state/playbackMemory';
 import {
   BUFFER_LIMITS, BUFFER_PROFILES, MAX_HEADERS, NUMBER_TIMEOUT, clampBuffer, headersToLines, isValidLanguage, isValidUserAgent,
-  parseHeaderLines, playerPrefs, usePlayerPrefs, type AspectPref, type BufferMs, type BufferProfile, type AutoFrameRatePref, type DecoderPref, type ExternalPlayerPref,
+  parseHeaderLines, playerPrefs, usePlayerPrefs, type AspectPref, type BufferMs, type BufferProfile, type DecoderPref, type ExternalPlayerPref,
 } from '../state/playerPrefs';
 import './player-settings.css';
 
 const PROFILES: readonly BufferProfile[] = ['auto', 'stable', 'unstable', 'custom'];
 const ASPECTS: readonly AspectPref[] = ['fit', 'fill', 'stretch'];
 const DECODERS: readonly DecoderPref[] = ['auto', 'hardware', 'software'];
-const FRAME_RATES: readonly AutoFrameRatePref[] = ['off', 'seamless', 'always'];
 
 /** Settings → Player. Changes are validated and saved at once; the Android player reads them with each request. */
 export function PlayerSettings() {
@@ -25,7 +24,7 @@ export function PlayerSettings() {
   const native = !!nativeBridge();
   const [status, setStatus] = useState<string>();
   // Only offered when the device can really switch its refresh rate (no control that does nothing).
-  const [afr] = useState(() => autoFrameRateSupported());
+  const [afr] = useState(() => autoFrameRateOptions());
 
   const reset = () => { playerPrefs.reset(); setStatus(t('playerSettings.resetDone')); };
 
@@ -81,11 +80,11 @@ export function PlayerSettings() {
         <SwitchRow label={t('playerSettings.subtitles')} checked={prefs.subtitles} onChange={(subtitles) => playerPrefs.update({ subtitles })} />
       </section>
 
-      {afr && (
+      {afr.length > 0 && (
         <section className="settings-section" aria-labelledby="ps-afr">
           <h2 id="ps-afr" className="nx-overline">{t('playerSettings.afr')}</h2>
           <OptionList label={t('playerSettings.afr')} value={prefs.autoFrameRate} onChange={(autoFrameRate) => playerPrefs.update({ autoFrameRate })}
-            options={FRAME_RATES.map((v) => ({ value: v, label: t(`playerSettings.afr.${v}` as MessageKey), detail: t(`playerSettings.afr.${v}Detail` as MessageKey) }))} />
+            options={afr.map((v) => ({ value: v, label: t(`playerSettings.afr.${v}` as MessageKey), detail: t(`playerSettings.afr.${v}Detail` as MessageKey) }))} />
         </section>
       )}
 

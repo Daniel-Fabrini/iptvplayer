@@ -83,12 +83,20 @@ describe('auto frame rate setting', () => {
   });
 
   it('is offered when supported, default off, and sent to the native player', async () => {
-    window.NexusAndroid = { play: vi.fn(), version: () => 't', autoFrameRateSupported: () => true };
+    window.NexusAndroid = { play: vi.fn(), version: () => 't', autoFrameRateSupported: () => true, autoFrameRateSeamless: () => true };
     const user = userEvent.setup();
     renderApp('/settings/player');
     const group = await screen.findByRole('radiogroup', { name: 'Match frame rate' });
     expect(within(group).getByRole('radio', { name: /^Off/ })).toBeChecked();
     await user.click(within(group).getByRole('radio', { name: /Only when seamless/ }));
     expect(playerPrefs.get().autoFrameRate).toBe('seamless');
+  });
+
+  it('offers only "always" before Android 11 (no seamless information)', async () => {
+    window.NexusAndroid = { play: vi.fn(), version: () => 't', autoFrameRateSupported: () => true, autoFrameRateSeamless: () => false };
+    renderApp('/settings/player');
+    const group = await screen.findByRole('radiogroup', { name: 'Match frame rate' });
+    expect(within(group).queryByRole('radio', { name: /Only when seamless/ })).toBeNull();
+    expect(within(group).getByRole('radio', { name: /^Always/ })).toBeInTheDocument();
   });
 });

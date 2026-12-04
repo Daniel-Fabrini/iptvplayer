@@ -121,6 +121,11 @@ The brief requires a clear line between what works and what is only shown. This 
 |---|---|
 | Android APK (Kotlin shell, bundled UI, native Media3 player, native HTTP) | ✅ built and verified in CI · ⚠️ not run on a device or emulator |
 | Android player: HLS / DASH / MPEG-TS, ABR, quality, tracks, aspect, prev/next, reconnect, offline, PiP | 🧪 implemented; logic unit-tested; playback not device-tested |
+| Per-series audio/subtitle memory (web + Android player, backup part) | 🧪 implemented; matching unit-tested (TS + Kotlin); native track switching not device-tested |
+| Channel switching times (selection → first frame) in Settings → Player | 🧪 implemented; recording unit-tested; native timings not device-tested |
+| PiP only on devices with the PiP feature; "Guide" action (Android 12+) opens Live TV while the channel plays in PiP | 🧪 implemented; not device-tested |
+| Auto frame rate (Android; setting shown only when the display has several refresh rates; default off) | 🧪 implemented; mode selection unit-tested; not device-tested |
+| Pre-buffering adjacent channels | ⛔ not implemented by design (provider connection limits) — see docs/roadmap-audit.md |
 | Cinema from Xtream VOD/series (encrypted, on-demand episodes) | ✅ tested against fixtures and fakes only · ⚠️ no authorised real account yet: real posters, large real catalogues and episode metadata unvalidated |
 | Language detection, duplicate detection | ✅ core + tests · ⏳ UI pending |
 | Local suggestions (not AI) | ✅ core + tests · ⏳ UI pending |

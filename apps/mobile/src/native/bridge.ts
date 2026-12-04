@@ -47,6 +47,8 @@ export interface NexusAndroidBridge {
    * current resolution, so matching the video frame rate can actually change something.
    */
   autoFrameRateSupported?(): boolean;
+  /** True when "only when seamless" can work (Android 11+); otherwise only "always" switches. */
+  autoFrameRateSeamless?(): boolean;
 }
 
 /** Per-series track memory sent with episode requests (see @nexus/core trackMemory). */
@@ -227,6 +229,14 @@ export function receiveNativePlayerPref(json: string): boolean {
 /** True when the shell can match the display refresh rate to the video (the setting is hidden otherwise). */
 export function autoFrameRateSupported(bridge: NexusAndroidBridge | undefined = nativeBridge()): boolean {
   try { return bridge?.autoFrameRateSupported?.() === true; } catch { return false; }
+}
+
+/** The auto frame rate choices this device can honour ("seamless" needs Android 11+). */
+export function autoFrameRateOptions(bridge: NexusAndroidBridge | undefined = nativeBridge()): ('off' | 'seamless' | 'always')[] {
+  if (!autoFrameRateSupported(bridge)) return [];
+  let seamless = false;
+  try { seamless = bridge?.autoFrameRateSeamless?.() === true; } catch { /* older shell */ }
+  return seamless ? ['off', 'seamless', 'always'] : ['off', 'always'];
 }
 
 /** Keeps the native player's language in step with the app (now and on every change). */
