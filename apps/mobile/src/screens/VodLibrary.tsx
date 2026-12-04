@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { MediaKind } from '@nexus/core';
-import { AppBar, Badge, Button, Chip, ChipRow, PosterCard, SearchField, Sheet, Skeleton, StateView } from '@nexus/ui';
+import { AppBar, Badge, Button, Chip, ChipRow, PosterCard, Sheet, Skeleton, StateView } from '@nexus/ui';
+import { SearchButton, SearchSheet } from '../layout/Search';
 import { useMedia } from '../data/DataContext';
 import { useLibrary, progressRatio } from '../state/library';
 import { useParental } from '../state/parentalPin';
@@ -18,11 +19,11 @@ const SORT_KEY = 'nexus.vod.sort.v1';
 
 /**
  * What the screen looks like when the viewer comes back (from the player or another tab): filters,
- * how many cards were revealed and the scroll position. Kept for the app session only.
+ * how many cards were revealed (the shell restores the scroll position on Back). Kept for the app session only.
  */
-interface ViewMemory { genre: string; query: string; limit: number; scrollTop: number }
+interface ViewMemory { genre: string; query: string; limit: number }
 const memory = new Map<MediaKind, ViewMemory>();
-const fresh = (): ViewMemory => ({ genre: ALL, query: '', limit: PAGE_SIZE, scrollTop: 0 });
+const fresh = (): ViewMemory => ({ genre: ALL, query: '', limit: PAGE_SIZE });
 /** Forgets remembered filters/scroll (tests). */
 export function resetVodViewMemory() { memory.clear(); }
 
@@ -58,6 +59,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
   const [query, setQuery] = useState(remembered.query);
   const [sort, setSortState] = useState<SortKey>(() => readSort(kind));
   const [limit, setLimit] = useState(remembered.limit);
+  const [searching, setSearching] = useState(false);
   const view = useRef<ViewMemory>(remembered);
   useEffect(() => { view.current = { ...view.current, genre, query, limit }; memory.set(kind, view.current); }, [kind, genre, query, limit]);
 
@@ -105,21 +107,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
     return () => io.disconnect();
   }, [remaining, showMore, shown.length]);
 
-  // Scroll memory: the shell's <main> scrolls; restore once the grid is back, record while scrolling.
-  const restored = useRef(false);
-  useLayoutEffect(() => {
-    const main = document.getElementById('main');
-    if (!main || restored.current || !media.data) return;
-    restored.current = true;
-    if (view.current.scrollTop > 0) main.scrollTop = view.current.scrollTop;
-  }, [media.data]);
-  useEffect(() => {
-    const main = document.getElementById('main');
-    if (!main) return;
-    const onScroll = () => { view.current.scrollTop = main.scrollTop; };
-    main.addEventListener('scroll', onScroll, { passive: true });
-    return () => main.removeEventListener('scroll', onScroll);
-  }, []);
+  // Scroll position: the shell restores it on Back (per history entry) and starts other visits at the top.
 
   // Closing the detail sheet puts focus back on the card it was opened from (D-pad users keep their place).
   const lastSelected = useRef<string | null>(selectedId);
@@ -147,9 +135,8 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
       <div className="sticky-top">
         <AppBar title={<h1 className="nx-title1">{title}</h1>} trailing={all.some(isDemoMedia) ? <DemoBadge /> : undefined} />
         <div className="pad vod-toolbar">
-          <SearchField placeholder={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')} aria-label={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')}
-            value={input} onChange={(e) => setInput(e.target.value)} onClear={() => { setInput(''); setQuery(''); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') setQuery(input); }} />
+          {/* A button, not a text field: arrow keys never land in a field (no keyboard without OK). */}
+          <SearchButton query={query} onOpen={() => setSearching(true)} onClear={() => { setInput(''); setQuery(''); }} />
           <label className="vod-sort">
             <span className="vod-sort__label">{t('vod.sort')}</span>
             <select value={effectiveSort} onChange={(e) => setSort(e.target.value as SortKey)}>
@@ -223,8 +210,15 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
         </>
       )}
 
-      <Sheet open={!!selected} title={selected?.title ?? ''} onClose={() => select(null)} closeLabel={t('common.close')}>
-        {selected && (selected.kind === 'movie' ? <MovieDetail key={selected.id} item={selected} /> : <SeriesDetail key={selected.id} item={selected} />)}
+      <SearchSheet open={searching} onClose={() => { setQuery(input); setSearching(false); }} value={input} onChange={setInput}
+        placeholder={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')} label={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')}>
+        {query.trim() && <p className="search-sheet__count" aria-live="polite">{t('vod.titles', { count: visible.length })}</p>}
+      </SearchSheet>
+
+      <Sheet open={!!selected} size="wide" title={selected?.title ?? ''} onClose={() => select(null)} closeLabel={t('common.close')}>
+        {selected && (selected.kind === 'movie'
+          ? <MovieDetail key={selected.id} item={selected} onClose={() => select(null)} />
+          : <SeriesDetail key={selected.id} item={selected} onClose={() => select(null)} />)}
       </Sheet>
         </div>
       </div>

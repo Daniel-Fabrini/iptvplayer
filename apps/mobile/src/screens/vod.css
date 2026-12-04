@@ -102,3 +102,41 @@
   .vod-category-rail { max-height: calc(100vh - 62px); padding-top: 18px; }
   .vod-category-rail__item { min-height: 38px; }
 }
+
+/* ---------- detail panel (TV round 2): poster whole, facts, synopsis, actions ---------- */
+.vod-detail__head { position: relative; }
+.vod-detail__backdrop { position: absolute; inset: -16px -24px auto; height: 260px; background-size: cover; background-position: center top; opacity: .16; filter: blur(2px); pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent); mask-image: linear-gradient(180deg, #000 30%, transparent); }
+.vod-detail__poster-wrap { position: relative; align-self: start; }
+.vod-detail__poster { background: #0f0f0e; }
+.vod-detail__poster .nx-art__img { object-fit: contain; }
+.vod-detail__info { position: relative; }
+.vod-detail__title { margin: 0; font-family: var(--nx-font-family-heading); font-size: clamp(22px, 2.4vw, 34px); line-height: 1.1; letter-spacing: -.02em; color: var(--nx-color-semantic-text-primary); }
+.vod-detail__original { margin: 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); font-style: italic; }
+.vod-detail__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; font-size: 14px; color: var(--nx-color-semantic-text-secondary); }
+.vod-detail__facts > span + span:not(.rating)::before { content: '·'; margin-right: 14px; color: rgba(214,181,110,.6); }
+.vod-detail__note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); font-style: italic; }
+.vod-detail__retry { border: 0; background: none; padding: 0; color: var(--nx-color-semantic-accent); font: inherit; font-style: normal; font-weight: 650; cursor: pointer; text-decoration: underline; }
+.vod-detail .detail__credits { margin: 0; }
+.nx-sheet--wide .nx-sheet__header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nx-sheet--wide .nx-sheet__header { justify-content: flex-end; }
+
+.season-tabs { display: flex; gap: 8px; padding: 0 0 var(--nx-space-sm) !important; margin-bottom: var(--nx-space-sm); overflow-x: auto; scrollbar-width: none; }
+.season-tab { flex: 0 0 auto; min-height: 40px; padding: 0 18px; border-radius: var(--nx-radius-pill); border: 1px solid var(--nx-color-semantic-border); background: rgba(244,240,231,.04);
+  color: var(--nx-color-semantic-text-secondary); font: inherit; font-weight: 650; cursor: pointer; transition: background 120ms ease, color 120ms ease; }
+.season-tab.is-active { color: var(--nx-color-semantic-text-on-accent); background: var(--nx-color-semantic-accent); border-color: transparent; }
+.vod-episode.is-watched .episode__title { color: var(--nx-color-semantic-text-secondary); }
+.episode__thumb { flex: 0 0 auto; width: 128px; border-radius: 8px; }
+
+@media (min-width: 760px) and (orientation: landscape) {
+  .nx-sheet--wide .vod-detail__head { grid-template-columns: clamp(200px, 24vw, 300px) minmax(0, 1fr); gap: clamp(24px, 3vw, 44px); }
+  .nx-sheet--wide .vod-detail__info { gap: 14px; }
+  .nx-sheet--wide .vod-detail__synopsis { font-size: clamp(16px, 1.35vw, 20px); line-height: 1.6; max-width: 68ch; opacity: .92; }
+  .nx-sheet--wide .vod-detail__actions { gap: 12px; margin-top: 6px; }
+  .nx-sheet--wide .vod-detail__actions > .nx-btn { flex: 0 0 auto; min-height: 48px; }
+  .nx-sheet--wide .detail__credits { font-size: 13px; line-height: 1.5; }
+  .nx-sheet--wide .episode { padding-block: 14px; }
+  .nx-sheet--wide .episode__title { font-size: 17px; }
+  .nx-sheet--wide .vod-episode__desc { font-size: 14px; }
+  .nx-sheet--wide .season-tab:focus-visible { outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 3px; }
+}

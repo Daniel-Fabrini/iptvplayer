@@ -6,6 +6,7 @@ import type { ContentRepository } from '../data/repository';
 import type { SourceManager } from '../sources/SourceManager';
 import { library } from '../state/library';
 import { PAGE_SIZE, resetVodViewMemory } from '../screens/VodLibrary';
+import { resetSeriesMemory } from '../screens/MediaDetail';
 import { localeStore } from '../i18n';
 
 const movie = (id: string, title: string, extra: Partial<MediaItem> = {}): MediaItem =>
@@ -27,7 +28,7 @@ function repoOf(initial: MediaItem[], loadEpisodes?: (sourceId: string, id: stri
 
 const ids = (list: HTMLElement) => within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-id'));
 
-beforeEach(() => resetVodViewMemory());
+beforeEach(() => { resetVodViewMemory(); resetSeriesMemory(); });
 
 describe('Movies (Cinema)', () => {
   it('keeps the DOM bounded for 5 000 movies and reveals more on demand', async () => {
@@ -83,12 +84,17 @@ describe('Movies (Cinema)', () => {
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b']);
     await user.click(within(genres).getByRole('button', { name: 'All' }));
 
+    // Search opens only from its button (no text field in the toolbar), and the field lives in a sheet.
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Search' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search movies' }), 'midw');
     // Still the full list right after typing (debounced), then filtered.
     expect(within(screen.getByRole('list', { name: 'Movies' })).getAllByRole('listitem')).toHaveLength(3);
     await waitFor(() => expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']));
     await user.clear(screen.getByRole('searchbox', { name: 'Search movies' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search movies' }), 'zzz');
+    await user.click(screen.getByRole('button', { name: 'Show results' }));
+    expect(screen.getByRole('button', { name: 'Search: “zzz”' })).toBeInTheDocument();
     expect(await screen.findByText('No titles found')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(within(await screen.findByRole('list', { name: 'Movies' })).getAllByRole('listitem')).toHaveLength(3);
@@ -108,10 +114,16 @@ describe('Movies (Cinema)', () => {
     main.scrollTop = 1234;
     main.dispatchEvent(new Event('scroll'));
     await act(() => router.navigate('/home'));
-    await act(() => router.navigate('/cinema'));
+    expect(document.getElementById('main')!.scrollTop).toBe(0); // a new screen starts at the top
+    await act(() => router.navigate(-1)); // Back restores the position
     grid = await screen.findByRole('list', { name: 'Movies' });
     expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 2);
     expect(document.getElementById('main')!.scrollTop).toBe(1234);
+    await act(() => router.navigate('/home'));
+    await act(() => router.navigate('/cinema')); // a tab switch is not a Back: top of the screen, filters kept
+    grid = await screen.findByRole('list', { name: 'Movies' });
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 2);
+    expect(document.getElementById('main')!.scrollTop).toBe(0);
   });
 
   it('shows an empty favourites state', async () => {
@@ -142,7 +154,7 @@ describe('Movies (Cinema)', () => {
 
     await user.click(within(grid).getByRole('button', { name: /^Known Title/ }));
     sheet = await screen.findByRole('dialog', { name: 'Known Title' });
-    expect(within(sheet).getByText('2019 · Drama · 1h 40m')).toBeInTheDocument();
+    expect(sheet.querySelector('.vod-detail__facts')!.textContent).toBe('2019Drama1h 40m★ 7.5');
     expect(within(sheet).getByText('A synopsis.')).toBeInTheDocument();
     expect(within(sheet).getByText('Cast: Ann, Bob')).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Resume 12:34' })).toBeInTheDocument();
@@ -207,7 +219,7 @@ describe('Series', () => {
     expect(Object.keys(library.get().watched)).toHaveLength(6);
     expect(within(sheet).getByRole('button', { name: 'Continue S2 E1' })).toBeInTheDocument();
     // "Continue" now points into season 2, but the view stays on the season the viewer was marking.
-    expect(within(sheet).getByRole('button', { name: 'Season 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(sheet).getByRole('tab', { name: 'Season 1' })).toHaveAttribute('aria-selected', 'true');
     await user.click(within(sheet).getByRole('button', { name: 'Mark season as unwatched' }));
     expect(Object.keys(library.get().watched)).toHaveLength(0);
   });
@@ -218,7 +230,7 @@ describe('Series', () => {
     const { router } = renderApp('/series?item=sr-meridian-house');
     const sheet = await screen.findByRole('dialog', { name: 'Meridian House' });
     // Opens on the season of the episode to resume.
-    expect(within(sheet).getByRole('button', { name: 'Season 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(sheet).getByRole('tab', { name: 'Season 2' })).toHaveAttribute('aria-selected', 'true');
     expect(within(sheet).getByRole('progressbar', { name: 'Viewing progress' })).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Resume S2 E2 · 10:00' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/episode/sr-meridian-house-s2e2'));
@@ -246,14 +258,14 @@ describe('Series', () => {
     await act(async () => releaseA());
     expect(within(sheetB).getAllByRole('listitem')).toHaveLength(1);
     expect(within(sheetB).queryByText('Return')).toBeNull();
-    expect(within(sheetB).queryByRole('group', { name: 'Seasons' })).toBeNull();
+    expect(within(sheetB).queryByRole('tablist', { name: 'Seasons' })).toBeNull();
     expect(loadEpisodes.mock.calls.map((c) => c[1])).toEqual(['xtseries:A', 'xtseries:B']);
 
     // Back to A: its own two seasons, season 2 chosen, then B again starts on its own season 1.
     const user = userEvent.setup();
     await act(() => router.navigate('/series?item=xtseries%3AA'));
     const sheetA = await screen.findByRole('dialog', { name: 'Show A' });
-    await user.click(within(sheetA).getByRole('button', { name: 'Season 2' }));
+    await user.click(within(sheetA).getByRole('tab', { name: 'Season 2' }));
     expect(within(sheetA).getByText('Return')).toBeInTheDocument();
     await act(() => router.navigate('/series?item=xtseries%3AB'));
     const again = await screen.findByRole('dialog', { name: 'Show B' });
@@ -268,7 +280,7 @@ describe('VOD translations', () => {
     renderApp('/series?item=sr-meridian-house');
     const sheet = await screen.findByRole('dialog', { name: 'Meridian House' });
     expect(within(sheet).getByRole('button', { name: 'Reproduzir T1 E1' })).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: 'Temporada 2' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('tab', { name: 'Temporada 2' })).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Marcar temporada como vista' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Ordenar' })).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Séries' })).toBeInTheDocument();

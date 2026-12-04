@@ -107,6 +107,6 @@ export function nextUp(series: MediaItem, lib: Pick<LibraryState, 'progress' | '
 /** Free-text episode description, when the source provides one. */
 export const episodeDescription = (e: Episode) => {
   const x = e as Episode & { description?: unknown; plot?: unknown };
-  const d = typeof x.description === 'string' ? x.description : typeof x.plot === 'string' ? x.plot : '';
+  const d = typeof e.synopsis === 'string' && e.synopsis ? e.synopsis : typeof x.description === 'string' ? x.description : typeof x.plot === 'string' ? x.plot : '';
   return d.trim();
 };

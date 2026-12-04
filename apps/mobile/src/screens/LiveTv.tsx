@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CATEGORY_ORDER, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants, collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
 import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
@@ -7,6 +7,7 @@ import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { VirtualList } from '../layout/VirtualList';
+import { SearchButton, SearchSheet } from '../layout/Search';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { setChannelLocked, unlockAdult, useParental } from '../state/parentalPin';
@@ -48,6 +49,24 @@ export function LiveTv() {
   const [language, setLanguage] = usePersistentState('nexus.live.language.v1', ANY);
   const [hideDuplicates, setHideDuplicates] = useState(() => { try { return localStorage.getItem(DEDUPE_KEY) === '1'; } catch { return false; } });
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
+  const [searching, setSearching] = useState(false);
+  // Favourite feedback: a short announcement, and (in the Favourites filter) channels un-favourited
+  // here stay in place until the filter changes, so the list never jumps and focus is never lost.
+  const [favNote, setFavNote] = useState('');
+  const [keptInFavs, setKeptInFavs] = useState<ReadonlySet<string>>(() => new Set());
+  const filterId = `${filter.kind}:${filter.value}`;
+  useEffect(() => { setKeptInFavs(new Set()); }, [filterId]);
+  useEffect(() => {
+    if (!favNote) return;
+    const id = setTimeout(() => setFavNote(''), 2200);
+    return () => clearTimeout(id);
+  }, [favNote]);
+  const toggleFavourite = (key: string) => {
+    const on = !lib.favoriteChannels.includes(key);
+    library.toggleFavoriteChannel(key);
+    if (!on) setKeptInFavs((s) => new Set(s).add(key));
+    setFavNote(t(on ? 'fav.added' : 'fav.removed'));
+  };
   const [guideChannel, setGuideChannel] = useState<LiveChannel | null>(null);
   const [showGuideGrid, setShowGuideGrid] = useState(false);
   const [details, setDetails] = useState<{ programme: Programme; channel: Channel; isNext?: boolean } | null>(null);
@@ -100,7 +119,7 @@ export function LiveTv() {
 
   const visible = useMemo(() => {
     let out: LiveChannel[];
-    if (filter.kind === 'special' && filter.value === FAVS) out = base.filter((c) => lib.favoriteChannels.includes(c.key));
+    if (filter.kind === 'special' && filter.value === FAVS) out = base.filter((c) => lib.favoriteChannels.includes(c.key) || keptInFavs.has(c.key));
     else if (filter.kind === 'special' && filter.value === RECENT) {
       const byKey = new Map(base.map((c) => [c.key, c]));
       out = lib.recentChannels.map((k) => byKey.get(k)).filter((c): c is LiveChannel => !!c);
@@ -128,7 +147,7 @@ export function LiveTv() {
       });
     }
     return out;
-  }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now, customGroups, variantsOf]);
+  }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now, customGroups, variantsOf, keptInFavs]);
 
   const isSel = (f: Filter) => filter.kind === f.kind && filter.value === f.value;
 
@@ -170,7 +189,8 @@ export function LiveTv() {
             <IconButton icon="server" label={t('live.sources')} onClick={() => navigate('/sources')} />
           </div>
         )} />
-        <div className="pad live-search"><SearchField placeholder={t('live.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} aria-label={t('live.searchLabel')} /></div>
+        {/* A button, not a text field: arrow keys never land in a field (no keyboard without OK). */}
+        <div className="pad live-search"><SearchButton query={query} onOpen={() => setSearching(true)} onClear={() => setQuery('')} /></div>
         <div className="pad live-guide-entry"><Button variant="secondary" block icon="grid" onClick={() => setShowGuideGrid(true)}>{t('live.guideButton')}</Button></div>
         <AddPlaylistPrompt />
         {countries.length > 0 && (
@@ -243,7 +263,7 @@ export function LiveTv() {
                   locked={par.locked.has(c.key)}
                   // The player asks for the PIN for locked channels (same gate for every route into playback).
                   onSelect={() => play(c)}
-                  onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
+                  onToggleFavorite={() => toggleFavourite(c.key)}
                   onToggleLock={() => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
                 />
                 {variantsOf.has(c.key) && (
@@ -387,6 +407,11 @@ export function LiveTv() {
           <Button variant="secondary" block onClick={() => setSheet(null)}>{t('common.done')}</Button>
         </div>
       </Sheet>
+      <SearchSheet open={searching} onClose={() => setSearching(false)} value={query} onChange={setQuery}
+        placeholder={t('live.searchPlaceholder')} label={t('live.searchLabel')}>
+        {query.trim() && <p className="search-sheet__count" aria-live="polite">{t('search.channelsFound', { count: visible.length })}</p>}
+      </SearchSheet>
+      <div className="nx-toast" aria-live="polite" aria-atomic="true">{favNote}</div>
     </div>
   );
 }

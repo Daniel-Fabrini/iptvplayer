@@ -44,8 +44,8 @@ export interface SheetProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  /** 'full': fills the screen (wide content such as the TV guide). */
-  size?: 'auto' | 'full';
+  /** 'full': fills the screen (wide content such as the TV guide); 'wide': a large centred panel on TVs (details). */
+  size?: 'auto' | 'full' | 'wide';
   /** Accessible name of the close button (localised by the app). */
   closeLabel?: string;
 }
@@ -57,11 +57,15 @@ export function Sheet({ open, title, onClose, children, size = 'auto', closeLabe
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal?.() ?? d.setAttribute('open', '');
+    if (open && !d.open) {
+      d.showModal?.() ?? d.setAttribute('open', '');
+      // The content's own first action (e.g. Play) takes focus instead of the close button.
+      d.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
+    }
     if (!open && d.open) d.close?.() ?? d.removeAttribute('open');
   }, [open]);
   return (
-    <dialog ref={ref} className={`nx-sheet${size === 'full' ? ' nx-sheet--full' : ''}`} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref={ref} className={`nx-sheet${size === 'full' ? ' nx-sheet--full' : size === 'wide' ? ' nx-sheet--wide' : ''}`} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       {open && (
         <div className="nx-sheet__panel">
