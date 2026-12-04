@@ -287,9 +287,9 @@ describe('Connection details and backup', () => {
     const m = make(provider({}).fetch);
     const s = await m.add({ type: 'xtream', name: 'X', server: 'old.test', username: 'u', password: 'old', declaredAuthorized: true });
     await expect(m.updateConnection(s.id, { type: 'xtream', server: 'new.test', username: 'u', password: '' })).rejects.toMatchObject({ code: 'invalid-input' });
-    const r = await m.updateConnection(s.id, { type: 'xtream', server: 'https://new.test', username: 'u2', password: 'n3w' });
+    const r = await m.updateConnection(s.id, { type: 'xtream', server: 'https://new.test', username: 'u2', password: 'n3w-Secret-Pass-9431' });
     expect(r).toMatchObject({ displayHost: 'new.test', transport: 'https' });
-    expect(JSON.stringify(await idb.all('sources'))).not.toContain('n3w');
+    expect(JSON.stringify(await idb.all('sources'))).not.toContain('n3w-Secret-Pass-9431');
   });
 
   it('exports without/with secrets (no demo) and imports in merge and replace modes', async () => {
