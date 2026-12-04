@@ -91,6 +91,8 @@ export function usePreload() {
   const r = useResources();
   return async (): Promise<PreloadResult> => {
     await Promise.all([r.channels.load(true), r.epg.load(true), r.media.load(true)]);
+    // A source change during the first read queues another read: judge only the final result.
+    await Promise.all([r.channels.settled(), r.epg.settled(), r.media.settled()]);
     const snaps = [r.channels, r.epg, r.media].map((x) => x.getSnapshot());
     const failed = snaps.find((x) => x.status === 'error');
     const content = !!r.channels.getSnapshot().data?.length || !!r.media.getSnapshot().data?.length;

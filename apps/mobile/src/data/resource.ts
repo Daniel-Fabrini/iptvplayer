@@ -26,6 +26,14 @@ export class Resource<T> {
   }
 
   /**
+   * Resolves once no load is running or queued: a forced reload queued behind a running (possibly
+   * failed) read is waited for, so callers never judge a snapshot while a read is still pending.
+   */
+  async settled(): Promise<void> {
+    while (this.inflight) await this.inflight;
+  }
+
+  /**
    * Loads once; `force` reloads (used by "Try again" and when sources change). A forced reload during a
    * running load runs again once it finishes, so the newest change is never lost to an older read.
    */

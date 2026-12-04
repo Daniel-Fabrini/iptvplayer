@@ -23,3 +23,21 @@ describe('Resource', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('Resource.settled (start-up: never judge a read that is still pending)', () => {
+  it('waits for a forced reload queued behind the first read (e.g. the logo directory or a start-up sync)', async () => {
+    let n = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const r = new Resource(async () => { n++; if (n === 2) await gate; return `read ${n}`; });
+    const first = r.load(true);
+    void r.load(true); // a source / logo change during the first read queues another
+    await first;
+    // What the splash used to judge: not "success" (so not ok) and no error either → "stored data could not be read".
+    expect(r.getSnapshot().status).toBe('loading');
+    const done = r.settled();
+    release();
+    await done;
+    expect(r.getSnapshot()).toMatchObject({ status: 'success', data: 'read 2' });
+  });
+});
