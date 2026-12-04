@@ -4,6 +4,8 @@ import { useRefreshScheduler, useSourceManager } from '../data/DataContext';
 import { useSources } from '../sources/useSources';
 import { STATUS_TONE, authorizationLine, guideLine, recordError, relativeTime, statusLabel, typeLabel } from '../sources/text';
 import { useT } from '../i18n';
+import { nativeBridge } from '../native/bridge';
+import { pairingSupported } from '../pairing/tvPairing';
 import { RefreshBanner } from './UpdateSettings';
 import './Sources.css';
 
@@ -29,13 +31,19 @@ export function Sources() {
         />
       </div>
       <p className="inline-note sources-intro">{t('sources.intro')}</p>
+      {pairingSupported(nativeBridge()) && sources && sources.length > 0 && (
+        <div className="pad"><Button variant="secondary" icon="link" onClick={() => navigate('/sources/pair')}>{t('pair.entry')}</Button></div>
+      )}
       {scheduler && <RefreshBanner scheduler={scheduler} />}
 
       {error && !sources ? <StateView kind="error" title={t('sources.storageError')} message={error.message} onRetry={reload} />
         : !sources ? <StateView kind="loading" />
         : sources.length === 0 ? (
           <StateView kind="empty" title={t('sources.empty')} message={t('sources.emptyHint')}
-            action={<Button icon="plus" onClick={() => navigate('/sources/new')}>{t('sources.add')}</Button>} />
+            action={<>
+              <Button icon="plus" onClick={() => navigate('/sources/new')}>{t('sources.add')}</Button>
+              {pairingSupported(nativeBridge()) && <Button variant="secondary" icon="link" onClick={() => navigate('/sources/pair')}>{t('pair.entry')}</Button>}
+            </>} />
         ) : (
           <ul className="source-list" aria-label={t('sources.listLabel')}>
             {sources.map((s) => {

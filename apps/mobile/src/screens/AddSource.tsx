@@ -6,6 +6,8 @@ import { useSourceManager } from '../data/DataContext';
 import type { NewSource } from '../sources/SourceManager';
 import { describeSourceError, sourceErrorAdvice } from '../sources/text';
 import { useT, type MessageKey } from '../i18n';
+import { nativeBridge } from '../native/bridge';
+import { pairingSupported } from '../pairing/tvPairing';
 
 type Kind = 'xtream' | 'm3u-url' | 'm3u-file';
 const KINDS: readonly { value: Kind; label: MessageKey }[] = [
@@ -90,6 +92,13 @@ export function AddSource() {
         <AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={() => navigate(-1)} />} title={<h1 className="nx-title1">{t('add.title')}</h1>} />
         <div className="pad"><SegmentedControl label={t('add.typeLabel')} options={KINDS.map((k) => ({ value: k.value, label: t(k.label) }))} value={kind} onChange={(k) => { setKind(k); setPhase({ step: 'idle' }); }} /></div>
       </div>
+
+      {pairingSupported(nativeBridge()) && (
+        <div className="pad">
+          <Button variant="secondary" icon="link" block onClick={() => navigate('/sources/pair')}>{t('pair.entry')}</Button>
+          <p className="nx-muted">{t('pair.entryHint')}</p>
+        </div>
+      )}
 
       <form className="pad form" onSubmit={(e) => void submit(e)} noValidate>
         <TextField label={t('add.name')} placeholder={kind === 'xtream' ? t('add.namePlaceholderXtream') : t('add.namePlaceholderList')} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />

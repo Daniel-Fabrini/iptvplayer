@@ -49,6 +49,14 @@ export interface NexusAndroidBridge {
   autoFrameRateSupported?(): boolean;
   /** True when "only when seamless" can work (Android 11+); otherwise only "always" switches. */
   autoFrameRateSeamless?(): boolean;
+  /**
+   * "Configurar através do telemóvel" (shell 0.9+, see pairing/tvPairing.ts and docs/qr-onboarding.md):
+   * starts the LAN pairing server. JSON {sessionId, url, ip, port, expiresAt, ssidAvailable} or {error}.
+   */
+  pairingStart?(): string;
+  pairingStop?(): boolean;
+  /** The TV's verdict for the phone page (result key: ok, rejected, auth, network, empty, invalid, other). */
+  pairingResult?(sessionId: string, ok: boolean, resultKey: string): boolean;
 }
 
 /** Per-series track memory sent with episode requests (see @nexus/core trackMemory). */

@@ -12,6 +12,7 @@ import * as player from './messages/player';
 import * as sources from './messages/sources';
 import * as organizeMsgs from './messages/organize';
 import * as remindersMsgs from './messages/reminders';
+import * as pairingMsgs from './messages/pairing';
 
 export * from './core';
 
@@ -19,7 +20,7 @@ export * from './core';
  * Message areas. To add one: create messages/<area>.ts exporting `en`, `ptPT`, `ptBR` and `es`
  * (the translations typed `Record<keyof typeof en, Msg>`), then add it to AREAS.
  */
-const AREAS = [common, about, categories, parental, backup, live, vod, home, player, sources, organizeMsgs, remindersMsgs] as const;
+const AREAS = [common, about, categories, parental, backup, live, vod, home, player, sources, organizeMsgs, remindersMsgs, pairingMsgs] as const;
 
 type Union<T> = T extends readonly (infer A)[] ? A : never;
 type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never;

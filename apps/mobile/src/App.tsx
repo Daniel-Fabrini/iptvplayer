@@ -8,6 +8,7 @@ import { Cinema } from './screens/Cinema';
 import { Series } from './screens/Series';
 import { Sources } from './screens/Sources';
 import { AddSource } from './screens/AddSource';
+import { PairPhone } from './screens/PairPhone';
 import { SourceDetail } from './screens/SourceDetail';
 import { UpdateSettings } from './screens/UpdateSettings';
 import { ManageChannels } from './screens/ManageChannels';
@@ -91,6 +92,7 @@ export const routes: RouteObject[] = [
       { path: '/settings/organize/cleanup', element: <Cleanup /> },
       { path: '/sources', element: <Sources /> },
       { path: '/sources/new', element: <AddSource /> },
+      { path: '/sources/pair', element: <PairPhone /> },
       { path: '/sources/:id', element: <SourceDetail /> },
       { path: '/settings/updates', element: <UpdateSettings /> },
       { path: '/sources/:id/manage', element: <ManageChannels /> },
