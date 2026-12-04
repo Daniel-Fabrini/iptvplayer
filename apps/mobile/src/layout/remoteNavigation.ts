@@ -1,81 +1,272 @@
 /**
- * D-pad / remote-control support on top of the engine's spatial navigation (Android WebView enables
- * it on devices without a touchscreen, i.e. Android TV). It fills three gaps found in testing:
- *  1. Nothing focused yet: the first arrow press lands on the first visible control of the screen,
- *     not on the tab bar.
- *  2. Tab bar → Up: spatial navigation does not enter a scrolled list from outside it; focus returns
- *     to the last focused control of the screen (or the lowest visible one).
- *  3. Inside a channel list or a poster grid, arrows move item by item (row by row, column by column)
- *     and keep the item clear of the sticky header. Otherwise items under the header are skipped,
- *     and on a 960×540 TV screen no poster fits fully below the Cinema header at all.
- *  4. TV top navigation → Down: like the tab bar, focus goes into the screen (it is outside `main`).
- *  5. Text fields never trap the remote: Up / Down always leave the field, and Left / Right leave it
- *     once the caret is at the start / end, to the nearest control in that direction (inside an open
- *     dialog, only its controls). Typing itself (OK opens the keyboard, Enter / Next from the keyboard)
- *     is left to the system.
+ * Remote-control (D-pad) navigation: ONE document-level arrow-key controller for the whole shell.
+ * See docs/tv-navigation.md for the full design.
+ *
+ * Why: Android WebView's built-in spatial navigation scrolls the page like a web page when no control
+ * is close enough in the arrow's direction (sections without controls, e.g. an empty "Favourite
+ * channels" row), and it happily jumps from content into the top navigation on Left/Right. Once the
+ * remote is in use we therefore take every arrow press (preventDefault, so the WebView never scrolls
+ * or moves focus on its own) and pick the target ourselves:
+ *
+ *  - Zones (`data-nav-zone`, or the built-in class equivalents):
+ *      topbar  (.nx-tv-topbar)        Left/Right move between tabs; Down enters the screen; Up does nothing.
+ *      tabbar  (.nx-tabbar)           phone/tablet bottom bar or side rail (legacy behaviour kept).
+ *      rail    (.nx-rail)             Left/Right stay inside the rail (stop at its ends); Up/Down leave it.
+ *      grid    (.poster-grid, .vlist) item by item, keeping the column; Up above row 1 leaves it.
+ *      dialog  (dialog[open], [role=dialog], [aria-modal]) focus is trapped inside.
+ *      main    everything else: nearest control in the arrow's direction. Left/Right never leave the
+ *              screen for the top navigation; Up from the first row goes to the top navigation.
+ *  - Local handlers claim a key by calling `preventDefault()` in their own keydown handler (React
+ *    handlers run before this document listener). This is the only escape hatch: e.g. the TV guide grid.
+ *  - Text fields are never trapped: Up/Down leave them, Left/Right only with the caret at that end.
+ *    Range inputs keep Left/Right (they change the value); a select keeps arrows only without a remote.
+ *  - Focus moves with `preventScroll`, then the element is revealed only if it is not fully visible
+ *    (nearest edge, instant, below the sticky header, with a small margin); rails scroll sideways.
+ *  - Active only when a remote is likely (Android shell or `pointer: none`) or once focus is already on
+ *    a control of the shell (keyboard user). A phone's touch scrolling is never affected.
  */
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const DIALOG = 'dialog[open], [role="dialog"], [aria-modal="true"]';
+const RAIL = '[data-nav-zone="rail"], .nx-rail';
+/** Collections navigated item by item: the virtualised channel list and the poster grid. */
+const COLLECTIONS = '[data-nav-zone="grid"], .vlist, .poster-grid';
+const MARGIN = 16;
+
+type Key = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
+
+function sized(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
+function focusables(scope: ParentNode): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => sized(el) && !el.closest('[inert], [hidden], [aria-hidden="true"]'));
+}
 
 function visibleFocusables(main: HTMLElement): HTMLElement[] {
   const box = main.getBoundingClientRect();
-  return [...main.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+  return focusables(main).filter((el) => {
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.bottom > box.top && r.top < box.bottom;
+    return r.bottom > box.top && r.top < box.bottom;
   });
 }
 
 /** Android shell or a device with no pointer (TV): arrows are for focus, not page scrolling. */
-const remoteLikely = () => !!window.NexusAndroid || (typeof matchMedia === 'function' && matchMedia('(pointer: none)').matches);
+export const remoteLikely = () => !!window.NexusAndroid || (typeof matchMedia === 'function' && matchMedia('(pointer: none)').matches);
 
-export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx-tabbar', topbarSelector = '.nx-tv-topbar'): () => void {
-  let last: HTMLElement | null = null;
+/** The top-most open dialog / sheet, if any: navigation is trapped inside it. */
+function openDialog(): HTMLElement | null {
+  const all = [...document.querySelectorAll<HTMLElement>(DIALOG)].filter((d) => !(d instanceof HTMLDialogElement) || d.open);
+  return all.at(-1) ?? null;
+}
+
+export interface RemoteNavigationOptions { tabbar?: string; topbar?: string }
+
+let currentMain: HTMLElement | null = null;
+/** The control focused by `remoteRouteChanged` itself, so a late-rendered primary control can still take over. */
+let autoFocused: HTMLElement | null = null;
+/** Last focused item per rail: coming back to a rail lands where the viewer left it. */
+const railMemory = new WeakMap<HTMLElement, HTMLElement>();
+let lastInMain: HTMLElement | null = null;
+const savedByRoute = new Map<string, number>();
+let visit: { route: string; index: number | undefined } = { route: '', index: undefined };
+
+/**
+ * Called by the shell after every route change (after render). Saves nothing itself: the position of
+ * the last focused control is saved per route in `focusin`. With a remote, focus lands on the restored
+ * control (Back) or the screen's primary control (`data-nav-primary`, else the first visible control),
+ * unless the viewer is in the top navigation (they move with Left/Right and enter with Down).
+ */
+export function remoteRouteChanged(route: string, restore: boolean): void {
+  const main = currentMain;
+  if (!main || !remoteLikely()) return;
+  // Snapshot what to restore on the first call for this route (later retries must not see positions saved meanwhile).
+  if (visit.route !== route) visit = { route, index: restore ? savedByRoute.get(route) : undefined };
+  restore = visit.index !== undefined; // the first load is a POP too, with nothing to restore
+  const active = document.activeElement as HTMLElement | null;
+  const inMain = !!active && active !== document.body && main.contains(active);
+  const inTopbar = !!active?.closest('[data-nav-zone="topbar"], .nx-tv-topbar');
+  if (inTopbar || openDialog()) return;
+  if (inMain) {
+    // Only a control we focused ourselves may be replaced, by the screen's primary control once it renders.
+    const p = main.querySelector<HTMLElement>('[data-nav-primary]');
+    if (restore || active !== autoFocused || !p || p === active || !sized(p)) return;
+    autoFocused = p; p.focus({ preventScroll: true }); reveal(main, p);
+    return;
+  }
+  const target = (restore && byIndex(main, visit.index)) || primary(main);
+  if (target) { autoFocused = target; target.focus({ preventScroll: true }); reveal(main, target); }
+}
+
+function routeKey(): string { return location.hash || location.pathname; }
+
+function byIndex(main: HTMLElement, i: number | undefined): HTMLElement | undefined {
+  return i === undefined ? undefined : focusables(main)[i];
+}
+
+function primary(main: HTMLElement): HTMLElement | undefined {
+  const p = main.querySelector<HTMLElement>('[data-nav-primary]');
+  return p && sized(p) && p.matches(FOCUSABLE) ? p : visibleFocusables(main)[0];
+}
+
+export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx-tabbar', topbarSelector = '[data-nav-zone="topbar"], .nx-tv-topbar'): () => void {
+  currentMain = main;
+  lastInMain = null;
+  savedByRoute.clear();
+  let opener: HTMLElement | null = null;
 
   const onFocusIn = (e: FocusEvent) => {
     const el = e.target as HTMLElement;
+    if (!el.closest(DIALOG)) opener = el;
     if (!main.contains(el)) return;
-    last = el;
+    lastInMain = el;
+    const rail = el.closest<HTMLElement>(RAIL);
+    if (rail) railMemory.set(rail, el);
+    const i = focusables(main).indexOf(el);
+    if (i >= 0) savedByRoute.set(routeKey(), i);
+  };
+
+  // Closing a dialog / sheet (Back, Escape, a button) returns focus to the control that opened it.
+  const onClose = () => {
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if ((!active || active === document.body) && opener?.isConnected && !openDialog()) opener.focus({ preventScroll: true });
+    });
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!ARROWS.has(e.key) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const active = document.activeElement as HTMLElement | null;
     const nothing = !active || active === document.body || active === document.documentElement;
-    const inTabbar = !!active?.closest(tabbarSelector);
-    let target: HTMLElement | undefined;
-    const moved = active ? moveInCollection(main, active, e.key) : false;
-    if (moved) { e.preventDefault(); return; }
-    if (nothing && remoteLikely()) {
-      target = visibleFocusables(main)[0];
-    } else if (active?.closest(topbarSelector) && e.key === 'ArrowDown') {
-      const visible = visibleFocusables(main);
-      target = last && visible.includes(last) ? last : visible[0];
-    } else if (active && leavesTextField(active, e.key)) {
-      target = nearestInDirection(active, e.key);
-    } else if (inTabbar && e.key === (isRail(active!.closest<HTMLElement>(tabbarSelector)!) ? 'ArrowRight' : 'ArrowUp')) {
-      target = last && last.isConnected && main.contains(last) ? last : visibleFocusables(main).at(-1);
+    const topbar = active?.closest<HTMLElement>(topbarSelector) ?? null;
+    const tabbar = active?.closest<HTMLElement>(tabbarSelector) ?? null;
+    const dialog = openDialog();
+    const engaged = remoteLikely() || (!nothing && (main.contains(active) || !!topbar || !!tabbar || !!dialog?.contains(active)));
+
+    if (e.key === 'Enter' && engaged && active && !nothing && !isNativeActivatable(active) && /^(button|link|tab|option|menuitem|radio|checkbox|switch)$/.test(active.getAttribute('role') ?? '')) {
+      e.preventDefault(); active.click(); return;
     }
-    if (!target) return;
-    e.preventDefault();
-    target.focus({ preventScroll: false });
+    if (!ARROWS.has(e.key) || !engaged) return;
+    const key = e.key as Key;
+
+    if (active && isTextField(active)) {
+      if (!leavesTextField(active, key)) return; // the caret moves inside the text
+      e.preventDefault();
+      const t = nearestInDirection(active, key, active.closest<HTMLElement>(DIALOG) ?? dialog ?? (main.contains(active) ? main : document.body));
+      if (t) move(main, t);
+      return;
+    }
+    if (active && valueControl(active, key)) return; // range / select: Left/Right change the value
+
+    e.preventDefault(); // from here on the WebView never scrolls or moves focus by itself
+    let target: HTMLElement | undefined;
+
+    if (dialog) {
+      if (nothing || !dialog.contains(active)) target = focusables(dialog)[0];
+      else target = nearestInDirection(active!, key, dialog);
+    } else if (nothing) {
+      target = (lastInMain?.isConnected ? lastInMain : undefined) ?? primary(main);
+    } else if (topbar) {
+      if (key === 'ArrowDown') target = enterMain(main);
+      else if (key === 'ArrowLeft' || key === 'ArrowRight') target = stepInRow(focusables(topbar), active!, key);
+    } else if (tabbar) {
+      const rail = isRail(tabbar);
+      const into = rail ? 'ArrowRight' : 'ArrowUp';
+      if (key === into) target = lastInMain?.isConnected && main.contains(lastInMain) ? lastInMain : visibleFocusables(main).at(-1);
+      else target = nearestInDirection(active!, key, tabbar);
+    } else if (main.contains(active)) {
+      if (moveInCollection(main, active!, key)) return;
+      const railEl = active!.closest<HTMLElement>(RAIL);
+      if (railEl && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        target = stepInRow(focusables(railEl), active!, key); // stops at the rail's ends
+      } else {
+        target = nearestInDirection(active!, key, main, railEl ?? active!.closest<HTMLElement>(COLLECTIONS) ?? undefined);
+        if (!target && key === 'ArrowUp') {
+          const top = document.querySelector<HTMLElement>(topbarSelector);
+          if (top && sized(top)) target = top.querySelector<HTMLElement>('[aria-current="page"], .is-active') ?? focusables(top)[0];
+          else main.scrollTop = 0;
+        } else if (!target && key === 'ArrowDown') {
+          main.scrollTop = main.scrollHeight; // reveal trailing text (disclaimers) below the last control
+        }
+      }
+    } else {
+      target = nearestInDirection(active!, key, document.body);
+    }
+    if (target) move(main, target);
   };
 
-  main.addEventListener('focusin', onFocusIn);
+  document.addEventListener('focusin', onFocusIn);
+  document.addEventListener('close', onClose, true);
   document.addEventListener('keydown', onKeyDown);
   return () => {
-    main.removeEventListener('focusin', onFocusIn);
+    document.removeEventListener('focusin', onFocusIn);
+    document.removeEventListener('close', onClose, true);
     document.removeEventListener('keydown', onKeyDown);
+    if (currentMain === main) currentMain = null;
   };
+}
+
+function isNativeActivatable(el: HTMLElement): boolean {
+  return el instanceof HTMLButtonElement || el instanceof HTMLAnchorElement || el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+}
+
+/** Down from the top navigation: the last control used on this screen, else its primary control. */
+function enterMain(main: HTMLElement): HTMLElement | undefined {
+  if (lastInMain?.isConnected && main.contains(lastInMain) && sized(lastInMain)) return lastInMain;
+  return byIndex(main, savedByRoute.get(routeKey())) ?? primary(main);
+}
+
+/** Previous / next element of an ordered row (tabs, rail items); undefined at the ends. */
+function stepInRow(items: HTMLElement[], active: HTMLElement, key: Key): HTMLElement | undefined {
+  const i = items.findIndex((x) => x === active || x.contains(active));
+  if (i < 0) return undefined;
+  if (key === 'ArrowLeft') return items[i - 1];
+  if (key === 'ArrowRight') return items[i + 1];
+  return undefined;
+}
+
+function move(main: HTMLElement, target: HTMLElement): void {
+  // Entering a rail from outside: its remembered item, else its first fully visible item (not whatever is nearest).
+  const rail = target.closest<HTMLElement>(RAIL);
+  const from = document.activeElement;
+  if (rail && !(from && rail.contains(from))) {
+    const b = rail.getBoundingClientRect();
+    const items = focusables(rail);
+    const inView = (x: HTMLElement) => { const r = x.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; };
+    const remembered = railMemory.get(rail);
+    target = (remembered?.isConnected && items.includes(remembered) && inView(remembered) ? remembered : items.find(inView)) ?? target;
+  }
+  target.focus({ preventScroll: true });
+  reveal(main, target);
+}
+
+/**
+ * Reveals a newly focused element only when it is not fully visible: horizontal rails scroll
+ * sideways, `main` scrolls vertically below its sticky header, both by the smallest amount (+ margin).
+ */
+export function reveal(main: HTMLElement, el: HTMLElement): void {
+  const rail = el.closest<HTMLElement>(RAIL);
+  if (rail) {
+    const b = rail.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.left < b.left) rail.scrollLeft -= b.left - r.left + MARGIN;
+    else if (r.right > b.right) rail.scrollLeft += r.right - b.right + MARGIN;
+  }
+  if (!main.contains(el)) return;
+  const box = main.getBoundingClientRect();
+  const header = main.querySelector<HTMLElement>('.sticky-top');
+  const top = Math.max(box.top, header && !header.contains(el) ? header.getBoundingClientRect().bottom : box.top);
+  const r = el.getBoundingClientRect();
+  if (r.top < top) main.scrollTop -= top - r.top + MARGIN;
+  else if (r.bottom > box.bottom) main.scrollTop += Math.min(r.bottom - box.bottom + MARGIN, r.top - top);
 }
 
 /** True when the tab bar is laid out as a vertical rail (large screens): the content is to its right. */
 function isRail(tabbar: HTMLElement): boolean {
   return getComputedStyle(tabbar).gridAutoFlow.startsWith('row');
 }
-
-/** Collections navigated item by item: the virtualised channel list and the poster grid. */
-const COLLECTIONS = '.vlist, .poster-grid';
 
 function moveInCollection(main: HTMLElement, active: HTMLElement, key: string): boolean {
   const collection = active.closest<HTMLElement>(COLLECTIONS);
@@ -91,8 +282,8 @@ function moveInCollection(main: HTMLElement, active: HTMLElement, key: string): 
   else if (key === 'ArrowDown') next = index + cols;
   else if (cols > 1 && key === 'ArrowLeft' && index % cols > 0) next = index - 1;
   else if (cols > 1 && key === 'ArrowRight' && index % cols < cols - 1) next = index + 1;
-  else return false; // e.g. Right on a channel row → its favourite button, handled by spatial navigation
-  if (next < 0) return false; // above the first row: leave the collection (spatial navigation)
+  else return false; // e.g. Right on a channel row → its favourite button (geometry)
+  if (next < 0) return false; // above the first row: leave the collection (geometry)
   if (next >= items.length) {
     if (key !== 'ArrowDown' || Math.floor(index / cols) === Math.floor((items.length - 1) / cols)) return false;
     next = items.length - 1; // partial last row
@@ -118,27 +309,53 @@ export function revealRow(main: HTMLElement, row: HTMLElement): void {
 
 const TEXT_TYPES = new Set(['text', 'search', 'url', 'email', 'password', 'number', 'tel']);
 
-/** Up/Down always leave a one-line text field; Left/Right only with the caret at that end. */
-function leavesTextField(el: HTMLElement, key: string): boolean {
-  if (!(el instanceof HTMLInputElement) || !TEXT_TYPES.has(el.type)) return false;
-  if (key === 'ArrowUp' || key === 'ArrowDown') return true;
+function isTextField(el: HTMLElement): el is HTMLInputElement | HTMLTextAreaElement {
+  return (el instanceof HTMLInputElement && TEXT_TYPES.has(el.type)) || el instanceof HTMLTextAreaElement;
+}
+
+/** Controls whose value Left/Right (range) or all arrows (select) change natively. */
+function valueControl(el: HTMLElement, key: Key): boolean {
+  if (el instanceof HTMLSelectElement) return !remoteLikely(); // remote: OK opens the picker, arrows move on
+  return el instanceof HTMLInputElement && el.type === 'range' && (key === 'ArrowLeft' || key === 'ArrowRight');
+}
+
+/** Up/Down always leave a one-line text field (a textarea only from its first / last line); Left/Right only with the caret at that end. */
+function leavesTextField(el: HTMLInputElement | HTMLTextAreaElement, key: Key): boolean {
   let start: number | null = null;
   let end: number | null = null;
   try { start = el.selectionStart; end = el.selectionEnd; } catch { /* types without a caret API */ }
   if (start === null || end === null) return true;
+  if (el instanceof HTMLTextAreaElement) {
+    if (key === 'ArrowUp' || key === 'ArrowLeft') return start === 0 && end === 0;
+    return start === el.value.length && end === el.value.length;
+  }
+  if (key === 'ArrowUp' || key === 'ArrowDown') return true;
   return key === 'ArrowLeft' ? start === 0 && end === 0 : start === el.value.length && end === el.value.length;
 }
 
-/** The closest visible control in the arrow's direction (gap along the axis + twice the sideways offset). */
-function nearestInDirection(from: HTMLElement, key: string): HTMLElement | undefined {
-  const scope: ParentNode = from.closest('[role="dialog"], [aria-modal="true"]') ?? document;
+/**
+ * The closest control in the arrow's direction within `scope` (gap along the axis + twice the sideways
+ * offset). Left/Right only consider controls on the same line. When leaving a rail / grid vertically,
+ * controls beside it and items of other rails scrolled out of view sideways are skipped.
+ */
+function nearestInDirection(from: HTMLElement, key: Key, scope: HTMLElement, leavingRail?: HTMLElement): HTMLElement | undefined {
   const a = from.getBoundingClientRect();
   let best: HTMLElement | undefined;
   let bestScore = Infinity;
-  for (const el of scope.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+  for (const el of focusables(scope)) {
     if (el === from || from.contains(el) || el.contains(from)) continue;
+    if (leavingRail?.contains(el) && (key === 'ArrowUp' || key === 'ArrowDown')) continue; // Left/Right: e.g. a channel row's favourite button
     const r = el.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) continue;
+    if (leavingRail && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      // Leaving a rail / grid vertically: only controls above / below it, never a sidebar beside it.
+      const z = leavingRail.getBoundingClientRect();
+      if (r.right <= z.left || r.left >= z.right) continue;
+    }
+    const otherRail = el.closest<HTMLElement>(RAIL);
+    if (otherRail && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      const b = otherRail.getBoundingClientRect();
+      if (r.right > b.right + 1 || r.left < b.left - 1) continue;
+    }
     const xGap = Math.max(0, r.left - a.right, a.left - r.right);
     const yGap = Math.max(0, r.top - a.bottom, a.top - r.bottom);
     let score: number;

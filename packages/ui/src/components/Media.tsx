@@ -201,7 +201,7 @@ export function SectionHeader({ title, action, overline }: { title: string; over
 
 /** Horizontal, snap-scrolling content rail. */
 export function Rail({ children, label }: { children: ReactNode; label: string }) {
-  return <div className="nx-rail" role="list" aria-label={label}>{children}</div>;
+  return <div className="nx-rail" data-nav-zone="rail" role="list" aria-label={label}>{children}</div>;
 }
 
 export interface HeroProps {

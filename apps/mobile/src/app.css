@@ -271,8 +271,8 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .nx-card--poster { width: clamp(132px, 12vw, 190px); }
   .sticky-top { padding-inline: clamp(24px, 3vw, 48px); }
   .nx-sheet { margin: auto; max-width: 760px; }
-  :where(button, a, input, [tabindex]:not([tabindex="-1"])):focus-visible {
-    outline: 3px solid var(--nx-color-semantic-accent); outline-offset: 4px;
+  :where(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 4px;
   }
 }
 
@@ -440,3 +440,6 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .reminder-banner { position: fixed; z-index: 50; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); width: min(420px, calc(100% - 32px)); display: grid; gap: 6px; padding: var(--nx-space-md) var(--nx-space-lg); border-radius: 16px; background: rgba(9,9,9,.92); border: 1px solid rgba(214,181,110,.46); backdrop-filter: blur(18px); box-shadow: 0 14px 42px rgba(0,0,0,.38); }
 .reminder-banner__title { margin: 0; font-weight: 700; }
 .reminder-banner .row { gap: var(--nx-space-sm); }
+
+/* Remote navigation (docs/tv-navigation.md): revealed controls keep a small margin from the edges. */
+.shell__content :where(button, a, input, select, textarea, [tabindex]) { scroll-margin: 16px 24px; }

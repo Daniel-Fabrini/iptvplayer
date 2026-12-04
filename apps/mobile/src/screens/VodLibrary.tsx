@@ -198,7 +198,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
       ) : (
         <>
           <p className="vod-count" aria-live="polite">{t('vod.titles', { count: visible.length })}</p>
-          <div className="poster-grid" role="list" aria-label={t(kind === 'movie' ? 'vod.movies' : 'vod.series')} ref={gridRef}>
+          <div className="poster-grid" data-nav-zone="grid" role="list" aria-label={t(kind === 'movie' ? 'vod.movies' : 'vod.series')} ref={gridRef}>
             {shown.map((m) => {
               const p = lib.progress[m.id];
               const watched = !!lib.watched[m.id] && !p;

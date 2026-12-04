@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Navigate, Outlet, useLocation, useNavigate, type RouteObject } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate, useNavigationType, type RouteObject } from 'react-router-dom';
 import { Icon, Monogram, Spinner, TabBar, Wordmark, type TabItem } from '@nexus/ui';
 import { Splash } from './screens/Splash';
 import { Home } from './screens/Home';
@@ -27,7 +27,7 @@ import { Cleanup } from './screens/Cleanup';
 import { Reminders } from './screens/Reminders';
 import { ReminderAgent } from './layout/ReminderAgent';
 import { useT, type MessageKey } from './i18n';
-import { installRemoteNavigation } from './layout/remoteNavigation';
+import { installRemoteNavigation, remoteRouteChanged } from './layout/remoteNavigation';
 
 export const TABS: readonly (Omit<TabItem, 'label'> & { label: MessageKey })[] = [
   { key: 'home', label: 'nav.home', icon: 'home', href: '#/home' },
@@ -45,9 +45,16 @@ function AppShell() {
   const tabs = TABS.map((x) => ({ ...x, label: t(x.label) }));
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => (mainRef.current ? installRemoteNavigation(mainRef.current) : undefined), []);
+  const navType = useNavigationType();
+  // Remote: initial focus on the new screen (its primary control), or the restored one after Back.
+  useEffect(() => {
+    // Retried while the screen's data loads, so the primary control (e.g. Home's Play) can take over.
+    const ids = [60, 600, 1500].map((ms) => window.setTimeout(() => remoteRouteChanged(location.hash || pathname, navType === 'POP'), ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [pathname, navType]);
   return (
     <div className="shell">
-      <header className="nx-tv-topbar">
+      <header className="nx-tv-topbar" data-nav-zone="topbar">
         <a className="nx-tv-brand" href="#/home" aria-label={t('nav.brandHome')} onClick={(e) => { e.preventDefault(); navigate('/home'); }}>
           <Monogram size={34} /><Wordmark size={16} />
         </a>
@@ -61,7 +68,7 @@ function AppShell() {
           ))}
         </nav>
       </header>
-      <main className="shell__content" id="main" ref={mainRef}>
+      <main className="shell__content" id="main" ref={mainRef} data-nav-zone="main">
         <Outlet />
       </main>
       <ReminderAgent />

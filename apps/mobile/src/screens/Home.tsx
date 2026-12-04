@@ -121,7 +121,7 @@ export function Home() {
           meta={mediaMeta(featured, t) || undefined}
           synopsis={featured.synopsis || undefined}
           actions={<>
-            <Button icon="play" size="lg" disabled={!featured.url} onClick={() => navigate(`/player/movie/${encodeURIComponent(featured.id)}`)}>
+            <Button icon="play" size="lg" data-nav-primary disabled={!featured.url} onClick={() => navigate(`/player/movie/${encodeURIComponent(featured.id)}`)}>
               {featuredProgress ? t('vod.resumeAt', { time: formatClock(featuredProgress.position) }) : t('vod.play')}
             </Button>
             <Button variant="secondary" size="lg" icon={featuredFav ? 'check' : 'star'} aria-pressed={featuredFav}
