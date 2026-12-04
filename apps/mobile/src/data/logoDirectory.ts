@@ -3,7 +3,7 @@
  * Downloaded once (≈14 MB, through the native shell when available), reduced to a compact index kept in
  * IndexedDB and refreshed after 30 days. Only real playlists use it (never the demo).
  */
-import { buildLogoIndex, lookupLogo, LOGO_DIRECTORY_URLS, type Channel, type LogoIndex } from '@nexus/core';
+import { buildLogoIndex, detectCountry, lookupLogo, LOGO_DIRECTORY_URLS, type Channel, type LogoIndex } from '@nexus/core';
 import { idb } from '../storage/idb';
 
 const KEY = 'logoDirectory.v1';
@@ -35,7 +35,14 @@ export function loadLogoDirectory(fetchFn: Fetch, now = Date.now()): Promise<Log
 }
 
 /** Channels with a missing logo get the directory's; existing logos get it as a fallback. */
-export function withDirectoryLogos(channels: Channel[]): Channel[] {
+export function withDirectoryLogos(list: Channel[]): Channel[] {
+  // Country detection improves between versions: channels stored without a country get another try
+  // with the current rules (before the next sync re-organises them).
+  const channels = list.map((c) => {
+    if (c.country) return c;
+    const country = detectCountry({ name: c.name, group: c.group, epgId: c.epgId, attrs: c.attrs });
+    return country ? { ...c, country } : c;
+  });
   if (!index) return channels;
   return channels.map((c) => {
     const dir = lookupLogo(index, c);

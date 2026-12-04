@@ -76,7 +76,7 @@ export function detectCountry({ name, group, epgId, attrs }: CountrySignals): st
   return undefined;
 }
 
-const BR_NAME = /\b(globo\w*|sportv\d*|premiere|band(news|sports)?|sbt|record(\s?news)?|redetv|rede tv|telecine|multishow|gnt|megapix|canal brasil|gloob\w*|cnn brasil|jovem pan|tv cultura|tv gazeta|combate|universal tv|tv aparecida|cancao nova|rede vida|tv brasil|brasil)\b/;
+const BR_NAME = /\b(globo\w*|sportv\d*|premiere|band(news|sports)?|sbt|record(\s?news)?|redetv|rede tv|telecine|multishow|gnt|megapix|canal brasil|gloob\w*|cnn brasil|espn brasil|espn br|tnt sports brasil|jovem pan|tv cultura|tv gazeta|combate|universal tv|tv aparecida|cancao nova|rede vida|tv brasil|brasil)\b/;
 const BR_GROUP = /\b(esportes?|canais abertos|abertos|brasil|brasileiros?|br)\b/;
 
 export function cleanGroupLabel(group: string): string {
