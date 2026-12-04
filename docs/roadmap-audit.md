@@ -39,7 +39,7 @@ Status below is the state **before** this branch's Phase 2 work; see "After this
 | Item | Status | Evidence |
 |---|---|---|
 | Phase 5 cloud sync | No | Local only; `state/library.ts` comment points to future `/v1/sync/*` (`docs/api/openapi.yaml`). Local backup file exists (`state/backup.ts`, parts: language, sources, player, library, view, parental, channel prefs). |
-| Phase 6 QR pairing / phone remote | No | No pairing/QR code. D-pad navigation exists (`layout/remoteNavigation.ts`). |
+| Phase 6 QR pairing / phone remote | No (before) → QR onboarding implemented, remote prepared | See "After this branch (Phase 6)". |
 | Phase 7 TMDB metadata/trailers | No | Provider artwork/synopsis only (`MediaItem`). |
 | Phase 7 recommendations | Partial | `core/recommend.ts` (+ tests) implemented but not used by any screen. |
 
@@ -96,3 +96,12 @@ Not implemented, on purpose:
 - **Unknown direction.** The viewer may go up, down, jump by number or pick from the guide; prefetching both neighbours triples the cost.
 - **Cheap alternatives considered.** A DNS/TCP pre-connection to the next channel's host is mostly redundant: channels from one provider share the host, and the HTTP stack already keeps the connection to it alive. Pre-requesting an HLS playlist of the neighbour is a real request that some panels count as a connection. Neither was implemented.
 - **What would make it viable:** an opt-in setting for accounts with ≥ 3 connections, prefetching only the playlist/first segment of the most likely next channel, with the account's `max_connections` checked first. Revisit with device zap measurements (4.2) showing that start time, not the provider's own response, dominates.
+
+## After this branch (Phase 6 — QR onboarding)
+
+| Item | Status | Where |
+|---|---|---|
+| "Configurar através do telemóvel": TV shows QR, phone page served by the TV over the LAN, encrypted submission, TV confirmation, import as a new source | Implemented (not verified on real devices) | `docs/qr-onboarding.md`; Android `Pairing*.kt`; web `src/pairing/*`, `screens/PairPhone.tsx`, `pair.html` |
+| Application-layer AEAD (HKDF-SHA256 + AES-256-GCM, fragment-only secret, 4-digit confirmation code, replay/burn/expiry) | Implemented | `PairingCrypto.kt`, `PairingSession.kt`, `src/pairing/crypto.ts` |
+| Phone remote (`/r/<deviceId>`, paired devices, revoke) | Designed + envelope validator only (no UI) | `docs/qr-onboarding.md` §Future remote, `src/pairing/remote.ts` |
+| App Links / Universal Links | Not applicable (http LAN IP) | `docs/qr-onboarding.md` |

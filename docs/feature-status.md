@@ -153,3 +153,10 @@ The brief requires a clear line between what works and what is only shown. This 
 | Live TV | Guide states & navigation | ✅ tested | On now / Ended / Up next / At HH:MM; per-channel guide with earlier/later programmes; past programmes show "Watch from the archive" only inside the declared window, else "Not available to replay" with the reason (no catch-up on channel / older than the archive). Sheets never navigate away |
 | Live TV | Catch-up indicator | ✅ tested | "Catch-up N d" in channel rows (and the guide grid) only when the provider declares catch-up |
 | Player | Catch-up failure messages | ✅ tested (web) · 🟡 native | 403/401 → provider refused the archive, 404 → no longer in the archive, timeout → archive didn't respond, 5xx → archive server failed (web `catchupErrorKey`, native `catchupFailure`) |
+
+## QR onboarding ("Configurar através do telemóvel")
+
+| Area | Feature | Status | Notes |
+|---|---|---|---|
+| Sources | Set up a source from a phone by scanning a QR code on the TV | ✅ | Android TV shell only (hidden in a browser). LAN-only, no cloud. Encrypted with HKDF + AES-GCM; TV confirmation required; adds a new source. Unit/integration tested (TS + JVM); **not yet tested on real devices**. See `docs/qr-onboarding.md` |
+| Remote | Phone as remote control | 📐 | Envelope and route designed; no UI |
