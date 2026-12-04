@@ -87,6 +87,12 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var logo: ImageView
     private lateinit var statusPanel: View
     private lateinit var statusText: TextView
+    private lateinit var statusTitle: TextView
+    private lateinit var statusChip: View
+    private lateinit var statusChipText: TextView
+    private lateinit var statusChipSpinner: View
+    /** The current item has played (a frame or READY) since it was loaded: stalls are then shown discreetly. */
+    private var firstFrameShown = false
     private lateinit var messagePanel: View
     private lateinit var messageTitle: TextView
     private lateinit var message: TextView
@@ -152,8 +158,6 @@ class PlayerActivity : AppCompatActivity() {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     }
     private val timeFormat by lazy { android.text.format.DateFormat.getTimeFormat(this) }
-
-    private enum class StatusKind { NONE, LOADING, BUFFERING, RECONNECTING, RECOVERING, OFFLINE }
 
     private val reconnectRunnable = Runnable { reconnect() }
     private val watchdogRunnable = Runnable {
@@ -239,6 +243,10 @@ class PlayerActivity : AppCompatActivity() {
         view = findViewById(R.id.player_view)
         statusPanel = findViewById(R.id.nx_status)
         statusText = findViewById(R.id.nx_status_text)
+        statusTitle = findViewById(R.id.nx_status_title)
+        statusChip = findViewById(R.id.nx_status_chip)
+        statusChipText = findViewById(R.id.nx_status_chip_text)
+        statusChipSpinner = findViewById(R.id.nx_status_chip_spinner)
         messagePanel = findViewById(R.id.message_panel)
         messageTitle = findViewById(R.id.message_title)
         message = findViewById(R.id.message)
@@ -464,6 +472,7 @@ class PlayerActivity : AppCompatActivity() {
         // Zap time: from this request to the first rendered frame (onRenderedFirstFrame). The same
         // ExoPlayer instance is reused for every channel: setMediaItem replaces the previous stream.
         zapStartedAt = if (request.live) SystemClock.elapsedRealtime() else 0L
+        firstFrameShown = false
         p.setMediaItem(toMediaItem(item), startMs)
         p.prepare()
         p.playWhenReady = true
@@ -503,7 +512,9 @@ class PlayerActivity : AppCompatActivity() {
             when (state) {
                 Player.STATE_READY -> {
                     main.removeCallbacks(watchdogRunnable)
+                    firstFrameShown = true
                     hideStatus()
+                    if (player?.playWhenReady == false) showStatus(getString(R.string.player_paused), StatusKind.PAUSED)
                     hideMessage()
                     main.removeCallbacks(healthyRunnable)
                     main.postDelayed(healthyRunnable, HEALTHY_AFTER_MS)
@@ -521,6 +532,10 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            // Paused by the viewer: a discreet indicator (never over the centred controls).
+            val p = player
+            if (isPlaying && statusKind == StatusKind.PAUSED) hideStatus()
+            else if (!isPlaying && p != null && !p.playWhenReady && p.playbackState == Player.STATE_READY && statusKind == StatusKind.NONE) showStatus(getString(R.string.player_paused), StatusKind.PAUSED)
             updatePip(isPlaying)
             updateGoLive()
             if (!isPlaying && player?.playWhenReady == false) reportProgress()
@@ -545,6 +560,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onRenderedFirstFrame() {
+            firstFrameShown = true
             val started = zapStartedAt
             if (started <= 0L) return
             zapStartedAt = 0L
@@ -816,15 +832,33 @@ class PlayerActivity : AppCompatActivity() {
         v.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
+    /** Shows the status where statusOverlay (PlayerOverlayLogic.kt) puts it: centred loader or top chip. */
     private fun showStatus(text: String, kind: StatusKind) {
         statusKind = kind
+        val spec = statusOverlay(kind, firstFrameShown, messagePanel.visibility == View.VISIBLE)
         statusText.text = text
-        setOverlay(statusPanel, true)
+        statusChipText.text = text
+        val item = request.items.getOrNull(currentIndex)
+        statusTitle.text = item?.title.orEmpty()
+        statusTitle.visibility = if (spec.placement == StatusPlacement.CENTER && !item?.title.isNullOrBlank()) View.VISIBLE else View.GONE
+        statusChipSpinner.visibility = if (spec.spinner) View.VISIBLE else View.GONE
+        setOverlay(statusPanel, spec.placement == StatusPlacement.CENTER)
+        setOverlay(statusChip, spec.placement == StatusPlacement.CHIP)
+        allowController(spec.controllerAllowed)
     }
 
     private fun hideStatus() {
         statusKind = StatusKind.NONE
         setOverlay(statusPanel, false)
+        setOverlay(statusChip, false)
+        allowController(true)
+    }
+
+    /** No playback controls before the first frame: a key press must not put them over the loader. */
+    private fun allowController(allowed: Boolean) {
+        if (inPip || !::view.isInitialized) return
+        if (!allowed) view.hideController()
+        view.useController = allowed
     }
 
     private fun showError(cause: PlaybackCause) {
@@ -845,7 +879,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.next).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
         setOverlay(messagePanel, true)
-        view.hideController()
+        allowController(false) // the error panel has its own actions (Retry / Next / Back)
         findViewById<View>(R.id.retry).requestFocus()
     }
 
@@ -874,7 +908,10 @@ class PlayerActivity : AppCompatActivity() {
         )
     }
 
-    private fun hideMessage() = setOverlay(messagePanel, false)
+    private fun hideMessage() {
+        setOverlay(messagePanel, false)
+        if (statusKind == StatusKind.NONE) allowController(true)
+    }
 
     /** Channel identification / switch feedback: number, name and what is on (or "Switching channel…"). */
     private fun showZapCard(index: Int, hint: String?) {
@@ -1227,7 +1264,7 @@ class PlayerActivity : AppCompatActivity() {
             hideChannelPanel(restoreFocus = false)
             hideGuide(restoreFocus = false)
             pipHidden.clear()
-            listOf(statusPanel, messagePanel, upNext).forEach { if (it.visibility == View.VISIBLE) { pipHidden.add(it); it.visibility = View.GONE } }
+            listOf(statusPanel, statusChip, messagePanel, upNext).forEach { if (it.visibility == View.VISIBLE) { pipHidden.add(it); it.visibility = View.GONE } }
             inPip = true
         } else {
             inPip = false

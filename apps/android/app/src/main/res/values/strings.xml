@@ -33,6 +33,7 @@
     <!-- Playback state -->
     <string name="player_loading">Loading…</string>
     <string name="player_buffering">Buffering…</string>
+    <string name="player_paused">Paused</string>
     <string name="player_switching">Switching channel…</string>
     <string name="player_reconnecting">Reconnecting… attempt %1$d of %2$d</string>
     <string name="player_offline">You are offline. Playback will resume when the connection returns.</string>

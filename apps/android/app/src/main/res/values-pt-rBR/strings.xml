@@ -28,6 +28,7 @@
 
     <string name="player_loading">Carregando…</string>
     <string name="player_buffering">Carregando o vídeo…</string>
+    <string name="player_paused">Pausado</string>
     <string name="player_switching">Trocando de canal…</string>
     <string name="player_reconnecting">Reconectando… tentativa %1$d de %2$d</string>
     <string name="player_offline">Você está sem internet. A reprodução continua quando a conexão voltar.</string>

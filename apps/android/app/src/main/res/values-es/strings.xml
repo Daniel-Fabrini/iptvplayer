@@ -30,6 +30,7 @@
     <!-- Playback state -->
     <string name="player_loading">Cargando…</string>
     <string name="player_buffering">Almacenando en búfer…</string>
+    <string name="player_paused">En pausa</string>
     <string name="player_switching">Cambiando de canal…</string>
     <string name="player_reconnecting">Reconectando… intento %1$d de %2$d</string>
     <string name="player_offline">Sin conexión. La reproducción se reanudará cuando vuelva la conexión.</string>

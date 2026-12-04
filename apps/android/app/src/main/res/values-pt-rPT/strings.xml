@@ -28,6 +28,7 @@
 
     <string name="player_loading">A carregar…</string>
     <string name="player_buffering">A carregar o vídeo…</string>
+    <string name="player_paused">Em pausa</string>
     <string name="player_switching">A mudar de canal…</string>
     <string name="player_reconnecting">A restabelecer a ligação… tentativa %1$d de %2$d</string>
     <string name="player_offline">Está sem ligação à Internet. A reprodução continua quando a ligação voltar.</string>

@@ -47,3 +47,12 @@
 @media (prefers-reduced-motion: reduce) {
   .player-zap, .player-notice, .player-upnext { transition: none !important; }
 }
+
+/* Auditoria TV 3: discreet status chip (buffering / reconnecting / offline / paused) once playback started,
+   at the top so it never covers the centred controls; the centred loader is only for the first frame. */
+.player__status-title { margin: 0; font-size: 16px; font-weight: 650; color: var(--nx-color-semantic-text-primary); max-width: min(520px, 80vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-chip { position: absolute; top: calc(var(--nx-space-lg) + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 6; display: inline-flex; align-items: center; gap: 8px;
+  max-width: calc(100% - 32px); padding: 6px 14px; border-radius: var(--nx-radius-pill); background: rgba(9,9,9,.78); border: 1px solid rgba(214,181,110,.35);
+  color: var(--nx-color-semantic-text-primary); font-size: 13px; pointer-events: none; }
+.player.controls-visible .player-chip { top: calc(84px + env(safe-area-inset-top)); }
+.player.controls-visible .player-chip--paused { display: none; } /* the controls already show Play */

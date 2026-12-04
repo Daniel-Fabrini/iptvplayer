@@ -19,6 +19,7 @@ import { seriesTracks, zapTimes } from '../state/playbackMemory';
 import { localeStore, useT, type MessageKey } from '../i18n';
 import { backspaceDigit, commitDigits, findByNumber, isTypingTarget, pressDigit as addDigit, zapTarget } from './channelEntry';
 import { isAdultMedia } from '../screens/vodModel';
+import { playerOverlay } from './overlayState';
 import './player.css';
 
 interface Playable {
@@ -177,6 +178,10 @@ export function PlayerScreen() {
   const [notice, setNotice] = useState<string>();
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [pendingZap, setPendingZap] = useState<number>();
+  // Has the current stream shown a frame yet? Decides between the centred loader and a discreet chip.
+  const [startedUrl, setStartedUrl] = useState<string>();
+  useEffect(() => { if (snap.status === 'playing' && playable?.url) setStartedUrl(playable.url); }, [snap.status, playable?.url]);
+  const started = !!playable && startedUrl === playable.url;
   const zapTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [upNext, setUpNext] = useState<number>();
   const [aspect, setAspect] = useState<AspectMode>(() => {
@@ -481,7 +486,7 @@ export function PlayerScreen() {
   // Credit only for the bundled demo catalogue: a user's own source is never labelled as demo,
   // even if it happens to point at the same public test stream.
   const credit = !playable.channel?.sourceId ? STREAM_BY_URL[playable.url]?.credit : undefined;
-  const busy = snap.status === 'loading' || snap.status === 'buffering' || snap.status === 'recovering';
+  const overlay = playerOverlay(snap, started);
   // Live streams never get a seek bar here: the web player has no DVR window.
   const seekable = !snap.isLive && !playable.live && Number.isFinite(snap.duration) && snap.duration > 0;
   const zapping = pendingZap !== undefined ? channels[pendingZap] : undefined;
@@ -502,14 +507,24 @@ export function PlayerScreen() {
         <IconButton icon="back" label={t('player.backLabel')} variant="glass" onClick={back} />
       </div>
 
-      {busy && (
+      {/* One overlay state (overlayState.ts): a centred loader before the first frame (no controls), a
+          discreet chip once playback started (buffering / reconnecting / offline / paused). */}
+      {overlay.loader && (
         <div className="player__status" role="status">
           <Spinner size={44} />
+          <p className="player__status-title">{t('player.openingTitle', { title: zapping?.name ?? playable.title })}</p>
           {snap.offline && <p>{t('player.offline')}</p>}
-          {!snap.offline && snap.status === 'recovering' && snap.retry && (
-            <p>{t('player.reconnecting', { attempt: snap.retry.attempt, max: snap.retry.max })}</p>
-          )}
+          {!snap.offline && snap.status === 'recovering' && snap.retry && <p>{t('player.reconnecting', { attempt: snap.retry.attempt, max: snap.retry.max })}</p>}
           {!snap.offline && snap.status === 'recovering' && !snap.retry && <p>{t('player.recovering')}</p>}
+        </div>
+      )}
+      {overlay.chip && (
+        <div className={`player-chip player-chip--${overlay.kind}`} role="status">
+          {overlay.kind !== 'paused' && <Spinner size={16} />}
+          <span>{overlay.kind === 'paused' ? t('player.pausedChip')
+            : overlay.kind === 'offline' ? t('player.offline')
+              : overlay.kind === 'reconnecting' ? (snap.retry ? t('player.reconnecting', { attempt: snap.retry.attempt, max: snap.retry.max }) : t('player.recovering'))
+                : t('player.buffering')}</span>
         </div>
       )}
 
@@ -555,7 +570,7 @@ export function PlayerScreen() {
           <IconButton icon="settings" label={t('player.settings')} variant="glass" onClick={() => setSettingsOpen(true)} />
         </header>
 
-        {snap.status !== 'error' && (
+        {overlay.controls && (
           <div className="player__center">
             {isChannel && channels.length > 1
               ? <IconButton icon="prev" label={t('player.previousChannel')} variant="glass" size="md" onClick={() => zap(-1)} />

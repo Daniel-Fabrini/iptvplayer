@@ -2,7 +2,8 @@
 <!--
   Native player screen. The PlayerView (with layout/nexus_player_controls.xml) fills the screen; the
   overlays below sit on top of it and are all hidden in picture-in-picture:
-  status (loading / buffering / reconnecting / offline), definitive error, channel switch card,
+  status (centred loader before the first frame; a top chip for buffering / reconnecting / offline /
+  paused once playback started), definitive error, channel switch card,
   numeric entry box, next-episode countdown, channel panel and mini-guide panel.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -19,7 +20,7 @@
         app:show_buffering="never"
         app:show_timeout="4000" />
 
-    <!-- Loading / buffering / reconnecting / offline: not blocking, the controls stay usable. -->
+    <!-- Centred loader, before the first frame only (channel name + spinner, no playback controls). -->
     <LinearLayout
         android:id="@+id/nx_status"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -34,11 +35,42 @@
             android:indeterminate="true"
             android:indeterminateTint="@color/champagne" />
         <TextView
+            android:id="@+id/nx_status_title"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:ellipsize="end" android:gravity="center" android:maxLines="1" android:maxWidth="360dp"
+            android:textColor="@color/ivory" android:textSize="18sp" android:textStyle="bold"
+            android:visibility="gone" />
+        <TextView
             android:id="@+id/nx_status_text"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:gravity="center" android:maxWidth="320dp"
             android:textColor="@color/ivory" android:textSize="15sp" />
+    </LinearLayout>
+
+    <!-- Once playback started: buffering / reconnecting / offline / paused as a discreet chip at the top,
+         never over the centred play/pause control (PlayerOverlayLogic.kt). -->
+    <LinearLayout
+        android:id="@+id/nx_status_chip"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/bg_nx_card"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="16dp" android:paddingEnd="18dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:visibility="gone">
+        <ProgressBar
+            android:id="@+id/nx_status_chip_spinner"
+            android:layout_width="18dp" android:layout_height="18dp"
+            android:layout_marginEnd="10dp"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/champagne" />
+        <TextView
+            android:id="@+id/nx_status_chip_text"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" android:maxWidth="420dp"
+            android:textColor="@color/ivory" android:textSize="14sp" />
     </LinearLayout>
 
     <!-- Definitive errors: who is responsible, what to do, Retry. -->
