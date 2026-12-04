@@ -33,7 +33,9 @@ describe('Sources', () => {
     await addPlaylistByPaste(user);
     await user.click(screen.getByText(/I declare that I am authorised/));
     await user.click(screen.getByRole('button', { name: 'Add source' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/live'));
+    // A successful import goes straight to Home (no completion step).
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    await act(() => router.navigate('/live'));
     await screen.findByRole('list', { name: 'Channels' });
     expect(screen.queryByRole('button', { name: /Add your playlist/ })).toBeNull();
   });
@@ -48,7 +50,8 @@ describe('Sources', () => {
     expect(submit).toBeEnabled();
     await user.click(submit);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/live'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    await act(() => router.navigate('/live'));
     const list = await screen.findByRole('list', { name: 'Channels' });
     expect(await within(list).findAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2); // the fixture lists it twice
     // The user's own list replaced the demo…

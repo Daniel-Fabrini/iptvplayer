@@ -36,6 +36,9 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
   }, [controller, now]);
 
 
+  // Added: straight to Home, no completion step (the other sources were kept, see PairingController).
+  useEffect(() => { if (state.step === 'done') navigate('/home', { replace: true }); }, [state.step, navigate]);
+
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/sources'));
   const restart = () => controller?.start();
 
@@ -119,16 +122,7 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
           </div>
         );
       case 'done':
-        return (
-          <div className="pair__panel" role="status">
-            <p className="nx-title2">{t('pair.done', { name: s.source.name })}</p>
-            <p className="nx-muted">{t('pair.doneHint')}</p>
-            <div className="pair__actions">
-              <Button size="lg" onClick={() => navigate('/live', { replace: true })}>{t('pair.openLive')}</Button>
-              <Button variant="secondary" onClick={() => navigate('/sources', { replace: true })}>{t('sources.title')}</Button>
-            </div>
-          </div>
-        );
+        return <div className="pair__panel" role="status"><Spinner size={40} /></div>;
       case 'failed':
         return (
           <div className="pair__panel" role="alert">

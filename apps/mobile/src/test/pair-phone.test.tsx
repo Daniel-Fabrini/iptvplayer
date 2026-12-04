@@ -47,10 +47,11 @@ describe('Set up from your phone (TV screen)', () => {
     expect(await screen.findByText(/needs the NEXUS app on your TV/)).toBeInTheDocument();
   });
 
-  it('QR → code → summary without password → confirm → done, existing sources kept', async () => {
+  it('QR → code → summary without password → confirm → straight to Home, existing sources kept', async () => {
     const results = shell();
     const user = userEvent.setup();
-    const { manager } = setup('/sources/new');
+    const { manager, router } = setup('/sources/new');
+    await manager.add({ type: 'm3u-file', name: 'Old list', text: '#EXTM3U\n#EXTINF:-1,Old\nhttp://x/old.m3u8', declaredAuthorized: true });
     await user.click(await screen.findByRole('button', { name: 'Set up from your phone' }));
     expect(await screen.findByRole('img', { name: /Scan this code/ })).toBeInTheDocument();
     expect(screen.getByText('Waiting for your phone…')).toBeInTheDocument();
@@ -73,9 +74,11 @@ describe('Set up from your phone (TV screen)', () => {
     expect((await manager.list()).some((s) => s.name === 'Sala')).toBe(false);
     send({ type: 'payload', payload: { type: 'm3u-url', name: 'Lista', url: 'https://prov.test/list.m3u' } });
     await user.click(screen.getByRole('button', { name: 'Confirm and add' }));
-    expect(await screen.findByText('Done: “Lista” was added.')).toBeInTheDocument();
+    // No completion step: straight to Home.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    expect(screen.queryByText('Done: “Lista” was added.')).toBeNull();
     expect(results.at(-1)).toEqual([SID, true, 'ok']);
-    await waitFor(async () => expect((await manager.list()).map((s) => s.name)).toContain('Lista'));
+    await waitFor(async () => expect((await manager.list()).map((s) => s.name)).toEqual(expect.arrayContaining(['Lista', 'Old list'])));
   });
 
   it('expired and burned codes offer a new code', async () => {

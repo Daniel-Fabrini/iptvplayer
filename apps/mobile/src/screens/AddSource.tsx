@@ -81,7 +81,8 @@ export function AddSource() {
     setPhase({ step: 'syncing' });
     try {
       await manager.sync(id);
-      navigate('/live', { replace: true });
+      // Success goes straight to Home (no completion step); the new list is already loaded there.
+      navigate('/home', { replace: true });
     } catch (err) {
       setPhase({ step: 'failed', error: err, saved: true });
     }

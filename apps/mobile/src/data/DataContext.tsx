@@ -78,11 +78,22 @@ export const useRefreshScheduler = () => useResources().refresh;
 /** The source manager, or undefined when this build serves demo data only. */
 export const useSourceManager = () => useResources().repository.sources;
 
-/** Preloads everything (used by the splash screen). Resolves true when all succeeded. */
+export interface PreloadResult {
+  ok: boolean;
+  /** The first load error, when one failed. */
+  error?: unknown;
+  /** Something to show: at least one channel or title loaded. */
+  content: boolean;
+}
+
+/** Preloads everything (used by the splash screen). */
 export function usePreload() {
   const r = useResources();
-  return async () => {
+  return async (): Promise<PreloadResult> => {
     await Promise.all([r.channels.load(true), r.epg.load(true), r.media.load(true)]);
-    return [r.channels, r.epg, r.media].every((x) => x.getSnapshot().status === 'success');
+    const snaps = [r.channels, r.epg, r.media].map((x) => x.getSnapshot());
+    const failed = snaps.find((x) => x.status === 'error');
+    const content = !!r.channels.getSnapshot().data?.length || !!r.media.getSnapshot().data?.length;
+    return { ok: snaps.every((x) => x.status === 'success'), error: failed && 'error' in failed ? failed.error : undefined, content };
   };
 }
