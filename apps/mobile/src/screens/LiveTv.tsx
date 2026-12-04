@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CATEGORY_ORDER, catchupInfo, isCatchupAvailable, canonicalCategory, channelLanguage, collapseDuplicates, countBy, countryFlagEmoji, countryName, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
+import { CATEGORY_ORDER, catchupInfo, isCatchupAvailable, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants, collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
 import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, ProgressBar, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
@@ -15,13 +15,15 @@ import { setPlaybackList, usePersistentState } from '../state/liveContext';
 import { formatNumber, formatTime, formatWeekday, languageDisplayName, regionName, useLocale, useT } from '../i18n';
 import { GUIDE_WINDOW_MS } from './guideLayout';
 import { GuideGrid } from './live/GuideGrid';
+import { ChannelGroupsSheet, VariantsSheet } from './live/OrganizeSheets';
+import { organize, resolveCustomGroups, useOrganize } from '../state/organize';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
 const ROW_HEIGHT = 84;
 const DEDUPE_KEY = 'nexus.prefs.hideDuplicates';
 
-type Filter = { kind: 'special'; value: string } | { kind: 'category'; value: CanonicalCategory } | { kind: 'group'; value: string };
+type Filter = { kind: 'special'; value: string } | { kind: 'category'; value: CanonicalCategory } | { kind: 'group'; value: string } | { kind: 'custom'; value: string };
 
 interface LiveChannel extends Channel { cat: CanonicalCategory }
 
@@ -53,6 +55,9 @@ export function LiveTv() {
   // What the PIN sheet is for: unlocking adult channels, or locking/unlocking one channel.
   const [pinFor, setPinFor] = useState<null | { kind: 'adult' } | { kind: 'lock'; channel: LiveChannel }>(null);
   const [lockError, setLockError] = useState('');
+  const org = useOrganize();
+  const [variantsFor, setVariantsFor] = useState<Channel | null>(null);
+  const [groupsFor, setGroupsFor] = useState<Channel | null>(null);
 
   const country$ = (code: string) => regionName(code, locale, countryName(code));
   const language$ = (code: string) => languageDisplayName(code, locale, languageName(code));
@@ -60,13 +65,15 @@ export function LiveTv() {
   const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
   const languages = useMemo(() => countBy(all, (c) => channelLanguage(c)?.code), [all]);
   const someLanguagesInferred = useMemo(() => all.some((c) => channelLanguage(c)?.inferred), [all]);
-  const base = useMemo(() => {
-    const filtered = all.filter((c) => !par.hidden(c)
+  const filteredAll = useMemo(() => all.filter((c) => !par.hidden(c)
       && (!country || c.country === country) && (!sourceId || (c.sourceId ?? DEMO_SOURCE_ID) === sourceId)
-      && (!language || channelLanguage(c)?.code === language));
-    // Opt-in only: the same broadcast listed in several groups/sources is shown once (best claimed quality).
-    return hideDuplicates ? (collapseDuplicates(filtered) as LiveChannel[]) : filtered;
-  }, [all, par, country, sourceId, language, hideDuplicates]);
+      && (!language || channelLanguage(c)?.code === language)), [all, par, country, sourceId, language]);
+  // Quality variants of the same channel (SD/HD/FHD/4K, ²/³…), with the user's preferred version and splits.
+  const variantGroups = useMemo(() => groupVariants(filteredAll, { preferred: org.preferredVariant, split: org.splitVariants }), [filteredAll, org.preferredVariant, org.splitVariants]);
+  const variantsOf = useMemo(() => variantIndex(variantGroups), [variantGroups]);
+  // Opt-in only: each channel is listed once (its preferred version); the others stay one tap away. Nothing is deleted.
+  const base = useMemo(() => (hideDuplicates ? (collapseVariants(filteredAll, variantGroups) as LiveChannel[]) : filteredAll), [filteredAll, variantGroups, hideDuplicates]);
+  const customGroups = useMemo(() => resolveCustomGroups(org, all).filter((g) => !g.group.hidden), [org, all]);
 
   const categories = useMemo(() => {
     const present = new Set(base.map((c) => c.cat));
@@ -92,6 +99,17 @@ export function LiveTv() {
       out = lib.recentChannels.map((k) => byKey.get(k)).filter((c): c is LiveChannel => !!c);
     } else if (filter.kind === 'category') out = base.filter((c) => c.cat === filter.value);
     else if (filter.kind === 'group') out = base.filter((c) => c.group === filter.value);
+    else if (filter.kind === 'custom') {
+      const g = customGroups.find((x) => x.group.id === filter.value);
+      const byKey = new Map(base.map((c) => [c.key, c]));
+      const seen = new Set<string>();
+      out = [];
+      for (const k of g?.keys ?? []) {
+        // With duplicates hidden, a member that is a non-preferred version shows as its preferred one.
+        const c = byKey.get(k) ?? byKey.get(variantsOf.get(k)?.preferred.key ?? '');
+        if (c && !seen.has(c.key)) { seen.add(c.key); out.push(c); }
+      }
+    }
     else out = base;
 
     const q = query.trim().toLocaleLowerCase();
@@ -103,7 +121,7 @@ export function LiveTv() {
       });
     }
     return out;
-  }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now]);
+  }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now, customGroups, variantsOf]);
 
   const isSel = (f: Filter) => filter.kind === f.kind && filter.value === f.value;
 
@@ -112,6 +130,7 @@ export function LiveTv() {
     country ? country$(country) : '',
     language ? language$(language) : '',
     filter.kind === 'category' ? t(`category.${filter.value}`) : filter.kind === 'group' ? filter.value
+      : filter.kind === 'custom' ? customGroups.find((g) => g.group.id === filter.value)?.group.name ?? ''
       : filter.value === FAVS ? t('live.favorites') : filter.value === RECENT ? t('live.recent') : '',
     query.trim() ? `“${query.trim()}”` : '',
   ].filter(Boolean).join(' · ') || t('live.allChannels');
@@ -163,6 +182,7 @@ export function LiveTv() {
             <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</Chip>
             <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</Chip>
             <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</Chip>
+            {customGroups.map((g) => <Chip key={g.group.id} selected={isSel({ kind: 'custom', value: g.group.id })} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</Chip>)}
             {categories.map((c) => <Chip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })}>{t(`category.${c}`)}</Chip>)}
             {groups.length > 1 && <Chip selected={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</Chip>}
           </ChipRow>
@@ -182,6 +202,8 @@ export function LiveTv() {
             <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: ALL }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</button>
             <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: FAVS }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</button>
             <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: RECENT }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</button>
+            {customGroups.length > 0 && <div className="live-category-rail__divider" />}
+            {customGroups.map((g) => <button type="button" key={g.group.id} className={`live-category-rail__item${isSel({ kind: 'custom', value: g.group.id }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'custom', value: g.group.id })} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</button>)}
             <div className="live-category-rail__divider" />
             {categories.map((category) => <button type="button" key={category} className={`live-category-rail__item${isSel({ kind: 'category', value: category }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'category', value: category })} onClick={() => setFilter({ kind: 'category', value: category })}>{t(`category.${category}`)}</button>)}
             {groups.length > 1 && <><div className="live-category-rail__divider" /><button type="button" className={`live-category-rail__item${filter.kind === 'group' ? ' is-active' : ''}`} aria-pressed={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</button></>}
@@ -215,6 +237,12 @@ export function LiveTv() {
                   onToggleFavorite={() => library.toggleFavoriteChannel(c.key)}
                   onToggleLock={() => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
                 />
+                {variantsOf.has(c.key) && (
+                  <Button size="md" variant="ghost" className="live-variants-trigger" aria-label={`${t('variants.title', { name: c.name })}: ${t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}`} onClick={() => setVariantsFor(c)}>
+                    {t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}
+                  </Button>
+                )}
+                <IconButton icon="plus" size="sm" className="live-group-trigger" label={t('groups.channelMenuLabel', { name: c.name })} onClick={() => setGroupsFor(c)} />
                 {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" aria-label={t('live.guideFor', { name: c.name })} onClick={() => setGuideChannel(c)}>{t('live.guide')}</Button>}
               </div>
             );
@@ -296,6 +324,10 @@ export function LiveTv() {
           </>
         )}
       </Sheet>
+      <VariantsSheet channel={variantsFor} group={variantsFor ? variantsOf.get(variantsFor.key) : undefined} splitKeys={org.splitVariants}
+        onClose={() => setVariantsFor(null)} onPlay={(c) => { setVariantsFor(null); play(c); }}
+        onPrefer={(id, key) => organize.setPreferredVariant(id, key)} onSplit={(key, split) => organize.setSplit(key, split)} />
+      <ChannelGroupsSheet channel={groupsFor} onClose={() => setGroupsFor(null)} />
       <Sheet open={sheet === 'groups'} title={t('live.providerGroups')} closeLabel={t('common.close')} onClose={() => setSheet(null)}>
         <OptionList label={t('live.providerGroups')} value={filter.kind === 'group' ? filter.value : ''}
           options={groups.map((g) => ({ value: g.value, label: g.value, detail: formatNumber(g.count, locale) }))}

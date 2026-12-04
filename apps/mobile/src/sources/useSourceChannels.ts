@@ -68,3 +68,30 @@ export function useRemembered<T>(key: string, initial: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => (viewMemory.has(key) ? (viewMemory.get(key) as T) : initial));
   return [v, (next: T) => { viewMemory.set(key, next); setV(next); }];
 }
+
+/**
+ * Raw channels (hidden ones included) of every enabled source, for the cleanup tool. Without a
+ * SourceManager (demo-only builds) the built-in demo channels are returned.
+ */
+export function useAllRawChannels(): { channels?: Channel[]; error?: Error } {
+  const manager = useSourceManager();
+  const [state, setState] = useState<{ channels?: Channel[]; error?: Error }>({});
+  useEffect(() => {
+    if (!manager) { setState({ channels: DEMO_CHANNELS }); return; }
+    let alive = true;
+    const load = async () => {
+      try {
+        const recs = (await manager.list()).filter((s) => s.enabled);
+        const lists = await Promise.allSettled(recs.map((r) => (r.type === 'demo' ? Promise.resolve(DEMO_CHANNELS) : manager.channels(r.id))));
+        const channels = lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []));
+        if (alive) setState({ channels });
+      } catch (error) {
+        if (alive) setState({ error: error as Error });
+      }
+    };
+    void load();
+    const off = manager.subscribe(() => void load());
+    return () => { alive = false; off(); };
+  }, [manager]);
+  return state;
+}

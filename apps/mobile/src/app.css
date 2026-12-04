@@ -412,3 +412,10 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 @media (prefers-reduced-motion: reduce) {
   .nx-card:focus-visible .nx-card__media { transform: none; }
 }
+/* Live TV: channel versions + custom groups (Phase 2 organisation). */
+.live-variants-trigger { flex-shrink: 0; padding-inline: 10px; color: var(--nx-color-semantic-accent); font-size: 12px; white-space: nowrap; }
+.live-group-trigger { flex-shrink: 0; }
+.live-variant { display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-sm) 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.live-variant__main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.live-variant__actions { flex-wrap: wrap; gap: var(--nx-space-sm); }
+@media (max-width: 520px) { .live-variants-trigger { padding-inline: 6px; font-size: 11px; } }

@@ -19,6 +19,10 @@ import { About } from './screens/About';
 import { ParentalSettings } from './screens/ParentalSettings';
 import { Backup } from './screens/Backup';
 import { PlayerSettings } from './screens/PlayerSettings';
+import { Organize } from './screens/Organize';
+import { CustomGroupEditor, CustomGroups } from './screens/CustomGroups';
+import { GroupRules } from './screens/GroupRules';
+import { Cleanup } from './screens/Cleanup';
 import { useT, type MessageKey } from './i18n';
 import { installRemoteNavigation } from './layout/remoteNavigation';
 
@@ -76,6 +80,11 @@ export const routes: RouteObject[] = [
       { path: '/settings/parental', element: <ParentalSettings /> },
       { path: '/settings/backup', element: <Backup /> },
       { path: '/settings/player', element: <PlayerSettings /> },
+      { path: '/settings/organize', element: <Organize /> },
+      { path: '/settings/organize/groups', element: <CustomGroups /> },
+      { path: '/settings/organize/groups/:gid', element: <CustomGroupEditor /> },
+      { path: '/settings/organize/rules', element: <GroupRules /> },
+      { path: '/settings/organize/cleanup', element: <Cleanup /> },
       { path: '/sources', element: <Sources /> },
       { path: '/sources/new', element: <AddSource /> },
       { path: '/sources/:id', element: <SourceDetail /> },
