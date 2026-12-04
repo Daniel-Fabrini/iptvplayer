@@ -232,13 +232,16 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
 let arming: HTMLElement | null = null;
 /** Time of the last touch / click: a field focused by a tap is typed into right away (phones, mouse). */
 let lastPointer = 0;
+let pointerTarget: Element | null = null;
 function onPointer(e: Event): void {
   lastPointer = Date.now();
+  pointerTarget = e.target instanceof Element ? e.target : null;
   const el = e.target as HTMLElement | null;
   if (el && isTextField(el)) unlockTextField(el);
 }
+const tapped = (el: HTMLElement) => Date.now() - lastPointer < 800 && !!pointerTarget && (pointerTarget === el || pointerTarget.contains(el) || el.contains(pointerTarget));
 function lockTextField(el: HTMLElement): void {
-  if (el === arming || Date.now() - lastPointer < 800 || !isTextField(el) || !remoteLikely() || el.readOnly || el.disabled) return;
+  if (el === arming || tapped(el) || !isTextField(el) || !remoteLikely() || el.readOnly || el.disabled) return;
   el.readOnly = true;
   el.dataset.navLocked = '1';
 }

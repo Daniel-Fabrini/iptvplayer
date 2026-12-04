@@ -54,15 +54,24 @@ export interface SheetProps {
 export function Sheet({ open, title, onClose, children, size = 'auto', closeLabel }: SheetProps) {
   const strings = useUiStrings();
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
+      opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
       d.showModal?.() ?? d.setAttribute('open', '');
       // The content's own first action (e.g. Play) takes focus instead of the close button.
       d.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
     }
-    if (!open && d.open) d.close?.() ?? d.removeAttribute('open');
+    if (!open && d.open) {
+      d.close?.() ?? d.removeAttribute('open');
+      // Focus goes back to the control that opened the sheet (remote users keep their place).
+      const back = opener.current;
+      opener.current = null;
+      const a = document.activeElement;
+      if (back?.isConnected && (!a || a === document.body || d.contains(a))) back.focus({ preventScroll: true });
+    }
   }, [open]);
   return (
     <dialog ref={ref} className={`nx-sheet${size === 'full' ? ' nx-sheet--full' : size === 'wide' ? ' nx-sheet--wide' : ''}`} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
