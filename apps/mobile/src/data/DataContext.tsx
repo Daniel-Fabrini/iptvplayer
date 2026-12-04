@@ -49,6 +49,10 @@ export function DataProvider({ repository, children, autoRefresh = import.meta.e
     void loadLogoDirectory(logoFetch).then((ix) => { if (live && ix && resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true); });
     return () => { live = false; };
   }, [autoRefresh, repository, resources, logoFetch]);
+  // Only the catalogue changed (a series' episodes arrived): channels and guide are not read again.
+  useEffect(() => repository.subscribeMedia?.(() => {
+    if (resources.media.getSnapshot().status !== 'idle') void resources.media.load(true);
+  }), [repository, resources]);
   // Channel customisation changed (hide, reorder, numbers, guide mapping): only the channel list changes.
   useEffect(() => repository.subscribeChannelPrefs?.(() => {
     if (resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true);

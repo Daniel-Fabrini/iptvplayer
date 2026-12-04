@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatClock, type Episode, type MediaDetails, type MediaItem } from '@nexus/core';
+import { SourceError, formatClock, type Episode, type MediaDetails, type MediaItem } from '@nexus/core';
 import { Artwork, Badge, Button, Icon, ProgressBar, Spinner } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { library, progressRatio, useLibrary } from '../state/library';
@@ -136,22 +136,41 @@ export function MovieDetail({ item, onClose }: { item: MediaItem; onClose?: () =
   );
 }
 
-type LoadState = 'idle' | 'loading' | 'error';
+/**
+ * Episodes of a series, with explicit states: `loading` (never shown as "no episodes"), `loaded`,
+ * `empty` (the provider answered with none), `error` (provider unreachable / refused) and `invalid`
+ * (the provider answered something that is not a series description). Responses for another series
+ * (the viewer moved on) are ignored: each request carries an id and only the latest one is applied.
+ */
+type EpisodeState = { status: 'loading' | 'loaded' | 'empty' | 'error' | 'invalid'; episodes: readonly Episode[] };
 
-/** Xtream series arrive without episodes: they are fetched on first open (one API call), then cached encrypted. */
-function useEpisodes(item: MediaItem): { state: LoadState; retry: () => void } {
+function useEpisodes(item: MediaItem): EpisodeState & { retry: () => void } {
   const sources = useSourceManager();
-  const needs = item.kind === 'series' && !!item.sourceId && !item.episodes?.length;
-  const [state, setState] = useState<LoadState>(needs && sources ? 'loading' : 'idle');
+  const known = item.episodes?.length ? item.episodes : undefined;
+  const needs = item.kind === 'series' && !!item.sourceId && !known && typeof sources?.loadEpisodes === 'function';
+  const [state, setState] = useState<EpisodeState & { for: string }>({ for: item.id, status: needs ? 'loading' : known ? 'loaded' : 'empty', episodes: known ?? [] });
   const [attempt, setAttempt] = useState(0);
+  const request = useRef(0);
   useEffect(() => {
-    if (!needs || !sources || !item.sourceId) { setState('idle'); return; }
-    let live = true;
-    setState('loading');
-    sources.loadEpisodes(item.sourceId, item.id).then(() => { if (live) setState('idle'); }, () => { if (live) setState('error'); });
-    return () => { live = false; };
+    if (!needs || !sources || !item.sourceId) return;
+    const id = ++request.current;
+    setState({ for: item.id, status: 'loading', episodes: [] });
+    sources.loadEpisodes(item.sourceId, item.id).then(
+      (episodes) => { if (id === request.current) setState({ for: item.id, status: episodes.length ? 'loaded' : 'empty', episodes }); },
+      (e: unknown) => {
+        if (id !== request.current) return;
+        console.warn('[nexus/series] episodes failed', e);
+        const invalid = e instanceof SourceError && (e.reason === 'unexpected-response' || e.code === 'invalid-playlist');
+        setState({ for: item.id, status: invalid ? 'invalid' : 'error', episodes: [] });
+      },
+    );
+    return () => { request.current++; };
   }, [needs, sources, item.sourceId, item.id, attempt]);
-  return { state, retry: () => setAttempt((n) => n + 1) };
+  const retry = () => setAttempt((n) => n + 1);
+  // The catalogue already has them (cached, or they arrived through the media reload): they win.
+  if (known) return { status: 'loaded', episodes: known, retry };
+  if (state.for !== item.id) return { status: needs ? 'loading' : 'empty', episodes: [], retry };
+  return { status: needs ? state.status : 'empty', episodes: state.episodes, retry };
 }
 
 /** Season and episode last used per series (app session): Back from the player lands on the same episode. */
@@ -164,10 +183,12 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
   const navigate = useNavigate();
   const lib = useLibrary();
   const info = useDetails(item);
-  const episodes = useMemo(() => ordered(item.episodes), [item.episodes]);
+  const loaded = useEpisodes(item);
+  const episodes = useMemo(() => ordered(loaded.episodes as Episode[]), [loaded.episodes]);
   const seasons = useMemo(() => seasonsOf(episodes), [episodes]);
-  const loading = useEpisodes(item);
-  const next = nextUp(item, lib);
+  const counts = useMemo(() => { const m = new Map<number, number>(); for (const e of episodes) m.set(e.season, (m.get(e.season) ?? 0) + 1); return m; }, [episodes]);
+  const withEpisodes = useMemo(() => (item.episodes?.length || !episodes.length ? item : { ...item, episodes }), [item, episodes]);
+  const next = nextUp(withEpisodes, lib);
   const remembered = seriesMemory.get(item.id);
   const [picked, setPicked] = useState<number | undefined>(remembered?.season);
   // Default season: the one "Continue" points to, so the episode it plays is on screen. Once the
@@ -183,6 +204,18 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
   // Coming back to this series: the episode played last takes focus (if it is in the shown season).
   const focusEpisode = remembered?.episodeId && inSeason.some((e) => e.id === remembered.episodeId) ? remembered.episodeId : undefined;
 
+  // Play is disabled until the episodes arrive, so the sheet opened on its close button. Once Play can be
+  // used, it takes focus — only if the viewer has not moved since (focus still on that close button).
+  const playRef = useRef<HTMLButtonElement>(null);
+  const canPlay = next.kind !== 'none';
+  useEffect(() => {
+    const play = playRef.current;
+    if (!canPlay || focusEpisode || !play) return;
+    const dialog = play.closest('dialog');
+    const active = document.activeElement;
+    if (dialog && (!active || active === document.body || active === dialog || (active instanceof HTMLElement && active.closest('.nx-sheet__header') && dialog.contains(active)))) play.focus({ preventScroll: true });
+  }, [canPlay]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const v = next.kind === 'none' ? undefined : { s: next.episode.season, e: next.episode.episode };
   const label = next.kind === 'resume' ? t('vod.resumeEpisode', { ...v!, time: formatClock(next.progress.position) })
     : next.kind === 'continue' ? t('vod.continue', v!)
@@ -193,7 +226,7 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
     <div className="vod-detail vod-detail--series">
       <DetailHead item={item} info={info}>
         <div className="vod-detail__actions">
-          <Button icon="play" size="lg" data-autofocus={focusEpisode ? undefined : true} disabled={next.kind === 'none'} onClick={() => next.kind !== 'none' && play(next.episode)}>{label}</Button>
+          <Button ref={playRef} icon="play" size="lg" data-autofocus={focusEpisode ? undefined : true} disabled={next.kind === 'none'} onClick={() => next.kind !== 'none' && play(next.episode)}>{label}</Button>
           <FavouriteButton id={item.id} />
           {onClose && <Button variant="ghost" icon="back" onClick={onClose}>{t('detail.back')}</Button>}
         </div>
@@ -207,7 +240,7 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
               {seasons.map((s) => (
                 <button type="button" role="tab" key={`${item.id}::s${s}`} aria-selected={s === season}
                   className={`season-tab${s === season ? ' is-active' : ''}`} onClick={() => pick(s)}>
-                  {t('vod.season', { n: s })}
+                  {t('vod.season', { n: s })}<span className="season-tab__count" aria-hidden="true" title={t('vod.episodes', { count: counts.get(s) ?? 0 })}>{counts.get(s) ?? 0}</span>
                 </button>
               ))}
             </div>
@@ -258,14 +291,14 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
           )}
         </section>
       )}
-      {loading.state === 'loading' && <p className="vod-loading" role="status"><Spinner size={18} /> {t('vod.loadingEpisodes')}</p>}
-      {loading.state === 'error' && (
+      {loaded.status === 'loading' && <p className="vod-loading" role="status"><Spinner size={18} /> {t('vod.loadingEpisodes')}</p>}
+      {(loaded.status === 'error' || loaded.status === 'invalid') && (
         <div className="stack-sm" role="alert">
-          <p className="nx-muted">{t('vod.episodesError')}</p>
-          <Button variant="secondary" icon="refresh" onClick={loading.retry}>{t('common.retry')}</Button>
+          <p className="nx-muted">{t(loaded.status === 'invalid' ? 'vod.episodesInvalid' : 'vod.episodesError')}</p>
+          <Button variant="secondary" icon="refresh" onClick={loaded.retry}>{t('common.retry')}</Button>
         </div>
       )}
-      {loading.state === 'idle' && episodes.length === 0 && <p className="nx-muted">{t('vod.noEpisodes')}</p>}
+      {loaded.status === 'empty' && <p className="nx-muted">{t('vod.noEpisodes')}</p>}
     </div>
   );
 }

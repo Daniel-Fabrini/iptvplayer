@@ -17,6 +17,8 @@ export interface ContentRepository {
   subscribe?(listener: () => void): () => void;
   /** Notifies when only the channel customisation changed (channels must be re-read; guide and VOD unchanged). */
   subscribeChannelPrefs?(listener: () => void): () => void;
+  /** Notifies when only the movie / series catalogue changed (e.g. a series' episodes arrived). */
+  subscribeMedia?(listener: () => void): () => void;
 }
 
 export class RepositoryError extends Error {
@@ -65,6 +67,7 @@ export class SourcesRepository implements ContentRepository {
 
   subscribe = (l: () => void) => this.sources.subscribe(l);
   subscribeChannelPrefs = (l: () => void) => channelPrefs.subscribe(l);
+  subscribeMedia = (l: () => void) => this.sources.subscribeMedia(l);
 
   /** User sources first (they keep their provider numbering); the fictional demo comes last. */
   private async enabled() {

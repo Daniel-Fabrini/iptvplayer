@@ -125,6 +125,9 @@
 .season-tab { flex: 0 0 auto; min-height: 40px; padding: 0 18px; border-radius: var(--nx-radius-pill); border: 1px solid var(--nx-color-semantic-border); background: rgba(244,240,231,.04);
   color: var(--nx-color-semantic-text-secondary); font: inherit; font-weight: 650; cursor: pointer; transition: background 120ms ease, color 120ms ease; }
 .season-tab.is-active { color: var(--nx-color-semantic-text-on-accent); background: var(--nx-color-semantic-accent); border-color: transparent; }
+.season-tab { display: inline-flex; align-items: center; gap: 8px; }
+.season-tab__count { min-width: 22px; padding: 1px 7px; border-radius: var(--nx-radius-pill); background: rgba(244,240,231,.08); font-size: 12px; font-weight: 700; text-align: center; color: var(--nx-color-semantic-text-secondary); }
+.season-tab.is-active .season-tab__count { background: rgba(9,9,9,.18); color: inherit; }
 .vod-episode.is-watched .episode__title { color: var(--nx-color-semantic-text-secondary); }
 .episode__thumb { flex: 0 0 auto; width: 128px; border-radius: 8px; }
 

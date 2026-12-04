@@ -75,6 +75,7 @@ export const DEMO_EVIDENCE = 'Fictional channels and programmes. Streams are pub
 const MAX_EPG_PROGRAMMES = 400_000;
 const MAX_IMPORT_CHANNELS = 200_000;
 const guideKey = (id: string) => `${id}:guideChannels`;
+const episodesKey = (id: string) => `${id}:episodes`;
 
 /**
  * Owns the user's sources on this device: add, sync, enable, rename, remove.
@@ -105,6 +106,13 @@ export class SourceManager {
   private readonly channelCache = new Map<string, Promise<Channel[]>>();
   /** Movie / series details fetched on demand (session only). */
   private readonly detailsCache = new Map<string, Promise<MediaDetails>>();
+  /** get_series_info per source + series, shared by the details and the episodes of a panel (one request, not two). */
+  private readonly seriesCache = new Map<string, Promise<{ details: MediaDetails; episodes: Episode[] }>>();
+  /** Decrypted VOD catalogues (decrypting 10k titles on every change is slow). */
+  private readonly vodCache = new Map<string, Promise<MediaItem[]>>();
+  /** Episode lists are saved one series at a time, in order (never a lost update between two series). */
+  private episodeWrites = new Map<string, Promise<void>>();
+  private readonly mediaListeners = new Set<() => void>();
   /** Sources removed during this session: a sync racing with removal must not write them back. */
   private readonly removed = new Set<string>();
   private readonly syncing = new Map<string, { promise: Promise<SourceRecord>; ctrl: AbortController; phase: SyncPhase; guideOnly: boolean }>();
@@ -128,6 +136,8 @@ export class SourceManager {
   get fetcher(): FetchLike | undefined { return this.f; }
 
   subscribe = (l: () => void): (() => void) => { this.listeners.add(l); return () => this.listeners.delete(l); };
+  /** Only the movie / series catalogue changed (episodes of a series arrived): channels and guide stay as they are. */
+  subscribeMedia = (l: () => void): (() => void) => { this.mediaListeners.add(l); return () => this.mediaListeners.delete(l); };
   private emit() { this.listeners.forEach((l) => l()); this.progressListeners.forEach((l) => l()); }
   /** Sync progress changes (phase, start, end). Data listeners (`subscribe`) are not called for phase changes. */
   subscribeProgress = (l: () => void): (() => void) => { this.progressListeners.add(l); return () => this.progressListeners.delete(l); };
@@ -305,7 +315,14 @@ export class SourceManager {
     await this.store.delete('epg', id);
     await this.store.delete('epg', guideKey(id));
     await this.store.delete('vod', id);
+    await this.store.delete('vod', episodesKey(id));
     this.channelCache.delete(id);
+    this.vodCache.delete(id);
+    this.forgetSeries(id);
+  }
+
+  private forgetSeries(sourceId: string) {
+    for (const k of [...this.seriesCache.keys()]) if (k.startsWith(`${sourceId}\n`)) this.seriesCache.delete(k);
   }
 
   /** Decrypted channel list of a source as stored (empty until synced). User prefs are applied by the repository. */
@@ -320,9 +337,50 @@ export class SourceManager {
   }
 
   /** Movies and series imported from an Xtream source (sealed: they reveal the subscription). */
-  async media(id: string): Promise<MediaItem[]> {
-    const blob = await this.store.get<EncryptedBlob>('vod', id);
-    return blob ? this.open<MediaItem[]>(blob, `${id}:vod`) : [];
+  media(id: string): Promise<MediaItem[]> {
+    let p = this.vodCache.get(id);
+    if (!p) {
+      p = (async () => {
+        const blob = await this.store.get<EncryptedBlob>('vod', id);
+        if (!blob) return [];
+        const [items, episodes] = await Promise.all([this.open<MediaItem[]>(blob, `${id}:vod`), this.savedEpisodes(id)]);
+        return Object.keys(episodes).length ? items.map((m) => (episodes[m.id] && !m.episodes?.length ? { ...m, episodes: episodes[m.id] } : m)) : items;
+      })();
+      p.catch(() => this.vodCache.delete(id));
+      this.vodCache.set(id, p);
+    }
+    return p;
+  }
+
+  /** Episode lists fetched earlier (series id → episodes), sealed separately from the catalogue. Unreadable = none. */
+  private async savedEpisodes(id: string): Promise<Record<string, Episode[]>> {
+    try {
+      const blob = await this.store.get<EncryptedBlob>('vod', episodesKey(id));
+      return blob ? await this.open<Record<string, Episode[]>>(blob, `${id}:episodes`) : {};
+    } catch (e) {
+      console.warn('[nexus/sources] saved episodes unreadable; they will be fetched again', e);
+      return {};
+    }
+  }
+
+  /** One get_series_info per series (in flight or done), shared by details and episodes. Failures are not cached. */
+  private seriesInfo(sourceId: string, itemId: string): Promise<{ details: MediaDetails; episodes: Episode[] }> {
+    const key = `${sourceId}\n${itemId}`;
+    let p = this.seriesCache.get(key);
+    if (!p) {
+      p = (async () => {
+        const r = await this.require(sourceId);
+        if (!r.secret) throw new SourceError('invalid', 'This source has no saved connection details.', undefined, { code: 'invalid-input', reason: 'no-secret' });
+        const secret = await this.open<SourceSecret>(r.secret, `${sourceId}:secret`);
+        if (secret.type !== 'xtream') return { details: {}, episodes: [] };
+        const info = await new XtreamClient(secret, { fetch: this.f }).seriesInfo(itemId.replace(/^xtseries:/, ''));
+        if (!info || typeof info !== 'object') throw new SourceError('invalid', 'The provider sent an invalid series description.', undefined, { code: 'invalid-playlist', reason: 'unexpected-response' });
+        return { details: xtreamDetails(info.info), episodes: xtreamEpisodes(secret, info) };
+      })();
+      p.catch(() => this.seriesCache.delete(key));
+      this.seriesCache.set(key, p);
+    }
+    return p;
   }
 
   /**
@@ -342,7 +400,7 @@ export class SourceManager {
         if (secret.type !== 'xtream') return {};
         const client = new XtreamClient(secret, { fetch: this.f });
         if (itemId.startsWith('xtvod:')) return xtreamDetails((await client.vodInfo(itemId.slice(6))).info);
-        if (itemId.startsWith('xtseries:')) return xtreamDetails((await client.seriesInfo(itemId.slice(9))).info);
+        if (itemId.startsWith('xtseries:')) return (await this.seriesInfo(sourceId, itemId)).details;
         return {};
       })();
       p.catch(() => this.detailsCache.delete(key));
@@ -351,22 +409,35 @@ export class SourceManager {
     return p;
   }
 
-  /** Loads a series' episodes on demand (one API call) and caches them with the catalogue. */
+  /**
+   * A series' episodes, on demand: from the catalogue when already known, else one get_series_info
+   * (shared with the details, deduplicated while in flight). The catalogue in memory gets them at once
+   * and only the catalogue listeners are told (no reload of channels / guide); the list is saved, sealed,
+   * in its own small record in the background (the 10k-title catalogue is not re-encrypted).
+   */
   async loadEpisodes(sourceId: string, seriesItemId: string): Promise<Episode[]> {
-    const r = await this.require(sourceId);
-    if (!r.secret) throw new SourceError('invalid', 'This source has no saved connection details.', undefined, { code: 'invalid-input', reason: 'no-secret' });
-    const secret = await this.open<SourceSecret>(r.secret, `${sourceId}:secret`);
-    if (secret.type !== 'xtream') return [];
     const items = await this.media(sourceId);
     const item = items.find((m) => m.id === seriesItemId);
     if (!item) return [];
     if (item.episodes?.length) return item.episodes;
-    const info = await new XtreamClient(secret, { fetch: this.f }).seriesInfo(seriesItemId.replace(/^xtseries:/, ''));
-    const episodes = xtreamEpisodes(secret, info);
-    this.detailsCache.set(`${sourceId}\n${seriesItemId}`, Promise.resolve(xtreamDetails(info.info)));
-    await this.store.set('vod', sourceId, await this.seal(items.map((m) => (m.id === seriesItemId ? { ...m, episodes } : m)), `${sourceId}:vod`));
-    this.emit();
+    const { episodes } = await this.seriesInfo(sourceId, seriesItemId);
+    if (!episodes.length) return episodes;
+    const current = await this.media(sourceId).catch(() => items);
+    this.vodCache.set(sourceId, Promise.resolve(current.map((m) => (m.id === seriesItemId ? { ...m, episodes } : m))));
+    this.saveEpisodes(sourceId, seriesItemId, episodes);
+    this.mediaListeners.forEach((l) => l());
     return episodes;
+  }
+
+  private saveEpisodes(sourceId: string, seriesItemId: string, episodes: Episode[]): void {
+    const prev = this.episodeWrites.get(sourceId) ?? Promise.resolve();
+    const next = prev.then(async () => {
+      if (this.removed.has(sourceId)) return;
+      const all = await this.savedEpisodes(sourceId);
+      all[seriesItemId] = episodes;
+      await this.store.set('vod', episodesKey(sourceId), await this.seal(all, `${sourceId}:episodes`));
+    }).catch((e: unknown) => console.warn('[nexus/sources] could not save episodes (they stay in memory)', e));
+    this.episodeWrites.set(sourceId, next);
   }
 
   /** The guide (sealed: it reveals which channels a user's playlist contains), with the source's time correction applied. */
@@ -549,7 +620,13 @@ export class SourceManager {
     phase('saving');
     const latest = await this.require(id);
     const keepVod = vod && vod.length === 0 && (r.vodCount ?? 0) > 0; // an empty catalogue never wipes a good one
-    if (vod && !keepVod) await this.store.set('vod', id, await this.seal(vod.map((m) => ({ ...m, sourceId: id })), `${id}:vod`));
+    if (vod && !keepVod) {
+      await this.store.set('vod', id, await this.seal(vod.map((m) => ({ ...m, sourceId: id })), `${id}:vod`));
+      // A new catalogue: episode lists are fetched again (seasons may have been added).
+      await this.store.delete('vod', episodesKey(id));
+      this.vodCache.delete(id);
+      this.forgetSeries(id);
+    }
     if (newGuide) {
       await this.store.set('epg', id, await this.seal(newGuide.programmes, `${id}:epg`));
       await this.store.set('epg', guideKey(id), await this.seal(newGuide.guideChannels, `${id}:guideChannels`));
