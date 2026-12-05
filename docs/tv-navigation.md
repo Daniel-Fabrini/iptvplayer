@@ -197,6 +197,41 @@ baseline = f315fa3 built from a worktree with `DIST=`.
 Not measured: React render counts. Numbers are from desktop Chromium; a TV WebView is slower in absolute
 terms.
 
+### Performance (round 4): D-pad scrolling on a throttled CPU
+
+Reproducible: `npm run build && node scripts/perf/tv-nav-perf.cjs` (mock provider: 20 000 channels,
+21 000 movies, 3 000 series, generated artwork on every item — 600×900 posters, 400×400 logos —
+`--images 1`; Chromium 960×540, `pointer: none`, **CPU throttled 6×** to approximate a TV box). For each
+screen the first item is focused and an arrow is held (one key every 120 ms). `stepMs` = key press → focus
+moved and two frames painted; long tasks = main-thread tasks > 50 ms during the run; dropped frames =
+frames missed against 60 Hz. `PROFILE=<scenario>` adds a CPU profile (build with `--minify false`).
+
+Causes found (CPU profiles):
+1. **Live TV list**: `formatTime` built a new `Intl.DateTimeFormat` for every row on every scroll step
+   (2–3 per row, ~1.7 s of self time in a 60-step run). Formatters (time/date/number/plural/display names)
+   are now cached per locale.
+2. **Cinema / Series grids**: `loading="lazy"` lets Chromium start every image within ~1250–2500 px, so each
+   revealed page fetched and decoded dozens of full-size posters at once (288 image requests in 11 steps).
+   Artwork now gets its `src` only within 240 px of the viewport, at most 6 load at once (newest first;
+   cards scrolled away are dropped), and TMDB-style URLs ask for card-sized images (`w342`/`w185`).
+3. Grid **stuck on "Mostrar mais"**: the reveal observer cannot see past the scrolling container, so holding
+   Down stopped on the button after 11 rows; focusing one of the last cards now reveals the next page.
+4. **Blur on TV GPUs**: the sticky toolbar blurred the grid scrolling under it (`backdrop-filter`) and each
+   logo card drew a blurred copy of the logo (`.nx-art__logo-bg`): both off on wide screens; the focus glow
+   no longer animates (only the transform does); off-screen grid items use `content-visibility: auto`.
+5. A full scan of 21k titles for demo items on every grid render is memoised.
+
+| Scenario (6× CPU) | Before: median / p95 step | Before: long tasks | Before: dropped frames | After: median / p95 step | After: long tasks | After: dropped frames |
+| --- | --- | --- | --- | --- | --- | --- |
+| Live list, 60 × Down | 59 / 94 ms | 6 (335 ms) | 155 | 34–38 / 42–66 ms | 0 | 15–43 |
+| Cinema grid, 30 × Down | 29 / 113 ms, **stuck after 11 moves** | 12 (970 ms) | 164 (288 images) | 40–45 / 129–137 ms, 30 moves | 3–7 (346–677 ms) | 97–138 (130 images) |
+| Series grid, 20 × Down | 26 / 97 ms | 1 (79 ms) | 31 | 34–36 / 152–180 ms | 1–2 (152–166 ms) | 43–58 |
+| Home rail, 20 × Right | 26 / 38 ms | 0 | 2 | 25–28 / 34–38 ms | 0 | 2–3 |
+
+The remaining Cinema/Series long tasks are the page reveals (48 new cards) as Down approaches the end of
+what is rendered. Numbers are from desktop Chromium with CPU throttling; GPU cost (blur, image decode on a
+TV SoC) is not emulated, so the TV box must still be checked by hand.
+
 ### Validating round 3 on a real TV
 
 1. Cold start with a large list (kill the app, reopen) several times: Home must open, never the
