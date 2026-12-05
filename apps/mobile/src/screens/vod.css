@@ -151,3 +151,15 @@
 
 
 .vod-sort select.is-active { border-color: var(--nx-color-semantic-accent); color: var(--nx-color-semantic-accent); }
+
+/* Phone fit: grid children default to min-width:auto, so a long season rail (many "Temporada N" tabs),
+   long names or cast lists widened the whole sheet past the screen. Keep every column shrinkable,
+   let the rails scroll inside, and never let the panel scroll sideways. */
+.vod-detail { grid-template-columns: minmax(0, 1fr); }
+.vod-detail > *, .vod-detail__head > *, .episodes { min-width: 0; }
+.vod-detail__title, .vod-detail__synopsis, .vod-detail .detail__credits { overflow-wrap: anywhere; }
+.nx-sheet__panel { overflow-x: hidden; }
+@media (max-width: 599px) {
+  .vod-detail__head { grid-template-columns: 34% minmax(0, 1fr); }
+  .vod-detail__backdrop { inset: -16px 0 auto; }
+}
