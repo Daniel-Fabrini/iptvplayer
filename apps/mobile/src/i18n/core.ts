@@ -76,19 +76,36 @@ export function interpolate(text: string, vars?: Vars): string {
   return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
+/**
+ * Intl formatters are expensive to construct (≈0.1–1 ms each, far more on a TV box) and were built on
+ * every call: the Live TV list formats 2–3 times per row on every scroll step. One instance per locale+options.
+ */
+const intlCache = new Map<string, unknown>();
+function intl<T>(key: string, make: () => T): T {
+  let v = intlCache.get(key) as T | undefined;
+  if (v === undefined) { v = make(); intlCache.set(key, v); }
+  return v;
+}
+const dateFormat = (locale: Locale, opts: Intl.DateTimeFormatOptions) =>
+  intl(`dt|${locale}|${JSON.stringify(opts)}`, () => new Intl.DateTimeFormat(locale, opts));
+const TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+const DATE: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
+const DATE_TIME: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric' };
+
 export function pick(msg: Msg, locale: Locale, vars?: Vars): string {
   if (typeof msg === 'string') return interpolate(msg, vars);
   const n = Number(vars?.count ?? 0);
   if (n === 0 && msg.zero !== undefined) return interpolate(msg.zero, vars);
-  const form = new Intl.PluralRules(locale).select(n) === 'one' ? msg.one : msg.other;
+  const form = intl(`pr|${locale}`, () => new Intl.PluralRules(locale)).select(n) === 'one' ? msg.one : msg.other;
   return interpolate(form, { ...vars, count: formatNumber(n, locale) });
 }
 
-export const formatNumber = (n: number, locale: Locale = current) => new Intl.NumberFormat(locale).format(n);
-export const formatTime = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(ms);
-export const formatDate = (ms: number, locale: Locale = current, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat(locale, opts).format(ms);
-export const formatDateTime = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms);
-export const formatWeekday = (ms: number, locale: Locale = current) => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric' }).format(ms);
+export const formatNumber = (n: number, locale: Locale = current) => intl(`nf|${locale}`, () => new Intl.NumberFormat(locale)).format(n);
+export const formatTime = (ms: number, locale: Locale = current) => dateFormat(locale, TIME).format(ms);
+export const formatDate = (ms: number, locale: Locale = current, opts: Intl.DateTimeFormatOptions = DATE) => dateFormat(locale, opts).format(ms);
+export const formatDateTime = (ms: number, locale: Locale = current) => dateFormat(locale, DATE_TIME).format(ms);
+export const formatWeekday = (ms: number, locale: Locale = current) => dateFormat(locale, WEEKDAY).format(ms);
 
 export function useLocale(): Locale {
   return useSyncExternalStore(localeStore.subscribe, localeStore.get, localeStore.get);
@@ -96,12 +113,12 @@ export function useLocale(): Locale {
 
 /** Country name in the UI language (Intl.DisplayNames), falling back to the code. */
 export function regionName(code: string, locale: Locale = current, fallback?: string): string {
-  try { return new Intl.DisplayNames([locale], { type: 'region' }).of(code.toUpperCase()) ?? fallback ?? code; } catch { return fallback ?? code; }
+  try { return intl(`dnr|${locale}`, () => new Intl.DisplayNames([locale], { type: 'region' })).of(code.toUpperCase()) ?? fallback ?? code; } catch { return fallback ?? code; }
 }
 /** Language name in the UI language, capitalised (pt-PT/pt-BR name languages in lower case). */
 export function languageDisplayName(code: string, locale: Locale = current, fallback?: string): string {
   try {
-    const n = new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? fallback ?? code;
+    const n = intl(`dnl|${locale}`, () => new Intl.DisplayNames([locale], { type: 'language' })).of(code) ?? fallback ?? code;
     return n.charAt(0).toLocaleUpperCase(locale) + n.slice(1);
   } catch { return fallback ?? code; }
 }

@@ -125,9 +125,14 @@ export const CATEGORY_LABELS: Record<CanonicalCategory, string> = {
 };
 
 /** Localised country name for display ("PT" → "Portugal"). */
+/** One Intl.DisplayNames per locale (constructing one per call is slow on TV boxes). */
+const displayNames = new Map<string, Intl.DisplayNames>();
+
 export function countryName(code: string, locale?: string): string {
   try {
-    return new Intl.DisplayNames(locale ? [locale] : undefined, { type: 'region' }).of(code) ?? code;
+    let names = displayNames.get(locale ?? '');
+    if (!names) { names = new Intl.DisplayNames(locale ? [locale] : undefined, { type: 'region' }); displayNames.set(locale ?? '', names); }
+    return names.of(code) ?? code;
   } catch {
     return code;
   }
