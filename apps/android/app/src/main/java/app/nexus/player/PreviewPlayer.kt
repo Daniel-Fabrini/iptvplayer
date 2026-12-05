@@ -131,6 +131,9 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         if (!PreviewLogic.shouldShow(r, state, paused) || r == null) { view.visibility = View.GONE; return }
         val lp = view.layoutParams as FrameLayout.LayoutParams
         if (lp.width != r.width || lp.height != r.height) { lp.width = r.width; lp.height = r.height; view.layoutParams = lp }
+        // The collapsed phone bar is too small for text: the page shows the name beside it.
+        view.findViewById<View>(R.id.preview_overlay).visibility =
+            if (PreviewLogic.showOverlay(r.height, activity.resources.displayMetrics.density)) View.VISIBLE else View.GONE
         view.translationX = r.left.toFloat()
         view.translationY = r.top.toFloat()
         view.visibility = View.VISIBLE

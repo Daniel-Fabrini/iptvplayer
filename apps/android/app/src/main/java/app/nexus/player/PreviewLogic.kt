@@ -82,6 +82,9 @@ object PreviewLogic {
     fun shouldShow(rect: PixelRect?, state: PreviewState, paused: Boolean): Boolean =
         rect != null && state == PreviewState.PLAYING && !paused
 
+    /** Channel / programme overlay only when the preview is at least 96 dp tall. */
+    fun showOverlay(heightPx: Int, density: Float): Boolean = heightPx >= 96 * density
+
     /** Preview state machine. A rebuffer once playing keeps PLAYING (no flicker back to the placeholder). */
     fun next(state: PreviewState, event: PreviewEvent): PreviewState = when (event) {
         PreviewEvent.START -> PreviewState.LOADING

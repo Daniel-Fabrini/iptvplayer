@@ -46,6 +46,11 @@ class PreviewLogicTest {
         assertFalse(PreviewLogic.shouldShow(null, PreviewState.PLAYING, false))
     }
 
+    @Test fun overlayOnlyWhenTallEnough() {
+        assertTrue(PreviewLogic.showOverlay(480, 2.25f))
+        assertFalse("collapsed bar", PreviewLogic.showOverlay(130, 2.25f))
+    }
+
     @Test fun stateTransitions() {
         var s = PreviewState.IDLE
         s = PreviewLogic.next(s, PreviewEvent.START); assertEquals(PreviewState.LOADING, s)
