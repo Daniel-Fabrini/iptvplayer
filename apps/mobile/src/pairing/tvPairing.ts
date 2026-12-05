@@ -46,7 +46,10 @@ export interface PairingBridge {
   pairingResult?(sessionId: string, ok: boolean, resultKey: string): boolean;
 }
 
-export const pairingSupported = (bridge: (NexusAndroidBridge & PairingBridge) | undefined): boolean => typeof bridge?.pairingStart === 'function';
+/** A touch screen (phone/tablet): typing the list there is direct, so "set up from your phone" is TV-only. TVs report no touch points. */
+const touchDevice = (): boolean => typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
+export const pairingSupported = (bridge: (NexusAndroidBridge & PairingBridge) | undefined): boolean =>
+  typeof bridge?.pairingStart === 'function' && !touchDevice();
 
 /** Parses pairingStart()'s JSON. The URL must carry the secret only in its fragment. */
 export function parseStart(json: string): PairingInfo | StartError {
