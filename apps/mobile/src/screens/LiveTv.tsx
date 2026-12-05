@@ -306,16 +306,16 @@ export function LiveTv() {
       <Sheet open={!!actionsFor} title={actionsFor?.name ?? ''} closeLabel={t('common.close')} onClose={() => setActionsFor(null)}>
         {actionsFor && (
           <div className="live-actions">
-            {actionsFor.epgId && <Button variant="secondary" icon="grid" data-autofocus="" onClick={() => { const c = actionsFor; setActionsFor(null); setGuideChannel(c); }}>{t('live.guideFor', { name: actionsFor.name })}</Button>}
+            {actionsFor.epgId && <Button variant="secondary" icon="grid" data-autofocus="" onClick={() => { const c = actionsFor; setActionsFor(null); setGuideChannel(c); }}>{t('live.guide')}</Button>}
             {variantsOf.has(actionsFor.key) && (
               <Button variant="secondary" icon="quality" onClick={() => { const c = actionsFor; setActionsFor(null); setVariantsFor(c); }}>
-                {`${t('variants.title', { name: actionsFor.name })} · ${t('variants.count', { count: variantsOf.get(actionsFor.key)!.variants.length })}`}
+                {t('variants.count', { count: variantsOf.get(actionsFor.key)!.variants.length })}
               </Button>
             )}
             <Button variant="secondary" icon="plus" onClick={() => { const c = actionsFor; setActionsFor(null); setGroupsFor(c); }}>{t('live.addToGroup')}</Button>
             <Button variant="secondary" icon={par.locked.has(actionsFor.key) ? 'lockOpen' : 'lock'}
               onClick={() => { const c = actionsFor; setActionsFor(null); setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}>
-              {par.locked.has(actionsFor.key) ? t('ui.unlock', { name: actionsFor.name }) : t('ui.lock', { name: actionsFor.name })}
+              {par.locked.has(actionsFor.key) ? t('live.unlockChannel') : t('live.protectChannel')}
             </Button>
           </div>
         )}

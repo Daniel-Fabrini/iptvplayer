@@ -83,7 +83,7 @@ describe('Movies (Cinema)', () => {
     // Year: pick one of the years present (newest first, with counts).
     await user.click(screen.getByRole('button', { name: 'Year: All years' }));
     const years = screen.getByRole('listbox', { name: 'Year' });
-    expect(within(years).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years3', '20201', '20101', '20011']);
+    expect(within(years).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years', '20201', '20101', '20011']);
     await user.click(within(years).getByRole('option', { name: /^2010/ }));
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
     await user.click(screen.getByRole('button', { name: 'Year: 2010' }));
@@ -116,7 +116,7 @@ describe('Movies (Cinema)', () => {
   it('filters by a rating bucket picked from the list', async () => {
     const user = userEvent.setup();
     renderApp('/cinema', repoOf([
-      movie('a', 'A', { rating: '★ 9.1' }), movie('b', 'B', { rating: '★ 7.2' }), movie('c', 'C'),
+      movie('a', 'A', { rating: '★ 9.1', year: 2020 }), movie('b', 'B', { rating: '★ 7.2', year: 2010 }), movie('c', 'C'),
     ]).repo);
     await screen.findByRole('list', { name: 'Movies' });
     await user.click(screen.getByRole('button', { name: 'Rating: Any rating' }));
@@ -128,6 +128,11 @@ describe('Movies (Cinema)', () => {
     await user.click(screen.getByRole('button', { name: 'Rating: ★ 7 or more' }));
     await user.click(within(screen.getByRole('listbox', { name: 'Rating' })).getByRole('option', { name: /^No rating/ }));
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
+    // Each picker counts titles within the other one's choice.
+    await user.click(screen.getByRole('button', { name: 'Rating: No rating' }));
+    await user.click(within(screen.getByRole('listbox', { name: 'Rating' })).getByRole('option', { name: /^★ 9 or more/ }));
+    await user.click(screen.getByRole('button', { name: 'Year: All years' }));
+    expect(within(screen.getByRole('listbox', { name: 'Year' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years', '20201']);
   });
 
   it('returns focus to the card after the detail closes and restores filters, revealed cards and scroll after leaving', async () => {

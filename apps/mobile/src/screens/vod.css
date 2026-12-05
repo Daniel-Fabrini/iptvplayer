@@ -166,3 +166,9 @@
   /* Series: a smaller poster so seasons and episodes start higher on a 1080p TV. */
   .nx-sheet--wide .vod-detail--series .vod-detail__head { grid-template-columns: clamp(150px, 16vw, 210px) minmax(0, 1fr); }
 }
+
+/* Phones: search + sort on the first line, the year and rating filters share the second (nothing truncated to "S…"). */
+@media (max-width: 599px) {
+  .vod-toolbar { flex-wrap: wrap; }
+  .vod-toolbar .vod-filter { flex: 1 1 calc(50% - var(--nx-space-sm)); max-width: none; }
+}

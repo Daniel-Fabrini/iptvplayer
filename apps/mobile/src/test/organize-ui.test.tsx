@@ -64,8 +64,9 @@ describe('Live TV rows on a phone', () => {
       await user.click(screen.getByRole('button', { name: 'More options for RTP 1 FHD' }));
       const sheet = await screen.findByRole('dialog', { name: 'RTP 1 FHD' });
       expect(within(sheet).getByRole('button', { name: 'Add to a group' })).toBeInTheDocument();
-      expect(within(sheet).getByRole('button', { name: 'Lock RTP 1 FHD' })).toBeInTheDocument();
-      await user.click(within(sheet).getByRole('button', { name: /Versions of RTP 1 FHD · 2 versions/ }));
+      expect(within(sheet).getByRole('button', { name: 'Protect channel' })).toBeInTheDocument();
+      expect(within(sheet).queryByRole('button', { name: 'Guide' })).toBeNull(); // no guide id in this playlist: no dead button
+      await user.click(within(sheet).getByRole('button', { name: '2 versions' }));
       expect(await screen.findByRole('dialog', { name: 'Versions of RTP 1 FHD' })).toBeInTheDocument();
     } finally {
       window.matchMedia = original;
