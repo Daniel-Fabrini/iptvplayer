@@ -93,4 +93,6 @@
     <string name="player_err_catchup_timeout">El archivo del proveedor no respondió a tiempo.</string>
     <string name="player_err_catchup_server">El servidor de archivo del proveedor falló. Inténtalo más tarde.</string>
     <string name="player_pip_guide">Guía (seguir viendo en una ventana pequeña)</string>
+    <string name="gesture_volume">Volumen</string>
+    <string name="gesture_brightness">Brillo</string>
 </resources>

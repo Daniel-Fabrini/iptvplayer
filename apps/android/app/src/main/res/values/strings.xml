@@ -97,4 +97,6 @@
     <string name="player_err_catchup_timeout">The provider\'s archive didn\'t respond in time.</string>
     <string name="player_err_catchup_server">The provider\'s archive server failed. Try again later.</string>
     <string name="player_pip_guide">Guide (keep watching in a small window)</string>
+    <string name="gesture_volume">Volume</string>
+    <string name="gesture_brightness">Brightness</string>
 </resources>

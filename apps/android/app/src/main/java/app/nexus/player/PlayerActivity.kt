@@ -3,7 +3,6 @@ package app.nexus.player
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import java.lang.ref.WeakReference
 import android.content.res.Configuration
 import android.graphics.Rect
@@ -18,6 +17,16 @@ import android.os.SystemClock
 import android.util.Rational
 import android.view.Display
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.app.UiModeManager
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.provider.Settings
+import android.content.res.ColorStateList
 import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
@@ -136,6 +145,15 @@ class PlayerActivity : AppCompatActivity() {
     private var upNextIndex = -1
     private var upNextSeconds = 0
     private var inPip = false
+    /** Orientation requested before the player forced landscape (restored on exit). */
+    private var previousOrientation: Int? = null
+    private var touchPlayer = false
+    private var swipe: SwipeGesture? = null
+    private var gestureInsets = IntArray(4)
+    private var swipeIndicator: LinearLayout? = null
+    private var swipeIcon: ImageView? = null
+    private var swipeBar: ProgressBar? = null
+    private val hideSwipeIndicator = Runnable { swipeIndicator?.animate()?.alpha(0f)?.setDuration(250)?.withEndAction { swipeIndicator?.visibility = View.GONE }?.start() }
     /** Overlays the viewer should see once picture-in-picture ends. */
     private val pipHidden = mutableSetOf<View>()
     /** Episodes: the series' remembered tracks (updated when the viewer picks another one). */
@@ -207,6 +225,7 @@ class PlayerActivity : AppCompatActivity() {
             savedPositionMs = request.startAtSec?.let { (it * 1000).toLong() } ?: C.TIME_UNSET
         }
         setContentView(R.layout.activity_player)
+        applyPhoneOrientation()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enterImmersive()
         bindViews()
@@ -226,6 +245,7 @@ class PlayerActivity : AppCompatActivity() {
         // Keep the controls and overlays clear of a camera cutout / rounded corners (the video may use them).
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
             val c = insets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemGestures())
+            gestureInsets = intArrayOf(c.left, c.top, c.right, c.bottom)
             val base = (12 * resources.displayMetrics.density).toInt()
             view.findViewById<View>(R.id.nx_top)?.updatePadding(left = base + c.left, top = base + c.top, right = base + c.right)
             view.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.updatePadding(left = base + c.left, right = base + c.right, bottom = base + c.bottom)
@@ -1365,6 +1385,132 @@ class PlayerActivity : AppCompatActivity() {
         player?.release()
         player = null
         if (::view.isInitialized) view.player = null
+    }
+
+    private fun isTvDevice(): Boolean =
+        (getSystemService(UI_MODE_SERVICE) as? UiModeManager)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+    /** Phones/tablets play in landscape (either way, by the sensor); TV is untouched. */
+    private fun applyPhoneOrientation() {
+        touchPlayer = shouldForceLandscape(isTvDevice(), packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN))
+        if (!touchPlayer) return
+        previousOrientation = requestedOrientation
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    override fun finish() {
+        previousOrientation?.let { requestedOrientation = it }
+        previousOrientation = null
+        super.finish()
+    }
+
+    /** Vertical swipes: left half = brightness of this window, right half = media volume (touch only). */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!touchPlayer || inPip || player == null || overlayOpen()) { swipe?.up(); return super.dispatchTouchEvent(ev) }
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val d = resources.displayMetrics.density
+                val root = window.decorView
+                val edge = (24 * d).toInt()
+                swipe = SwipeGesture(
+                    width = root.width, height = root.height, slopPx = 16 * d,
+                    edgeLeft = maxOf(edge, gestureInsets[0]), edgeTop = gestureInsets[1], edgeRight = maxOf(edge, gestureInsets[2]), edgeBottom = gestureInsets[3],
+                    // The title bar at the top and the seek bar / buttons at the bottom keep their own touches.
+                    excludeTopPx = (72 * d).toInt(), excludeBottomPx = (110 * d).toInt(),
+                ).also { it.down(ev.x, ev.y) }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val g = swipe ?: return super.dispatchTouchEvent(ev)
+                val wasEngaged = g.engaged
+                val level = g.move(ev.x, ev.y) { currentLevel(it) }
+                if (level != null) {
+                    if (!wasEngaged) {
+                        // The PlayerView saw the start of this touch: cancel it so no tap toggles the controls.
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                    }
+                    applyLevel(g.target, level)
+                    return true
+                }
+                if (g.engaged) return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val consumed = swipe?.up() == true
+                swipe = null
+                if (consumed) return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> if (swipe?.engaged == true) return true else swipe?.up()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun overlayOpen(): Boolean =
+        (::guideScrim.isInitialized && guideScrim.visibility == View.VISIBLE) ||
+            (::channelScrim.isInitialized && channelScrim.visibility == View.VISIBLE) ||
+            (::messagePanel.isInitialized && messagePanel.visibility == View.VISIBLE)
+
+    private fun audio() = getSystemService(AUDIO_SERVICE) as? AudioManager
+
+    private fun currentLevel(target: SwipeTarget): Float = when (target) {
+        SwipeTarget.VOLUME -> audio()?.let { volumeLevel(it.getStreamVolume(AudioManager.STREAM_MUSIC), it.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) } ?: 0f
+        SwipeTarget.BRIGHTNESS -> {
+            // Reading the system level needs no permission; only this window's brightness is ever changed.
+            val system = runCatching { Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f)
+            brightnessLevel(window.attributes.screenBrightness, system)
+        }
+        SwipeTarget.NONE -> 0f
+    }
+
+    private fun applyLevel(target: SwipeTarget, level: Float) {
+        when (target) {
+            SwipeTarget.VOLUME -> audio()?.let { a ->
+                val max = a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                val index = volumeIndex(level, max)
+                if (index != a.getStreamVolume(AudioManager.STREAM_MUSIC)) a.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
+                showSwipeIndicator(target, volumeLevel(index, max))
+            }
+            SwipeTarget.BRIGHTNESS -> {
+                window.attributes = window.attributes.apply { screenBrightness = brightnessFor(level) }
+                showSwipeIndicator(target, level)
+            }
+            SwipeTarget.NONE -> Unit
+        }
+    }
+
+    /** Discreet Carbon card with a Champagne icon and level bar, centred-left/right; fades out after the swipe. */
+    private fun showSwipeIndicator(target: SwipeTarget, level: Float) {
+        val box = swipeIndicator ?: run {
+            val d = resources.displayMetrics.density
+            val icon = ImageView(this)
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progressTintList = ColorStateList.valueOf(getColor(R.color.champagne))
+                progressBackgroundTintList = ColorStateList.valueOf(getColor(R.color.ivory))
+            }
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_nx_card)
+                val p = (14 * d).toInt()
+                setPadding(p, (10 * d).toInt(), p, (10 * d).toInt())
+                addView(icon, LinearLayout.LayoutParams((22 * d).toInt(), (22 * d).toInt()))
+                addView(bar, LinearLayout.LayoutParams((120 * d).toInt(), (4 * d).toInt()).apply { marginStart = (12 * d).toInt() })
+                visibility = View.GONE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                this@PlayerActivity.findViewById<ViewGroup>(android.R.id.content).addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (72 * d).toInt() })
+                swipeIcon = icon; swipeBar = bar; swipeIndicator = this
+            }
+        }
+        swipeIcon?.setImageResource(if (target == SwipeTarget.VOLUME) R.drawable.ic_nx_volume else R.drawable.ic_nx_brightness)
+        swipeIcon?.contentDescription = getString(if (target == SwipeTarget.VOLUME) R.string.gesture_volume else R.string.gesture_brightness)
+        swipeBar?.progress = (level * 100).toInt()
+        main.removeCallbacks(hideSwipeIndicator)
+        box.animate().cancel()
+        if (box.visibility != View.VISIBLE) { box.alpha = 0f; box.visibility = View.VISIBLE }
+        box.animate().alpha(1f).setDuration(120).start()
+        main.postDelayed(hideSwipeIndicator, 900)
     }
 
     override fun onDestroy() {
