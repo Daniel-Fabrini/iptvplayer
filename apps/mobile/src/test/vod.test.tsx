@@ -68,14 +68,22 @@ describe('Movies (Cinema)', () => {
     ]).repo);
     const grid = await screen.findByRole('list', { name: 'Movies' });
     expect(ids(grid)).toEqual(['a', 'b', 'c']);
-    // No star ratings in this catalogue → no "Rating" option.
+    // No star ratings in this catalogue → no rating filter; sorting is recently added or A–Z only.
     const sort = screen.getByRole('combobox', { name: 'Sort' });
-    expect(within(sort).queryByRole('option', { name: 'Rating' })).toBeNull();
+    expect(within(sort).getAllByRole('option').map((o) => o.textContent)).toEqual(['Recently added', 'A–Z']);
+    expect(screen.queryByRole('button', { name: /^Rating:/ })).toBeNull();
     await user.selectOptions(sort, 'az');
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
-    await user.selectOptions(sort, 'year');
+    expect(JSON.parse(localStorage.getItem('nexus.vod.sort.v1')!)).toEqual({ movie: 'az' });
+    // Year: pick one of the years present (newest first, with counts).
+    await user.click(screen.getByRole('button', { name: 'Year: All years' }));
+    const years = screen.getByRole('listbox', { name: 'Year' });
+    expect(within(years).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years3', '20201', '20101', '20011']);
+    await user.click(within(years).getByRole('option', { name: /^2010/ }));
+    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
+    await user.click(screen.getByRole('button', { name: 'Year: 2010' }));
+    await user.click(within(screen.getByRole('listbox', { name: 'Year' })).getByRole('option', { name: /^All years/ }));
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
-    expect(JSON.parse(localStorage.getItem('nexus.vod.sort.v1')!)).toEqual({ movie: 'year' });
 
     const genres = screen.getByRole('group', { name: 'Genres' });
     await user.click(within(genres).getByRole('button', { name: 'Drama' }));
@@ -98,6 +106,23 @@ describe('Movies (Cinema)', () => {
     expect(await screen.findByText('No titles found')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(within(await screen.findByRole('list', { name: 'Movies' })).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('filters by a rating bucket picked from the list', async () => {
+    const user = userEvent.setup();
+    renderApp('/cinema', repoOf([
+      movie('a', 'A', { rating: '★ 9.1' }), movie('b', 'B', { rating: '★ 7.2' }), movie('c', 'C'),
+    ]).repo);
+    await screen.findByRole('list', { name: 'Movies' });
+    await user.click(screen.getByRole('button', { name: 'Rating: Any rating' }));
+    const list = screen.getByRole('listbox', { name: 'Rating' });
+    expect(within(list).getAllByRole('option').map((o) => o.firstChild?.textContent)).toEqual(
+      ['Any rating', '★ 9 or more', '★ 8 or more', '★ 7 or more', '★ 6 or more', '★ 5 or more', 'No rating']);
+    await user.click(within(list).getByRole('option', { name: /^★ 7 or more/ }));
+    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['a', 'b']);
+    await user.click(screen.getByRole('button', { name: 'Rating: ★ 7 or more' }));
+    await user.click(within(screen.getByRole('listbox', { name: 'Rating' })).getByRole('option', { name: /^No rating/ }));
+    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
   });
 
   it('returns focus to the card after the detail closes and restores filters, revealed cards and scroll after leaving', async () => {

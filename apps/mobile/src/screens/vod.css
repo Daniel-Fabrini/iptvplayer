@@ -12,6 +12,25 @@
 }
 .vod-sort select:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
 
+/* Year / rating filters: compact pills beside the sort; Champagne when a filter is applied. */
+.vod-filter {
+  flex: 0 1 auto; min-width: 0; max-width: 34%; height: 46px; padding: 0 var(--nx-space-sm); border-radius: var(--nx-radius-md);
+  border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface);
+  color: var(--nx-color-semantic-text-primary); font: inherit; font-size: 14px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vod-filter.is-active { border-color: var(--nx-color-semantic-accent); color: var(--nx-color-semantic-accent); }
+.vod-filter:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
+.vod-picker { display: flex; flex-direction: column; gap: 2px; padding: var(--nx-space-sm) 0; max-height: 60vh; overflow-y: auto; }
+.vod-picker__option {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-md); min-height: 48px;
+  padding: 0 var(--nx-space-md); border: 1px solid transparent; border-radius: var(--nx-radius-md); background: transparent;
+  color: var(--nx-color-semantic-text-primary); font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+}
+.vod-picker__option.is-selected { color: var(--nx-color-semantic-accent); background: var(--nx-color-semantic-surface); }
+.vod-picker__option:focus-visible { outline: none; border-color: var(--nx-color-semantic-accent); background: var(--nx-color-semantic-surface); }
+.vod-picker__count { font-size: 13px; color: var(--nx-color-semantic-text-secondary); font-variant-numeric: tabular-nums; }
+
 .vod-count { padding: var(--nx-space-md) var(--nx-space-lg) 0; margin: 0; font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
 .vod .poster-grid[role="list"] { padding-top: var(--nx-space-md); }
 .vod-more { display: flex; justify-content: center; padding: 0 var(--nx-space-lg) var(--nx-space-lg); }

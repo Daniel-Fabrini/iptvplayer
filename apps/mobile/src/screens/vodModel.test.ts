@@ -1,6 +1,6 @@
 import type { Episode, MediaItem } from '@nexus/core';
 import { t } from '../i18n';
-import { ALL, FAVOURITES, cardMeta, filterMedia, genresOf, isAdultMedia, mediaMeta, nextUp, ratingScore, runtime, sortMedia } from './vodModel';
+import { ALL, FAVOURITES, cardMeta, filterMedia, genresOf, isAdultMedia, mediaMeta, nextUp, ratingOptions, ratingScore, runtime, sortMedia, yearOptions } from './vodModel';
 
 const movie = (id: string, title: string, extra: Partial<MediaItem> = {}): MediaItem => ({ id, kind: 'movie', title, year: 0, genres: [], synopsis: '', ...extra });
 const ep = (id: string, season: number, episode: number): Episode => ({ id, season, episode, title: `E${episode}`, durationSec: 0, url: 'http://x' });
@@ -34,11 +34,23 @@ describe('vod sorting and filtering', () => {
     movie('3', 'beta', { year: 2024, genres: ['Drama'], rating: '★ 8.1' }),
   ];
 
-  it('sorts by provider order, A–Z (accent/case-insensitive), year (unknown last) and rating', () => {
+  it('sorts by provider order and A–Z (accent/case-insensitive)', () => {
     expect(sortMedia(items, 'added', 'en').map((m) => m.id)).toEqual(['1', '2', '3']);
     expect(sortMedia(items, 'az', 'en').map((m) => m.id)).toEqual(['2', '3', '1']);
-    expect(sortMedia(items, 'year', 'en').map((m) => m.id)).toEqual(['3', '1', '2']);
-    expect(sortMedia(items, 'rating', 'en').map((m) => m.id)).toEqual(['3', '1', '2']);
+  });
+
+  it('lists the years present (newest first) and rating buckets with counts, and filters by them', () => {
+    const more = [...items, movie('4', 'Four', { year: 2024, rating: '★ 9.2' }), movie('5', 'Five', { year: 2001, rating: '12' })];
+    expect(yearOptions(more)).toEqual([{ year: 2024, count: 2 }, { year: 2001, count: 2 }]);
+    expect(ratingOptions(more)).toEqual([
+      { value: '9', count: 1 }, { value: '8', count: 2 }, { value: '7', count: 2 }, { value: '6', count: 3 }, { value: '5', count: 3 }, { value: 'none', count: 2 },
+    ]);
+    const f = (o: object) => filterMedia(more, { genre: ALL, query: '', favourites: [], ...o }).map((m) => m.id);
+    expect(f({ year: 2024 })).toEqual(['3', '4']);
+    expect(f({ rating: '8' })).toEqual(['3', '4']);
+    expect(f({ rating: 'none' })).toEqual(['2', '5']);
+    expect(f({ year: 2001, rating: '6' })).toEqual(['1']);
+    expect(f({})).toHaveLength(5);
   });
 
   it('filters by genre, favourites and accent-insensitive search', () => {

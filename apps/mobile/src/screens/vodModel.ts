@@ -8,7 +8,10 @@ import type { LibraryState, ProgressEntry } from '../state/library';
  */
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
-export type SortKey = 'added' | 'az' | 'year' | 'rating';
+export type SortKey = 'added' | 'az';
+/** Minimum star score ('9' = ★ 9 or more), titles without a score ('none'), or no rating filter (''). */
+export type RatingFilter = '' | '9' | '8' | '7' | '6' | '5' | 'none';
+export const RATING_THRESHOLDS = ['9', '8', '7', '6', '5'] as const;
 export const FAVOURITES = '\u0000favourites';
 export const ALL = '';
 
@@ -50,10 +53,28 @@ export function ratingScore(m: MediaItem): number | undefined {
 export function sortMedia(items: readonly MediaItem[], key: SortKey, locale: string): MediaItem[] {
   if (key === 'added') return [...items]; // provider order
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
-  const az = (a: MediaItem, b: MediaItem) => collator.compare(a.title, b.title);
-  if (key === 'az') return [...items].sort(az);
-  if (key === 'year') return [...items].sort((a, b) => (b.year || -1) - (a.year || -1) || az(a, b));
-  return [...items].sort((a, b) => (ratingScore(b) ?? -1) - (ratingScore(a) ?? -1) || az(a, b));
+  return [...items].sort((a, b) => collator.compare(a.title, b.title));
+}
+
+/** Years actually present in the catalogue with how many titles carry each, newest first. */
+export function yearOptions(items: readonly MediaItem[]): { year: number; count: number }[] {
+  const count = new Map<number, number>();
+  for (const m of items) if (m.year > 0) count.set(m.year, (count.get(m.year) ?? 0) + 1);
+  return [...count.entries()].sort((a, b) => b[0] - a[0]).map(([year, n]) => ({ year, count: n }));
+}
+
+/** Rating buckets (★ ≥ 9 … ≥ 5, no score) with their counts; empty buckets are left out. */
+export function ratingOptions(items: readonly MediaItem[]): { value: Exclude<RatingFilter, ''>; count: number }[] {
+  const scores = items.map(ratingScore);
+  const out: { value: Exclude<RatingFilter, ''>; count: number }[] = RATING_THRESHOLDS.map((t) => ({ value: t, count: scores.filter((s) => s !== undefined && s >= Number(t)).length }));
+  out.push({ value: 'none', count: scores.filter((s) => s === undefined).length });
+  return out.filter((o) => o.count > 0);
+}
+
+export function matchesRating(m: MediaItem, rating: RatingFilter): boolean {
+  if (!rating) return true;
+  const s = ratingScore(m);
+  return rating === 'none' ? s === undefined : s !== undefined && s >= Number(rating);
 }
 
 /** Genres ordered by how many titles carry them (most common first). */
@@ -65,11 +86,14 @@ export function genresOf(items: readonly MediaItem[]): string[] {
 
 const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-export function filterMedia(items: readonly MediaItem[], opts: { genre: string; query: string; favourites: readonly string[] }): MediaItem[] {
+export function filterMedia(items: readonly MediaItem[], opts: { genre: string; query: string; favourites: readonly string[]; year?: number; rating?: RatingFilter }): MediaItem[] {
+  const year = opts.year ?? 0;
+  const rating = opts.rating ?? '';
   const q = fold(opts.query.trim());
   const fav = opts.genre === FAVOURITES ? new Set(opts.favourites) : undefined;
   return items.filter((m) =>
-    (opts.genre === ALL || (fav ? fav.has(m.id) : m.genres.includes(opts.genre)))
+    (!year || m.year === year) && matchesRating(m, rating)
+    && (opts.genre === ALL || (fav ? fav.has(m.id) : m.genres.includes(opts.genre)))
     && (!q || fold(m.title).includes(q) || m.genres.some((g) => fold(g).includes(q)) || (m.year > 0 && String(m.year) === q)));
 }
 
