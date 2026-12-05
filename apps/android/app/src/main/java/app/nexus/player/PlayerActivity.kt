@@ -312,10 +312,13 @@ class PlayerActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.nx_go_live).setOnClickListener { player?.let { it.seekToDefaultPosition(); it.play() }; updateGoLive() }
         view.setControllerVisibilityListener(object : PlayerView.ControllerVisibilityListener {
             override fun onVisibilityChanged(visibility: Int) {
+                if (touchPlayer && request.live && !inPip) {
+                    if (visibility == View.VISIBLE) showInfoWithControls() else hideInfoOverlay()
+                }
                 if (visibility != View.VISIBLE) return
                 updateGoLive()
                 // The controls carry their own info bar: never two banners at once.
-                if (request.live) { hideInfoOverlay(); updateInfoBars(); main.removeCallbacks(infoRefresh); main.postDelayed(infoRefresh, 30_000) }
+                if (request.live) { if (!touchPlayer) hideInfoOverlay(); updateInfoBars(); main.removeCallbacks(infoRefresh); main.postDelayed(infoRefresh, 30_000) }
             }
         })
         findViewById<Button>(R.id.retry).setOnClickListener { manualRetry() }
@@ -364,7 +367,9 @@ class PlayerActivity : AppCompatActivity() {
         show(R.id.nx_live_badge, live)
         // Live: channel + programme live in the bottom info bar; the top bar keeps Back and the actions.
         show(R.id.nx_title_box, !live)
-        show(R.id.nx_info_ctrl, live)
+        // Phones: Media3 drops the whole bottom bar ("minimal mode") when it doesn't fit a short landscape
+        // screen, which took the info bar with it. There the banner is the standalone overlay, shown with the controls.
+        show(R.id.nx_info_ctrl, live && !touchPlayer)
         view.setShowRewindButton(seekable)
         view.setShowFastForwardButton(seekable)
         view.setShowPreviousButton(false)
@@ -769,8 +774,27 @@ class PlayerActivity : AppCompatActivity() {
         if (view.isControllerFullyVisible) { updateInfoBars(); return }
         updateInfoBars()
         main.removeCallbacks(hideInfoRunnable)
+        (infoOverlay.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+            if (lp.bottomMargin != 0) { lp.bottomMargin = 0; infoOverlay.layoutParams = lp }
+        }
         setOverlay(infoOverlay, true)
         main.postDelayed(hideInfoRunnable, INFO_BAR_MS)
+        main.removeCallbacks(infoRefresh)
+        main.postDelayed(infoRefresh, 30_000)
+    }
+
+    /** Phone: tapping the video always shows the banner, above the bottom bar, for as long as the controls stay. */
+    private fun showInfoWithControls() {
+        main.removeCallbacks(hideInfoRunnable)
+        main.removeCallbacks(hideZapRunnable)
+        zapCard.visibility = View.GONE
+        updateInfoBars()
+        val bar = view.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)
+        val lift = if (bar != null && bar.visibility == View.VISIBLE) bar.height else 0
+        (infoOverlay.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+            if (lp.bottomMargin != lift) { lp.bottomMargin = lift; infoOverlay.layoutParams = lp }
+        }
+        setOverlay(infoOverlay, true)
         main.removeCallbacks(infoRefresh)
         main.postDelayed(infoRefresh, 30_000)
     }
