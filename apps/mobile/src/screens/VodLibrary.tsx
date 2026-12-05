@@ -32,7 +32,7 @@ export function resetVodViewMemory() { memory.clear(); }
 function readSort(kind: MediaKind): SortKey {
   try {
     const v = (JSON.parse(localStorage.getItem(SORT_KEY) ?? '{}') as Record<string, unknown>)[kind];
-    return v === 'az' ? v : 'added'; // the old year/rating sorts became filters
+    return v === 'az' || v === 'year' || v === 'rating' ? v : 'added';
   } catch { return 'added'; }
 }
 function writeSort(kind: MediaKind, sort: SortKey) {
@@ -42,29 +42,8 @@ function writeSort(kind: MediaKind, sort: SortKey) {
   } catch { /* storage unavailable: the choice lasts for this screen only */ }
 }
 
-const SORT_LABELS: Record<SortKey, MessageKey> = { added: 'vod.sortAdded', az: 'vod.sortAz' };
-const SORT_KEYS: SortKey[] = ['added', 'az'];
-
-interface PickerOption { key: string; label: string; count?: number; selected: boolean; onPick: () => void }
-
-/** A focusable list of choices in a sheet: arrows move, OK picks (remote), tap picks (touch). */
-function PickerSheet({ open, title, options, onClose, countLabel, closeLabel }: {
-  open: boolean; title: string; options: PickerOption[]; onClose: () => void; countLabel: (n: number) => string; closeLabel: string;
-}) {
-  return (
-    <Sheet open={open} title={title} onClose={onClose} closeLabel={closeLabel}>
-      <div className="vod-picker" role="listbox" aria-label={title}>
-        {options.map((o) => (
-          <button type="button" role="option" key={o.key} aria-selected={o.selected} className={`vod-picker__option${o.selected ? ' is-selected' : ''}`}
-            data-autofocus={o.selected ? '' : undefined} onClick={() => { o.onPick(); onClose(); }}>
-            <span className="vod-picker__label">{o.label}</span>
-            {o.count !== undefined && <span className="vod-picker__count" aria-label={countLabel(o.count)}>{o.count}</span>}
-          </button>
-        ))}
-      </div>
-    </Sheet>
-  );
-}
+const SORT_LABELS: Record<SortKey, MessageKey> = { added: 'vod.sortAdded', az: 'vod.sortAz', year: 'vod.sortYear', rating: 'vod.sortRating' };
+const SORT_KEYS: SortKey[] = ['added', 'az', 'year', 'rating'];
 
 /** Movies (Cinema tab) or Series (Series tab): search, sort, genre/favourite filters, grid and detail sheet. */
 export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) {
@@ -85,7 +64,6 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
   const [limit, setLimit] = useState(remembered.limit);
   const [year, setYear] = useState(remembered.year);
   const [rating, setRating] = useState<RatingFilter>(remembered.rating);
-  const [picker, setPicker] = useState<'year' | 'rating' | null>(null);
   const [searching, setSearching] = useState(false);
   const view = useRef<ViewMemory>(remembered);
   useEffect(() => { view.current = { ...view.current, genre, query, limit, year, rating }; memory.set(kind, view.current); }, [kind, genre, query, limit, year, rating]);
@@ -108,13 +86,14 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
   const hasRatings = allRatings.some((r) => r.value !== 'none');
   const effectiveSort: SortKey = SORT_KEYS.includes(sort) ? sort : 'added';
   const activeGenre = genre === ALL || genre === FAVOURITES || genres.includes(genre) ? genre : ALL;
-  const activeYear = allYears.some((y) => y.year === year) ? year : 0;
-  const activeRating: RatingFilter = hasRatings && allRatings.some((r) => r.value === rating) ? rating : '';
+  // Sorting by year (or rating) offers a second dropdown to keep one year (or rating band) only.
+  const activeYear = effectiveSort === 'year' && allYears.some((y) => y.year === year) ? year : 0;
+  const activeRating: RatingFilter = effectiveSort === 'rating' && hasRatings && allRatings.some((r) => r.value === rating) ? rating : '';
   const sorted = useMemo(() => sortMedia(all, effectiveSort, locale), [all, effectiveSort, locale]);
-  // Genre + search first; the year and rating pickers then count titles within the other picker's choice.
+  // Genre + search first; the year/rating dropdown counts titles within them.
   const base = useMemo(() => filterMedia(sorted, { genre: activeGenre, query, favourites: lib.favoriteMedia }), [sorted, activeGenre, query, lib.favoriteMedia]);
-  const years = useMemo(() => (picker === 'year' ? yearOptions(filterMedia(base, { genre: ALL, query: '', favourites: [], rating: activeRating })) : allYears), [picker, base, activeRating, allYears]);
-  const ratings = useMemo(() => (picker === 'rating' ? ratingOptions(filterMedia(base, { genre: ALL, query: '', favourites: [], year: activeYear })) : allRatings), [picker, base, activeYear, allRatings]);
+  const years = useMemo(() => (effectiveSort === 'year' ? yearOptions(base) : []), [effectiveSort, base]);
+  const ratings = useMemo(() => (effectiveSort === 'rating' && hasRatings ? ratingOptions(base) : []), [effectiveSort, hasRatings, base]);
   const visible = useMemo(() => filterMedia(base, { genre: ALL, query: '', favourites: [], year: activeYear, rating: activeRating }), [base, activeYear, activeRating]);
   const ratingLabel = (r: RatingFilter) => (r === '' ? t('vod.anyRating') : r === 'none' ? t('vod.noRating') : t('vod.ratingAtLeast', { value: r }));
   const shown = visible.slice(0, limit);
@@ -129,7 +108,11 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
     setLimit(PAGE_SIZE);
   }, [filterKey]);
 
-  const setSort = (s: SortKey) => { setSortState(s); writeSort(kind, s); };
+  const setSort = (s: SortKey) => {
+    setSortState(s); writeSort(kind, s);
+    if (s !== 'year') setYear(0);
+    if (s !== 'rating') setRating('');
+  };
   const showMore = useCallback(() => setLimit((n) => n + PAGE_SIZE), []);
 
   // Reveal more cards as the end of the grid approaches (IntersectionObserver); the button covers
@@ -170,7 +153,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
     <div className="screen vod">
       <div className="sticky-top">
         <AppBar title={<h1 className="nx-title1">{title}</h1>} trailing={hasDemo ? <DemoBadge /> : undefined} />
-        <div className="pad vod-toolbar">
+        <div className={`pad vod-toolbar${effectiveSort === 'year' || (effectiveSort === 'rating' && hasRatings) ? ' vod-toolbar--split' : ''}`}>
           {/* A button, not a text field: arrow keys never land in a field (no keyboard without OK). */}
           <SearchButton query={query} onOpen={() => setSearching(true)} onClear={() => { setInput(''); setQuery(''); }} />
           <label className="vod-sort">
@@ -179,15 +162,23 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
               {SORT_KEYS.map((k) => <option key={k} value={k}>{t(SORT_LABELS[k])}</option>)}
             </select>
           </label>
-          {allYears.length > 0 && (
-            <button type="button" className={`vod-filter${activeYear ? ' is-active' : ''}`} aria-haspopup="dialog" onClick={() => setPicker('year')}>
-              {t('vod.yearFilter', { value: activeYear ? String(activeYear) : t('vod.allYears') })}
-            </button>
+          {effectiveSort === 'year' && (
+            <label className="vod-sort vod-sort--filter">
+              <span className="vod-sort__label">{t('vod.sortYear')}</span>
+              <select value={String(activeYear)} className={activeYear ? 'is-active' : undefined} onChange={(e) => setYear(Number(e.target.value))}>
+                <option value="0">{t('vod.allYears')}</option>
+                {years.map((y) => <option key={y.year} value={String(y.year)} aria-label={`${y.year}, ${t('vod.optionCount', { count: y.count })}`}>{`${y.year} (${y.count})`}</option>)}
+              </select>
+            </label>
           )}
-          {hasRatings && (
-            <button type="button" className={`vod-filter${activeRating ? ' is-active' : ''}`} aria-haspopup="dialog" onClick={() => setPicker('rating')}>
-              {t('vod.ratingFilter', { value: ratingLabel(activeRating) })}
-            </button>
+          {effectiveSort === 'rating' && hasRatings && (
+            <label className="vod-sort vod-sort--filter">
+              <span className="vod-sort__label">{t('vod.sortRating')}</span>
+              <select value={activeRating} className={activeRating ? 'is-active' : undefined} onChange={(e) => setRating(e.target.value as RatingFilter)}>
+                <option value="">{t('vod.anyRating')}</option>
+                {ratings.map((r) => <option key={r.value} value={r.value} aria-label={`${ratingLabel(r.value)}, ${t('vod.optionCount', { count: r.count })}`}>{`${ratingLabel(r.value)} (${r.count})`}</option>)}
+              </select>
+            </label>
           )}
         </div>
         {all.length > 0 && (
@@ -268,19 +259,6 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
         placeholder={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')} label={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')}>
         {query.trim() && <p className="search-sheet__count" aria-live="polite">{t('vod.titles', { count: visible.length })}</p>}
       </SearchSheet>
-
-      <PickerSheet open={picker === 'year'} title={t('vod.sortYear')} onClose={() => setPicker(null)} closeLabel={t('common.close')}
-        countLabel={(count) => t('vod.optionCount', { count })}
-        options={[
-          { key: 'all', label: t('vod.allYears'), selected: !activeYear, onPick: () => setYear(0) },
-          ...years.map((y) => ({ key: String(y.year), label: String(y.year), count: y.count, selected: y.year === activeYear, onPick: () => setYear(y.year) })),
-        ]} />
-      <PickerSheet open={picker === 'rating'} title={t('vod.sortRating')} onClose={() => setPicker(null)} closeLabel={t('common.close')}
-        countLabel={(count) => t('vod.optionCount', { count })}
-        options={[
-          { key: 'any', label: t('vod.anyRating'), selected: !activeRating, onPick: () => setRating('') },
-          ...ratings.map((r) => ({ key: r.value, label: ratingLabel(r.value), count: r.count, selected: r.value === activeRating, onPick: () => setRating(r.value) })),
-        ]} />
 
       <Sheet open={!!selected} size="wide" title={selected?.title ?? ''} onClose={() => select(null)} closeLabel={t('common.close')}>
         {selected && (selected.kind === 'movie'

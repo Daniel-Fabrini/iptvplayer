@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { XtreamClient, extractYear, metadataYear, titleYear, xtreamEpisodes, xtreamSeriesToMedia, xtreamVodToMedia } from '../src';
+import { XtreamClient, extractYear, metadataYear, normalizeMediaYears, titleYear, xtreamEpisodes, xtreamSeriesToMedia, xtreamVodToMedia } from '../src';
 
 const creds = { server: 'http://p.example:8080', username: 'u', password: 'p@ss' };
 
@@ -40,6 +40,20 @@ describe('Xtream VOD and series', () => {
 
 describe('year normalisation', () => {
   const now = new Date('2026-12-05T12:00:00Z');
+  it('re-checks stored years on load (no resync)', () => {
+    const items = [
+      { title: 'A Mumia 3 2088', year: 2088 },
+      { title: '2073 - 2025 (L)', year: 2073 },
+      { title: 'Blade Runner 2049', year: 2049 },
+      { title: 'Next (2027)', year: 2027 },
+      { title: 'Dune (2021)', year: 2021 },
+      { title: 'Old', year: 0 },
+    ];
+    expect(normalizeMediaYears(items, now).map((i) => i.year)).toEqual([0, 2025, 0, 0, 2021, 0]);
+    const ok = [items[4]!];
+    expect(normalizeMediaYears(ok, now)).toBe(ok);
+    expect(metadataYear('2027', now)).toBe(0);
+  });
   it('reads provider metadata first', () => {
     expect(metadataYear('2017', now)).toBe(2017);
     expect(metadataYear(2009, now)).toBe(2009);

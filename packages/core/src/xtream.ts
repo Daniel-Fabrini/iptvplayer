@@ -370,12 +370,12 @@ export interface XtreamSeriesInfo {
 }
 
 const MIN_YEAR = 1900;
-const maxYear = (now: Date) => now.getFullYear() + 1;
+const maxYear = (now: Date) => now.getFullYear();
 const plausible = (y: number, now: Date) => Number.isInteger(y) && y >= MIN_YEAR && y <= maxYear(now);
 
 /**
  * Year from a provider metadata field: a bare year (2017, "2017") or a date ("2017-05-01",
- * "2017/05/01", "01/05/2017", "01.05.2017"). Anything else, or a year outside 1900..next year, is 0.
+ * "2017/05/01", "01/05/2017", "01.05.2017"). Anything else, or a year outside 1900..current year, is 0.
  */
 export function metadataYear(value: string | number | undefined, now = new Date()): number {
   if (value === undefined || value === null) return 0;
@@ -402,7 +402,7 @@ function stripTrailingTags(name: string): string {
 /**
  * Year written at the end of a title: "Title - 2017", "Title (2017)", "Title 2017", ignoring trailing
  * tags such as "(L)", "[PT]" or "UHD 4K". Numbers that are part of the name ("Blade Runner 2049",
- * "2073") never count: the year must follow some other text, and lie in 1900..next year.
+ * "2073") never count: the year must follow some other text, and lie in 1900..current year.
  */
 export function titleYear(name: string | undefined, now = new Date()): number {
   const s = stripTrailingTags(String(name ?? ''));
@@ -419,6 +419,20 @@ export function titleYear(name: string | undefined, now = new Date()): number {
  * Year of a catalogue entry: metadata fields first (in the order given), then the title fallback.
  * The last candidate is treated as the title.
  */
+/**
+ * Re-checks the year of catalogue entries already stored (possibly parsed by older rules): a stored
+ * year in 1900..current year is kept; otherwise the year is re-derived from the title, or cleared (0).
+ */
+export function normalizeMediaYears<T extends { title: string; year: number }>(items: T[], now = new Date()): T[] {
+  let changed = false;
+  const out = items.map((it) => {
+    if (plausible(it.year, now) || !it.year) return it;
+    changed = true;
+    return { ...it, year: titleYear(it.title, now) };
+  });
+  return changed ? out : items;
+}
+
 export function extractYear(...candidates: (string | number | undefined)[]): number {
   if (!candidates.length) return 0;
   const now = new Date();

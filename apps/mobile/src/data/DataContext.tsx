@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { Channel, EpgIndex, MediaItem } from '@nexus/core';
+import { normalizeMediaYears } from '@nexus/core';
 import type { ContentRepository } from './repository';
 import { Resource, type ResourceState } from './resource';
 import { RefreshScheduler } from '../state/refresh';
@@ -37,7 +38,7 @@ export function DataProvider({ repository, children, autoRefresh = import.meta.e
     refresh: repository.sources ? new RefreshScheduler(repository.sources) : undefined,
     channels: new Resource(timed('channels', async () => { const list = await repository.channels(); return repository.sources ? withDirectoryLogos(list) : list; })),
     epg: new Resource(timed('epg', () => repository.epg())),
-    media: new Resource(timed('media', () => repository.media())),
+    media: new Resource(timed('media', async () => normalizeMediaYears(await repository.media()))),
   }), [repository]);
   // Backup/restore of sources and their per-source settings needs this repository's manager.
   useEffect(() => { if (repository.sources) registerSourceBackupParts(repository.sources); }, [repository]);

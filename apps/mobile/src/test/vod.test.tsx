@@ -73,22 +73,29 @@ describe('Movies (Cinema)', () => {
     ]).repo);
     const grid = await screen.findByRole('list', { name: 'Movies' });
     expect(ids(grid)).toEqual(['a', 'b', 'c']);
-    // No star ratings in this catalogue → no rating filter; sorting is recently added or A–Z only.
     const sort = screen.getByRole('combobox', { name: 'Sort' });
-    expect(within(sort).getAllByRole('option').map((o) => o.textContent)).toEqual(['Recently added', 'A–Z']);
-    expect(screen.queryByRole('button', { name: /^Rating:/ })).toBeNull();
+    expect(within(sort).getAllByRole('option').map((o) => o.textContent)).toEqual(['Recently added', 'A–Z', 'Year', 'Rating']);
+    expect(screen.queryByRole('combobox', { name: 'Year' })).toBeNull();
+    // No star ratings in this catalogue → sorting by rating offers no rating dropdown.
+    await user.selectOptions(sort, 'rating');
+    expect(screen.queryByRole('combobox', { name: 'Rating' })).toBeNull();
     await user.selectOptions(sort, 'az');
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
     expect(JSON.parse(localStorage.getItem('nexus.vod.sort.v1')!)).toEqual({ movie: 'az' });
-    // Year: pick one of the years present (newest first, with counts).
-    await user.click(screen.getByRole('button', { name: 'Year: All years' }));
-    const years = screen.getByRole('listbox', { name: 'Year' });
-    expect(within(years).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years', '20201', '20101', '20011']);
-    await user.click(within(years).getByRole('option', { name: /^2010/ }));
-    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
-    await user.click(screen.getByRole('button', { name: 'Year: 2010' }));
-    await user.click(within(screen.getByRole('listbox', { name: 'Year' })).getByRole('option', { name: /^All years/ }));
+    // Year: newest first; a second dropdown keeps one year (years present, newest first, with counts).
+    await user.selectOptions(sort, 'year');
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
+    const years = screen.getByRole('combobox', { name: 'Year' });
+    expect(within(years).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years', '2020 (1)', '2010 (1)', '2001 (1)']);
+    await user.selectOptions(years, '2010');
+    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
+    // Back to A–Z: the year dropdown goes away and its filter is cleared.
+    await user.selectOptions(sort, 'az');
+    expect(screen.queryByRole('combobox', { name: 'Year' })).toBeNull();
+    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
+    await user.selectOptions(sort, 'year');
+    expect((screen.getByRole('combobox', { name: 'Year' }) as HTMLSelectElement).value).toBe('0');
+    await user.selectOptions(sort, 'az');
 
     const genres = screen.getByRole('group', { name: 'Genres' });
     await user.click(within(genres).getByRole('button', { name: 'Drama' }));
@@ -113,26 +120,25 @@ describe('Movies (Cinema)', () => {
     expect(within(await screen.findByRole('list', { name: 'Movies' })).getAllByRole('listitem')).toHaveLength(3);
   });
 
-  it('filters by a rating bucket picked from the list', async () => {
+  it('sorts by rating and filters by a rating band from the second dropdown', async () => {
     const user = userEvent.setup();
     renderApp('/cinema', repoOf([
-      movie('a', 'A', { rating: '★ 9.1', year: 2020 }), movie('b', 'B', { rating: '★ 7.2', year: 2010 }), movie('c', 'C'),
+      movie('c', 'C'), movie('b', 'B', { rating: '★ 7.2', year: 2010 }), movie('a', 'A', { rating: '★ 9.1', year: 2020 }),
     ]).repo);
     await screen.findByRole('list', { name: 'Movies' });
-    await user.click(screen.getByRole('button', { name: 'Rating: Any rating' }));
-    const list = screen.getByRole('listbox', { name: 'Rating' });
-    expect(within(list).getAllByRole('option').map((o) => o.firstChild?.textContent)).toEqual(
-      ['Any rating', '★ 9 or more', '★ 8 or more', '★ 7 or more', '★ 6 or more', '★ 5 or more', 'No rating']);
-    await user.click(within(list).getByRole('option', { name: /^★ 7 or more/ }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'rating');
+    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['a', 'b', 'c']);
+    const list = screen.getByRole('combobox', { name: 'Rating' });
+    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(
+      ['All ratings', '★ 9 or more (1)', '★ 8 or more (1)', '★ 7 or more (2)', '★ 6 or more (2)', '★ 5 or more (2)', 'No rating (1)']);
+    await user.selectOptions(list, '7');
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['a', 'b']);
-    await user.click(screen.getByRole('button', { name: 'Rating: ★ 7 or more' }));
-    await user.click(within(screen.getByRole('listbox', { name: 'Rating' })).getByRole('option', { name: /^No rating/ }));
+    await user.selectOptions(list, 'none');
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
-    // Each picker counts titles within the other one's choice.
-    await user.click(screen.getByRole('button', { name: 'Rating: No rating' }));
-    await user.click(within(screen.getByRole('listbox', { name: 'Rating' })).getByRole('option', { name: /^★ 9 or more/ }));
-    await user.click(screen.getByRole('button', { name: 'Year: All years' }));
-    expect(within(screen.getByRole('listbox', { name: 'Year' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years', '20201']);
+    expect(JSON.parse(localStorage.getItem('nexus.vod.sort.v1')!)).toEqual({ movie: 'rating' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'added');
+    expect(screen.queryByRole('combobox', { name: 'Rating' })).toBeNull();
+    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c', 'b', 'a']);
   });
 
   it('returns focus to the card after the detail closes and restores filters, revealed cards and scroll after leaving', async () => {

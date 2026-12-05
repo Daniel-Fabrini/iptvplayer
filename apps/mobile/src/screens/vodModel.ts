@@ -8,7 +8,7 @@ import type { LibraryState, ProgressEntry } from '../state/library';
  */
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
-export type SortKey = 'added' | 'az';
+export type SortKey = 'added' | 'az' | 'year' | 'rating';
 /** Minimum star score ('9' = ★ 9 or more), titles without a score ('none'), or no rating filter (''). */
 export type RatingFilter = '' | '9' | '8' | '7' | '6' | '5' | 'none';
 export const RATING_THRESHOLDS = ['9', '8', '7', '6', '5'] as const;
@@ -53,7 +53,10 @@ export function ratingScore(m: MediaItem): number | undefined {
 export function sortMedia(items: readonly MediaItem[], key: SortKey, locale: string): MediaItem[] {
   if (key === 'added') return [...items]; // provider order
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
-  return [...items].sort((a, b) => collator.compare(a.title, b.title));
+  const az = (a: MediaItem, b: MediaItem) => collator.compare(a.title, b.title);
+  if (key === 'az') return [...items].sort(az);
+  if (key === 'year') return [...items].sort((a, b) => (b.year || -1) - (a.year || -1) || az(a, b));
+  return [...items].sort((a, b) => (ratingScore(b) ?? -1) - (ratingScore(a) ?? -1) || az(a, b));
 }
 
 /** Years actually present in the catalogue with how many titles carry each, newest first. */
