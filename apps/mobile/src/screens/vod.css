@@ -149,9 +149,5 @@
   .nx-sheet--wide .vod-detail--series .vod-detail__head { grid-template-columns: clamp(150px, 16vw, 210px) minmax(0, 1fr); }
 }
 
-/* Phones: with a year/rating choice open, search takes the first line and the two dropdowns share the second. */
-@media (max-width: 599px) {
-  .vod-toolbar--split .nx-search { flex-basis: 100%; }
-  .vod-toolbar--split .vod-sort { flex: 1 1 0; max-width: none; }
-}
+
 .vod-sort select.is-active { border-color: var(--nx-color-semantic-accent); color: var(--nx-color-semantic-accent); }

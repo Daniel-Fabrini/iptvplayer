@@ -153,7 +153,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
     <div className="screen vod">
       <div className="sticky-top">
         <AppBar title={<h1 className="nx-title1">{title}</h1>} trailing={hasDemo ? <DemoBadge /> : undefined} />
-        <div className={`pad vod-toolbar${effectiveSort === 'year' || (effectiveSort === 'rating' && hasRatings) ? ' vod-toolbar--split' : ''}`}>
+        <div className="pad vod-toolbar">
           {/* A button, not a text field: arrow keys never land in a field (no keyboard without OK). */}
           <SearchButton query={query} onOpen={() => setSearching(true)} onClear={() => { setInput(''); setQuery(''); }} />
           <label className="vod-sort">
