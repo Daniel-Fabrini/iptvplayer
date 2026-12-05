@@ -3,7 +3,8 @@
   NEXUS player controls (PlayerView app:controller_layout_id). Ids prefixed exo_ are bound by Media3's
   PlayerControlView (play/pause, seek, time, subtitles, settings); nx_ ids are bound by PlayerActivity.
   Live channels hide seek/time (unless the stream has a real DVR window) and show previous/next channel;
-  VOD hides channel buttons. Top bar: Back, logo, title (never under Back), guide, channels.
+  VOD hides channel buttons. Top bar: Back, (VOD) logo + title (never under Back), guide, channels.
+  Live: the EPG info bar (layout/nx_info_bar.xml) sits at the top of the bottom bar, below the centre controls.
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
@@ -35,7 +36,9 @@
             android:scaleType="fitCenter"
             android:visibility="gone" />
 
+        <!-- VOD title; live channels show channel and programme in the bottom info bar instead. -->
         <LinearLayout
+            android:id="@+id/nx_title_box"
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:layout_marginStart="12dp" android:layout_marginEnd="8dp"
             android:orientation="vertical">
@@ -112,7 +115,16 @@
         android:layout_gravity="bottom"
         android:background="@drawable/bg_nx_scrim_bottom"
         android:orientation="vertical"
-        android:paddingStart="16dp" android:paddingTop="32dp" android:paddingEnd="12dp" android:paddingBottom="12dp">
+        android:paddingStart="16dp" android:paddingTop="24dp" android:paddingEnd="12dp" android:paddingBottom="12dp">
+
+        <!-- Live: EPG info bar (channel, now with progress, next), above the timeline and buttons. -->
+        <include
+            android:id="@+id/nx_info_ctrl"
+            layout="@layout/nx_info_bar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:layout_marginEnd="4dp"
+            android:visibility="gone" />
 
         <androidx.media3.ui.DefaultTimeBar
             android:id="@id/exo_progress"

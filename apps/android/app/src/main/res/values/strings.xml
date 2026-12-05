@@ -99,4 +99,9 @@
     <string name="player_pip_guide">Guide (keep watching in a small window)</string>
     <string name="gesture_volume">Volume</string>
     <string name="gesture_brightness">Brightness</string>
+    <!-- Live EPG info bar: minutes left in the current programme. -->
+    <plurals name="player_info_left">
+        <item quantity="one">%d min left</item>
+        <item quantity="other">%d min left</item>
+    </plurals>
 </resources>

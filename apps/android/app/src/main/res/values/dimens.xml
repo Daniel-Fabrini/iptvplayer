@@ -4,4 +4,10 @@
     <dimen name="nx_panel_width">340dp</dimen>
     <dimen name="nx_title_size">17sp</dimen>
     <dimen name="nx_number_size">44sp</dimen>
+    <!-- Live EPG info bar (bottom banner): readable from the sofa on TV, compact in phone landscape. -->
+    <dimen name="nx_info_number_size">24sp</dimen>
+    <dimen name="nx_info_logo_size">40dp</dimen>
+    <dimen name="nx_info_name_size">13sp</dimen>
+    <dimen name="nx_info_now_size">17sp</dimen>
+    <dimen name="nx_info_meta_size">13sp</dimen>
 </resources>

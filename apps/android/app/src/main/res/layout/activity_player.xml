@@ -3,7 +3,7 @@
   Native player screen. The PlayerView (with layout/nexus_player_controls.xml) fills the screen; the
   overlays below sit on top of it and are all hidden in picture-in-picture:
   status (centred loader before the first frame; a top chip for buffering / reconnecting / offline /
-  paused once playback started), definitive error, channel switch card,
+  paused once playback started), definitive error, channel switch card, live EPG info bar,
   numeric entry box, next-episode countdown, channel panel and mini-guide panel.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -155,6 +155,19 @@
                 android:textColor="@color/muted" android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Live EPG info bar after a channel change, while the controls are hidden (same layout as in the controls). -->
+    <FrameLayout
+        android:id="@+id/nx_info_overlay"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_nx_info"
+        android:paddingStart="16dp" android:paddingTop="44dp" android:paddingEnd="16dp" android:paddingBottom="20dp"
+        android:visibility="gone">
+        <include
+            layout="@layout/nx_info_bar"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </FrameLayout>
 
     <!-- Numeric channel entry (remote digits). -->
     <LinearLayout

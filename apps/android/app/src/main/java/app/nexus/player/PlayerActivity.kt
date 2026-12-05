@@ -113,6 +113,9 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var numberDigits: TextView
     private lateinit var numberMessage: TextView
     private lateinit var upNext: View
+    /** Live EPG info bar inside the controls (fades with them) and the standalone one shown after a zap. */
+    private lateinit var infoCtrl: View
+    private lateinit var infoOverlay: View
     private lateinit var upNextCount: TextView
     private lateinit var upNextTitle: TextView
     private lateinit var channelScrim: View
@@ -190,6 +193,13 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
     private val hideZapRunnable = Runnable { zapCard.visibility = View.GONE }
+    private val hideInfoRunnable = Runnable { infoOverlay.visibility = View.GONE }
+    /** Keeps the info bar's progress / "now" current while it is on screen. */
+    private val infoRefresh = object : Runnable {
+        override fun run() {
+            if (infoOverlay.visibility == View.VISIBLE || view.isControllerFullyVisible) { updateInfoBars(); main.postDelayed(this, 30_000) }
+        }
+    }
     private val numberCommitRunnable = Runnable { commitNumber() }
     private val hideNumberRunnable = Runnable { numberBox.visibility = View.GONE }
     private val upNextTick = object : Runnable {
@@ -249,6 +259,9 @@ class PlayerActivity : AppCompatActivity() {
             val base = (12 * resources.displayMetrics.density).toInt()
             view.findViewById<View>(R.id.nx_top)?.updatePadding(left = base + c.left, top = base + c.top, right = base + c.right)
             view.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.updatePadding(left = base + c.left, right = base + c.right, bottom = base + c.bottom)
+            val side = (16 * resources.displayMetrics.density).toInt()
+            val foot = (20 * resources.displayMetrics.density).toInt()
+            infoOverlay.updatePadding(left = side + c.left, right = side + c.right, bottom = foot + c.bottom)
             insets
         }
         configureControls()
@@ -280,6 +293,8 @@ class PlayerActivity : AppCompatActivity() {
         upNext = findViewById(R.id.nx_up_next)
         upNextCount = findViewById(R.id.nx_up_next_count)
         upNextTitle = findViewById(R.id.nx_up_next_title)
+        infoOverlay = findViewById(R.id.nx_info_overlay)
+        infoCtrl = view.findViewById(R.id.nx_info_ctrl)
         // Controls live inside the PlayerView (layout/nexus_player_controls.xml) and fade with it.
         title = view.findViewById(R.id.nx_title)
         subtitle = view.findViewById(R.id.nx_subtitle)
@@ -296,7 +311,12 @@ class PlayerActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.nx_next).setOnClickListener { zap(+1) }
         view.findViewById<View>(R.id.nx_go_live).setOnClickListener { player?.let { it.seekToDefaultPosition(); it.play() }; updateGoLive() }
         view.setControllerVisibilityListener(object : PlayerView.ControllerVisibilityListener {
-            override fun onVisibilityChanged(visibility: Int) { if (visibility == View.VISIBLE) updateGoLive() }
+            override fun onVisibilityChanged(visibility: Int) {
+                if (visibility != View.VISIBLE) return
+                updateGoLive()
+                // The controls carry their own info bar: never two banners at once.
+                if (request.live) { hideInfoOverlay(); updateInfoBars(); main.removeCallbacks(infoRefresh); main.postDelayed(infoRefresh, 30_000) }
+            }
         })
         findViewById<Button>(R.id.retry).setOnClickListener { manualRetry() }
         findViewById<Button>(R.id.next).setOnClickListener { hideMessage(); switchTo(wrapIndex(currentIndex + 1, request.items.size)) }
@@ -342,6 +362,9 @@ class PlayerActivity : AppCompatActivity() {
         show(androidx.media3.ui.R.id.exo_duration, !live)
         show(R.id.nx_time_separator, !live)
         show(R.id.nx_live_badge, live)
+        // Live: channel + programme live in the bottom info bar; the top bar keeps Back and the actions.
+        show(R.id.nx_title_box, !live)
+        show(R.id.nx_info_ctrl, live)
         view.setShowRewindButton(seekable)
         view.setShowFastForwardButton(seekable)
         view.setShowPreviousButton(false)
@@ -500,7 +523,7 @@ class PlayerActivity : AppCompatActivity() {
         startWatchdog()
         showStatus(status ?: getString(R.string.player_loading), if (status != null) StatusKind.RECOVERING else StatusKind.LOADING)
         updateTitle()
-        if (request.live) showZapCard(index, guideAt(item.programmes, System.currentTimeMillis()).now?.title)
+        if (request.live) showInfoOverlay()
     }
 
     /** Viewer-initiated change of item: fresh recovery budget, live edge. */
@@ -690,16 +713,71 @@ class PlayerActivity : AppCompatActivity() {
         val now = if (request.live) guideAt(item.programmes, System.currentTimeMillis()).now else null
         subtitle.text = listOfNotNull(item.number?.let { getString(R.string.player_channel_number, it) }, now?.title).joinToString(" · ")
         subtitle.visibility = if (subtitle.text.isNullOrEmpty()) View.GONE else View.VISIBLE
-        logo.visibility = View.GONE
-        logo.setImageDrawable(null)
+        val logos = listOf(infoCtrl, infoOverlay).map { it.findViewById<ImageView>(R.id.nx_info_logo) }
+        (logos + logo).forEach { it.visibility = View.GONE; it.setImageDrawable(null) }
         item.logo?.let { url ->
             val key = item.key
             LogoLoader.load(url) { bitmap ->
-                if (bitmap != null && request.items.getOrNull(currentIndex)?.key == key) { logo.setImageBitmap(bitmap); logo.visibility = View.VISIBLE }
+                if (bitmap != null && request.items.getOrNull(currentIndex)?.key == key) {
+                    // Live shows the logo in the info bar; the top-bar logo is for VOD only.
+                    (if (request.live) logos else listOf(logo)).forEach { it.setImageBitmap(bitmap); it.visibility = View.VISIBLE }
+                }
             }
         }
+        updateInfoBars()
         channelAdapter.notifyDataSetChanged()
         guideAdapter.notifyDataSetChanged()
+    }
+
+    // ---------- live EPG info bar ----------
+
+    private fun updateInfoBars() {
+        if (!::infoCtrl.isInitialized) return
+        val bar = infoBarFor(
+            request.live, request.items.getOrNull(currentIndex), getString(R.string.player_channel_fallback, currentIndex + 1),
+            System.currentTimeMillis(), InfoBarText { timeFormat.format(Date(it)) },
+        ) ?: return
+        bindInfoBar(infoCtrl, bar)
+        bindInfoBar(infoOverlay, bar)
+    }
+
+    /** Fills one info bar; rows without guide data are hidden, never filled with placeholders. */
+    private fun bindInfoBar(root: View, bar: InfoBar) {
+        fun gone(v: View, hide: Boolean) { v.visibility = if (hide) View.GONE else View.VISIBLE }
+        root.findViewById<TextView>(R.id.nx_info_number).apply { text = bar.number.orEmpty(); gone(this, bar.number == null) }
+        root.findViewById<TextView>(R.id.nx_info_name).text = bar.name
+        gone(root.findViewById(R.id.nx_info_now_row), bar.now == null)
+        gone(root.findViewById(R.id.nx_info_progress), bar.now == null)
+        bar.now?.let { now ->
+            root.findViewById<TextView>(R.id.nx_info_now).text = now.title
+            root.findViewById<TextView>(R.id.nx_info_now_time).text = listOfNotNull(
+                now.time, bar.minutesLeft?.let { resources.getQuantityString(R.plurals.player_info_left, it, it) },
+            ).joinToString(" · ")
+            root.findViewById<ProgressBar>(R.id.nx_info_progress).progress = bar.progress
+        }
+        root.findViewById<TextView>(R.id.nx_info_next).apply {
+            text = bar.next?.let { "${getString(R.string.player_guide_next)} · ${it.time}  ${it.title}" }.orEmpty()
+            gone(this, bar.next == null)
+        }
+    }
+
+    /** Cable-box banner at the bottom after a channel change or on Info, while the controls are hidden. */
+    private fun showInfoOverlay() {
+        if (!request.live || inPip) return
+        main.removeCallbacks(hideZapRunnable)
+        zapCard.visibility = View.GONE
+        if (view.isControllerFullyVisible) { updateInfoBars(); return }
+        updateInfoBars()
+        main.removeCallbacks(hideInfoRunnable)
+        setOverlay(infoOverlay, true)
+        main.postDelayed(hideInfoRunnable, INFO_BAR_MS)
+        main.removeCallbacks(infoRefresh)
+        main.postDelayed(infoRefresh, 30_000)
+    }
+
+    private fun hideInfoOverlay() {
+        main.removeCallbacks(hideInfoRunnable)
+        setOverlay(infoOverlay, false)
     }
 
     // ---------- per-series audio / subtitle memory ----------
@@ -901,6 +979,7 @@ class PlayerActivity : AppCompatActivity() {
             showGenericError(cause)
         }
         findViewById<View>(R.id.next).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
+        hideInfoOverlay()
         setOverlay(messagePanel, true)
         allowController(false) // the error panel has its own actions (Retry / Next / Back)
         findViewById<View>(R.id.retry).requestFocus()
@@ -1005,6 +1084,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showChannelPanel(opener: View?) {
         if (!request.live || request.items.size < 2) return
+        hideInfoOverlay()
         hideGuide(restoreFocus = false)
         panelOpener = opener
         view.hideController()
@@ -1024,6 +1104,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun showGuide(opener: View?) {
         if (!request.live) return
         hideChannelPanel(restoreFocus = false)
+        hideInfoOverlay()
         panelOpener = opener
         view.hideController()
         guideAdapter.notifyDataSetChanged()
@@ -1239,6 +1320,13 @@ class PlayerActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> if (request.live) { if (down) zap(-1); return true }
             KeyEvent.KEYCODE_MEDIA_NEXT -> if (request.live) { if (down) zap(+1); return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (request.live) { if (down) zap(-1); return true }
+            // Info: first press shows the channel / programme banner; pressed again (banner up) opens the guide.
+            KeyEvent.KEYCODE_INFO -> if (request.live && !panelOpen() && infoOverlay.visibility != View.VISIBLE && !view.isControllerFullyVisible) {
+                if (down && event.repeatCount == 0) showInfoOverlay()
+                return true
+            }
+        }
+        when (code) {
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE -> {
                 if (down && event.repeatCount == 0) { if (request.live) toggleGuide() else view.showController() }
                 return true
@@ -1284,6 +1372,8 @@ class PlayerActivity : AppCompatActivity() {
             main.removeCallbacks(numberCommitRunnable)
             numberBox.visibility = View.GONE
             zapCard.visibility = View.GONE
+            main.removeCallbacks(hideInfoRunnable)
+            infoOverlay.visibility = View.GONE
             hideChannelPanel(restoreFocus = false)
             hideGuide(restoreFocus = false)
             pipHidden.clear()
@@ -1544,6 +1634,8 @@ class PlayerActivity : AppCompatActivity() {
         private const val STATE_INDEX = "index"
         private const val STATE_POSITION = "position"
         private const val ZAP_DELAY_MS = 400L
+        /** How long the info bar stays after a channel change / Info press (controls hidden). */
+        private const val INFO_BAR_MS = 6_000L
         private const val START_TIMEOUT_MS = 30_000L
         private const val HEALTHY_AFTER_MS = 15_000L
         private const val LIVE_TARGET_OFFSET_MS = 10_000L

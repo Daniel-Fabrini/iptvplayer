@@ -95,4 +95,10 @@
     <string name="player_pip_guide">Guía (seguir viendo en una ventana pequeña)</string>
     <string name="gesture_volume">Volumen</string>
     <string name="gesture_brightness">Brillo</string>
+    <!-- Live EPG info bar: minutes left in the current programme. -->
+    <plurals name="player_info_left">
+        <item quantity="one">queda %d min</item>
+        <item quantity="many">quedan %d min</item>
+        <item quantity="other">quedan %d min</item>
+    </plurals>
 </resources>
