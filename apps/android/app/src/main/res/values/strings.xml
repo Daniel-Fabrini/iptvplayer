@@ -104,4 +104,5 @@
         <item quantity="one">%d min left</item>
         <item quantity="other">%d min left</item>
     </plurals>
+    <string name="preview_open">Open channel in full screen</string>
 </resources>

@@ -33,6 +33,9 @@ import androidx.webkit.WebViewClientCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var bridge: NexusBridge
+    /** Live TV channel preview over the WebView (PreviewPlayer); created with the WebView. */
+    lateinit var preview: PreviewPlayer
+        private set
     /** "Configurar através do telemóvel": LAN server, only while the pairing screen is open. */
     val pairing = PairingHost(this)
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -175,6 +178,7 @@ class MainActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
         setContentView(root)
+        preview = PreviewPlayer(this, root, web)
         WindowInsetsControllerCompat(window, root).apply { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
         // Android TV: key events from the remote must reach the page from the first press.
         web.isFocusable = true
@@ -196,6 +200,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::preview.isInitialized) preview.resume()
         deliverPlayerEvents()
         // The exact-alarm permission may have changed in system settings: schedule again with the right kind.
         runCatching { ReminderScheduler.rescheduleStored(this) }
@@ -219,6 +224,12 @@ class MainActivity : AppCompatActivity() {
         if (::web.isInitialized) web.evaluateJavascript(script, null)
     }
 
+    override fun onPause() {
+        // The preview never plays in the background or under the full-screen player (one connection per provider).
+        if (::preview.isInitialized) preview.pause()
+        super.onPause()
+    }
+
     override fun onStop() {
         // The pairing server only runs while the TV shows the pairing screen in the foreground.
         pairing.stopForBackground()
@@ -232,6 +243,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         pairing.stop()
+        if (::preview.isInitialized) preview.stop()
         web.destroy()
         super.onDestroy()
     }

@@ -101,4 +101,5 @@
         <item quantity="many">quedan %d min</item>
         <item quantity="other">quedan %d min</item>
     </plurals>
+    <string name="preview_open">Abrir el canal a pantalla completa</string>
 </resources>

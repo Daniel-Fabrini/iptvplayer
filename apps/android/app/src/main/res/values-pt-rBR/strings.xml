@@ -94,4 +94,5 @@
         <item quantity="many">faltam %d min</item>
         <item quantity="other">faltam %d min</item>
     </plurals>
+    <string name="preview_open">Abrir canal em tela cheia</string>
 </resources>

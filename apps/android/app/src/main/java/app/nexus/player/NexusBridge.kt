@@ -29,6 +29,8 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
         parsed.locale?.let { if (PlayerSettingsStore.locale(activity) == null) PlayerSettingsStore.setLocale(activity, it) }
         val token = PlayRequestStore.put(activity.applicationContext, request)
         activity.runOnUiThread {
+            // Release the Live TV preview first: providers with a single allowed connection would refuse the full player.
+            activity.preview.stop()
             activity.startActivity(Intent(activity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TOKEN, token))
         }
         return true
@@ -121,6 +123,38 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
     @JavascriptInterface
     fun pairingResult(sessionId: String?, ok: Boolean, resultKey: String?): Boolean =
         sessionId != null && sessionId.length <= 64 && (resultKey?.length ?: 0) <= 32 && activity.pairing.result(sessionId, ok, resultKey)
+
+    /** Live TV channel preview (PreviewPlayer) is available in this shell. */
+    @JavascriptInterface
+    fun previewSupported(): Boolean = true
+
+    /** Starts (or replaces) the preview. JSON NativePreviewRequest; false when invalid or not http(s). */
+    @JavascriptInterface
+    fun previewStart(json: String?): Boolean {
+        if (json == null) return false
+        val req = runCatching { PreviewRequest.parse(json) }.getOrNull() ?: return false
+        activity.runOnUiThread { activity.preview.start(req) }
+        return true
+    }
+
+    /** Where the page's preview box is, in WebView pixels (CSS rect × devicePixelRatio); hidden when !visible. */
+    @JavascriptInterface
+    fun previewRect(x: Double, y: Double, w: Double, h: Double, visible: Boolean): Boolean {
+        activity.runOnUiThread { activity.preview.setRect(x, y, w, h, visible) }
+        return true
+    }
+
+    @JavascriptInterface
+    fun previewMute(muted: Boolean): Boolean {
+        activity.runOnUiThread { activity.preview.setMuted(muted) }
+        return true
+    }
+
+    @JavascriptInterface
+    fun previewStop(): Boolean {
+        activity.runOnUiThread { activity.preview.stop() }
+        return true
+    }
 
     @JavascriptInterface
     fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
