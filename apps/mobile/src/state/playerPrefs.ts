@@ -34,6 +34,8 @@ export interface PlayerPrefs {
   autoNext: boolean;
   externalPlayer: ExternalPlayerPref;
   autoFrameRate: AutoFrameRatePref;
+  /** Live TV: a muted preview of the selected / focused channel without leaving the list. */
+  channelPreview: boolean;
 }
 
 export const BUFFER_LIMITS = { minLow: 2000, minHigh: 60_000, maxHigh: 120_000, playbackLow: 500, playbackHigh: 10_000 } as const;
@@ -61,6 +63,7 @@ export const DEFAULT_PLAYER_PREFS: PlayerPrefs = {
   autoNext: true,
   externalPlayer: 'ask',
   autoFrameRate: 'off',
+  channelPreview: true,
 };
 
 export const PLAYER_PREFS_KEY = 'nexus.player.prefs.v1';
@@ -152,6 +155,7 @@ export function sanitizePlayerPrefs(v: unknown): PlayerPrefs {
     autoNext: typeof o.autoNext === 'boolean' ? o.autoNext : d.autoNext,
     externalPlayer: oneOf(o.externalPlayer, ['ask', 'direct', 'off'] as const, d.externalPlayer),
     autoFrameRate: oneOf(o.autoFrameRate, ['off', 'seamless', 'always'] as const, d.autoFrameRate),
+    channelPreview: typeof o.channelPreview === 'boolean' ? o.channelPreview : d.channelPreview,
   };
 }
 

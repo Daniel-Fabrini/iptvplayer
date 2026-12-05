@@ -99,6 +99,12 @@ export function PlayerSettings() {
         </label>
       </section>
 
+      <section className="settings-section" aria-labelledby="ps-preview">
+        <h2 id="ps-preview" className="nx-overline">{t('playerSettings.channelPreview')}</h2>
+        <SwitchRow label={t('playerSettings.channelPreview')} checked={prefs.channelPreview} onChange={(channelPreview) => playerPrefs.update({ channelPreview })} />
+        <p className="inline-note">{t('playerSettings.channelPreviewHint')}</p>
+      </section>
+
       <section className="settings-section" aria-labelledby="ps-series">
         <h2 id="ps-series" className="nx-overline">{t('playerSettings.series')}</h2>
         <SwitchRow label={t('playerSettings.autoNext')} checked={prefs.autoNext} onChange={(autoNext) => playerPrefs.update({ autoNext })} />

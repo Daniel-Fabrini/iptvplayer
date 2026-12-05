@@ -41,6 +41,9 @@ describe('playing from a filtered Live TV list', () => {
     const { within } = await import('@testing-library/react');
     const list = await screen.findByRole('list', { name: 'Channels' });
     const rows = within(list).getAllByRole('button', { name: /, now: / });
+    // First tap previews the channel (no native preview in this shell: logo + guide only); the second opens it.
+    await user.click(rows[0]!);
+    expect(play).not.toHaveBeenCalled();
     await user.click(rows[0]!);
     await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
     const req = JSON.parse(play.mock.calls[0]![0]) as { items: { key: string }[]; listName: string };

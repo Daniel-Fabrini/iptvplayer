@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CATEGORY_ORDER, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants, collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
 import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
@@ -20,6 +20,10 @@ import { ChannelGroupsSheet, VariantsSheet } from './live/OrganizeSheets';
 import { organize, resolveCustomGroups, useOrganize } from '../state/organize';
 import { ProgrammeDetails, programmeState } from './live/ProgrammeDetails';
 import { useReminders } from '../state/reminders';
+import { nativeBridge } from '../native/bridge';
+import { nativePrefs, playerPrefs, usePlayerPrefs } from '../state/playerPrefs';
+import { PreviewController } from './live/preview';
+import { LivePreview, usePreview, useScrolled, type LivePreviewChannel } from './live/LivePreview';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
@@ -50,6 +54,22 @@ const COMPACT_QUERY = '(max-width: 599px)';
 export const compactRowsFor = (narrow: boolean, pointerNone: boolean, touchPoints: number): boolean => narrow && (touchPoints > 0 || !pointerNone);
 const compactNow = () => typeof matchMedia === 'function' && compactRowsFor(
   matchMedia(COMPACT_QUERY).matches, matchMedia('(pointer: none)').matches, typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0);
+/** Wide landscape screens: the channel list gets a preview pane on the right (same breakpoint as the category rail). */
+const SPLIT_QUERY = '(min-width: 760px) and (orientation: landscape)';
+/** TV / keyboard: preview follows focus (debounced); touch screens preview on the first tap. */
+export const previewInteractionFor = (pointerNone: boolean, touchPoints: number): 'tap' | 'focus' => (pointerNone || touchPoints === 0 ? 'focus' : 'tap');
+function useMatch(query: string): boolean {
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(query);
+    const update = () => setOn(mq.matches);
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, [query]);
+  return on;
+}
+
 export function useCompactRows(): boolean {
   const [compact, setCompact] = useState(compactNow);
   useEffect(() => {
@@ -123,6 +143,43 @@ export function LiveTv() {
   const [groupsFor, setGroupsFor] = useState<Channel | null>(null);
   const [actionsFor, setActionsFor] = useState<LiveChannel | null>(null);
   const compact = useCompactRows();
+  const prefs = usePlayerPrefs();
+  const split = useMatch(SPLIT_QUERY);
+  const pointerNone = useMatch('(pointer: none)');
+  // Phones (no split view) always preview on tap; the split view follows focus on TV / keyboard.
+  const interaction = !split ? 'tap' : previewInteractionFor(pointerNone, typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0);
+  // Channel preview: one controller for the screen's lifetime; it reads the latest guide / play path via refs.
+  const playRef = useRef<(c: Channel) => void>(() => {});
+  const epgRef = useRef(epg.data);
+  epgRef.current = epg.data;
+  const [preview] = useState(() => new PreviewController<LivePreviewChannel>({
+    bridge: nativeBridge(),
+    enabled: playerPrefs.get().channelPreview,
+    openFullscreen: (p) => playRef.current(p.channel),
+    request: (p, muted) => {
+      const c = p.channel;
+      const now = epgRef.current?.nowNext(c.epgId, Date.now()).now;
+      return {
+        key: c.key, title: c.name, url: c.url, muted,
+        ...(now ? { programme: { title: now.title, start: now.start, stop: now.stop } } : {}),
+        userAgent: c.hints?.['http-user-agent'], referrer: c.hints?.['http-referrer'],
+        prefs: nativePrefs(playerPrefs.get(), true),
+      };
+    },
+  }));
+  useEffect(() => { preview.setEnabled(prefs.channelPreview); }, [preview, prefs.channelPreview]);
+  // Leaving Live TV (route change) releases the preview; the shell answers through window.__nexusPreview.
+  useEffect(() => {
+    const receive = (json: string) => { preview.receive(json); };
+    window.__nexusPreview = receive;
+    return () => { if (window.__nexusPreview === receive) delete window.__nexusPreview; preview.stop(); };
+  }, [preview]);
+  const previewOn = prefs.channelPreview;
+  const previewSnap = usePreview(preview);
+  const splitPreview = previewOn && split;
+  const asPreview = (c: LiveChannel): LivePreviewChannel => ({ key: c.key, name: c.name, url: c.url, locked: par.restricted(c), channel: c });
+  const screenRef = useRef<HTMLDivElement>(null);
+  const scrolled = useScrolled(screenRef, previewOn && !split);
 
   const country$ = (code: string) => regionName(code, locale, countryName(code));
   const language$ = (code: string) => languageDisplayName(code, locale, languageName(code));
@@ -203,6 +260,14 @@ export function LiveTv() {
     setPlaybackList({ keys: visible.map((x) => x.key), label: listLabel });
     navigate(`/player/live/${encodeURIComponent(c.key)}`);
   };
+  playRef.current = play;
+  // Row activation: with the preview on, a touch tap previews first (a second tap opens); OK on TV opens at once.
+  const selectRow = (c: LiveChannel) => {
+    if (!previewOn) { play(c); return; }
+    if (interaction === 'focus') preview.open(asPreview(c));
+    else preview.tap(asPreview(c));
+  };
+  const nowNextFor = (c: Channel) => epg.data?.nowNext(c.epgId, now);
   const filtersActive = !!country || !!sourceId || !!language;
   const guideLoading = epg.status === 'loading';
 
@@ -218,8 +283,9 @@ export function LiveTv() {
   };
 
   return (
-    <div className="screen screen--live">
+    <div className={`screen screen--live${splitPreview ? ' has-preview' : ''}`} ref={screenRef}>
       <div className="sticky-top">
+        {previewOn && !split && <LivePreview ctl={preview} layout="phone" collapsed={scrolled} guide={nowNextFor} guideLoading={guideLoading} />}
         <AppBar title={<h1 className="nx-title1">{t('live.title')}</h1>} trailing={(
           <div className="row live-actions">
             {demoOn && <DemoBadge />}
@@ -288,7 +354,8 @@ export function LiveTv() {
           render={(c) => {
             const nn = epg.data?.nowNext(c.epgId, now);
             return (
-              <div className={`live-channel-with-guide${compact ? ' is-compact' : ''}`} {...(compact ? longPress(() => setActionsFor(c)) : {})}>
+              <div className={`live-channel-with-guide${compact ? ' is-compact' : ''}${previewSnap.channel?.key === c.key ? ' is-previewing' : ''}`} {...(compact ? longPress(() => setActionsFor(c)) : {})}
+                onFocus={previewOn && interaction === 'focus' ? () => preview.focus(asPreview(c)) : undefined}>
                 <ChannelRow
                   number={compact ? undefined : c.number} name={c.name} logo={c.logo}
                   nowTitle={nn?.now?.title ?? (guideLoading ? t('live.loadingGuide') : compact ? t('mapping.noGuide') : undefined)}
@@ -301,7 +368,7 @@ export function LiveTv() {
                   tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? t('live.demoTag') : catchupInfo(c) ? t('guide.catchupDays', { days: catchupInfo(c)!.days }) : undefined}
                   locked={par.locked.has(c.key)}
                   // The player asks for the PIN for locked channels (same gate for every route into playback).
-                  onSelect={() => play(c)}
+                  onSelect={() => selectRow(c)}
                   onToggleFavorite={() => toggleFavourite(c.key)}
                   onToggleLock={compact ? undefined : () => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
                 />
@@ -323,6 +390,11 @@ export function LiveTv() {
         />
       )}
       </div>
+        {splitPreview && channels.data && all.length > 0 && (
+          <aside className="live-preview-pane">
+            <LivePreview ctl={preview} layout="split" guide={nowNextFor} guideLoading={guideLoading} />
+          </aside>
+        )}
       </div>
       <Sheet open={!!actionsFor} title={actionsFor?.name ?? ''} closeLabel={t('common.close')} onClose={() => setActionsFor(null)}>
         {actionsFor && (

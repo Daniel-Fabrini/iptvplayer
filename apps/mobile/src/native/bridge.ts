@@ -58,6 +58,31 @@ export interface NexusAndroidBridge {
   pairingStop?(): boolean;
   /** The TV's verdict for the phone page (result key: ok, rejected, auth, network, empty, invalid, other). */
   pairingResult?(sessionId: string, ok: boolean, resultKey: string): boolean;
+  /**
+   * Live TV channel preview (shell 0.10+, see screens/live/preview.ts): one small native Media3 player placed
+   * over the WebView. States come back through window.__nexusPreview(json).
+   */
+  previewSupported?(): boolean;
+  /** JSON NativePreviewRequest; false when invalid (only http/https streams). Replaces any running preview. */
+  previewStart?(request: string): boolean;
+  /** The preview box in WebView pixels (CSS rect × devicePixelRatio); hidden when `visible` is false. */
+  previewRect?(x: number, y: number, w: number, h: number, visible: boolean): boolean;
+  previewMute?(muted: boolean): boolean;
+  /** Stops and releases the preview player. */
+  previewStop?(): boolean;
+}
+
+/** One channel for the native Live TV preview. */
+export interface NativePreviewRequest {
+  key: string;
+  title: string;
+  url: string;
+  /** Current programme, for the native overlay (epoch ms). */
+  programme?: NativeProgramme;
+  userAgent?: string;
+  referrer?: string;
+  prefs?: NativePlayerPrefs;
+  muted: boolean;
 }
 
 /** Per-series track memory sent with episode requests (see @nexus/core trackMemory). */
@@ -122,6 +147,8 @@ declare global {
     __nexusTrackChoice?: (json: string) => void;
     /** Called by the Android shell with a "selection → first frame" measurement (JSON {ms, kind}). */
     __nexusZap?: (json: string) => void;
+    /** Called by the Android shell with the Live TV preview state (JSON {key, state, error?} or {key, event: "open"}). */
+    __nexusPreview?: (json: string) => void;
   }
 }
 

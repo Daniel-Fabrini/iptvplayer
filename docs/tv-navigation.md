@@ -255,3 +255,20 @@ One mechanism, the Android **Back** key (`handleSystemBack` → `remoteBack`):
    keeps its usual meaning (history back / leave the app).
 
 Arrows are not involved, so it never conflicts with them.
+
+### Live TV channel preview ("Pré-visualização de canais")
+
+Code: `apps/mobile/src/screens/live/preview.ts` (controller), `LivePreview.tsx`, Android `PreviewPlayer.kt` /
+`PreviewLogic.kt`. Setting: Definições → Leitor → Pré-visualização de canais (on by default; off = old behaviour).
+
+- **TV (wide, remote):** split view — categories | channel list | preview pane (video + now / next). The pane is
+  not focusable, so the remote controller (`remoteNavigation.ts`) is unchanged: same fixed row height, same
+  sidebar zone, same Back-to-tab. Focus resting on a row for 1 s starts the preview (moving on cancels it and
+  stops any running one); **OK** opens the full-screen player at once.
+- **Phone:** the first tap on a card previews it (muted) at the top of the screen; a second tap on the same card,
+  or a tap on the video, opens full screen. Scrolling the list shrinks the preview to a thin bar. Long-press
+  still opens the card menu.
+- The video is one native Media3 player placed over the WebView at the rect the page reports
+  (`previewRect`, CSS px × devicePixelRatio, once per animation frame). It is hidden while any `<dialog>` is open
+  and released before the full-screen player starts (single-connection providers), when leaving Live TV and
+  when the app is paused. Locked channels are never previewed. In a browser only the logo and guide are shown.

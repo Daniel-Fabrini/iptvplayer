@@ -2,6 +2,8 @@ import type { Msg } from '../core';
 
 /** The web player (PlayerScreen) and Settings → Player. English is the source of truth for the key set. */
 export const en = {
+  'playerSettings.channelPreview': 'Channel preview',
+  'playerSettings.channelPreviewHint': 'Live TV: a muted preview of the selected channel, without leaving the list. Uses data while it plays.',
   'settings.player': 'Player',
   'settings.playerHint': 'Buffer, decoder, languages, aspect ratio and channel numbers',
 
@@ -171,6 +173,8 @@ export const en = {
 type Keys = keyof typeof en;
 
 export const ptPT: Record<Keys, Msg> = {
+  'playerSettings.channelPreview': 'Pré-visualização de canais',
+  'playerSettings.channelPreviewHint': 'TV em direto: pré-visualização sem som do canal selecionado, sem sair da lista. Usa dados enquanto reproduz.',
   'settings.player': 'Leitor',
   'settings.playerHint': 'Buffer, descodificador, idiomas, proporção e números de canal',
 
@@ -339,6 +343,8 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'playerSettings.channelPreview': 'Prévia de canais',
+  'playerSettings.channelPreviewHint': 'TV ao vivo: prévia sem som do canal selecionado, sem sair da lista. Usa dados enquanto reproduz.',
   'settings.player': 'Player',
   'settings.playerHint': 'Buffer, decodificador, idiomas, proporção e números de canal',
   'player.opening': 'Abrindo o player',
@@ -429,6 +435,8 @@ export const ptBR: Record<Keys, Msg> = {
 };
 
 export const es: Record<Keys, Msg> = {
+  'playerSettings.channelPreview': 'Vista previa de canales',
+  'playerSettings.channelPreviewHint': 'TV en directo: vista previa sin sonido del canal seleccionado, sin salir de la lista. Usa datos mientras se reproduce.',
   'settings.player': 'Reproductor',
   'settings.playerHint': 'Búfer, decodificador, idiomas, relación de aspecto y números de canal',
 

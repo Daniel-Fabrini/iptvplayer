@@ -85,3 +85,11 @@ describe('player prefs', () => {
     expect(playerPrefs.get().externalPlayer).toBe('off');
   });
 });
+
+describe('channel preview setting', () => {
+  it('is on by default and only accepts a boolean', () => {
+    expect(sanitizePlayerPrefs({}).channelPreview).toBe(true);
+    expect(sanitizePlayerPrefs({ channelPreview: false }).channelPreview).toBe(false);
+    expect(sanitizePlayerPrefs({ channelPreview: 'no' }).channelPreview).toBe(true);
+  });
+});
