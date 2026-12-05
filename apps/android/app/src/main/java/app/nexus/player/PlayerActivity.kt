@@ -1452,7 +1452,7 @@ class PlayerActivity : AppCompatActivity() {
         // Start the app in ITS task, not the pinned one: some launchers (One UI) otherwise put the app's
         // screen inside the small PiP window while the video stayed full screen.
         val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-        val appTask = runCatching { am.appTasks.firstOrNull { it.taskInfo.taskId != taskId } }.getOrNull()
+        val appTask = runCatching { am.appTasks.firstOrNull { appTaskId(it.taskInfo) != taskId } }.getOrNull()
         if (appTask != null) {
             runCatching { appTask.moveToFront(); appTask.startActivity(this, intent, null) }
                 .onFailure { startActivity(intent) }
@@ -1460,6 +1460,11 @@ class PlayerActivity : AppCompatActivity() {
             startActivity(intent)
         }
     }
+
+    /** TaskInfo.taskId is API 29+; RecentTaskInfo.id carries the same value before that. */
+    @Suppress("DEPRECATION")
+    private fun appTaskId(info: android.app.ActivityManager.RecentTaskInfo): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.taskId else info.id
 
     // ---------- network ----------
 
