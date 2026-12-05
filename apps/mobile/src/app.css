@@ -174,7 +174,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-country-filter__icon { font-size: 19px; }
 .live-country-filter__text { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
 .live-country-filter__hint { color: var(--nx-color-semantic-accent); font-size: 12px; }
-.live-actions { gap: 2px; }
+.live-actions { gap: 2px; flex-wrap: nowrap; flex-shrink: 0; }
 .setting-row { justify-content: space-between; font-size: 14px; }
 
 /* ---------- player additions ---------- */
@@ -500,16 +500,24 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 /* ---------- phone Live TV rows ----------
    Name and programme always keep the width: secondary actions (guide, versions, groups, lock) sit behind
    one "more" button, opened as a sheet. TV and wide layouts keep their fixed-height row with every action. */
-.live-actions { display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-sm) 0 var(--nx-space-md); }
-.live-actions .nx-btn { justify-content: flex-start; width: 100%; min-width: 0; }
+.live-row-actions { display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-sm) 0 var(--nx-space-md); }
+.live-row-actions .nx-btn { justify-content: flex-start; width: 100%; min-width: 0; }
+.live-channel-with-guide > .nx-btn, .live-channel-with-guide > .nx-icon-btn, .live-channel-with-guide .nx-channel__fav { flex-shrink: 0; }
 .live-more-trigger { flex-shrink: 0; color: var(--nx-color-semantic-text-secondary); }
-@media (max-width: 599px) {
-  .live-channel-with-guide { gap: 0; padding-right: 4px; }
-  .live-channel-with-guide .nx-channel__main { gap: var(--nx-space-sm); padding-left: var(--nx-space-md); }
-  .live-channel-with-guide .nx-channel__text { min-width: 96px; }
-  .live-channel-with-guide .nx-channel__fav { width: 44px; flex-shrink: 0; }
-  .live-channel-with-guide .nx-channel__progress { max-width: 100%; }
-}
+/* Phone card (set from JS: narrow + touch, never TV). */
+.live-channel-with-guide.is-compact { height: 68px; margin: 0 var(--nx-space-md) 6px; padding-right: 2px; gap: 0; border-radius: 14px; background: #141414; overflow: hidden;
+  -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.is-compact .nx-channel { flex: 1; min-width: 0; height: 100%; border-bottom: 0; background: none; }
+.is-compact .nx-channel__main { gap: var(--nx-space-sm); padding: 6px 0 6px 6px; height: 100%; }
+.is-compact .nx-logo { width: 56px !important; height: 56px !important; border-radius: 10px; }
+.is-compact .nx-channel__text { gap: 2px; }
+.is-compact .nx-channel__name { color: var(--nx-color-semantic-text-primary); font-size: 15px; }
+.is-compact .nx-channel__now { color: #D6B56E; opacity: 1; font-size: 13px; }
+.is-compact .nx-channel__progress { max-width: 100%; height: 2px; }
+.is-compact .nx-channel__fav { width: 44px; flex-shrink: 0; }
+.is-compact .nx-channel__fav.is-active svg { fill: currentColor; }
+.live-guide-icon { flex-shrink: 0; }
+.live-guide-icon--empty { width: 44px; }
 
 /* ---------- TV / wide-screen rendering cost (Auditoria TV 4, performance) ----------
    Measured with scripts/perf/tv-nav-perf.cjs at 6x CPU throttle. Blur filters are among the most

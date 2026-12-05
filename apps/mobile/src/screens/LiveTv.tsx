@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CATEGORY_ORDER, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants, collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
 import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
@@ -7,7 +7,6 @@ import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { VirtualList } from '../layout/VirtualList';
-import { remoteLikely } from '../layout/remoteNavigation';
 import { SearchButton, SearchSheet } from '../layout/Search';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
@@ -25,10 +24,32 @@ import { useReminders } from '../state/reminders';
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
 const ROW_HEIGHT = 84;
+/** Phone card: 68px card + 6px gap. */
+const COMPACT_ROW_HEIGHT = 74;
+const LONG_PRESS_MS = 500;
+
+/** Long-press on a phone card opens its options (contextmenu covers Android WebView; the timer covers the rest). */
+function longPress(open: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined; let fired = false; let x = 0, y = 0;
+  const clear = () => { if (timer) clearTimeout(timer); timer = undefined; };
+  const fire = () => { clear(); if (!fired) { fired = true; open(); } };
+  return {
+    onPointerDown: (e: React.PointerEvent) => { fired = false; x = e.clientX; y = e.clientY; clear(); timer = setTimeout(fire, LONG_PRESS_MS); },
+    onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.clientX - x) > 10 || Math.abs(e.clientY - y) > 10) clear(); },
+    onPointerUp: clear, onPointerCancel: clear, onPointerLeave: clear,
+    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); fire(); },
+    onClickCapture: (e: React.MouseEvent) => { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } },
+  };
+}
 
 /** Narrow touch screens (phones in portrait): row actions collapse into one "more" button. Never on TV. */
 const COMPACT_QUERY = '(max-width: 599px)';
-const compactNow = () => typeof matchMedia === 'function' && matchMedia(COMPACT_QUERY).matches && !remoteLikely();
+/** Narrow AND not a remote-only device. The Android phone app also has the native bridge, so the bridge
+ *  alone never means "TV"; a touch screen (maxTouchPoints > 0) is never treated as TV even when an Android
+ *  WebView reports `pointer: none`. A TV is also never 599 CSS px wide, so width is the primary gate. */
+export const compactRowsFor = (narrow: boolean, pointerNone: boolean, touchPoints: number): boolean => narrow && (touchPoints > 0 || !pointerNone);
+const compactNow = () => typeof matchMedia === 'function' && compactRowsFor(
+  matchMedia(COMPACT_QUERY).matches, matchMedia('(pointer: none)').matches, typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0);
 export function useCompactRows(): boolean {
   const [compact, setCompact] = useState(compactNow);
   useEffect(() => {
@@ -263,17 +284,17 @@ export function LiveTv() {
           {Array.from({ length: 8 }, (_, i) => <div key={i} className="list-skeleton__row"><Skeleton width={44} height={44} /><div><Skeleton width="60%" height={14} /><Skeleton width="85%" height={12} /></div></div>)}
         </div>
       ) : visible.length === 0 ? empty() : (
-        <VirtualList label={t('live.channels')} items={visible} rowHeight={ROW_HEIGHT} getKey={(c) => c.key}
+        <VirtualList label={t('live.channels')} items={visible} rowHeight={compact ? COMPACT_ROW_HEIGHT : ROW_HEIGHT} getKey={(c) => c.key}
           render={(c) => {
             const nn = epg.data?.nowNext(c.epgId, now);
             return (
-              <div className="live-channel-with-guide">
+              <div className={`live-channel-with-guide${compact ? ' is-compact' : ''}`} {...(compact ? longPress(() => setActionsFor(c)) : {})}>
                 <ChannelRow
-                  number={c.number} name={c.name} logo={c.logo}
-                  nowTitle={nn?.now?.title ?? (guideLoading ? t('live.loadingGuide') : undefined)}
-                  timeRange={nn?.now ? `${formatTime(nn.now.start, locale)}–${formatTime(nn.now.stop, locale)}` : undefined}
+                  number={compact ? undefined : c.number} name={c.name} logo={c.logo}
+                  nowTitle={nn?.now?.title ?? (guideLoading ? t('live.loadingGuide') : compact ? t('mapping.noGuide') : undefined)}
+                  timeRange={nn?.now && !compact ? `${formatTime(nn.now.start, locale)}–${formatTime(nn.now.stop, locale)}` : undefined}
                   progress={nn?.now ? nn.progress : undefined}
-                  nextTitle={nn?.next ? `${formatTime(nn.next.start, locale)} ${nn.next.title}` : undefined}
+                  nextTitle={nn?.next && !compact ? `${formatTime(nn.next.start, locale)} ${nn.next.title}` : undefined}
                   favorite={lib.favoriteChannels.includes(c.key)} active={lib.recentChannels[0] === c.key}
                   unavailable={health.isUnavailable(c.key, healthState, now)}
                   // Catch-up only when the provider declares it for this channel (never assumed).
@@ -285,8 +306,8 @@ export function LiveTv() {
                   onToggleLock={compact ? undefined : () => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
                 />
                 {compact ? (
-                  // Phones: name and programme keep the width; secondary actions live behind one button.
-                  <IconButton icon="more" size="md" className="live-more-trigger" label={t('live.channelOptions', { name: c.name })} onClick={() => setActionsFor(c)} />
+                  // Phones: a compact card with only favourite + guide; versions, groups and lock are on long-press.
+                  c.epgId ? <IconButton icon="grid" size="md" className="live-guide-icon" label={t('live.guideFor', { name: c.name })} onClick={() => setGuideChannel(c)} /> : <span className="live-guide-icon live-guide-icon--empty" aria-hidden="true" />
                 ) : (<>
                 {variantsOf.has(c.key) && (
                   <Button size="md" variant="ghost" className="live-variants-trigger" aria-label={`${t('variants.title', { name: c.name })}: ${t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}`} onClick={() => setVariantsFor(c)}>
@@ -305,7 +326,7 @@ export function LiveTv() {
       </div>
       <Sheet open={!!actionsFor} title={actionsFor?.name ?? ''} closeLabel={t('common.close')} onClose={() => setActionsFor(null)}>
         {actionsFor && (
-          <div className="live-actions">
+          <div className="live-row-actions">
             {actionsFor.epgId && <Button variant="secondary" icon="grid" data-autofocus="" onClick={() => { const c = actionsFor; setActionsFor(null); setGuideChannel(c); }}>{t('live.guide')}</Button>}
             {variantsOf.has(actionsFor.key) && (
               <Button variant="secondary" icon="quality" onClick={() => { const c = actionsFor; setActionsFor(null); setVariantsFor(c); }}>

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderApp } from './renderApp';
 import { DemoRepository, SourcesRepository } from '../data/repository';
@@ -49,7 +49,7 @@ describe('Live TV channel versions', () => {
 });
 
 describe('Live TV rows on a phone', () => {
-  it('keeps the name and programme visible and moves guide, versions, groups and lock into one sheet', async () => {
+  it('keeps the name and programme visible and moves versions, groups and lock into a long-press sheet', async () => {
     localStorage.setItem('nexus.prefs.hideDuplicates', '1');
     const original = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 599px'), media: q, addEventListener() {}, removeEventListener() {}, onchange: null, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
@@ -57,11 +57,13 @@ describe('Live TV rows on a phone', () => {
       const user = userEvent.setup();
       await setup('/live');
       await screen.findByText('RTP 1 FHD');
-      // Only the favourite star and the "more" button sit beside the name.
+      // Only the favourite star (and the guide icon when the channel has a guide) sit beside the name.
+      expect(screen.queryByRole('button', { name: 'More options for RTP 1 FHD' })).toBeNull();
       expect(screen.queryByRole('button', { name: /Versions of RTP 1 FHD/ })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Add RTP 1 FHD to a group' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Lock RTP 1 FHD' })).toBeNull();
-      await user.click(screen.getByRole('button', { name: 'More options for RTP 1 FHD' }));
+      // Long-press (contextmenu on Android WebView) opens the channel options.
+      fireEvent.contextMenu(screen.getByText('RTP 1 FHD').closest('.live-channel-with-guide')!);
       const sheet = await screen.findByRole('dialog', { name: 'RTP 1 FHD' });
       expect(within(sheet).getByRole('button', { name: 'Add to a group' })).toBeInTheDocument();
       expect(within(sheet).getByRole('button', { name: 'Protect channel' })).toBeInTheDocument();
