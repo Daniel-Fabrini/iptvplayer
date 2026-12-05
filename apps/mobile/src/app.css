@@ -495,3 +495,17 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: -3px; border-radius: 10px; }
 .vlist .nx-channel:focus-within { background: rgba(244,240,231,.05); }
 .vlist .nx-channel__fav { transition: color 120ms ease; }
+
+/* ---------- phone Live TV rows ----------
+   Name and programme always keep the width: secondary actions (guide, versions, groups, lock) sit behind
+   one "more" button, opened as a sheet. TV and wide layouts keep their fixed-height row with every action. */
+.live-actions { display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-sm) 0 var(--nx-space-md); }
+.live-actions .nx-btn { justify-content: flex-start; width: 100%; min-width: 0; }
+.live-more-trigger { flex-shrink: 0; color: var(--nx-color-semantic-text-secondary); }
+@media (max-width: 599px) {
+  .live-channel-with-guide { gap: 0; padding-right: 4px; }
+  .live-channel-with-guide .nx-channel__main { gap: var(--nx-space-sm); padding-left: var(--nx-space-md); }
+  .live-channel-with-guide .nx-channel__text { min-width: 96px; }
+  .live-channel-with-guide .nx-channel__fav { width: 44px; flex-shrink: 0; }
+  .live-channel-with-guide .nx-channel__progress { max-width: 100%; }
+}

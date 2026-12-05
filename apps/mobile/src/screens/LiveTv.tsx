@@ -7,6 +7,7 @@ import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { VirtualList } from '../layout/VirtualList';
+import { remoteLikely } from '../layout/remoteNavigation';
 import { SearchButton, SearchSheet } from '../layout/Search';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
@@ -24,6 +25,21 @@ import { useReminders } from '../state/reminders';
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
 const ROW_HEIGHT = 84;
+
+/** Narrow touch screens (phones in portrait): row actions collapse into one "more" button. Never on TV. */
+const COMPACT_QUERY = '(max-width: 599px)';
+const compactNow = () => typeof matchMedia === 'function' && matchMedia(COMPACT_QUERY).matches && !remoteLikely();
+export function useCompactRows(): boolean {
+  const [compact, setCompact] = useState(compactNow);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(COMPACT_QUERY);
+    const update = () => setCompact(compactNow());
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+  return compact;
+}
 const DEDUPE_KEY = 'nexus.prefs.hideDuplicates';
 
 type Filter = { kind: 'special'; value: string } | { kind: 'category'; value: CanonicalCategory } | { kind: 'group'; value: string } | { kind: 'custom'; value: string };
@@ -84,6 +100,8 @@ export function LiveTv() {
   const org = useOrganize();
   const [variantsFor, setVariantsFor] = useState<Channel | null>(null);
   const [groupsFor, setGroupsFor] = useState<Channel | null>(null);
+  const [actionsFor, setActionsFor] = useState<LiveChannel | null>(null);
+  const compact = useCompactRows();
 
   const country$ = (code: string) => regionName(code, locale, countryName(code));
   const language$ = (code: string) => languageDisplayName(code, locale, languageName(code));
@@ -264,8 +282,12 @@ export function LiveTv() {
                   // The player asks for the PIN for locked channels (same gate for every route into playback).
                   onSelect={() => play(c)}
                   onToggleFavorite={() => toggleFavourite(c.key)}
-                  onToggleLock={() => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
+                  onToggleLock={compact ? undefined : () => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
                 />
+                {compact ? (
+                  // Phones: name and programme keep the width; secondary actions live behind one button.
+                  <IconButton icon="more" size="md" className="live-more-trigger" label={t('live.channelOptions', { name: c.name })} onClick={() => setActionsFor(c)} />
+                ) : (<>
                 {variantsOf.has(c.key) && (
                   <Button size="md" variant="ghost" className="live-variants-trigger" aria-label={`${t('variants.title', { name: c.name })}: ${t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}`} onClick={() => setVariantsFor(c)}>
                     {t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}
@@ -273,6 +295,7 @@ export function LiveTv() {
                 )}
                 <IconButton icon="plus" size="md" className="live-group-trigger" label={t('groups.channelMenuLabel', { name: c.name })} onClick={() => setGroupsFor(c)} />
                 {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" aria-label={t('live.guideFor', { name: c.name })} onClick={() => setGuideChannel(c)}>{t('live.guide')}</Button>}
+                </>)}
               </div>
             );
           }}
@@ -280,6 +303,23 @@ export function LiveTv() {
       )}
       </div>
       </div>
+      <Sheet open={!!actionsFor} title={actionsFor?.name ?? ''} closeLabel={t('common.close')} onClose={() => setActionsFor(null)}>
+        {actionsFor && (
+          <div className="live-actions">
+            {actionsFor.epgId && <Button variant="secondary" icon="grid" data-autofocus="" onClick={() => { const c = actionsFor; setActionsFor(null); setGuideChannel(c); }}>{t('live.guideFor', { name: actionsFor.name })}</Button>}
+            {variantsOf.has(actionsFor.key) && (
+              <Button variant="secondary" icon="quality" onClick={() => { const c = actionsFor; setActionsFor(null); setVariantsFor(c); }}>
+                {`${t('variants.title', { name: actionsFor.name })} · ${t('variants.count', { count: variantsOf.get(actionsFor.key)!.variants.length })}`}
+              </Button>
+            )}
+            <Button variant="secondary" icon="plus" onClick={() => { const c = actionsFor; setActionsFor(null); setGroupsFor(c); }}>{t('live.addToGroup')}</Button>
+            <Button variant="secondary" icon={par.locked.has(actionsFor.key) ? 'lockOpen' : 'lock'}
+              onClick={() => { const c = actionsFor; setActionsFor(null); setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}>
+              {par.locked.has(actionsFor.key) ? t('ui.unlock', { name: actionsFor.name }) : t('ui.lock', { name: actionsFor.name })}
+            </Button>
+          </div>
+        )}
+      </Sheet>
       <Sheet open={showGuideGrid} size="full" closeLabel={t('common.close')} title={listLabel === t('live.allChannels') ? t('live.tvGuide') : t('live.tvGuideFor', { label: listLabel })} onClose={() => setShowGuideGrid(false)}>
         {showGuideGrid && (!epg.data && guideLoading ? <Spinner label={t('live.loadingProgrammeGuide')} /> : !epg.data || epg.data.size === 0 ? (
           guideLoading ? <Spinner label={t('live.guideUpdating')} /> : <StateView kind="empty" title={t('live.guideUnavailable')} message={t('live.guideUnavailableHint')} />
