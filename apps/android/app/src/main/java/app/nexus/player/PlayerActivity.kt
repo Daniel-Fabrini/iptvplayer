@@ -1446,11 +1446,19 @@ class PlayerActivity : AppCompatActivity() {
         if (!canOpenGuideInPip() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val entered = runCatching { enterPictureInPictureMode(pipParams(true)) }.getOrDefault(false)
         if (!entered) return
-        startActivity(
-            Intent(this, MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_ROUTE, ReminderLogic.LIVE_GUIDE_ROUTE)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-        )
+        val intent = Intent(this, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_ROUTE, ReminderLogic.LIVE_GUIDE_ROUTE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        // Start the app in ITS task, not the pinned one: some launchers (One UI) otherwise put the app's
+        // screen inside the small PiP window while the video stayed full screen.
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val appTask = runCatching { am.appTasks.firstOrNull { it.taskInfo.taskId != taskId } }.getOrNull()
+        if (appTask != null) {
+            runCatching { appTask.moveToFront(); appTask.startActivity(this, intent, null) }
+                .onFailure { startActivity(intent) }
+        } else {
+            startActivity(intent)
+        }
     }
 
     // ---------- network ----------
