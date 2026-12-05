@@ -285,6 +285,7 @@ class PlayerActivity : AppCompatActivity() {
         subtitle = view.findViewById(R.id.nx_subtitle)
         logo = view.findViewById(R.id.nx_logo)
         view.findViewById<View>(R.id.nx_back).setOnClickListener { finish() }
+        findViewById<View>(R.id.nx_status_back).setOnClickListener { finish() }
         view.findViewById<View>(R.id.nx_quality).setOnClickListener { showQualityDialog() }
         view.findViewById<View>(R.id.nx_channels).setOnClickListener { showChannelPanel(it) }
         view.findViewById<View>(R.id.nx_guide).setOnClickListener { showGuide(it) }
@@ -863,6 +864,8 @@ class PlayerActivity : AppCompatActivity() {
         statusTitle.visibility = if (spec.placement == StatusPlacement.CENTER && !item?.title.isNullOrBlank()) View.VISIBLE else View.GONE
         statusChipSpinner.visibility = if (spec.spinner) View.VISIBLE else View.GONE
         setOverlay(statusPanel, spec.placement == StatusPlacement.CENTER)
+        // Remote: the loader's Back button holds focus so OK leaves; touch: it is simply tappable.
+        if (spec.placement == StatusPlacement.CENTER && !inPip) findViewById<View>(R.id.nx_status_back).requestFocus()
         setOverlay(statusChip, spec.placement == StatusPlacement.CHIP)
         allowController(spec.controllerAllowed)
     }

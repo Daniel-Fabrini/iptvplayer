@@ -47,6 +47,13 @@
             android:layout_marginTop="12dp"
             android:gravity="center" android:maxWidth="320dp"
             android:textColor="@color/ivory" android:textSize="15sp" />
+        <!-- Always a way out while loading: a stream that never starts must not trap the viewer. -->
+        <Button
+            android:id="@+id/nx_status_back"
+            style="@style/NexusTextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/player_back" />
     </LinearLayout>
 
     <!-- Once playback started: buffering / reconnecting / offline / paused as a discreet chip at the top,
