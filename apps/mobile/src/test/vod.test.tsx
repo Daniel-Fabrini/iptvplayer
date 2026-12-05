@@ -41,6 +41,11 @@ describe('Movies (Cinema)', () => {
     expect(document.querySelectorAll('.nx-card').length).toBeLessThanOrEqual(PAGE_SIZE);
     await user.click(screen.getByRole('button', { name: `Show ${PAGE_SIZE} more` }));
     expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 2);
+    // D-pad: focusing one of the last cards reveals the next page before "Show more" is reached.
+    act(() => within(grid).getByRole('button', { name: /^Movie 90,/ }).focus());
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 3);
+    act(() => within(grid).getByRole('button', { name: /^Movie 10,/ }).focus());
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 3);
   });
 
   it('provides an accessible TV category rail for All, Favourites and genres', async () => {

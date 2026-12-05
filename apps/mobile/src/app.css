@@ -408,7 +408,8 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 /* UI guide, cards and fields on wide screens: a focused card gets a gold border with a glow and grows a
    little; focused search boxes and form fields get a 2px ring (a 1px border is too faint from a sofa). */
 @media (min-width: 760px) and (orientation: landscape) {
-  .nx-card .nx-card__media { transition: transform 160ms ease, box-shadow 160ms ease; }
+  /* Only the transform animates (compositor); animating the 28px glow repainted every frame on TV GPUs. */
+  .nx-card .nx-card__media { transition: transform 160ms ease; }
   .nx-card:focus-visible .nx-card__media { box-shadow: 0 0 0 3px var(--nx-color-semantic-accent), 0 0 28px rgba(214,181,110,.45); transform: scale(1.04); }
   .nx-search:focus-within { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
   .nx-field__input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
@@ -508,4 +509,17 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .live-channel-with-guide .nx-channel__text { min-width: 96px; }
   .live-channel-with-guide .nx-channel__fav { width: 44px; flex-shrink: 0; }
   .live-channel-with-guide .nx-channel__progress { max-width: 100%; }
+}
+
+/* ---------- TV / wide-screen rendering cost (Auditoria TV 4, performance) ----------
+   Measured with scripts/perf/tv-nav-perf.cjs at 6x CPU throttle. Blur filters are among the most
+   expensive things a TV GPU can draw, and these were redrawn on every scroll step:
+   - the sticky toolbar blurred the whole grid scrolling under it (backdrop-filter): now solid Obsidian;
+   - every channel-logo card drew a blurred, enlarged copy of the logo behind it: not drawn on TV,
+     the card keeps its generated Carbon/Champagne artwork behind the logo.
+   Off-screen cards of long grids skip rendering (content-visibility) until they come near the viewport. */
+@media (min-width: 760px) and (orientation: landscape) {
+  .sticky-top { background: rgba(9,9,9,.97); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .nx-art__logo-bg { display: none; }
+  .poster-grid > [role="listitem"] { content-visibility: auto; contain-intrinsic-size: auto 300px; }
 }

@@ -15,6 +15,8 @@ import './vod.css';
 /** Cards rendered per step: the DOM stays small even for catalogues of thousands of titles. */
 export const PAGE_SIZE = 48;
 const SEARCH_DEBOUNCE_MS = 250;
+/** Focusing a card within this many of the last revealed one reveals the next page (about two TV rows). */
+const REVEAL_AHEAD = 14;
 const SORT_KEY = 'nexus.vod.sort.v1';
 
 /**
@@ -96,7 +98,9 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
   }, [input, query]);
 
   const all = useMemo(() => (media.data ?? []).filter((m) => m.kind === kind && (par.adultUnlocked || !isAdultMedia(m))), [media.data, kind, par.adultUnlocked]);
-  const mixed = all.some(isDemoMedia) && all.some((m) => !isDemoMedia(m));
+  // Scans of 21k titles: computed once per catalogue, not on every focus/scroll re-render.
+  const hasDemo = useMemo(() => all.some(isDemoMedia), [all]);
+  const mixed = useMemo(() => hasDemo && all.some((m) => !isDemoMedia(m)), [all, hasDemo]);
   const genres = useMemo(() => genresOf(all), [all]);
   const years = useMemo(() => yearOptions(all), [all]);
   const ratings = useMemo(() => ratingOptions(all), [all]);
@@ -164,7 +168,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
   return (
     <div className="screen vod">
       <div className="sticky-top">
-        <AppBar title={<h1 className="nx-title1">{title}</h1>} trailing={all.some(isDemoMedia) ? <DemoBadge /> : undefined} />
+        <AppBar title={<h1 className="nx-title1">{title}</h1>} trailing={hasDemo ? <DemoBadge /> : undefined} />
         <div className="pad vod-toolbar">
           {/* A button, not a text field: arrow keys never land in a field (no keyboard without OK). */}
           <SearchButton query={query} onOpen={() => setSearching(true)} onClear={() => { setInput(''); setQuery(''); }} />
@@ -226,7 +230,15 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
       ) : (
         <>
           <p className="vod-count" aria-live="polite">{t('vod.titles', { count: visible.length })}</p>
-          <div className="poster-grid" data-nav-zone="grid" role="list" aria-label={t(kind === 'movie' ? 'vod.movies' : 'vod.series')} ref={gridRef}>
+          <div className="poster-grid" data-nav-zone="grid" role="list" aria-label={t(kind === 'movie' ? 'vod.movies' : 'vod.series')} ref={gridRef}
+            onFocus={(e) => {
+              // D-pad: reveal the next page before focus reaches the last rows. The sentinel's observer cannot
+              // see past the scrolling container's edge, so holding Down used to stop on "Show more".
+              if (remaining <= 0) return;
+              const item = (e.target as HTMLElement).closest('[data-id]');
+              const index = item ? Array.prototype.indexOf.call(e.currentTarget.children, item) : -1;
+              if (index >= shown.length - REVEAL_AHEAD) showMore();
+            }}>
             {shown.map((m) => {
               const p = lib.progress[m.id];
               const watched = !!lib.watched[m.id] && !p;

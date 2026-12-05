@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { sizedArtwork, useLazySrc } from './lazyImage';
+
+export { sizedArtwork, useLazySrc } from './lazyImage';
 
 let imageRetry: ((src: string) => readonly string[]) | undefined;
 /**
@@ -70,17 +73,19 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
   const [a, b] = TONES[h % TONES.length]!;
   const angle = 120 + (h % 90);
   const variant = (h >> 4) % 3;
+  const remote = image && /^https?:\/\//i.test(image) ? sizedArtwork(image, logo ? 'logo' : shape === 'landscape' ? 'backdrop' : 'poster') : undefined;
+  const lazy = useLazySrc<HTMLDivElement>(remote);
   return (
-    <div className={`nx-art nx-art--${shape} nx-art--v${variant} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
+    <div ref={lazy.ref} className={`nx-art nx-art--${shape} nx-art--v${variant} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
       <span className="nx-art__geo" />
       {showTitle && <span className="nx-art__title">{title}</span>}
       {!showTitle && monogram && <span className="nx-art__mono">{initials(title)}</span>}
-      {logo && image && /^https?:\/\//i.test(image) && (
-        <img className="nx-art__logo-bg" src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={retryOrHide} />
+      {logo && lazy.src && (
+        <img className="nx-art__logo-bg" src={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer" onError={retryOrHide} />
       )}
-      {image && /^https?:\/\//i.test(image) && (
-        <img className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-          onError={retryOrHide} />
+      {lazy.src && (
+        <img className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer"
+          onLoad={lazy.done} onError={(e) => { retryOrHide(e); if (e.currentTarget.hidden) lazy.done(); }} />
       )}
     </div>
   );
@@ -130,9 +135,11 @@ export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: stri
   const initials = name.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   // A logo URL that fails to load shows the initials, never the browser's broken-image icon.
   const [failed, setFailed] = useState<string | undefined>();
+  const lazy = useLazySrc<HTMLSpanElement>(src && failed !== src ? src : undefined);
   return (
-    <span className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      {src && failed !== src ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else setFailed(src); }} /> : initials}
+    <span ref={lazy.ref} className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
+      {src && failed !== src ? (lazy.src ? <img src={lazy.src} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer" onLoad={lazy.done}
+        onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else { lazy.done(); setFailed(src); } }} /> : initials) : initials}
     </span>
   );
 }
