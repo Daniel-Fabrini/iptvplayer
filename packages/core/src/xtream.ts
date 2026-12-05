@@ -305,6 +305,9 @@ export interface XtreamVodStream {
   rating?: string | number;
   added?: string;
   year?: string | number;
+  releaseDate?: string;
+  releasedate?: string;
+  release_date?: string;
   genre?: string;
   plot?: string;
 }
@@ -366,13 +369,63 @@ export interface XtreamSeriesInfo {
   episodes?: Record<string, XtreamEpisode[]> | XtreamEpisode[][];
 }
 
-/** "Movie Title (2019)" / year field / release date → year, or 0 when unknown. */
-export function extractYear(...candidates: (string | number | undefined)[]): number {
-  for (const c of candidates) {
-    const m = String(c ?? '').match(/\b(19\d{2}|20\d{2})\b/);
-    if (m) return Number(m[1]);
+const MIN_YEAR = 1900;
+const maxYear = (now: Date) => now.getFullYear() + 1;
+const plausible = (y: number, now: Date) => Number.isInteger(y) && y >= MIN_YEAR && y <= maxYear(now);
+
+/**
+ * Year from a provider metadata field: a bare year (2017, "2017") or a date ("2017-05-01",
+ * "2017/05/01", "01/05/2017", "01.05.2017"). Anything else, or a year outside 1900..next year, is 0.
+ */
+export function metadataYear(value: string | number | undefined, now = new Date()): number {
+  if (value === undefined || value === null) return 0;
+  const s = String(value).trim();
+  const m = s.match(/^(\d{4})(?:[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ].*)?)?$/) ?? s.match(/^\d{1,2}[-/.]\d{1,2}[-/.](\d{4})$/);
+  const y = m ? Number(m[1]) : 0;
+  return plausible(y, now) ? y : 0;
+}
+
+/** Release tags that providers append after the year: (L), [PT], UHD 4K, FHD, HDR, (Leg), … */
+const TRAILING_TAG = /\s*(?:\([^()]*[A-Za-z][^()]*\)|\[[^\]]*\]|\b(?:UHD|FHD|HD|SD|4K|8K|HDR10\+?|HDR|DV|HEVC|H\.?26[45]|1080p|720p|2160p|LEG|DUB|DUAL|MULTI)\b)\s*$/i;
+
+/** The title without trailing release tags (used only to look for the year at the very end). */
+function stripTrailingTags(name: string): string {
+  let s = name.trim();
+  for (let i = 0; i < 8; i++) {
+    const next = s.replace(TRAILING_TAG, '').replace(/[\s|\-–:,]+$/, '').trim();
+    if (next === s) break;
+    s = next;
   }
-  return 0;
+  return s;
+}
+
+/**
+ * Year written at the end of a title: "Title - 2017", "Title (2017)", "Title 2017", ignoring trailing
+ * tags such as "(L)", "[PT]" or "UHD 4K". Numbers that are part of the name ("Blade Runner 2049",
+ * "2073") never count: the year must follow some other text, and lie in 1900..next year.
+ */
+export function titleYear(name: string | undefined, now = new Date()): number {
+  const s = stripTrailingTags(String(name ?? ''));
+  const m = s.match(/\S.*?(?:\s+[-–]\s*|\s*\(\s*|\s+)(\d{4})\s*\)?$/);
+  if (!m) return 0;
+  // "(2017" without the closing bracket, or "2017)" without the opening one, is not a year tag.
+  const tail = s.slice(s.length - m[0].length);
+  if (/\(\s*\d{4}\s*$/.test(tail) || (/\d{4}\s*\)$/.test(tail) && !/\(\s*\d{4}\s*\)$/.test(tail))) return 0;
+  const y = Number(m[1]);
+  return plausible(y, now) ? y : 0;
+}
+
+/**
+ * Year of a catalogue entry: metadata fields first (in the order given), then the title fallback.
+ * The last candidate is treated as the title.
+ */
+export function extractYear(...candidates: (string | number | undefined)[]): number {
+  if (!candidates.length) return 0;
+  const now = new Date();
+  const title = candidates.length > 1 ? candidates[candidates.length - 1] : undefined;
+  const meta = candidates.length > 1 ? candidates.slice(0, -1) : candidates;
+  for (const c of meta) { const y = metadataYear(c, now); if (y) return y; }
+  return typeof title === 'string' ? titleYear(title, now) : metadataYear(title, now);
 }
 
 const SAFE_EXT = /^[a-z0-9]{2,5}$/i;
@@ -393,7 +446,7 @@ export function xtreamVodToMedia(creds: XtreamCredentials, streams: readonly Xtr
         id: `xtvod:${s.stream_id}`,
         kind: 'movie' as const,
         title: String(s.name).replace(/\s*\((19|20)\d{2}\)\s*$/, '').trim(),
-        year: extractYear(s.year, s.name),
+        year: extractYear(s.year, s.releaseDate, s.releasedate, s.release_date, s.name),
         genres: genresOf(s.genre, catName.get(String(s.category_id))),
         synopsis: s.plot?.trim() ?? '',
         rating: ratingOf(s.rating),
@@ -478,7 +531,7 @@ export function xtreamDetails(raw: XtreamDetailInfo | unknown[] | undefined): Me
   const genres = text(i.genre).split(/[,/|]/).map((g) => g.trim()).filter(Boolean);
   if (genres.length) out.genres = [...new Set(genres)];
   const release = text(i.releasedate) || text(i.releaseDate) || text(i.release_date);
-  if (release) { out.releaseDate = release; const y = extractYear(release); if (y) out.year = y; }
+  if (release) { out.releaseDate = release; const y = metadataYear(release); if (y) out.year = y; }
   const rating = ratingOf(i.rating);
   if (rating) out.rating = rating;
   const duration = Number(i.duration_secs) || parseDuration(i.duration) || (Number(i.episode_run_time) > 0 ? Number(i.episode_run_time) * 60 : 0);

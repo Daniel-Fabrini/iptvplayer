@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { XtreamClient, extractYear, xtreamEpisodes, xtreamSeriesToMedia, xtreamVodToMedia } from '../src';
+import { XtreamClient, extractYear, metadataYear, titleYear, xtreamEpisodes, xtreamSeriesToMedia, xtreamVodToMedia } from '../src';
 
 const creds = { server: 'http://p.example:8080', username: 'u', password: 'p@ss' };
 
@@ -35,5 +35,46 @@ describe('Xtream VOD and series', () => {
     const fetch = async (url: string) => new Response(JSON.stringify(responses[new URL(url).searchParams.get('action')!] ?? []));
     const items = await new XtreamClient(creds, { fetch }).catalogue();
     expect(items.map((i) => i.id)).toEqual(['xtvod:1', 'xtseries:2']);
+  });
+});
+
+describe('year normalisation', () => {
+  const now = new Date('2026-12-05T12:00:00Z');
+  it('reads provider metadata first', () => {
+    expect(metadataYear('2017', now)).toBe(2017);
+    expect(metadataYear(2009, now)).toBe(2009);
+    expect(metadataYear('2003-01-01', now)).toBe(2003);
+    expect(metadataYear('01/05/1999', now)).toBe(1999);
+    expect(metadataYear('1700000000', now)).toBe(0); // an "added" timestamp is not a year
+    expect(metadataYear('2088', now)).toBe(0);
+    expect(metadataYear('', now)).toBe(0);
+    const [m] = xtreamVodToMedia(creds, [{ stream_id: 1, name: 'Blade Runner 2049 - 2017', year: '2017' }], []);
+    expect(m!.year).toBe(2017);
+    const [r] = xtreamVodToMedia(creds, [{ stream_id: 2, name: 'X', releasedate: '2008-07-24' }], []);
+    expect(r!.year).toBe(2008);
+  });
+  it('only accepts a trailing year in titles', () => {
+    expect(titleYear('A Mumia 3 - O Tumulo do Imperador Dragao 2088', now)).toBe(0);
+    expect(titleYear('A Mumia 3 - O Tumulo do Imperador Dragao', now)).toBe(0);
+    expect(titleYear('2073 - 2025 (L)', now)).toBe(2025);
+    expect(titleYear('2067 - 2020 (L)', now)).toBe(2020);
+    expect(titleYear('Blade Runner 2049 - 2017', now)).toBe(2017);
+    expect(titleYear('Blade Runner 2049', now)).toBe(0);
+    expect(titleYear('2073', now)).toBe(0);
+    expect(titleYear('Dune (2021)', now)).toBe(2021);
+    expect(titleYear('Dune 2021 ', now)).toBe(2021);
+    expect(titleYear('Dune - 2021 UHD 4K', now)).toBe(2021);
+    expect(titleYear('Dune - 2021 [PT-PT] (L)', now)).toBe(2021);
+    expect(titleYear('Wonder Woman 1984 - 2020', now)).toBe(2020);
+    expect(titleYear('Movie - 1850', now)).toBe(0);
+  });
+  it('maps movies and series with the corrected year', () => {
+    const vod = xtreamVodToMedia(creds, [
+      { stream_id: 1, name: '2073 - 2025 (L)' }, { stream_id: 2, name: 'Blade Runner 2049 - 2017' },
+      { stream_id: 3, name: 'A Mumia 3 - O Tumulo do Imperador Dragao', year: '2008' }, { stream_id: 4, name: '2067 - 2020 (L)', year: '' },
+    ], []);
+    expect(vod.map((m) => m.year)).toEqual([2025, 2017, 2008, 2020]);
+    const series = xtreamSeriesToMedia([{ series_id: 1, name: '1923 - 2022' }, { series_id: 2, name: '1883' }, { series_id: 3, name: 'S', release_date: '2019' }], []);
+    expect(series.map((m) => m.year)).toEqual([2022, 0, 2019]);
   });
 });
