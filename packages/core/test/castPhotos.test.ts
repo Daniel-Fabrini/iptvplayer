@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { commonsThumb, creditPeople, initials, parseNames, resolveCastPhotos, type PhotoCache } from '../src/castPhotos';
+import { commonsThumb, creditPeople, initials, md5, parseNames, resolveCastPhotos, type PhotoCache } from '../src/castPhotos';
 
 const memCache = (): PhotoCache & { m: Map<string, { v?: string; t: number }> } => {
   const m = new Map<string, { v?: string; t: number }>();
@@ -56,7 +56,7 @@ describe('resolveCastPhotos', () => {
     const get = wikidata({ 'Wagner Moura': { id: 'Q1', file: 'Wagner Moura 2019.jpg' } });
     const [p] = await resolveCastPhotos([{ name: 'Wagner Moura', role: 'cast' }], { title: 'Tropa de Elite', series: false, get, cache: memCache() });
     expect(p!.image).toBe(commonsThumb('Wagner Moura 2019.jpg'));
-    expect(p!.image).toContain('Special:FilePath/Wagner_Moura_2019.jpg?width=200');
+    expect(p!.image).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/Wagner_Moura_2019.jpg/200px-Wagner_Moura_2019.jpg');
     expect((get.mock.calls[0] as unknown[])[1]).toEqual({ headers: { 'Api-User-Agent': 'NEXUS-IPTV/1.0 (cast photos)' } });
   });
   it('rejects non-humans, other occupations and different names', async () => {
@@ -72,7 +72,7 @@ describe('resolveCastPhotos', () => {
     const calls = get.mock.calls.length;
     const again = await resolveCastPhotos(people, { title: 'x', series: false, get, cache, now: 2000 });
     expect(get.mock.calls.length).toBe(calls);
-    expect(again[0]!.image).toContain('w.jpg');
+    expect(again[0]!.image).toContain('W.jpg');
     expect(cache.m.get('wd:ninguem conhecido')).toEqual({ v: undefined, t: 1000 });
     const failing = vi.fn(async () => { throw new Error('offline'); });
     const off = memCache();
@@ -85,6 +85,48 @@ describe('resolveCastPhotos', () => {
     cache.m.set('wd:wagner moura', { v: undefined, t: 0 });
     const get = wikidata({ 'Wagner Moura': { id: 'Q1', file: 'w.jpg' } });
     const [p] = await resolveCastPhotos([{ name: 'Wagner Moura', role: 'cast' }], { title: 'x', series: false, get, cache, now: 8 * 24 * 3600_000 });
-    expect(p!.image).toContain('w.jpg');
+    expect(p!.image).toContain('W.jpg');
+  });
+});
+
+describe('commons thumbnails', () => {
+  it('md5 known vectors', () => {
+    expect(md5('')).toBe('d41d8cd98f00b204e9800998ecf8427e');
+    expect(md5('The quick brown fox jumps over the lazy dog')).toBe('9e107d9d372bb6826bd81d3542a419d6');
+    expect(md5('Example.jpg')).toBe('a91fe217e45a700fc2dab0cc476f01c7');
+  });
+  it('builds direct upload.wikimedia.org paths', () => {
+    expect(commonsThumb('Example.jpg')).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/200px-Example.jpg');
+    expect(commonsThumb('example.svg')).toMatch(/\/thumb\/.\/..\/Example\.svg\/200px-Example\.svg\.png$/);
+    expect(commonsThumb('A b.tif')).toMatch(/\/A_b\.tif\/lossy-page1-200px-A_b\.tif\.jpg$/);
+    expect(commonsThumb('A.webp')).toMatch(/\/A\.webp\/200px-A\.webp$/);
+    expect(commonsThumb('José (1990).jpg')).toContain('/Jos%C3%A9_(1990).jpg/200px-Jos%C3%A9_(1990).jpg');
+  });
+});
+
+describe('batched Wikidata lookup', () => {
+  const names = Array.from({ length: 15 }, (_, i) => `Pessoa ${String.fromCharCode(65 + i)}`);
+  const people = Object.fromEntries(names.map((n, i) => [n, { id: `Q${i + 1}`, file: `${n}.jpg` }]));
+  it('15 names -> 15 searches + 1 wbgetentities, progressive updates', async () => {
+    const get = wikidata(people);
+    const updates: number[] = [];
+    const out = await resolveCastPhotos(names.map((name) => ({ name, role: 'cast' as const })), { title: 'x', series: false, lang: 'en', get, cache: memCache(), onUpdate: (p) => updates.push(p.filter((x) => x.image).length) });
+    const urls = get.mock.calls.map((c) => new URL(c[0] as string).searchParams.get('action'));
+    expect(urls.filter((a) => a === 'wbsearchentities')).toHaveLength(15);
+    expect(urls.filter((a) => a === 'wbgetentities')).toHaveLength(1);
+    expect(out.every((p) => p.image)).toBe(true);
+    expect(updates.at(-1)).toBe(15);
+  });
+  it('latency: 300 ms per request, all 15 photos in ~2 round trips', async () => {
+    vi.useFakeTimers();
+    const inner = wikidata(people);
+    const get = vi.fn((url: string, init?: unknown) => new Promise((r) => setTimeout(() => r(inner(url, init)), 300)));
+    const p = resolveCastPhotos(names.map((name) => ({ name, role: 'cast' as const })), { title: 'x', series: false, lang: 'en', get, cache: memCache(), now: 0 });
+    let t = 0; let done = false; void p.then(() => { done = true; });
+    while (!done) { await vi.advanceTimersByTimeAsync(50); t += 50; }
+    vi.useRealTimers();
+    // 15 searches at 6 in parallel = 3 waves (900 ms) + 1 get (300 ms). Before: (search+get) x 15 / 2 = ~4.8 s.
+    expect(t).toBeLessThanOrEqual(1300);
+    console.log(`[castPhotos] time-to-all-photos (15 names, 300 ms/request, mocked): ${t} ms`);
   });
 });

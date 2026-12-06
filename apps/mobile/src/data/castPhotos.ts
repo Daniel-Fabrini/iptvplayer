@@ -25,11 +25,38 @@ const getJson = (outer?: AbortSignal): JsonFetch => async (url, init) => {
 };
 
 const limit = limiter(2);
+const preloaded = new Set<string>();
 
-export function loadCastPhotos(people: CastPerson[], title: string, year: number | undefined, series: boolean, lang: string, signal?: AbortSignal): Promise<CastPerson[]> {
+/** Warms the HTTP cache for a photo so the <img> paints as soon as its card asks for it. */
+function preload(url: string) {
+  if (preloaded.has(url) || typeof Image === 'undefined') return;
+  preloaded.add(url);
+  const img = new Image();
+  img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
+  img.src = url;
+}
+
+/**
+ * Photos for a title's people. `onUpdate` is called progressively (cache hits first, then the network
+ * batch), so the row can paint each photo as soon as it is known. TVmaze (series) is 2 calls; Wikidata
+ * is all searches in parallel (6 at a time) + ONE wbgetentities.
+ */
+export function loadCastPhotos(people: CastPerson[], title: string, year: number | undefined, series: boolean, lang: string, signal?: AbortSignal, onUpdate?: (p: CastPerson[]) => void): Promise<CastPerson[]> {
   // Unit tests never reach the network (their own tests mock this module or the core resolver).
   if (import.meta.env.MODE === 'test') return Promise.resolve(people);
-  return resolveCastPhotos(people, { title, year, series, lang, get: getJson(signal), cache, limit }).catch(() => people);
+  const t0 = performance.now();
+  const update = (p: CastPerson[]) => {
+    if (signal?.aborted) return;
+    p.forEach((x) => { if (x.image) preload(x.image); });
+    onUpdate?.(p);
+  };
+  return resolveCastPhotos(people, { title, year, series, lang, get: getJson(signal), cache, limit, searchLimit: 6, onUpdate: update })
+    .then((r) => {
+      if (import.meta.env.DEV) console.debug(`[castPhotos] ${title}: ${r.filter((x) => x.image).length}/${r.length} photos in ${Math.round(performance.now() - t0)} ms`);
+      return r;
+    })
+    .catch(() => people);
 }
 
 /** Tests. */

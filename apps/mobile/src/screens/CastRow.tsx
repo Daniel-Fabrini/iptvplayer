@@ -22,7 +22,9 @@ export function CastRow({ director, cast, title, year, series }: { director?: st
     const el = ref.current;
     if (!el || visible) return;
     if (typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setVisible(true); }, { rootMargin: '300px' });
+    // Inside a scrolling sheet the viewport root would ignore rootMargin (the sheet clips the row), so the
+    // nearest scrolling ancestor is the root: a row a little below the sheet's fold still counts as near.
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setVisible(true); }, { root: scrollParent(el), rootMargin: '300px' });
     io.observe(el);
     return () => io.disconnect();
   }, [visible, people.length]);
@@ -30,15 +32,17 @@ export function CastRow({ director, cast, title, year, series }: { director?: st
   useEffect(() => {
     setResolved(undefined);
     if (!visible || !people.length) return;
-    // Never competes with opening the sheet: lookups start once the browser is idle after first paint,
-    // and closing the sheet (unmount) aborts whatever is in flight.
+    // Starts right after first paint (one frame + a short timeout), never on idle callbacks, which
+    // Android WebView can delay by seconds. fetch is async, so this costs the main thread nothing; each
+    // photo is shown as soon as it is known. Closing the sheet (unmount) aborts whatever is in flight.
     let live = true;
     const ctrl = new AbortController();
-    const start = () => { if (live) void loadCastPhotos(people, title, year || undefined, series, String(locale).slice(0, 2), ctrl.signal).then((r) => { if (live) setResolved(r); }); };
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
-    let idle: number | undefined;
-    const timer = setTimeout(() => { if (w.requestIdleCallback) idle = w.requestIdleCallback(start, { timeout: 1200 }); else start(); }, 350);
-    return () => { live = false; clearTimeout(timer); if (idle !== undefined) w.cancelIdleCallback?.(idle); ctrl.abort(); };
+    const onUpdate = (r: CastPerson[]) => { if (live) setResolved(r); };
+    const start = () => { if (live) void loadCastPhotos(people, title, year || undefined, series, String(locale).slice(0, 2), ctrl.signal, onUpdate).then(onUpdate); };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => { timer = setTimeout(start, 50); }) : undefined;
+    if (raf === undefined) timer = setTimeout(start, 50);
+    return () => { live = false; if (raf !== undefined) cancelAnimationFrame(raf); clearTimeout(timer); ctrl.abort(); };
   }, [visible, people, title, year, series, locale]);
 
   if (!people.length) return null;
@@ -72,4 +76,12 @@ function CastCard({ person, directorLabel }: { person: CastPerson; directorLabel
       {sub && <span className="cast-card__role">{sub}</span>}
     </li>
   );
+}
+
+function scrollParent(el: Element): Element | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
 }

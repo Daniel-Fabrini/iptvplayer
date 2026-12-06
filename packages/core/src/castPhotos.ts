@@ -87,31 +87,112 @@ const OCCUPATIONS = new Set(['Q33999', 'Q10800557', 'Q10798782', 'Q2405480', 'Q2
 type Claim = { mainsnak?: { datavalue?: { value?: unknown } } };
 const claimIds = (claims: Claim[] | undefined) => (claims ?? []).map((c) => (c.mainsnak?.datavalue?.value as { id?: string } | undefined)?.id).filter(Boolean) as string[];
 
-export function commonsThumb(file: string, width = 200): string {
-  return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file.replace(/ /g, '_'))}?width=${width}`;
+/** MD5 hex of a UTF-8 string (Commons thumbnail paths are derived from it). */
+export function md5(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const len = bytes.length;
+  const words = new Uint32Array((((len + 8) >>> 6) + 1) * 16);
+  for (let i = 0; i < len; i++) words[i >> 2]! |= bytes[i]! << ((i % 4) * 8);
+  words[len >> 2]! |= 0x80 << ((len % 4) * 8);
+  words[words.length - 2] = (len * 8) >>> 0;
+  words[words.length - 1] = Math.floor(len / 0x20000000);
+  const S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  for (let o = 0; o < words.length; o += 16) {
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let i = 0; i < 64; i++) {
+      let f: number, g: number;
+      if (i < 16) { f = (b & c) | (~b & d); g = i; }
+      else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+      else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
+      else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+      const tmp = d; d = c; c = b;
+      const x = (a + f + K[i]! + words[o + g]!) >>> 0;
+      const sh = S[(i >> 4) * 4 + (i % 4)]!;
+      b = (b + ((x << sh) | (x >>> (32 - sh)))) >>> 0;
+      a = tmp;
+    }
+    a0 = (a0 + a) >>> 0; b0 = (b0 + b) >>> 0; c0 = (c0 + c) >>> 0; d0 = (d0 + d) >>> 0;
+  }
+  return [a0, b0, c0, d0].map((v) => Array.from({ length: 4 }, (_, i) => ((v >>> (i * 8)) & 0xff).toString(16).padStart(2, '0')).join('')).join('');
 }
 
-/** Commons thumbnail for a person on Wikidata, or undefined (no confident match / no image). */
-export async function wikidataPhoto(get: JsonFetch, name: string, lang = 'pt'): Promise<string | undefined> {
+/**
+ * Direct upload.wikimedia.org thumbnail URL for a Commons file (no Special:FilePath redirect hop).
+ * SVG thumbs are PNG ("200px-X.svg.png"); TIFF thumbs are JPEG ("lossy-page1-200px-X.tif.jpg");
+ * WebP/PNG/JPEG/GIF keep their own extension.
+ */
+export function commonsThumb(file: string, width = 200): string {
+  const name = file.trim().replace(/ /g, '_');
+  const name1 = name.charAt(0).toUpperCase() + name.slice(1);
+  const h = md5(name1);
+  const enc = encodeURIComponent(name1).replace(/%2C/g, ',').replace(/%28/g, '(').replace(/%29/g, ')');
+  const ext = name1.split('.').pop()?.toLowerCase();
+  const thumb = ext === 'svg' ? `${width}px-${enc}.png` : ext === 'tif' || ext === 'tiff' ? `lossy-page1-${width}px-${enc}.jpg` : `${width}px-${enc}`;
+  return `https://upload.wikimedia.org/wikipedia/commons/thumb/${h[0]}/${h.slice(0, 2)}/${enc}/${thumb}`;
+}
+
+type WdSearch = { search?: { id?: string; label?: string; match?: { text?: string } }[] };
+type WdEntities = { entities?: Record<string, { claims?: Record<string, Claim[]> }> };
+
+async function wdCandidates(get: JsonFetch, name: string, lang: string): Promise<string[]> {
   const want = normName(name);
   const headers = { 'Api-User-Agent': API_USER_AGENT };
   const ids: string[] = [];
   for (const l of lang === 'en' ? ['en'] : [lang, 'en']) {
-    const res = await get(`${WIKIDATA}?action=wbsearchentities&format=json&origin=*&type=item&limit=7&language=${l}&uselang=${l}&search=${encodeURIComponent(name)}`, { headers }) as { search?: { id?: string; label?: string; match?: { text?: string } }[] };
+    const res = await get(`${WIKIDATA}?action=wbsearchentities&format=json&origin=*&type=item&limit=7&language=${l}&uselang=${l}&search=${encodeURIComponent(name)}`, { headers }) as WdSearch;
     for (const r of res?.search ?? []) {
       if (r.id && !ids.includes(r.id) && (normName(r.match?.text ?? '') === want || normName(r.label ?? '') === want)) ids.push(r.id);
     }
     if (ids.length) break;
   }
-  if (!ids.length) return undefined;
-  const ent = await get(`${WIKIDATA}?action=wbgetentities&format=json&origin=*&props=claims&ids=${ids.slice(0, 7).join('|')}`, { headers }) as { entities?: Record<string, { claims?: Record<string, Claim[]> }> };
+  return ids.slice(0, 7);
+}
+
+function wdPick(ids: string[], ent: WdEntities['entities']): string | undefined {
   for (const id of ids) {
-    const c = ent?.entities?.[id]?.claims;
+    const c = ent?.[id]?.claims;
     if (!c || !claimIds(c.P31).includes('Q5') || !claimIds(c.P106).some((o) => OCCUPATIONS.has(o))) continue;
     const file = c.P18?.[0]?.mainsnak?.datavalue?.value;
     return typeof file === 'string' && file ? commonsThumb(file) : undefined;
   }
   return undefined;
+}
+
+/**
+ * Batched Wikidata lookup: every name's wbsearchentities runs in parallel (up to `searchLimit`), then ONE
+ * wbgetentities call (50 ids per call) checks all candidates. Result per name: url, undefined (no
+ * confident match) or an Error (request failed: not to be cached).
+ */
+export async function wikidataPhotos(get: JsonFetch, names: string[], lang = 'pt', searchLimit = 6): Promise<Map<string, string | undefined | Error>> {
+  const lim = limiter(searchLimit);
+  const out = new Map<string, string | undefined | Error>();
+  const cands = await Promise.all(names.map((n) => lim(() => wdCandidates(get, n, lang)).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))));
+  const all = [...new Set(cands.flatMap((c) => (Array.isArray(c) ? c : [])))];
+  const ent: NonNullable<WdEntities['entities']> = {};
+  let failed: Error | undefined;
+  await Promise.all(Array.from({ length: Math.ceil(all.length / 50) }, (_, i) => all.slice(i * 50, i * 50 + 50)).map(async (chunk) => {
+    try {
+      const r = await get(`${WIKIDATA}?action=wbgetentities&format=json&origin=*&props=claims&ids=${chunk.join('|')}`, { headers: { 'Api-User-Agent': API_USER_AGENT } }) as WdEntities;
+      Object.assign(ent, r?.entities ?? {});
+    } catch (e) { failed = e instanceof Error ? e : new Error(String(e)); }
+  }));
+  names.forEach((n, i) => {
+    const c = cands[i]!;
+    if (c instanceof Error) out.set(n, c);
+    else if (!c.length) out.set(n, undefined);
+    else if (failed && !c.some((id) => ent[id])) out.set(n, failed);
+    else out.set(n, wdPick(c, ent));
+  });
+  return out;
+}
+
+/** Commons thumbnail for one person on Wikidata, or undefined (no confident match / no image). */
+export async function wikidataPhoto(get: JsonFetch, name: string, lang = 'pt'): Promise<string | undefined> {
+  const r = (await wikidataPhotos(get, [name], lang)).get(name);
+  if (r instanceof Error) throw r;
+  return r;
 }
 
 /** Runs at most `n` tasks at a time. */
@@ -136,6 +217,10 @@ export const MISS_TTL = 7 * 24 * 3600_000;
 export type ResolveOptions = {
   title: string; year?: number; series: boolean; lang?: string;
   get: JsonFetch; cache: PhotoCache; now?: number; limit?: <T>(t: () => Promise<T>) => Promise<T>;
+  /** Parallel Wikidata searches (tiny requests). Default 6. */
+  searchLimit?: number;
+  /** Called with a fresh copy whenever more photos are known (cache hits first, then network). */
+  onUpdate?: (people: CastPerson[]) => void;
 };
 
 /**
@@ -149,6 +234,7 @@ export async function resolveCastPhotos(people: CastPerson[], o: ResolveOptions)
   const out = people.map((p) => ({ ...p }));
   const done = new Set<number>();
   out.forEach((p, i) => { if (p.image) done.add(i); });
+  const emit = () => o.onUpdate?.(out.map((p) => ({ ...p })));
 
   if (o.series) {
     const key = `tvm:${normTitle(o.title)}|${o.year ?? ''}`;
@@ -172,17 +258,27 @@ export async function resolveCastPhotos(people: CastPerson[], o: ResolveOptions)
     }
   }
 
+  emit();
+  const pending: number[] = [];
   await Promise.all(out.map(async (p, i) => {
     if (done.has(i)) return;
-    const key = `wd:${normName(p.name)}`;
-    const cached = await o.cache.get(key).catch(() => undefined);
+    const cached = await o.cache.get(`wd:${normName(p.name)}`).catch(() => undefined);
     if (cached && fresh(cached)) { if (cached.v) p.image = cached.v; return; }
-    try {
-      const url = await limit(() => wikidataPhoto(o.get, p.name, o.lang));
-      if (url) p.image = url;
-      await o.cache.set(key, { v: url, t: now }).catch(() => undefined);
-    } catch { /* offline: no photo, nothing cached so it is retried next time */ }
+    pending.push(i);
   }));
+  emit();
+  if (pending.length) {
+    const names = [...new Set(pending.map((i) => out[i]!.name))];
+    let res: Map<string, string | undefined | Error>;
+    try { res = await wikidataPhotos(o.get, names, o.lang, o.searchLimit ?? 6); } catch { return out; }
+    await Promise.all(names.map(async (n) => {
+      const r = res.get(n);
+      if (r instanceof Error) return; // offline: no photo, nothing cached so it is retried next time
+      if (r) pending.forEach((i) => { if (out[i]!.name === n) out[i]!.image = r; });
+      await o.cache.set(`wd:${normName(n)}`, { v: r, t: now }).catch(() => undefined);
+    }));
+    emit();
+  }
   return out;
 }
 
