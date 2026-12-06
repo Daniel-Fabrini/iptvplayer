@@ -176,6 +176,7 @@ export function LiveTv() {
   }, [preview]);
   const previewOn = prefs.channelPreview;
   const previewSnap = usePreview(preview);
+  const phonePreviewOpen = previewOn && !split && !!previewSnap.channel;
   const splitPreview = previewOn && split;
   const asPreview = (c: LiveChannel): LivePreviewChannel => ({ key: c.key, name: c.name, url: c.url, locked: par.restricted(c), channel: c });
   const screenRef = useRef<HTMLDivElement>(null);
@@ -281,10 +282,24 @@ export function LiveTv() {
     return <StateView kind="empty" title={t('live.noChannels')} message={t('live.noChannelsFilters')} />;
   };
 
+  // Category chips: on a phone with the preview open they stay pinned under the video (inside its sticky block).
+  const chipsRow = (
+      <div className="live-mobile-categories">
+      <ChipRow label={t('live.categories')}>
+        <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</Chip>
+        <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</Chip>
+        <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</Chip>
+        {customGroups.map((g) => <Chip key={g.group.id} selected={isSel({ kind: 'custom', value: g.group.id })} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</Chip>)}
+        {categories.map((c) => <Chip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })}>{t(`category.${c}`)}</Chip>)}
+        {groups.length > 1 && <Chip selected={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</Chip>}
+      </ChipRow>
+    </div>
+  );
+
   return (
-    <div className={`screen screen--live${splitPreview ? ' has-preview' : ''}${previewOn && !split && previewSnap.channel ? ' has-phone-preview' : ''}`} ref={screenRef}>
+    <div className={`screen screen--live${splitPreview ? ' has-preview' : ''}${phonePreviewOpen ? ' has-phone-preview' : ''}`} ref={screenRef}>
       {/* Phone: the preview keeps its full size, pinned at the top; header and filters scroll away under it. */}
-      {previewOn && !split && <div className="live-preview-sticky"><LivePreview ctl={preview} layout="phone" guide={nowNextFor} guideLoading={guideLoading} /></div>}
+      {previewOn && !split && <div className="live-preview-sticky"><LivePreview ctl={preview} layout="phone" guide={nowNextFor} guideLoading={guideLoading} />{phonePreviewOpen && chipsRow}</div>}
       <div className="sticky-top">
 
         <AppBar title={<h1 className="nx-title1">{t('live.title')}</h1>} trailing={(
@@ -311,16 +326,7 @@ export function LiveTv() {
             {country && <IconButton icon="close" label={t('live.showAllCountries')} size="md" onClick={() => setCountry(ANY)} />}
           </div>
         )}
-        <div className="live-mobile-categories">
-          <ChipRow label={t('live.categories')}>
-            <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</Chip>
-            <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</Chip>
-            <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</Chip>
-            {customGroups.map((g) => <Chip key={g.group.id} selected={isSel({ kind: 'custom', value: g.group.id })} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</Chip>)}
-            {categories.map((c) => <Chip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })}>{t(`category.${c}`)}</Chip>)}
-            {groups.length > 1 && <Chip selected={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</Chip>}
-          </ChipRow>
-        </div>
+        {!phonePreviewOpen && chipsRow}
         {(country || sourceId || language) && (
           <p className="inline-note" role="status">
             {[country && `${countryFlagEmoji(country)} ${country$(country)}`, sourceId && enabledSources.find((s) => s.id === sourceId)?.name, language && language$(language)].filter(Boolean).join(' · ')}

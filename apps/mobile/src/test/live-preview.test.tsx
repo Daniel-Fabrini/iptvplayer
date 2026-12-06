@@ -89,6 +89,10 @@ describe('Live TV preview keeps its size', () => {
       expect(preview.className).not.toContain('collapsed');
       expect(preview.closest('.live-preview-sticky')).not.toBeNull();
       expect(preview.closest('.sticky-top')).toBeNull();
+      // Category chips stay pinned with the video (inside its sticky block), once only.
+      const groups = screen.getAllByRole('group', { name: 'Categories' });
+      expect(groups).toHaveLength(1);
+      expect(groups[0]!.closest('.live-preview-sticky')).not.toBeNull();
       expect(document.querySelector('.screen--live')!.className).toContain('has-phone-preview');
     } finally {
       window.matchMedia = original;
