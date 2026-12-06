@@ -39,15 +39,16 @@
 
     <!-- Definitive errors: titles say who is responsible -->
     <string name="player_error_provider">El proveedor no pudo entregar esta transmisión</string>
-    <string name="player_error_network">Problema de conexión</string>
+    <string name="player_error_network">Sin internet en este dispositivo</string>
     <string name="player_error_player">Este dispositivo no puede reproducir esta transmisión</string>
     <string name="player_error_unknown">La reproducción se detuvo</string>
-    <string name="player_err_access_denied">El proveedor denegó el acceso a esta transmisión. Es posible que tu suscripción haya vencido o que se haya alcanzado el límite de conexiones.</string>
+    <string name="player_err_access_denied">Tu proveedor rechazó la conexión — la cuenta puede haber vencido o alcanzado el límite de pantallas. Contacta con el proveedor de la lista.</string>
     <string name="player_err_not_found">El proveedor ya no ofrece esta transmisión.</string>
     <string name="player_err_server">El servidor del proveedor no responde correctamente. Inténtalo de nuevo en unos minutos.</string>
     <string name="player_err_bad_manifest">El proveedor envió una transmisión vacía o no válida.</string>
     <string name="player_err_stream_ended">El proveedor dejó de enviar esta transmisión.</string>
-    <string name="player_err_network">No se pudo acceder a la transmisión. Revisa tu conexión a internet.</string>
+    <string name="player_err_network">Este dispositivo perdió la conexión a internet. Revisa el Wi‑Fi o el cable y vuelve a intentarlo.</string>
+    <string name="player_err_provider_unreachable">El servidor del proveedor no responde — la conexión a internet de este dispositivo funciona. El problema es del proveedor de la lista; inténtalo más tarde o mira otro canal.</string>
     <string name="player_err_slow_start">La transmisión tardó demasiado en empezar. Puede que el proveedor esté sobrecargado o que la conexión sea lenta.</string>
     <string name="player_err_decoder">Este dispositivo no pudo decodificar esta transmisión, ni siquiera con otro decodificador.</string>
     <string name="player_err_unsupported">Esta transmisión usa un formato o códec que este dispositivo no puede reproducir.</string>

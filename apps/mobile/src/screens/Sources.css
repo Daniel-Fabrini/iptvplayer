@@ -4,3 +4,5 @@
 .refresh-banner__row { display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-md); flex-wrap: wrap; }
 .refresh-banner__error { color: var(--nx-color-functional-danger); }
 .sources-add-tv { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.source-card__account { color: #D6B56E; }
+.source-card__account.is-expired { color: #e0796b; }

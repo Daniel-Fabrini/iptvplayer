@@ -4,7 +4,7 @@ import { parseXtreamLink } from '@nexus/core';
 import { AppBar, Button, CheckField, IconButton, SegmentedControl, TextArea, TextField } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import type { NewSource } from '../sources/SourceManager';
-import { describeSourceError, sourceErrorAdvice } from '../sources/text';
+import { describeSourceError, faultMessage, sourceErrorAdvice } from '../sources/text';
 import { useT, type MessageKey } from '../i18n';
 import { nativeBridge } from '../native/bridge';
 import { pairingSupported } from '../pairing/tvPairing';
@@ -160,6 +160,7 @@ export function AddSource() {
 
         {phase.step === 'failed' && (
           <div className="source-alert" role="alert">
+            <p><strong>{faultMessage(phase.error, t)}</strong></p>
             <p>{phase.saved ? `${t('add.savedNotSynced')} ` : ''}{describeSourceError(phase.error, t)}</p>
             {sourceErrorAdvice(phase.error, t) && <p className="nx-muted">{sourceErrorAdvice(phase.error, t)}</p>}
             {phase.saved && <Button variant="secondary" onClick={() => navigate('/sources', { replace: true })}>{t('add.goToSources')}</Button>}

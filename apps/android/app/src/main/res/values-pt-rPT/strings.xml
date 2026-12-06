@@ -36,15 +36,16 @@
     <string name="player_decoder_switch">A experimentar outro descodificador de vídeo…</string>
 
     <string name="player_error_provider">O fornecedor não conseguiu entregar esta emissão</string>
-    <string name="player_error_network">Problema de ligação</string>
+    <string name="player_error_network">Sem internet neste aparelho</string>
     <string name="player_error_player">Este dispositivo não consegue reproduzir esta emissão</string>
     <string name="player_error_unknown">A reprodução parou</string>
-    <string name="player_err_access_denied">O fornecedor recusou o acesso a esta emissão. A sua subscrição pode ter expirado ou o limite de ligações foi atingido.</string>
+    <string name="player_err_access_denied">O seu fornecedor recusou a ligação — a conta pode ter expirado ou atingiu o limite de ecrãs. Contacte o fornecedor da lista.</string>
     <string name="player_err_not_found">O fornecedor já não disponibiliza esta emissão.</string>
     <string name="player_err_server">O servidor do fornecedor não está a responder corretamente. Tente novamente dentro de alguns minutos.</string>
     <string name="player_err_bad_manifest">O fornecedor enviou uma emissão vazia ou inválida.</string>
     <string name="player_err_stream_ended">O fornecedor deixou de enviar esta emissão.</string>
-    <string name="player_err_network">Não foi possível aceder à emissão. Verifique a sua ligação à Internet.</string>
+    <string name="player_err_network">Este aparelho perdeu a ligação à internet. Verifique o Wi‑Fi ou o cabo e tente de novo.</string>
+    <string name="player_err_provider_unreachable">O servidor do fornecedor não está a responder — a internet deste aparelho está a funcionar. O problema é do fornecedor da lista; tente mais tarde ou veja outro canal.</string>
     <string name="player_err_slow_start">A emissão demorou demasiado a começar. O fornecedor pode estar sobrecarregado ou a ligação está lenta.</string>
     <string name="player_err_decoder">Este dispositivo não conseguiu descodificar esta emissão, nem com outro descodificador.</string>
     <string name="player_err_unsupported">Esta emissão usa um formato ou codec que este dispositivo não consegue reproduzir.</string>

@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { AppBar, Badge, Button, IconButton, Spinner, StateView, Switch } from '@nexus/ui';
 import { useRefreshScheduler, useSourceManager } from '../data/DataContext';
 import { useSources } from '../sources/useSources';
-import { STATUS_TONE, authorizationLine, guideLine, recordError, relativeTime, statusLabel, typeLabel } from '../sources/text';
+import { STATUS_TONE, accountLine, accountView, authorizationLine, faultMessage, guideLine, relativeTime, statusLabel, typeLabel } from '../sources/text';
 import { useT } from '../i18n';
 import { nativeBridge } from '../native/bridge';
 import { MANUAL_ADD_PATH, addSourcePath, pairingSupported } from '../pairing/tvPairing';
@@ -53,7 +53,9 @@ export function Sources() {
           <ul className="source-list" aria-label={t('sources.listLabel')}>
             {sources.map((s) => {
               const guide = guideLine(s, t);
-              const err = s.status === 'error' ? recordError(s, t) : undefined;
+              const err = s.status === 'error' ? (s.errorInfo ? faultMessage(s.errorInfo, t) : s.error) : undefined;
+              const account = accountLine(s, t);
+              const acc = accountView(s);
               return (
                 <li key={s.id} className="source-card sources-card">
                   <button type="button" className="source-card__main" onClick={() => navigate(`/sources/${encodeURIComponent(s.id)}`)}
@@ -68,6 +70,7 @@ export function Sources() {
                       {guide && ` · ${guide}`}
                       {s.lastSyncAt ? ` · ${t('sources.updatedAgo', { when: relativeTime(s.lastSyncAt, t) })}` : ''}
                     </span>
+                    {account && <span className={`source-card__meta source-card__account${acc?.state === 'expired' ? ' is-expired' : ''}`}>{account}</span>}
                     <span className="source-card__meta">{authorizationLine(s, t)}</span>
                     {err && <span className="source-card__error">{err}</span>}
                   </button>

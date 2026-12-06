@@ -42,15 +42,16 @@
 
     <!-- Definitive errors: titles say who is responsible -->
     <string name="player_error_provider">The provider couldn\'t deliver this stream</string>
-    <string name="player_error_network">Connection problem</string>
+    <string name="player_error_network">No internet on this device</string>
     <string name="player_error_player">This device can\'t play this stream</string>
     <string name="player_error_unknown">Playback stopped</string>
-    <string name="player_err_access_denied">The provider refused access to this stream. Your subscription may have expired, or the connection limit was reached.</string>
+    <string name="player_err_access_denied">Your provider refused the connection — the account may have expired or reached its screen limit. Contact the list provider.</string>
     <string name="player_err_not_found">The provider no longer offers this stream.</string>
     <string name="player_err_server">The provider\'s server isn\'t responding correctly. Try again in a few minutes.</string>
     <string name="player_err_bad_manifest">The provider sent an empty or invalid stream.</string>
     <string name="player_err_stream_ended">The provider stopped sending this stream.</string>
-    <string name="player_err_network">The stream couldn\'t be reached. Check your internet connection.</string>
+    <string name="player_err_network">This device lost its internet connection. Check the Wi‑Fi or cable, then try again.</string>
+    <string name="player_err_provider_unreachable">The provider\'s server isn\'t answering — this device\'s internet is working. The problem is with the list provider; try again later or watch another channel.</string>
     <string name="player_err_slow_start">The stream took too long to start. The provider may be overloaded, or the connection is slow.</string>
     <string name="player_err_decoder">This device couldn\'t decode this stream, even with another decoder.</string>
     <string name="player_err_unsupported">This stream uses a format or codec this device can\'t play.</string>

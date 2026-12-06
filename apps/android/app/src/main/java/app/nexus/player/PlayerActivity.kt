@@ -1061,8 +1061,9 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun showGenericError(cause: PlaybackCause) {
+        val panel = errorPanel(cause, offline)
         messageTitle.setText(
-            when (cause.source) {
+            when (panel.source) {
                 ErrorSource.PROVIDER -> R.string.player_error_provider
                 ErrorSource.NETWORK -> R.string.player_error_network
                 ErrorSource.PLAYER -> R.string.player_error_player
@@ -1070,17 +1071,18 @@ class PlayerActivity : AppCompatActivity() {
             },
         )
         message.setText(
-            when (cause) {
-                PlaybackCause.ACCESS_DENIED -> R.string.player_err_access_denied
-                PlaybackCause.NOT_FOUND -> R.string.player_err_not_found
-                PlaybackCause.SERVER_ERROR -> R.string.player_err_server
-                PlaybackCause.BAD_MANIFEST -> R.string.player_err_bad_manifest
-                PlaybackCause.STREAM_ENDED -> R.string.player_err_stream_ended
-                PlaybackCause.NETWORK -> R.string.player_err_network
-                PlaybackCause.SLOW_START -> R.string.player_err_slow_start
-                PlaybackCause.DECODER -> R.string.player_err_decoder
-                PlaybackCause.UNSUPPORTED -> R.string.player_err_unsupported
-                PlaybackCause.BEHIND_LIVE_WINDOW, PlaybackCause.UNKNOWN -> R.string.player_err_unknown
+            when (panel.message) {
+                ErrorMessage.ACCESS_DENIED -> R.string.player_err_access_denied
+                ErrorMessage.NOT_FOUND -> R.string.player_err_not_found
+                ErrorMessage.SERVER -> R.string.player_err_server
+                ErrorMessage.BAD_MANIFEST -> R.string.player_err_bad_manifest
+                ErrorMessage.STREAM_ENDED -> R.string.player_err_stream_ended
+                ErrorMessage.DEVICE_OFFLINE -> R.string.player_err_network
+                ErrorMessage.PROVIDER_UNREACHABLE -> R.string.player_err_provider_unreachable
+                ErrorMessage.SLOW_START -> R.string.player_err_slow_start
+                ErrorMessage.DECODER -> R.string.player_err_decoder
+                ErrorMessage.UNSUPPORTED -> R.string.player_err_unsupported
+                ErrorMessage.UNKNOWN -> R.string.player_err_unknown
             },
         )
     }

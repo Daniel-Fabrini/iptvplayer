@@ -108,6 +108,32 @@ fun classifyPlaybackError(errorCode: Int, httpStatus: Int?): PlaybackCause = whe
     else -> PlaybackCause.UNKNOWN
 }
 
+/** Text of the final error panel: says whose problem it is (device internet, provider, or this device's player). */
+enum class ErrorMessage {
+    ACCESS_DENIED, NOT_FOUND, SERVER, BAD_MANIFEST, STREAM_ENDED,
+    DEVICE_OFFLINE, PROVIDER_UNREACHABLE, SLOW_START, DECODER, UNSUPPORTED, UNKNOWN,
+}
+
+data class ErrorPanel(val source: ErrorSource, val message: ErrorMessage)
+
+/**
+ * A connection failure is only the device's fault when the device itself has no network; with the
+ * device online, a stream that can't be reached means the provider's server is down or unreachable.
+ */
+fun errorPanel(cause: PlaybackCause, deviceOffline: Boolean): ErrorPanel = when (cause) {
+    PlaybackCause.NETWORK, PlaybackCause.SLOW_START ->
+        if (deviceOffline) ErrorPanel(ErrorSource.NETWORK, ErrorMessage.DEVICE_OFFLINE)
+        else ErrorPanel(ErrorSource.PROVIDER, if (cause == PlaybackCause.NETWORK) ErrorMessage.PROVIDER_UNREACHABLE else ErrorMessage.SLOW_START)
+    PlaybackCause.ACCESS_DENIED -> ErrorPanel(cause.source, ErrorMessage.ACCESS_DENIED)
+    PlaybackCause.NOT_FOUND -> ErrorPanel(cause.source, ErrorMessage.NOT_FOUND)
+    PlaybackCause.SERVER_ERROR -> ErrorPanel(cause.source, ErrorMessage.SERVER)
+    PlaybackCause.BAD_MANIFEST -> ErrorPanel(cause.source, ErrorMessage.BAD_MANIFEST)
+    PlaybackCause.STREAM_ENDED -> ErrorPanel(cause.source, ErrorMessage.STREAM_ENDED)
+    PlaybackCause.DECODER -> ErrorPanel(cause.source, ErrorMessage.DECODER)
+    PlaybackCause.UNSUPPORTED -> ErrorPanel(cause.source, ErrorMessage.UNSUPPORTED)
+    PlaybackCause.BEHIND_LIVE_WINDOW, PlaybackCause.UNKNOWN -> ErrorPanel(cause.source, ErrorMessage.UNKNOWN)
+}
+
 /** What the player does next after a failure. */
 sealed class RecoveryAction {
     /** Live window overrun: seek to the default (live) position and prepare again, no retry spent. */

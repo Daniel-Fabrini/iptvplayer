@@ -90,3 +90,79 @@ export function relativeFuture(at: number, t: Translate = translate, now = Date.
   if (s < 90000) return t('time.inHours', { count: Math.round(s / 3600) }); // up to "in 25 h" (daily updates)
   return formatDateTime(at);
 }
+
+/**
+ * Who is at fault, in words a viewer understands: this device's internet, the provider (server down,
+ * login refused, account expired), the list itself (wrong address, empty, not a playlist), the details
+ * the viewer entered, or the app.
+ */
+export type ErrorFault = 'device' | 'provider-down' | 'provider-refused' | 'login' | 'expired' | 'list' | 'details' | 'app';
+/** What the screen offers next. */
+export type ErrorAction = 'retry' | 'sources' | 'edit';
+
+const deviceOnline = () => (typeof navigator === 'undefined' || navigator.onLine !== false);
+
+export function errorFault(e: unknown, online: boolean = deviceOnline()): ErrorFault {
+  const info = errorInfoOf(e);
+  switch (info.reason) {
+    case 'offline': return 'device';
+    case 'credentials-rejected': return 'login';
+    case 'account-expired': return 'expired';
+    case 'account-status': return 'provider-refused';
+    case 'http-auth': return info.status === 401 ? 'login' : 'provider-refused';
+    case 'http-not-found': case 'not-m3u': case 'not-xtream': case 'not-xmltv': case 'unexpected-response':
+    case 'no-urls': case 'no-channels': case 'file-no-channels':
+      return 'list';
+    case 'input-name': case 'input-url': case 'input-url-scheme': case 'input-credentials': case 'not-authorised': case 'no-secret':
+      return 'details';
+    case 'gzip-unsupported': case 'source-missing': return 'app';
+    default: break;
+  }
+  switch (info.code) {
+    case 'network': case 'server': return online ? 'provider-down' : 'device';
+    case 'auth': return 'login';
+    case 'expired': return 'expired';
+    case 'not-found': case 'invalid-playlist': case 'empty': return 'list';
+    case 'invalid-input': return 'details';
+    default: return online ? 'app' : 'device';
+  }
+}
+
+/** Plain sentence that says whose problem it is and what to do (`fault.<fault>`). */
+export function faultMessage(e: unknown, t: Translate = translate, online?: boolean): string {
+  const fault = errorFault(e, online);
+  const info = errorInfoOf(e);
+  if (fault === 'expired' && typeof info.params?.date === 'number') return t('fault.expiredOn', { date: formatDate(info.params.date) });
+  return t(`fault.${fault}` as MessageKey);
+}
+
+export function faultActions(fault: ErrorFault): ErrorAction[] {
+  switch (fault) {
+    case 'device': case 'provider-down': case 'app': return ['retry', 'sources'];
+    case 'login': case 'details': return ['edit', 'retry'];
+    case 'provider-refused': case 'expired': return ['sources', 'retry'];
+    case 'list': return ['edit', 'sources'];
+  }
+}
+
+/** Xtream account state from player_api user_info (only what the provider reported; nothing invented). */
+export interface AccountView { state: 'active' | 'expired' | 'other'; status: string; expiresAt?: number; active?: number; max?: number; full: boolean }
+export function accountView(s: Pick<SourceRecord, 'account'>, now = Date.now()): AccountView | undefined {
+  const a = s.account;
+  if (!a) return undefined;
+  const expired = (a.expiresAt !== undefined && a.expiresAt < now) || /expired/i.test(a.status);
+  const state = expired ? 'expired' : /^active$/i.test(a.status) ? 'active' : 'other';
+  const max = a.maxConnections || undefined;
+  const active = max !== undefined ? a.activeConnections ?? 0 : undefined;
+  return { state, status: a.status, expiresAt: a.expiresAt, active, max, full: max !== undefined && (active ?? 0) >= max };
+}
+
+/** "Conta ativa · expira a 12/03/2027 · 1 de 2 ecrãs em uso". */
+export function accountLine(s: Pick<SourceRecord, 'account'>, t: Translate = translate, now = Date.now()): string | undefined {
+  const v = accountView(s, now);
+  if (!v) return undefined;
+  const parts = [v.state === 'active' ? t('account.active') : v.state === 'expired' ? t('account.expired') : t('account.status', { status: v.status.slice(0, 40) })];
+  if (v.expiresAt) parts.push(t(v.expiresAt < now ? 'account.expiredOn' : 'account.expiresOn', { date: formatDate(v.expiresAt) }));
+  if (v.max !== undefined) parts.push(t('account.connections', { active: v.active ?? 0, max: v.max }));
+  return parts.join(' · ');
+}

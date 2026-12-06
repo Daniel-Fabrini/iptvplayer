@@ -5,7 +5,7 @@ import { AppBar, Badge, Button, CheckField, IconButton, OptionList, StateView, S
 import { useRefreshScheduler, useSourceManager } from '../data/DataContext';
 import { useSources } from '../sources/useSources';
 import {
-  STATUS_TONE, describeSourceError, guideLine, recordError, relativeFuture, sourceErrorAdvice, statusLabel, typeLabel,
+  STATUS_TONE, accountLine, accountView, describeSourceError, faultMessage, guideLine, recordError, relativeFuture, sourceErrorAdvice, statusLabel, typeLabel,
 } from '../sources/text';
 import { isRefreshable, nextUpdateAt, useRefreshProgress, useRefreshSettings } from '../state/refresh';
 import { formatDate, formatDateTime, formatNumber, useT, type MessageKey } from '../i18n';
@@ -63,10 +63,10 @@ export function SourceDetail() {
         setNote({ tone: 'ok', text: t('sourceError.cancelled') });
       } else if (outcome === 'error') {
         const e = res.errors[s.id];
-        setNote({ tone: 'error', text: describeSourceError(e, t), advice: sourceErrorAdvice(e, t) });
+        setNote({ tone: 'error', text: `${faultMessage(e, t)} ${describeSourceError(e, t)}`, advice: sourceErrorAdvice(e, t) });
       }
     } catch (e) {
-      setNote({ tone: 'error', text: describeSourceError(e, t), advice: sourceErrorAdvice(e, t) });
+      setNote({ tone: 'error', text: `${faultMessage(e, t)} ${describeSourceError(e, t)}`, advice: sourceErrorAdvice(e, t) });
     }
   };
 
@@ -86,7 +86,8 @@ export function SourceDetail() {
 
         {storedError !== undefined && (
           <div className="source-alert" role="alert">
-            <p>{recordError(s, t)}</p>
+            {s.errorInfo && <p><strong>{faultMessage(s.errorInfo, t)}</strong></p>}
+            <p className={s.errorInfo ? 'nx-muted' : undefined}>{recordError(s, t)}</p>
             {sourceErrorAdvice(s.errorInfo, t) && <p className="nx-muted">{sourceErrorAdvice(s.errorInfo, t)}</p>}
             {s.lastSyncAt && <p className="nx-muted">{t('sourceError.keptData')} {t('detail.keptSince', { date: formatDateTime(s.lastSyncAt) })}</p>}
           </div>
@@ -147,10 +148,9 @@ export function SourceDetail() {
             )}
             {s.account && (
               <div><dt>{t('detail.account')}</dt><dd>
-                {s.account.status}
-                {s.account.expiresAt ? ` · ${t('detail.expires', { date: formatDate(s.account.expiresAt) })}` : ''}
-                {s.account.maxConnections ? ` · ${t('detail.connections', { count: s.account.maxConnections })}` : ''}
+                {accountLine(s, t)}
                 {s.account.isTrial ? ` · ${t('detail.trial')}` : ''}
+                {accountView(s)?.full && <><br /><span className="nx-muted">{t('account.full')}</span></>}
                 {s.account.message && <><br /><span className="nx-muted">{t('detail.providerNotice', { message: s.account.message })}</span></>}
               </dd></div>
             )}
