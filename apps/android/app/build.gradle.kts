@@ -19,14 +19,14 @@ require(nexusChannel == "closed" || nexusChannel == "production") { "nexusChanne
 
 android {
     namespace = "app.nexus.player"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.nexus.player"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 34
-        versionName = "1.0.7"
+        targetSdk = 36
+        versionCode = 35
+        versionName = "1.0.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "NEXUS_CHANNEL", "\"$nexusChannel\"")
         buildConfigField("String", "NEXUS_TRIAL_URL", "\"$nexusTrialUrl\"")
@@ -104,7 +104,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

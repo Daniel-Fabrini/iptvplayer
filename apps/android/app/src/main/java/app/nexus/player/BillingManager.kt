@@ -97,8 +97,8 @@ class BillingManager(context: Context, private val onChange: () -> Unit) : Purch
         runCatching {
             val product = QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(LicenseLogic.PRODUCT_ID).setProductType(BillingClient.ProductType.INAPP).build()
-            c.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()) { result, list ->
-                val found = list.firstOrNull { it.productId == LicenseLogic.PRODUCT_ID }
+            c.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()) { result, queried ->
+                val found = queried.productDetailsList.firstOrNull { it.productId == LicenseLogic.PRODUCT_ID }
                 main.post { details = found }
                 val status = LicenseLogic.statusForProducts(result.responseCode, found != null)
                 update(snapshot.copy(status = status, price = found?.oneTimePurchaseOfferDetails?.formattedPrice ?: snapshot.price))

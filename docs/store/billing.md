@@ -2,7 +2,7 @@
 
 What ships in the Android app (apps/android) and how to configure Google Play for it.
 Code: `LicenseLogic.kt` (pure rules, JVM tests in `LicenseLogicTest.kt`), `BillingManager.kt`
-(Play Billing Library 7.1.1, `LicenseStore` for the first launch), `NexusBridge.licenseInfo/billingBuy/billingRestore`,
+(Play Billing Library 8.0.0, `LicenseStore` for the first launch), `NexusBridge.licenseInfo/billingBuy/billingRestore`,
 web side `apps/mobile/src/state/license.ts` + `layout/License.tsx` (vitest: `state/license.test.ts`, `test/license-ui.test.tsx`).
 
 ## 1. Release channel
