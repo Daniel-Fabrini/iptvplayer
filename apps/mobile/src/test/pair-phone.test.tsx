@@ -35,6 +35,40 @@ function setup(path: string) {
 
 afterEach(() => { delete window.NexusAndroid; });
 
+describe('TV onboarding: the phone (QR) is the primary way to add a list', () => {
+  it('manual entry stays reachable as the secondary option', async () => {
+    shell();
+    const user = userEvent.setup();
+    const { router } = setup('/sources/pair');
+    await user.click(await screen.findByRole('button', { name: 'Type it with the remote' }));
+    await screen.findByRole('heading', { name: 'Add source' });
+    expect(router.state.location.search).toBe('?manual=1');
+    expect(screen.getByRole('button', { name: 'Set up from your phone' })).toBeInTheDocument();
+  });
+
+  it('Sources → + goes to the QR flow on a TV', async () => {
+    shell();
+    const user = userEvent.setup();
+    const { router } = setup('/sources');
+    await user.click(await screen.findByRole('button', { name: 'Add source' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sources/pair'));
+  });
+
+  it('the welcome panel (no list yet) makes the QR option the first-focused primary action', async () => {
+    shell();
+    setup('/welcome');
+    const primary = await screen.findByRole('button', { name: 'Add with your phone (QR code)' });
+    expect(primary).toHaveAttribute('data-nav-primary');
+    expect(screen.getByRole('button', { name: 'Type it with the remote' })).not.toHaveAttribute('data-nav-primary');
+  });
+
+  it('phones keep the form', async () => {
+    const { router } = setup('/sources/new');
+    await screen.findByRole('heading', { name: 'Add source' });
+    expect(router.state.location.pathname).toBe('/sources/new');
+  });
+});
+
 describe('Set up from your phone (TV screen)', () => {
   it('is offered on Add source only inside the TV app', async () => {
     setup('/sources/new');
@@ -52,8 +86,11 @@ describe('Set up from your phone (TV screen)', () => {
     const user = userEvent.setup();
     const { manager, router } = setup('/sources/new');
     await manager.add({ type: 'm3u-file', name: 'Old list', text: '#EXTM3U\n#EXTINF:-1,Old\nhttp://x/old.m3u8', declaredAuthorized: true });
-    await user.click(await screen.findByRole('button', { name: 'Set up from your phone' }));
+    // On a TV "Add source" opens the phone (QR) flow directly; typing with the remote is secondary.
     expect(await screen.findByRole('img', { name: /Scan this code/ })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/sources/pair');
+    expect(screen.getByText(/Point your phone’s camera/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Type it with the remote' })).toBeInTheDocument();
     expect(screen.getByText('Waiting for your phone…')).toBeInTheDocument();
     expect(screen.getByText(/192\.168\.1\.20:50123/)).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(K); // the secret only lives inside the QR image

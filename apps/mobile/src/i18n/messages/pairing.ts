@@ -3,6 +3,12 @@ import type { Msg } from '../core';
 /** "Configurar através do telemóvel" (QR onboarding, TV side). */
 export const en = {
   'pair.entry': 'Set up from your phone',
+  'pair.entryPrimary': 'Add with your phone (QR code)',
+  'pair.manualEntry': 'Type it with the remote',
+  'pair.step1': 'Point your phone’s camera at the QR code and open the link.',
+  'pair.step2': 'Type the list details (M3U link or Xtream login) on the phone and send.',
+  'pair.step3': 'Check the code and press Confirm here on the TV.',
+  'pair.tvAddress': 'The TV is at {address} on this network: your phone must use the same Wi‑Fi.',
   'pair.entryHint': 'Scan a QR code and type the list details on your phone',
   'pair.title': 'Set up from your phone',
   'pair.instructions': 'Scan this code with your phone’s camera to set up NEXUS',
@@ -57,6 +63,12 @@ type Keys = keyof typeof en;
 
 export const ptPT: Record<Keys, Msg> = {
   'pair.entry': 'Configurar através do telemóvel',
+  'pair.entryPrimary': 'Adicionar pelo telemóvel (código QR)',
+  'pair.manualEntry': 'Escrever com o comando',
+  'pair.step1': 'Aponte a câmara do telemóvel ao código QR e abra a ligação.',
+  'pair.step2': 'Escreva os dados da lista (ligação M3U ou login Xtream) no telemóvel e envie.',
+  'pair.step3': 'Confira o código e prima Confirmar aqui na televisão.',
+  'pair.tvAddress': 'A televisão está em {address} nesta rede: o telemóvel tem de usar a mesma rede Wi‑Fi.',
   'pair.entryHint': 'Lê um código QR e escreve os dados da lista no telemóvel',
   'pair.title': 'Configurar através do telemóvel',
   'pair.instructions': 'Lê este código com a câmara do teu telemóvel para configurar o NEXUS',
@@ -110,6 +122,12 @@ export const ptPT: Record<Keys, Msg> = {
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
   'pair.entry': 'Configurar pelo celular',
+  'pair.entryPrimary': 'Adicionar pelo celular (QR Code)',
+  'pair.manualEntry': 'Digitar com o controle remoto',
+  'pair.step1': 'Aponte a câmera do celular para o QR Code e abra o link.',
+  'pair.step2': 'Digite os dados da lista (link M3U ou login Xtream) no celular e envie.',
+  'pair.step3': 'Confira o código e aperte Confirmar aqui na TV.',
+  'pair.tvAddress': 'A TV está em {address} nesta rede: o celular precisa usar o mesmo Wi‑Fi.',
   'pair.entryHint': 'Leia um QR code e digite os dados da lista no celular',
   'pair.title': 'Configurar pelo celular',
   'pair.instructions': 'Leia este código com a câmera do seu celular para configurar o NEXUS',
@@ -135,6 +153,12 @@ export const ptBR: Record<Keys, Msg> = {
 export const es: Record<Keys, Msg> = {
   ...en,
   'pair.entry': 'Configurar desde el móvil',
+  'pair.entryPrimary': 'Añadir con el móvil (código QR)',
+  'pair.manualEntry': 'Escribir con el mando',
+  'pair.step1': 'Apunta la cámara del móvil al código QR y abre el enlace.',
+  'pair.step2': 'Escribe los datos de la lista (enlace M3U o acceso Xtream) en el móvil y envía.',
+  'pair.step3': 'Comprueba el código y pulsa Confirmar aquí en el televisor.',
+  'pair.tvAddress': 'El televisor está en {address} en esta red: el móvil debe usar la misma Wi‑Fi.',
   'pair.entryHint': 'Escanea un código QR y escribe los datos de la lista en el móvil',
   'pair.title': 'Configurar desde el móvil',
   'pair.instructions': 'Escanea este código con la cámara de tu móvil para configurar NEXUS',

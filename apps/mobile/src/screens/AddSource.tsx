@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { parseXtreamLink } from '@nexus/core';
 import { AppBar, Button, CheckField, IconButton, SegmentedControl, TextArea, TextField } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
@@ -22,6 +22,8 @@ export function AddSource() {
   const t = useT();
   const navigate = useNavigate();
   const manager = useSourceManager();
+  const [params] = useSearchParams();
+  const tv = pairingSupported(nativeBridge());
   const [kind, setKind] = useState<Kind>('xtream');
   const [name, setName] = useState('');
   const [server, setServer] = useState('');
@@ -88,6 +90,9 @@ export function AddSource() {
     }
   };
 
+  // TV: the phone (QR) is the default way to add a list; this form is reached via "Introduzir manualmente".
+  if (tv && params.get('manual') !== '1') return <Navigate to="/sources/pair" replace />;
+
   return (
     <div className="screen">
       <div className="sticky-top">
@@ -95,9 +100,9 @@ export function AddSource() {
         <div className="pad"><SegmentedControl label={t('add.typeLabel')} options={KINDS.map((k) => ({ value: k.value, label: t(k.label) }))} value={kind} onChange={(k) => { setKind(k); setPhase({ step: 'idle' }); }} /></div>
       </div>
 
-      {pairingSupported(nativeBridge()) && (
+      {tv && (
         <div className="pad">
-          <Button variant="secondary" icon="link" block onClick={() => navigate('/sources/pair')}>{t('pair.entry')}</Button>
+          <Button variant="secondary" icon="link" block onClick={() => navigate('/sources/pair', { replace: true })}>{t('pair.entry')}</Button>
           <p className="nx-muted">{t('pair.entryHint')}</p>
         </div>
       )}

@@ -5,7 +5,7 @@ import { useSources } from '../sources/useSources';
 import { STATUS_TONE, authorizationLine, guideLine, recordError, relativeTime, statusLabel, typeLabel } from '../sources/text';
 import { useT } from '../i18n';
 import { nativeBridge } from '../native/bridge';
-import { pairingSupported } from '../pairing/tvPairing';
+import { MANUAL_ADD_PATH, addSourcePath, pairingSupported } from '../pairing/tvPairing';
 import { RefreshBanner } from './UpdateSettings';
 import './Sources.css';
 
@@ -27,12 +27,15 @@ export function Sources() {
         <AppBar
           leading={<IconButton icon="back" label={t('common.back')} onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/live'))} />}
           title={<h1 className="nx-title1">{t('sources.title')}</h1>}
-          trailing={<IconButton icon="plus" label={t('sources.add')} onClick={() => navigate('/sources/new')} />}
+          trailing={<IconButton icon="plus" label={t('sources.add')} onClick={() => navigate(addSourcePath(nativeBridge()))} />}
         />
       </div>
       <p className="inline-note sources-intro">{t('sources.intro')}</p>
       {pairingSupported(nativeBridge()) && sources && sources.length > 0 && (
-        <div className="pad"><Button variant="secondary" icon="link" onClick={() => navigate('/sources/pair')}>{t('pair.entry')}</Button></div>
+        <div className="pad sources-add-tv">
+          <Button icon="link" onClick={() => navigate('/sources/pair')}>{t('pair.entryPrimary')}</Button>
+          <Button variant="ghost" icon="plus" onClick={() => navigate(MANUAL_ADD_PATH)}>{t('pair.manualEntry')}</Button>
+        </div>
       )}
       {scheduler && <RefreshBanner scheduler={scheduler} />}
 
@@ -41,8 +44,10 @@ export function Sources() {
         : sources.length === 0 ? (
           <StateView kind="empty" title={t('sources.empty')} message={t('sources.emptyHint')}
             action={<>
-              <Button icon="plus" onClick={() => navigate('/sources/new')}>{t('sources.add')}</Button>
-              {pairingSupported(nativeBridge()) && <Button variant="secondary" icon="link" onClick={() => navigate('/sources/pair')}>{t('pair.entry')}</Button>}
+              {pairingSupported(nativeBridge()) ? (<>
+                <Button icon="link" data-nav-primary onClick={() => navigate('/sources/pair')}>{t('pair.entryPrimary')}</Button>
+                <Button variant="secondary" icon="plus" onClick={() => navigate(MANUAL_ADD_PATH)}>{t('pair.manualEntry')}</Button>
+              </>) : <Button icon="plus" onClick={() => navigate('/sources/new')}>{t('sources.add')}</Button>}
             </>} />
         ) : (
           <ul className="source-list" aria-label={t('sources.listLabel')}>

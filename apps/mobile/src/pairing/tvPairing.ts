@@ -51,6 +51,16 @@ const touchDevice = (): boolean => typeof navigator !== 'undefined' && (navigato
 export const pairingSupported = (bridge: (NexusAndroidBridge & PairingBridge) | undefined): boolean =>
   typeof bridge?.pairingStart === 'function' && !touchDevice();
 
+/**
+ * Where "Adicionar fonte" goes. On a TV (no touch, shell with pairing) typing a list with the remote is
+ * the hard way, so the QR flow is the default and manual entry is the secondary choice
+ * (`/sources/new?manual=1`). Phones keep the form.
+ */
+export const MANUAL_ADD_PATH = '/sources/new?manual=1';
+export function addSourcePath(bridge: (NexusAndroidBridge & PairingBridge) | undefined): string {
+  return pairingSupported(bridge) ? '/sources/pair' : '/sources/new';
+}
+
 /** Parses pairingStart()'s JSON. The URL must carry the secret only in its fragment. */
 export function parseStart(json: string): PairingInfo | StartError {
   let o: Record<string, unknown>;

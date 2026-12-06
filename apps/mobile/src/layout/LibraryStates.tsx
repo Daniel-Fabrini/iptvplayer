@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { SourceError, type SourceRecord } from '@nexus/core';
 import { Button, Monogram, Wordmark } from '@nexus/ui';
 import { nativeBridge } from '../native/bridge';
-import { pairingSupported } from '../pairing/tvPairing';
+import { MANUAL_ADD_PATH, pairingSupported } from '../pairing/tvPairing';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { useT, type MessageKey } from '../i18n';
 
@@ -29,14 +29,20 @@ export function failureCause(error: unknown, sources?: readonly SourceRecord[]):
 export function WelcomePanel({ demo }: { demo?: () => void }) {
   const t = useT();
   const navigate = useNavigate();
+  const tv = pairingSupported(nativeBridge());
   return (
     <section className="library-state library-state--welcome" aria-labelledby="welcome-title">
       <div className="library-state__brand" aria-hidden="true"><Monogram size={64} /><Wordmark size={18} /></div>
       <h1 id="welcome-title" className="library-state__title">{t('welcome.title')}</h1>
       <p className="library-state__text">{t('welcome.text')}</p>
       <div className="library-state__actions">
-        <Button size="lg" icon="plus" data-nav-primary onClick={() => navigate('/sources/new')}>{t('welcome.add')}</Button>
-        {pairingSupported(nativeBridge()) && <Button size="lg" variant="secondary" icon="link" onClick={() => navigate('/sources/pair')}>{t('pair.entry')}</Button>}
+        {tv ? (<>
+          {/* TV: the phone (QR) is the foolproof way; typing with the remote is the fallback. */}
+          <Button size="lg" icon="link" data-nav-primary onClick={() => navigate('/sources/pair')}>{t('pair.entryPrimary')}</Button>
+          <Button size="lg" variant="secondary" icon="plus" onClick={() => navigate(MANUAL_ADD_PATH)}>{t('pair.manualEntry')}</Button>
+        </>) : (
+          <Button size="lg" icon="plus" data-nav-primary onClick={() => navigate('/sources/new')}>{t('welcome.add')}</Button>
+        )}
         {demo && <Button size="lg" variant="ghost" onClick={demo}>{t('welcome.demo')}</Button>}
       </div>
       <p className="library-state__note">{t('welcome.private')}</p>

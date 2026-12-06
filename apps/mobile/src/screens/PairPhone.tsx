@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AppBar, Button, IconButton, Spinner } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { nativeBridge } from '../native/bridge';
-import { PairingController, type PairingBridge, type PairingState } from '../pairing/tvPairing';
+import { MANUAL_ADD_PATH, PairingController, type PairingBridge, type PairingState } from '../pairing/tvPairing';
 import { QrCode } from '../pairing/QrCode';
 import { describeSourceError } from '../sources/text';
 import { useT, type MessageKey } from '../i18n';
@@ -61,7 +61,7 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
             <p className="nx-title3">{t(`pair.unavailable.${s.reason}` as MessageKey)}</p>
             <div className="pair__actions">
               {s.reason !== 'unsupported' && <Button onClick={restart}>{t('pair.retry')}</Button>}
-              <Button variant="secondary" onClick={() => navigate('/sources/new', { replace: true })}>{t('add.title')}</Button>
+              <Button variant="secondary" onClick={() => navigate(MANUAL_ADD_PATH, { replace: true })}>{t('pair.manualEntry')}</Button>
             </div>
           </div>
         );
@@ -74,6 +74,11 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
             </div>
             <div className="pair__side">
               <p className="pair__lead">{t('pair.instructions')}</p>
+              <ol className="pair__steps">
+                <li>{t('pair.step1')}</li>
+                <li>{t('pair.step2')}</li>
+                <li>{t('pair.step3')}</li>
+              </ol>
               {s.step === 'waiting'
                 ? <p className="pair__status" role="status"><Spinner size={18} /> {t('pair.waiting')}</p>
                 : (
@@ -84,11 +89,11 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
                   </div>
                 )}
               <p className="nx-muted">{t('pair.expiresIn', { time: mmss(s.info.expiresAt - clock) })}</p>
-              <p className="pair__manual">{t('pair.manualHint', { address: `${s.info.ip}:${s.info.port}` })}</p>
+              <p className="pair__manual">{t('pair.tvAddress', { address: `${s.info.ip}:${s.info.port}` })}</p>
               <p className="nx-muted pair__small">{t('pair.isolation')}</p>
               <div className="pair__actions">
                 <Button variant="secondary" onClick={restart}>{t('pair.newCode')}</Button>
-                <Button variant="ghost" onClick={back}>{t('pair.cancel')}</Button>
+                <Button variant="ghost" icon="plus" onClick={() => navigate(MANUAL_ADD_PATH, { replace: true })}>{t('pair.manualEntry')}</Button>
               </div>
             </div>
           </div>

@@ -18,3 +18,5 @@
 .pair__summary { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .pair__summary dt { color: #a8a196; } .pair__summary dd { margin: 0; color: #F4F0E7; overflow-wrap: anywhere; }
 .pair__actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.pair__steps { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; color: #F4F0E7; font-size: 1.1rem; line-height: 1.35; }
+.pair__steps li::marker { color: #D6B56E; font-weight: 600; }
