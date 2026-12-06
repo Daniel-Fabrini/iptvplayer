@@ -1,7 +1,7 @@
 import type { NativePreviewRequest, NexusAndroidBridge } from '../../native/bridge';
 
 /**
- * Live TV channel preview (docs/tv-navigation.md, "Pré-visualização"): a muted preview of one channel without
+ * Live TV channel preview (docs/tv-navigation.md, "Pré-visualização"): a preview (with sound, mutable) of one channel without
  * leaving the list. The video is a native Media3 player that the Android shell places over the WebView at the
  * rect this page reports (PreviewPlayer.kt); in a browser there is no video, only the channel's logo and guide.
  *
@@ -57,7 +57,8 @@ export interface PreviewControllerOptions<C extends PreviewChannel> {
 }
 
 export class PreviewController<C extends PreviewChannel = PreviewChannel> {
-  private snap: PreviewSnapshot<C> = { channel: null, status: 'idle', muted: true };
+  // With sound by default; the viewer can mute it (previewMute). The shell releases it in the background.
+  private snap: PreviewSnapshot<C> = { channel: null, status: 'idle', muted: false };
   private listeners = new Set<() => void>();
   private timer: Timer | undefined;
   /** A native preview may be running (previewStop needed). */
@@ -110,6 +111,8 @@ export class PreviewController<C extends PreviewChannel = PreviewChannel> {
   /** Full screen for the previewed channel (or `c`): the preview is released first. */
   open(c: C | null = this.snap.channel): void {
     if (!c) return;
+    // The same channel: hand the native player over (no second load); any other: release it.
+    if (c.key === this.snap.channel?.key) this.handoffNative();
     this.stop();
     this.opts.openFullscreen(c);
   }
@@ -156,6 +159,15 @@ export class PreviewController<C extends PreviewChannel = PreviewChannel> {
   private cancelTimer() {
     if (this.timer !== undefined) (this.opts.clearTimer ?? clearTimeout)(this.timer);
     this.timer = undefined;
+  }
+
+  private handoffNative() {
+    if (!this.running) return;
+    const b = this.opts.bridge;
+    if (!b?.previewHandoff) return;
+    let ok = false;
+    try { ok = b.previewHandoff(); } catch { ok = false; }
+    if (ok) this.running = false;
   }
 
   private stopNative() {

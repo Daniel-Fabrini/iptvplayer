@@ -29,8 +29,9 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
         parsed.locale?.let { if (PlayerSettingsStore.locale(activity) == null) PlayerSettingsStore.setLocale(activity, it) }
         val token = PlayRequestStore.put(activity.applicationContext, request)
         activity.runOnUiThread {
-            // Release the Live TV preview first: providers with a single allowed connection would refuse the full player.
-            activity.preview.stop()
+            // The Live TV preview hands its player over (same channel: no reload) or is released (PlayerActivity
+            // releases a handed-off player it cannot use before loading): single-connection providers never see two.
+            activity.preview.handOff()
             activity.startActivity(Intent(activity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TOKEN, token))
         }
         return true
@@ -147,6 +148,16 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
     @JavascriptInterface
     fun previewMute(muted: Boolean): Boolean {
         activity.runOnUiThread { activity.preview.setMuted(muted) }
+        return true
+    }
+
+    /**
+     * The page is about to open the previewed channel full screen: the preview player is parked (still
+     * playing) for PlayerActivity to adopt without reloading. Released if no player takes it.
+     */
+    @JavascriptInterface
+    fun previewHandoff(): Boolean {
+        activity.runOnUiThread { activity.preview.handOff() }
         return true
     }
 

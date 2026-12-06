@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -68,6 +69,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
 
     fun start(req: PreviewRequest) {
         releasePlayer()
+        PreviewHandoff.clear() // a parked player nobody took: another channel is being previewed now
         request = req
         paused = false
         state = PreviewState.IDLE // a new channel always reports "loading", even when replacing one that was loading
@@ -82,11 +84,10 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
             .setReadTimeoutMs(20_000)
             .setUserAgent(req.prefs.userAgent ?: req.userAgent ?: "NEXUS/${BuildConfig.VERSION_NAME} (Android; Media3)")
             .setDefaultRequestProperties(headers)
-        // No audio focus while muted: a silent preview must not pause music from another app.
         val exo = ExoPlayer.Builder(activity, DefaultRenderersFactory(activity).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
             .build()
-        exo.volume = if (req.muted) 0f else 1f
+        applyMuted(exo, req.muted)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         exo.addListener(listener)
         view.findViewById<PlayerView>(R.id.preview_view).player = exo
@@ -119,7 +120,33 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         apply()
     }
 
-    fun setMuted(muted: Boolean) { player?.volume = if (muted) 0f else 1f }
+    fun setMuted(muted: Boolean) { player?.let { applyMuted(it, muted) } }
+
+    /** Audio focus only with sound: a silent preview must not pause music from another app. */
+    private fun applyMuted(exo: ExoPlayer, muted: Boolean) {
+        exo.volume = if (muted) 0f else 1f
+        exo.setAudioAttributes(PREVIEW_AUDIO, !muted)
+    }
+
+    /**
+     * The full-screen player is opening: a loading / playing preview gives its player to PreviewHandoff
+     * (detached, not released) so PlayerActivity can continue the same stream without loading it again.
+     * PlayerActivity releases it when it is not the stream it opens. The page is told the preview is idle.
+     */
+    fun handOff() {
+        val p = player
+        val req = request
+        if (p != null && req != null && PreviewHandoffLogic.canOffer(true, state, paused)) {
+            log("handoff key=${req.key}")
+            main.removeCallbacks(tick)
+            box?.findViewById<PlayerView>(R.id.preview_view)?.player = null
+            p.removeListener(listener)
+            player = null
+            box?.visibility = View.GONE
+            PreviewHandoff.offer(p, PreviewHandoffLogic.keyOf(req.url, req.prefs, req.userAgent, req.referrer))
+        }
+        stop()
+    }
 
     /** Stops and releases everything; the page is told the preview is idle. */
     fun stop() {
@@ -128,7 +155,10 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         request = null
     }
 
-    private companion object { const val TAG = "NexusPreview" }
+    private companion object {
+        const val TAG = "NexusPreview"
+        val PREVIEW_AUDIO: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+    }
 
     /** App in the background (or the full-screen player opening): release now, the page shows its placeholder. */
     fun pause() {
@@ -136,7 +166,8 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         if (request != null) stop()
     }
 
-    fun resume() { paused = false; apply() }
+    /** Back in the foreground: a handed-off player nobody took is released (the page starts previews fresh). */
+    fun resume() { PreviewHandoff.clear(); paused = false; apply() }
 
     private fun transition(event: PreviewEvent, error: String? = null, detail: String? = null) {
         val next = PreviewLogic.next(state, event)

@@ -35,12 +35,12 @@ describe('preview support', () => {
 });
 
 describe('phone: tap / second tap', () => {
-  it('first tap previews muted, a second tap on the same card stops the preview BEFORE opening full screen', () => {
+  it('first tap previews with sound, a second tap on the same card stops the preview BEFORE opening full screen', () => {
     const bridge = nativeBridge();
     const { ctl, openFullscreen } = make({ bridge });
     expect(ctl.tap(ch('a'))).toBe('preview');
     expect(bridge.previewStart).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(bridge.previewStart.mock.calls[0]![0])).toMatchObject({ key: 'a', muted: true });
+    expect(JSON.parse(bridge.previewStart.mock.calls[0]![0])).toMatchObject({ key: 'a', muted: false });
     expect(ctl.get()).toMatchObject({ status: 'loading', channel: { key: 'a' } });
     // Another card replaces the preview.
     expect(ctl.tap(ch('b'))).toBe('preview');
@@ -69,10 +69,30 @@ describe('phone: tap / second tap', () => {
     const { ctl } = make({ bridge });
     ctl.tap(ch('a'));
     ctl.toggleMute();
-    expect(bridge.previewMute).toHaveBeenCalledWith(false);
-    expect(ctl.get().muted).toBe(false);
+    expect(bridge.previewMute).toHaveBeenCalledWith(true);
+    expect(ctl.get().muted).toBe(true);
     ctl.tap(ch('b'));
-    expect(JSON.parse(bridge.previewStart.mock.calls[1]![0]).muted).toBe(false);
+    expect(JSON.parse(bridge.previewStart.mock.calls[1]![0]).muted).toBe(true);
+  });
+
+  it('opening the previewed channel hands the native player over instead of stopping it (newer shells)', () => {
+    const bridge = { ...nativeBridge(), previewHandoff: vi.fn(() => true) };
+    const { ctl, openFullscreen } = make({ bridge });
+    ctl.tap(ch('a'));
+    expect(ctl.tap(ch('a'))).toBe('fullscreen');
+    expect(bridge.previewHandoff).toHaveBeenCalledTimes(1);
+    expect(bridge.previewStop).not.toHaveBeenCalled();
+    expect(openFullscreen).toHaveBeenCalledWith(expect.objectContaining({ key: 'a' }));
+    expect(ctl.get()).toMatchObject({ channel: null, status: 'idle' });
+  });
+
+  it('opening another channel than the previewed one releases the preview', () => {
+    const bridge = { ...nativeBridge(), previewHandoff: vi.fn(() => true) };
+    const { ctl } = make({ bridge });
+    ctl.tap(ch('a'));
+    ctl.open(ch('b'));
+    expect(bridge.previewHandoff).not.toHaveBeenCalled();
+    expect(bridge.previewStop).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -263,6 +263,9 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         // The pairing server only runs while the TV shows the pairing screen in the foreground.
         pairing.stopForBackground()
+        // A preview player handed off for the full-screen player was taken by now (its onStart runs before this);
+        // one nobody took (no player opened) never outlives the foreground.
+        PreviewHandoff.clear()
         super.onStop()
     }
 

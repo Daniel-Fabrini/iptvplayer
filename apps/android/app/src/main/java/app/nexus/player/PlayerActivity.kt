@@ -473,11 +473,24 @@ class PlayerActivity : AppCompatActivity() {
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(codecSelector(decoderOverride ?: prefs.decoder))
 
-        val exo = ExoPlayer.Builder(this, renderers)
+        val startIndex = resumeIndex(currentIndex, request.index, request.items.size)
+        // The Live TV preview of this very channel may hand over its prepared player: no second load.
+        val wanted = request.items.getOrNull(startIndex)?.let { PreviewHandoffLogic.keyOf(it.url, prefs, request.userAgent, request.referrer) }
+        val adopted = PreviewHandoff.take { offered ->
+            PreviewHandoffLogic.accepts(offered, wanted, request.live, request.catchup,
+                (decoderOverride ?: prefs.decoder) == DecoderPreference.AUTO, prefs.buffer != null)
+        }
+        val audio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+        val exo = adopted?.apply {
+            setAudioAttributes(audio, true)
+            setHandleAudioBecomingNoisy(true)
+            setWakeMode(C.WAKE_MODE_NETWORK)
+            volume = 1f
+        } ?: ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
             .setLoadControl(loadControl)
             // Audio focus: pauses for calls and other apps; pauses when headphones are unplugged.
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
@@ -493,7 +506,7 @@ class PlayerActivity : AppCompatActivity() {
         view.player = exo
         player = exo
         val status = if (statusKind == StatusKind.RECOVERING) statusText.text.toString() else null
-        playItem(resumeIndex(currentIndex, request.index, request.items.size), if (request.live) C.TIME_UNSET else savedPositionMs, status)
+        playItem(startIndex, if (request.live) C.TIME_UNSET else savedPositionMs, status, adopted = adopted != null)
     }
 
     /** AUTO keeps Media3's order; HARDWARE / SOFTWARE put those decoders first (Media3 still falls back). */
@@ -509,7 +522,7 @@ class PlayerActivity : AppCompatActivity() {
      * Loads one item. A single MediaItem at a time: setMediaItem replaces whatever was loading, so two
      * loads never run at once, and a live stream that ends is reconnected instead of advancing.
      */
-    private fun playItem(index: Int, startMs: Long, status: String? = null) {
+    private fun playItem(index: Int, startMs: Long, status: String? = null, adopted: Boolean = false) {
         val p = player ?: return
         val item = request.items.getOrNull(index) ?: return
         currentIndex = index
@@ -522,15 +535,23 @@ class PlayerActivity : AppCompatActivity() {
         frameRateKey = null
         // Zap time: from this request to the first rendered frame (onRenderedFirstFrame). The same
         // ExoPlayer instance is reused for every channel: setMediaItem replaces the previous stream.
-        zapStartedAt = if (request.live) SystemClock.elapsedRealtime() else 0L
+        zapStartedAt = if (request.live && !adopted) SystemClock.elapsedRealtime() else 0L
         firstFrameShown = false
-        p.setMediaItem(toMediaItem(item), startMs)
-        p.prepare()
+        // A player handed over by the preview already has this stream loaded: keep it, no setMediaItem / prepare.
+        if (!adopted) {
+            p.setMediaItem(toMediaItem(item), startMs)
+            p.prepare()
+        }
         p.playWhenReady = true
         startWatchdog()
         showStatus(status ?: getString(R.string.player_loading), if (status != null) StatusKind.RECOVERING else StatusKind.LOADING)
         updateTitle()
         if (request.live) showInfoOverlay()
+        if (adopted) {
+            // Events that already happened on the preview: replay them so status, buttons and tracks are right.
+            listener.onTracksChanged(p.currentTracks)
+            if (p.playbackState == Player.STATE_READY) listener.onPlaybackStateChanged(Player.STATE_READY)
+        }
     }
 
     /** Viewer-initiated change of item: fresh recovery budget, live edge. */

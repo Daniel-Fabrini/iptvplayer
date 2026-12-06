@@ -70,6 +70,11 @@ export interface NexusAndroidBridge {
   previewMute?(muted: boolean): boolean;
   /** Stops and releases the preview player. */
   previewStop?(): boolean;
+  /**
+   * The previewed channel is opening full screen: the shell parks the preview player (still playing) so the
+   * full-screen player continues it without reloading; released if no player takes it. Newer shells only.
+   */
+  previewHandoff?(): boolean;
   /** Licence JSON (see state/license.ts and docs/store/billing.md). Updates via window.__nexusLicense(json). */
   licenseInfo?(): string;
   /** Opens Play's purchase sheet for `nexus_lifetime`. False when billing is unavailable or not ready. */
