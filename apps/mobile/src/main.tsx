@@ -17,8 +17,10 @@ import { DemoRepository, SourcesRepository, demoOptionsFromLocation } from './da
 import { SourceManager } from './sources/SourceManager';
 import { setImageRetry } from '@nexus/ui';
 import { installSystemBack, nativeBridge, nativeFetch, NATIVE_FETCH_PATH } from './native/bridge';
+import { installLicenseHook } from './state/license';
 
 installSystemBack();
+installLicenseHook();
 // In the Android app, artwork that fails directly (http:// upgraded to https, servers rejecting the
 // WebView) is fetched once more through the native shell before the monogram is shown.
 // A playlist logo that fails is replaced by the logo directory's, when it has one.

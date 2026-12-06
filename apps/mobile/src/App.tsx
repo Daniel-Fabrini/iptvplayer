@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Navigate, Outlet, useLocation, useNavigate, useNavigationType, type RouteObject } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useNavigationType, type RouteObject } from 'react-router-dom';
 import { Icon, Monogram, Spinner, TabBar, Wordmark, type TabItem } from '@nexus/ui';
 import { Splash } from './screens/Splash';
 import { Home } from './screens/Home';
@@ -28,6 +28,7 @@ import { Cleanup } from './screens/Cleanup';
 import { Reminders } from './screens/Reminders';
 import { ReminderAgent } from './layout/ReminderAgent';
 import { useT, type MessageKey } from './i18n';
+import { LicenseGate } from './layout/License';
 import { installRemoteNavigation, remoteRouteChanged } from './layout/remoteNavigation';
 
 export const TABS: readonly (Omit<TabItem, 'label'> & { label: MessageKey })[] = [
@@ -103,7 +104,7 @@ function AppShell() {
         </nav>
       </header>
       <main className="shell__content" id="main" ref={mainRef} data-nav-zone="main">
-        <Outlet />
+        <LicenseGate />
       </main>
       <ReminderAgent />
       <TabBar items={tabs} activeKey={active} onNavigate={(x) => navigate(x.href.slice(1))} />
@@ -145,10 +146,14 @@ export const routes: RouteObject[] = [
     ],
   },
   // Lazy: keeps hls.js (~400 kB) out of the initial bundle.
+  // The player is outside the shell: the same licence gate applies (paywall once a production trial is over).
   {
-    path: '/player/:kind/:id',
-    hydrateFallbackElement: <div className="player player--center"><Spinner size={40} /></div>,
-    lazy: () => import('./player/PlayerScreen').then((m) => ({ Component: m.PlayerScreen })),
+    element: <LicenseGate />,
+    children: [{
+      path: '/player/:kind/:id',
+      hydrateFallbackElement: <div className="player player--center"><Spinner size={40} /></div>,
+      lazy: () => import('./player/PlayerScreen').then((m) => ({ Component: m.PlayerScreen })),
+    }],
   },
   // Design-system gallery: development builds only (not part of the shipped app).
   ...(import.meta.env.DEV ? [{ path: '/components', lazy: () => import('./screens/ComponentGallery').then((m) => ({ Component: m.ComponentGallery })) }] : []),

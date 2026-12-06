@@ -3,5 +3,5 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# Only these bridge methods are reachable from JavaScript: version, play, setLocale, secureGet/Set/Remove.
+# Only @JavascriptInterface methods of NexusBridge are reachable from JavaScript (version, play, licence/billing, …).
 -keepattributes JavascriptInterface

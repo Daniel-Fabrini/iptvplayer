@@ -38,6 +38,33 @@ class MainActivity : AppCompatActivity() {
         private set
     /** "Configurar através do telemóvel": LAN server, only while the pairing screen is open. */
     val pairing = PairingHost(this)
+    /** Release channel (BuildConfig.NEXUS_CHANNEL) and Play Billing; billing only runs in the production channel. */
+    val channel = ReleaseChannel.parse(BuildConfig.NEXUS_CHANNEL)
+    @Volatile private var firstLaunch = 0L
+    val billing by lazy { BillingManager(this) { licenseChanged() } }
+
+    /** JSON for NexusBridge.licenseInfo() (see LicenseLogic.json). Safe from any thread. */
+    fun licenseJson(): String {
+        val snap = if (channel == ReleaseChannel.PRODUCTION) billing.snapshot else BillingSnapshot()
+        val state = LicenseLogic.state(channel, BuildConfig.DEBUG, firstLaunch, System.currentTimeMillis(), snap.purchased)
+        return LicenseLogic.json(channel, BuildConfig.DEBUG, state, snap)
+    }
+
+    /** Pushes the licence to the page (window.__nexusLicense). UI thread. */
+    private fun licenseChanged() {
+        if (::web.isInitialized) web.evaluateJavascript("window.__nexusLicense && window.__nexusLicense(${org.json.JSONObject.quote(licenseJson())})", null)
+    }
+
+    /** NexusBridge.billingBuy: false outside the production channel or while the product is not loaded. */
+    fun billingBuy(): Boolean = channel == ReleaseChannel.PRODUCTION && billing.buy(this)
+
+    /** NexusBridge.billingRestore: asks Play again for owned purchases. */
+    fun billingRestore(): Boolean {
+        if (channel != ReleaseChannel.PRODUCTION) return false
+        runOnUiThread { billing.restore() }
+        return true
+    }
+
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         fileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
@@ -121,6 +148,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        firstLaunch = LicenseStore.firstLaunch(this)
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -202,6 +230,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (::preview.isInitialized) preview.resume()
         deliverPlayerEvents()
+        // Days left may have changed, and a pending purchase may have completed while away.
+        if (channel == ReleaseChannel.PRODUCTION) billing.restore() else licenseChanged()
         // The exact-alarm permission may have changed in system settings: schedule again with the right kind.
         runCatching { ReminderScheduler.rescheduleStored(this) }
     }
@@ -243,6 +273,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         pairing.stop()
+        if (channel == ReleaseChannel.PRODUCTION) billing.end()
         if (::preview.isInitialized) preview.stop()
         web.destroy()
         super.onDestroy()

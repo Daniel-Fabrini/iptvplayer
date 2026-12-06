@@ -12,6 +12,7 @@ import { setPlaybackList } from '../state/liveContext';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { useT } from '../i18n';
+import { LicenseCard } from '../layout/License';
 import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
 import { SearchButton } from '../layout/Search';
 import { GlobalSearch } from '../layout/GlobalSearch';
@@ -109,13 +110,13 @@ export function Home() {
   const noOwnSource = !!sources && ownSources(sources).length === 0;
   if (media.status === 'error' && !media.data) {
     return (
-      <div className="screen">{header}
+      <div className="screen">{header}<LicenseCard />
         {noOwnSource ? <WelcomePanel /> : <LoadErrorPanel cause={failureCause(media.error, sources)} onRetry={() => { media.retry(); channels.retry(); epg.retry(); }} />}
       </div>
     );
   }
   if (noOwnSource && media.data && catalogue.length === 0 && channels.data && liveChannels.length === 0) {
-    return <div className="screen">{header}<WelcomePanel /></div>;
+    return <div className="screen">{header}<LicenseCard /><WelcomePanel /></div>;
   }
 
   const featuredProgress = featured ? lib.progress[featured.id] : undefined;
@@ -124,6 +125,7 @@ export function Home() {
   return (
     <div className="screen screen--home">
       <div className="home-top">{header}</div>
+      <LicenseCard />
 
       {!media.data ? (
         <div className="hero-skeleton" role="status" aria-label={t('common.loading')}><Skeleton height={440} radius={0} /></div>

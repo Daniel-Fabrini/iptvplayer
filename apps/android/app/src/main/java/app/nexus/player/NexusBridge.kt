@@ -156,6 +156,21 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
         return true
     }
 
+    /**
+     * Licence (docs/store/billing.md): JSON {channel, debug, status, daysLeft, periodDays, locked,
+     * billing: {status, price?, pending}}. Changes are pushed through window.__nexusLicense(json).
+     */
+    @JavascriptInterface
+    fun licenseInfo(): String = activity.licenseJson()
+
+    /** Opens Play's purchase sheet for `nexus_lifetime`. False when billing is unavailable or not ready yet. */
+    @JavascriptInterface
+    fun billingBuy(): Boolean = runCatching { activity.billingBuy() }.getOrDefault(false)
+
+    /** "Restaurar compra": asks Play again for owned purchases. The result arrives via window.__nexusLicense. */
+    @JavascriptInterface
+    fun billingRestore(): Boolean = runCatching { activity.billingRestore() }.getOrDefault(false)
+
     @JavascriptInterface
     fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
 

@@ -11,6 +11,10 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Release channel (see docs/store/billing.md): "closed" or "production". Anything else fails the build.
+val nexusChannel = (findProperty("nexusChannel") as String?)?.trim() ?: "closed"
+require(nexusChannel == "closed" || nexusChannel == "production") { "nexusChannel must be \"closed\" or \"production\", got \"$nexusChannel\"" }
+
 android {
     namespace = "app.nexus.player"
     compileSdk = 35
@@ -22,6 +26,7 @@ android {
         versionCode = 29
         versionName = "1.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "NEXUS_CHANNEL", "\"$nexusChannel\"")
     }
 
     signingConfigs {
@@ -96,6 +101,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

@@ -70,6 +70,12 @@ export interface NexusAndroidBridge {
   previewMute?(muted: boolean): boolean;
   /** Stops and releases the preview player. */
   previewStop?(): boolean;
+  /** Licence JSON (see state/license.ts and docs/store/billing.md). Updates via window.__nexusLicense(json). */
+  licenseInfo?(): string;
+  /** Opens Play's purchase sheet for `nexus_lifetime`. False when billing is unavailable or not ready. */
+  billingBuy?(): boolean;
+  /** "Restaurar compra": asks Play again for owned purchases. */
+  billingRestore?(): boolean;
 }
 
 /** One channel for the native Live TV preview. */
@@ -149,6 +155,8 @@ declare global {
     __nexusZap?: (json: string) => void;
     /** Called by the Android shell with the Live TV preview state (JSON {key, state, error?} or {key, event: "open"}). */
     __nexusPreview?: (json: string) => void;
+    /** Called by the Android shell whenever the licence / trial / purchase state changes (JSON, see state/license.ts). */
+    __nexusLicense?: (json: string) => void;
   }
 }
 

@@ -1,0 +1,25 @@
+/* Licence notice (Home), paywall and About actions. Luxury Dark tokens only. */
+.license-card {
+  display: flex; align-items: flex-start; gap: 12px;
+  margin: 8px 16px 18px; padding: 16px 16px 16px 20px;
+  border: 1px solid rgba(214,181,110,.32); border-radius: 16px;
+  background: linear-gradient(145deg, rgba(214,181,110,.10), rgba(20,20,20,.92));
+  box-shadow: 0 10px 28px rgba(0,0,0,.25);
+}
+.license-card__text { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.license-card__title { margin: 0; font-weight: 600; color: var(--nx-color-semantic-text-primary); }
+.license-card p { margin: 0; }
+.license-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.paywall { display: grid; place-items: center; min-height: 70vh; padding: 24px 16px; }
+.paywall__panel {
+  display: grid; gap: 14px; justify-items: center; text-align: center; max-width: 560px; width: 100%;
+  padding: 32px 24px; border-radius: 20px;
+  border: 1px solid rgba(214,181,110,.32);
+  background: linear-gradient(160deg, rgba(214,181,110,.10), var(--nx-color-semantic-surface, #141414));
+}
+.paywall__panel h1, .paywall__panel p { margin: 0; }
+.paywall__brand { display: inline-flex; align-items: center; gap: 12px; }
+.paywall .license-actions { justify-content: center; }
+@media (min-width: 900px) {
+  .license-card { margin: 8px 28px 22px; }
+}

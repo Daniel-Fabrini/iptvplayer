@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { AppBar, Button, IconButton } from '@nexus/ui';
 import { useT, type MessageKey } from '../i18n';
+import { LicenseAboutSection } from '../layout/License';
 
 const SECTIONS: [MessageKey, MessageKey][] = [
   ['about.what', 'about.whatBody'],
@@ -10,7 +11,7 @@ const SECTIONS: [MessageKey, MessageKey][] = [
   ['about.limits', 'about.limitsBody'],
 ];
 
-/** Transparency: what NEXUS is, where data lives, no ads/payments, how to tell provider from player problems. */
+/** Transparency: what NEXUS is, where data lives, ads and payments (licence status), how to tell provider from player problems. */
 export function About() {
   const t = useT();
   const navigate = useNavigate();
@@ -26,6 +27,7 @@ export function About() {
           {title === 'about.problems' && <div><Button variant="secondary" onClick={() => navigate('/sources')}>{t('about.openSources')}</Button></div>}
         </section>
       ))}
+      <LicenseAboutSection />
     </div>
   );
 }

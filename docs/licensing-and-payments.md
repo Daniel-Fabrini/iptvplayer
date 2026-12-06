@@ -1,5 +1,7 @@
 # NEXUS — Licensing & Payments
 
+> **Implemented today (client-only, Google Play):** see [store/billing.md](store/billing.md). The server-based design below remains a proposal.
+>
 > ⚠️ **Requires legal and store-policy review before launch.** Store rules (especially anti-steering and trial rules) differ by region and change often. Everything here is a technical proposal. *(Planned: nothing in this document is implemented yet.)*
 
 ## 1. Commercial model

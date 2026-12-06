@@ -16,10 +16,10 @@ describe('Settings and language', () => {
     expect(within(nav).getByText('TV ao vivo')).toBeInTheDocument();
   });
 
-  it('about page states no ads, no purchases and local-only data', async () => {
+  it('about page states no ads, the one-time purchase and local-only data', async () => {
     renderApp('/settings/about');
     expect(await screen.findByRole('heading', { name: 'Ads and payments' })).toBeInTheDocument();
-    expect(screen.getByText(/no in-app purchases/)).toBeInTheDocument();
+    expect(screen.getByText(/no subscriptions\. The Google Play version/)).toBeInTheDocument();
     expect(screen.getByText(/stored only on this device/)).toBeInTheDocument();
   });
 });

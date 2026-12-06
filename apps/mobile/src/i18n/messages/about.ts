@@ -3,13 +3,13 @@ import type { Msg } from '../core';
 /** About, privacy and transparency page. */
 export const en = {
   'about.title': 'About & privacy',
-  'about.hint': 'No ads, no purchases, your data stays on this device',
+  'about.hint': 'No ads, licence and privacy: your data stays on this device',
   'about.what': 'What NEXUS is',
   'about.whatBody': 'NEXUS is a player. It does not sell, host or provide channels, films or series. Content comes only from the playlists and accounts you add, under your responsibility with your provider.',
   'about.privacy': 'Privacy',
   'about.privacyBody': 'Your sources, favourites, history and settings are stored only on this device. Playlist addresses and passwords are encrypted (Android Keystore on Android). NEXUS has no account, no analytics and no tracking: the app talks directly to your provider and to nobody else.',
   'about.payments': 'Ads and payments',
-  'about.paymentsBody': 'NEXUS shows no ads and has no in-app purchases or subscriptions. Nothing is ever charged from inside the app.',
+  'about.paymentsBody': 'NEXUS shows no ads and has no subscriptions. The Google Play version has a free trial and then one optional one-time lifetime purchase, paid through Google Play; closed test versions charge nothing.',
   'about.problems': 'Something not working?',
   'about.problemsBody': 'Most playback problems come from the provider (server down, expired account, channel removed). Run “Test my list” on a source: it tells you whether the problem is the server, the playlist, your login, your connection or the player, and gives you a report without passwords to send to your provider.',
   'about.openSources': 'Open my sources',
@@ -21,13 +21,13 @@ type Keys = keyof typeof en;
 
 export const ptPT: Record<Keys, Msg> = {
   'about.title': 'Sobre e privacidade',
-  'about.hint': 'Sem anúncios, sem compras, os seus dados ficam neste dispositivo',
+  'about.hint': 'Sem anúncios, licença e privacidade: os seus dados ficam neste dispositivo',
   'about.what': 'O que é o NEXUS',
   'about.whatBody': 'O NEXUS é um leitor. Não vende, não aloja nem fornece canais, filmes ou séries. O conteúdo vem apenas das listas e contas que adicionar, sob a sua responsabilidade junto do seu fornecedor.',
   'about.privacy': 'Privacidade',
   'about.privacyBody': 'As suas fontes, favoritos, histórico e definições ficam guardados apenas neste dispositivo. Os endereços das listas e as palavras-passe são cifrados (Android Keystore no Android). O NEXUS não tem conta, nem estatísticas, nem rastreamento: a aplicação comunica diretamente com o seu fornecedor e com mais ninguém.',
   'about.payments': 'Anúncios e pagamentos',
-  'about.paymentsBody': 'O NEXUS não mostra anúncios e não tem compras nem subscrições na aplicação. Nunca é cobrado nada a partir da aplicação.',
+  'about.paymentsBody': 'O NEXUS não mostra anúncios e não tem subscrições. A versão da Google Play tem um teste gratuito e depois uma única compra vitalícia, paga através da Google Play; as versões de teste fechado não cobram nada.',
   'about.problems': 'Algo não funciona?',
   'about.problemsBody': 'A maioria dos problemas de reprodução vem do fornecedor (servidor em baixo, conta expirada, canal removido). Use “Testar a minha lista” numa fonte: indica se o problema é do servidor, da lista, do início de sessão, da sua ligação ou do leitor, e cria um relatório sem palavras-passe para enviar ao fornecedor.',
   'about.openSources': 'Abrir as minhas fontes',
@@ -37,10 +37,10 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
-  'about.hint': 'Sem anúncios, sem compras, seus dados ficam neste aparelho',
+  'about.hint': 'Sem anúncios, licença e privacidade: seus dados ficam neste aparelho',
   'about.whatBody': 'O NEXUS é um player. Ele não vende, não hospeda nem fornece canais, filmes ou séries. O conteúdo vem apenas das listas e contas que você adicionar, sob sua responsabilidade junto ao seu provedor.',
   'about.privacyBody': 'Suas fontes, favoritos, histórico e configurações ficam salvos apenas neste aparelho. Os endereços das listas e as senhas são criptografados (Android Keystore no Android). O NEXUS não tem conta, nem estatísticas, nem rastreamento: o app se comunica diretamente com o seu provedor e com mais ninguém.',
-  'about.paymentsBody': 'O NEXUS não exibe anúncios e não tem compras nem assinaturas no app. Nada é cobrado de dentro do app.',
+  'about.paymentsBody': 'O NEXUS não exibe anúncios e não tem assinaturas. A versão da Google Play tem um teste gratuito e depois uma única compra vitalícia, paga pelo Google Play; as versões de teste fechado não cobram nada.',
   'about.problemsBody': 'A maioria dos problemas de reprodução vem do provedor (servidor fora do ar, conta expirada, canal removido). Use “Testar minha lista” em uma fonte: ela indica se o problema é do servidor, da lista, do login, da sua conexão ou do player, e gera um relatório sem senhas para enviar ao provedor.',
   'about.openSources': 'Abrir minhas fontes',
   'about.limitsBody': 'As listas e o guia são atualizados com o app aberto ou ao iniciá-lo; o Android não os atualiza em segundo plano. Testado com testes automáticos e streams públicos de teste; não foi certificado em todos os modelos de celular ou TV.',
@@ -48,13 +48,13 @@ export const ptBR: Record<Keys, Msg> = {
 
 export const es: Record<Keys, Msg> = {
   'about.title': 'Acerca de y privacidad',
-  'about.hint': 'Sin anuncios ni compras; tus datos se quedan en este dispositivo',
+  'about.hint': 'Sin anuncios, licencia y privacidad: tus datos se quedan en este dispositivo',
   'about.what': 'Qué es NEXUS',
   'about.whatBody': 'NEXUS es un reproductor. No vende, aloja ni ofrece canales, películas ni series. El contenido proviene solo de las listas y cuentas que añadas, bajo tu responsabilidad ante tu proveedor.',
   'about.privacy': 'Privacidad',
   'about.privacyBody': 'Tus fuentes, favoritos, historial y ajustes se guardan solo en este dispositivo. Las direcciones de las listas y las contraseñas se cifran (Android Keystore en Android). NEXUS no tiene cuenta, ni analíticas, ni rastreo: la app se comunica directamente con tu proveedor y con nadie más.',
   'about.payments': 'Anuncios y pagos',
-  'about.paymentsBody': 'NEXUS no muestra anuncios y no tiene compras ni suscripciones dentro de la app. Nunca se cobra nada desde la app.',
+  'about.paymentsBody': 'NEXUS no muestra anuncios y no tiene suscripciones. La versión de Google Play tiene una prueba gratis y luego una única compra de por vida, pagada a través de Google Play; las versiones de prueba cerrada no cobran nada.',
   'about.problems': '¿Algo no funciona?',
   'about.problemsBody': 'La mayoría de los problemas de reproducción vienen del proveedor (servidor caído, cuenta vencida, canal eliminado). Usa “Probar mi lista” en una fuente: te indica si el problema es del servidor, de la lista, de tu inicio de sesión, de tu conexión o del reproductor, y te da un informe sin contraseñas para enviar a tu proveedor.',
   'about.openSources': 'Abrir mis fuentes',
