@@ -106,8 +106,10 @@ describe('native states', () => {
     expect(ctl.receive(JSON.stringify({ key: 'a', state: 'error', error: 'denied' }))).toBe(true);
     expect(ctl.get()).toMatchObject({ status: 'error', error: 'denied' });
     ctl.select(ch('a'));
-    ctl.receive(JSON.stringify({ key: 'a', state: 'error', error: 'denied', detail: 'ERROR_CODE_IO_BAD_HTTP_STATUS 403' }));
-    expect(ctl.get().detail).toBe('ERROR_CODE_IO_BAD_HTTP_STATUS 403');
+    // An older shell may still send a raw diagnostic: it never reaches the snapshot (no Media3 code names in the UI).
+    ctl.receive(JSON.stringify({ key: 'a', state: 'error', error: 'server', detail: 'ERROR_CODE_IO_BAD_HTTP_STATUS 503' }));
+    expect(ctl.get()).toMatchObject({ status: 'error', error: 'server' });
+    expect(JSON.stringify(ctl.get())).not.toContain('ERROR_CODE');
     // Retry.
     ctl.select(ch('a'));
     expect(ctl.get().status).toBe('loading');

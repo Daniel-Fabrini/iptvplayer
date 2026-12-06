@@ -98,24 +98,52 @@ object PreviewLogic {
         PreviewEvent.FAILED -> if (state == PreviewState.IDLE) PreviewState.IDLE else PreviewState.ERROR
     }
 
-    /** Error key for the page (preview.error.* strings). */
-    fun errorKey(cause: PlaybackCause): String = when (cause) {
-        PlaybackCause.ACCESS_DENIED -> "denied"
-        PlaybackCause.NOT_FOUND -> "notFound"
-        PlaybackCause.UNSUPPORTED -> "unsupported"
-        PlaybackCause.NETWORK, PlaybackCause.SLOW_START -> "network"
-        else -> "other"
+    /**
+     * Error key for the page (preview.error.* strings), from the same classification as the full player
+     * ([errorPanel]): who is at fault, in plain words. The raw Media3 code / HTTP status only goes to logcat.
+     */
+    fun errorKey(cause: PlaybackCause, deviceOffline: Boolean): String = when (errorPanel(cause, deviceOffline).message) {
+        ErrorMessage.DEVICE_OFFLINE -> "offline"
+        ErrorMessage.ACCESS_DENIED -> "denied"
+        ErrorMessage.NOT_FOUND -> "notFound"
+        ErrorMessage.SERVER -> "server"
+        ErrorMessage.PROVIDER_UNREACHABLE, ErrorMessage.SLOW_START -> "network"
+        ErrorMessage.UNSUPPORTED, ErrorMessage.DECODER -> "unsupported"
+        ErrorMessage.BAD_MANIFEST, ErrorMessage.STREAM_ENDED, ErrorMessage.UNKNOWN -> "other"
     }
+
+    /** Delay of the one quiet retry before an error is shown. */
+    const val QUIET_RETRY_MS = 1_500L
+
+    /**
+     * Transient gateway / overload statuses (502, 503, 504) get exactly one quiet retry after [QUIET_RETRY_MS]
+     * (many providers answer these for a moment, also while a just-closed connection is still counted).
+     * Null: show the message now. Never a loop: only the first failure of a start retries.
+     */
+    fun quietRetryDelay(httpStatus: Int?, retriesDone: Int): Long? =
+        if (retriesDone == 0 && httpStatus != null && httpStatus in TRANSIENT_STATUSES) QUIET_RETRY_MS else null
+
+    private val TRANSIENT_STATUSES = setOf(502, 503, 504)
+
+    /** Minimum time between releasing one preview connection and opening the next (the provider sees it closed). */
+    const val RECONNECT_GAP_MS = 300L
+
+    /**
+     * How long to wait before opening a new connection: the previous one (preview, or the full player) was
+     * released at [releasedAt] (elapsed ms, 0 = never). Release is always synchronous and comes first; this
+     * gap only keeps a fast zapper from opening the next stream in the same instant the previous one closed.
+     */
+    fun openDelay(releasedAt: Long, now: Long, gapMs: Long = RECONNECT_GAP_MS): Long =
+        if (releasedAt <= 0) 0 else (releasedAt + gapMs - now).coerceIn(0, gapMs)
 
     /** Programme progress 0..1000 for the overlay, or null outside the programme. */
     fun progress(now: Long, start: Long, stop: Long): Int? =
         if (stop <= start || now < start || now > stop) null else ((now - start) * 1000 / (stop - start)).toInt()
 
     /** Script that delivers a state to the page (window.__nexusPreview). */
-    fun stateScript(key: String, state: PreviewState, error: String? = null, detail: String? = null): String {
+    fun stateScript(key: String, state: PreviewState, error: String? = null): String {
         val o = JSONObject().put("key", key).put("state", state.wire)
         if (error != null) o.put("error", error)
-        if (detail != null) o.put("detail", detail.take(120))
         return "window.__nexusPreview && window.__nexusPreview(${JSONObject.quote(o.toString())})"
     }
 
@@ -124,4 +152,48 @@ object PreviewLogic {
         val o = JSONObject().put("key", key).put("event", "open")
         return "window.__nexusPreview && window.__nexusPreview(${JSONObject.quote(o.toString())})"
     }
+}
+
+/**
+ * Connection ordering of the preview (pure, unit-tested). One stream connection at a time: every start
+ * releases the previous player first ([released]), and the new one opens only after [openDelay]. Each
+ * start is a new generation, so a quiet retry or delayed open scheduled for an older channel is ignored.
+ */
+class PreviewSequencer(private val gapMs: Long = PreviewLogic.RECONNECT_GAP_MS) {
+    var generation = 0
+        private set
+    private var retries = 0
+    private var releasedAt = 0L
+    /** A player connection is open (opened and not yet released). */
+    var open = false
+        private set
+
+    /** A new channel (or a manual retry): fresh retry budget, everything pending for the old one is stale. */
+    fun start(): Int { generation++; retries = 0; return generation }
+
+    /** The previous player was stopped and released at [now]. */
+    fun released(now: Long) { if (open) { open = false; releasedAt = now } }
+
+    /** Wait before opening (0 = now). */
+    fun openDelay(now: Long): Long = PreviewLogic.openDelay(releasedAt, now, gapMs)
+
+    /** Opens generation [gen]'s connection; false when it is stale or a connection is still open. */
+    fun opened(gen: Int): Boolean {
+        if (gen != generation || open) return false
+        open = true
+        return true
+    }
+
+    /** The current connection failed (already released by the caller): the quiet-retry delay, or null to show the error. */
+    fun onFailure(gen: Int, httpStatus: Int?): Long? {
+        if (gen != generation) return null
+        val delay = PreviewLogic.quietRetryDelay(httpStatus, retries) ?: return null
+        retries++
+        return delay
+    }
+
+    fun isCurrent(gen: Int): Boolean = gen == generation
+
+    /** Stop: anything pending becomes stale. */
+    fun cancel() { generation++ }
 }

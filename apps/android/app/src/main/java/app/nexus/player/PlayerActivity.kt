@@ -390,6 +390,21 @@ class PlayerActivity : AppCompatActivity() {
         registerNetwork()
     }
 
+    override fun onPause() {
+        super.onPause()
+        // Closing (Back / finish): the Live TV screen resumes before this activity's onStop, and its preview may
+        // open a connection right away. Release now so the provider never sees two connections at once.
+        if (isFinishing && !isInPictureInPictureMode) releaseForExit()
+    }
+
+    private fun releaseForExit() {
+        if (player == null) return
+        restoreFrameRate()
+        rememberPosition()
+        reportProgress()
+        releasePlayer()
+    }
+
     override fun onStop() {
         super.onStop()
         unregisterNetwork()
@@ -1794,6 +1809,18 @@ class PlayerActivity : AppCompatActivity() {
         private const val PANEL_INITIAL_OFFSET_DP = 96
         /** The live player instance, if any (see onCreate). */
         private var current: WeakReference<PlayerActivity>? = null
+
+        /**
+         * The Live TV preview is about to open a connection: a full-screen player still alive (in
+         * picture-in-picture, or finishing behind the Live screen) is released and closed first, so the
+         * account never holds two streams at once. UI thread.
+         */
+        fun releaseForPreview() {
+            val a = current?.get() ?: return
+            if (a.isDestroyed) return
+            a.releaseForExit()
+            if (!a.isFinishing) a.finish()
+        }
         /** Token for PlayRequestStore (current). */
         const val EXTRA_TOKEN = "app.nexus.player.REQUEST_TOKEN"
         /** Inline JSON request (older shells / small requests); still accepted. */

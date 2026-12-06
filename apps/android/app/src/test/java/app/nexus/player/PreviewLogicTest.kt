@@ -66,9 +66,16 @@ class PreviewLogicTest {
     }
 
     @Test fun errorKeysAndProgress() {
-        assertEquals("denied", PreviewLogic.errorKey(PlaybackCause.ACCESS_DENIED))
-        assertEquals("unsupported", PreviewLogic.errorKey(PlaybackCause.UNSUPPORTED))
-        assertEquals("network", PreviewLogic.errorKey(PlaybackCause.SLOW_START))
+        // Same classification as the full player's error panel.
+        assertEquals("server", PreviewLogic.errorKey(classifyPlaybackError(MediaErrorCodes.IO_BAD_HTTP_STATUS, 503), false))
+        assertEquals("server", PreviewLogic.errorKey(classifyPlaybackError(MediaErrorCodes.IO_BAD_HTTP_STATUS, 502), false))
+        assertEquals("denied", PreviewLogic.errorKey(classifyPlaybackError(MediaErrorCodes.IO_BAD_HTTP_STATUS, 403), false))
+        assertEquals("denied", PreviewLogic.errorKey(classifyPlaybackError(MediaErrorCodes.IO_BAD_HTTP_STATUS, 401), false))
+        assertEquals("notFound", PreviewLogic.errorKey(classifyPlaybackError(MediaErrorCodes.IO_BAD_HTTP_STATUS, 404), false))
+        assertEquals("unsupported", PreviewLogic.errorKey(PlaybackCause.UNSUPPORTED, false))
+        assertEquals("network", PreviewLogic.errorKey(PlaybackCause.SLOW_START, false))
+        assertEquals("offline", PreviewLogic.errorKey(PlaybackCause.NETWORK, true))
+        assertEquals("other", PreviewLogic.errorKey(PlaybackCause.UNKNOWN, false))
         assertEquals(500, PreviewLogic.progress(1500, 1000, 2000))
         assertNull(PreviewLogic.progress(2500, 1000, 2000))
     }
@@ -78,6 +85,54 @@ class PreviewLogicTest {
         assertTrue(s.startsWith("window.__nexusPreview && window.__nexusPreview(\""))
         assertTrue(s.contains("\\\"state\\\":\\\"error\\\""))
         assertTrue(PreviewLogic.openScript("k").contains("open"))
-        assertTrue(PreviewLogic.stateScript("k", PreviewState.ERROR, "denied", "IO_BAD_HTTP_STATUS 403").contains("403"))
+        assertFalse(PreviewLogic.stateScript("k", PreviewState.ERROR, "server").contains("ERROR_CODE"))
+    }
+
+    @Test fun quietRetryOnlyOnceAndOnlyForTransient5xx() {
+        assertEquals(1_500L, PreviewLogic.quietRetryDelay(503, 0))
+        assertEquals(1_500L, PreviewLogic.quietRetryDelay(502, 0))
+        assertEquals(1_500L, PreviewLogic.quietRetryDelay(504, 0))
+        assertNull("no loops", PreviewLogic.quietRetryDelay(503, 1))
+        assertNull(PreviewLogic.quietRetryDelay(500, 0))
+        assertNull(PreviewLogic.quietRetryDelay(403, 0))
+        assertNull(PreviewLogic.quietRetryDelay(null, 0))
+    }
+
+    @Test fun openWaitsForTheGapAfterARelease() {
+        assertEquals(0L, PreviewLogic.openDelay(0, 5_000))
+        assertEquals(300L, PreviewLogic.openDelay(5_000, 5_000))
+        assertEquals(100L, PreviewLogic.openDelay(5_000, 5_200))
+        assertEquals(0L, PreviewLogic.openDelay(5_000, 9_000))
+    }
+
+    @Test fun sequencerNeverOpensTwoConnections() {
+        val q = PreviewSequencer()
+        val a = q.start()
+        assertEquals(0L, q.openDelay(1_000))
+        assertTrue(q.opened(a))
+        // Fast switch to B before A was released: B cannot open while A is open.
+        val b = q.start()
+        assertFalse(q.opened(b))
+        q.released(1_100)
+        assertEquals(300L, q.openDelay(1_100))
+        assertFalse("stale generation", q.opened(a))
+        assertTrue(q.opened(b))
+        assertFalse("already open", q.opened(b))
+    }
+
+    @Test fun sequencerRetriesOnceAndChannelChangeCancels() {
+        val q = PreviewSequencer()
+        val a = q.start()
+        q.opened(a); q.released(10)
+        assertEquals(1_500L, q.onFailure(a, 503))
+        assertTrue(q.opened(a)); q.released(20)
+        assertNull("second 503 shows the message", q.onFailure(a, 503))
+        // A pending retry of A is dropped once B starts (or the preview stops).
+        val b = q.start()
+        assertNull(q.onFailure(a, 503))
+        assertFalse(q.opened(a))
+        assertEquals("fresh budget for the new channel", 1_500L, q.onFailure(b, 503))
+        q.cancel()
+        assertFalse(q.opened(b))
     }
 }

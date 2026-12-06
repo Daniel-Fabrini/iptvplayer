@@ -605,7 +605,6 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .live-preview__guide { gap: 6px; margin-top: 10px; }
   .live-preview__description { -webkit-line-clamp: 2; }
 }
-.live-preview__detail { display: block; margin-top: 3px; color: var(--nx-color-semantic-text-secondary); font-size: 10.5px; font-variant-numeric: tabular-nums; }
 /* Phone with the preview open: the category chips stay pinned right under the video and its controls. */
 .live-preview-sticky > .live-mobile-categories { margin-top: 6px; }
 .live-preview-sticky:has(> .live-mobile-categories) { border-bottom: 1px solid var(--nx-color-semantic-border); }

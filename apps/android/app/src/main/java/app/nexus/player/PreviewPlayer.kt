@@ -1,8 +1,11 @@
 package app.nexus.player
 
+import android.content.Context
 import android.graphics.Outline
+import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -42,6 +45,9 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
     private var state = PreviewState.IDLE
     private var rect: PixelRect? = null
     private var paused = false
+    /** One connection at a time; stale retries / opens of an older channel are ignored. */
+    private val seq = PreviewSequencer()
+    private var pendingOpen: Runnable? = null
     private val tick = object : Runnable {
         override fun run() { updateOverlay(); main.postDelayed(this, 30_000) }
     }
@@ -58,24 +64,64 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
             val p = player ?: return
             val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
             val cause = classifyPlaybackError(error.errorCode, status)
+            // The raw diagnostic is for logcat only: the page gets a plain-language key.
             val detail = listOfNotNull(error.errorCodeName, status?.toString()).joinToString(" ")
             Log.w(TAG, "[nexus/preview] error $detail cause=$cause host=${request?.url?.let(::redactHost)}", error)
             // A live stream that fell behind its window: back to the live edge once, like the full player.
             if (cause == PlaybackCause.BEHIND_LIVE_WINDOW) { p.seekToDefaultPosition(); p.prepare(); return }
-            transition(PreviewEvent.FAILED, PreviewLogic.errorKey(cause), detail)
-            releasePlayer()
+            val gen = seq.generation
+            // Not from inside the player's own callback: release it first, then retry or report.
+            main.post {
+                if (!seq.isCurrent(gen) || player !== p) return@post
+                releasePlayer()
+                val req = request ?: return@post
+                val retry = seq.onFailure(gen, status)
+                if (retry != null) {
+                    log("quiet retry in ${retry}ms after $detail")
+                    scheduleOpen(req, gen, retry)
+                } else {
+                    transition(PreviewEvent.FAILED, PreviewLogic.errorKey(cause, deviceOffline()))
+                }
+            }
         }
     }
 
     fun start(req: PreviewRequest) {
-        releasePlayer()
+        cancelPendingOpen()
+        releasePlayer() // the previous channel's connection is closed before anything else happens
         PreviewHandoff.clear() // a parked player nobody took: another channel is being previewed now
+        // A full-screen player still alive (picture-in-picture, or finishing behind us) holds a connection too.
+        PlayerActivity.releaseForPreview()
         request = req
         paused = false
         state = PreviewState.IDLE // a new channel always reports "loading", even when replacing one that was loading
         val view = ensureBox()
         view.findViewById<TextView>(R.id.preview_title).text = req.title
         updateOverlay()
+        transition(PreviewEvent.START)
+        val gen = seq.start()
+        scheduleOpen(req, gen, seq.openDelay(SystemClock.elapsedRealtime()))
+        main.removeCallbacks(tick)
+        main.postDelayed(tick, 30_000)
+    }
+
+    private fun scheduleOpen(req: PreviewRequest, gen: Int, delayMs: Long) {
+        cancelPendingOpen()
+        if (delayMs <= 0) { open(req, gen); return }
+        val r = Runnable { pendingOpen = null; open(req, gen) }
+        pendingOpen = r
+        main.postDelayed(r, delayMs)
+    }
+
+    private fun cancelPendingOpen() { pendingOpen?.let { main.removeCallbacks(it) }; pendingOpen = null }
+
+    private fun deviceOffline(): Boolean =
+        runCatching { (activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork == null }.getOrDefault(false)
+
+    /** Opens the stream connection for [gen]; nothing when that channel is no longer current or one is still open. */
+    private fun open(req: PreviewRequest, gen: Int) {
+        if (request !== req || player != null || !seq.opened(gen)) return
+        val view = ensureBox()
         val headers = LinkedHashMap(req.prefs.headers)
         req.referrer?.let { if (headers.keys.none { k -> k.equals("Referer", true) }) headers["Referer"] = it }
         val http = DefaultHttpDataSource.Factory()
@@ -92,8 +138,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         exo.addListener(listener)
         view.findViewById<PlayerView>(R.id.preview_view).player = exo
         player = exo
-        log("start key=${req.key} host=${redactHost(req.url)} kind=${detectStreamKind(req.url)} muted=${req.muted} rect=$rect")
-        transition(PreviewEvent.START)
+        log("open key=${req.key} gen=$gen host=${redactHost(req.url)} kind=${detectStreamKind(req.url)} muted=${req.muted} rect=$rect")
         // Same item as the full player (PlayerActivity.toMediaItem): extensionless HLS / DASH need the MIME type.
         val item = MediaItem.Builder().setUri(req.url).setMediaId(req.key)
         when (detectStreamKind(req.url)) {
@@ -104,8 +149,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         exo.setMediaItem(item.build())
         exo.playWhenReady = true
         exo.prepare()
-        main.removeCallbacks(tick)
-        main.postDelayed(tick, 30_000)
+        apply()
     }
 
     fun setRect(x: Double, y: Double, w: Double, h: Double, visible: Boolean) {
@@ -142,6 +186,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
             box?.findViewById<PlayerView>(R.id.preview_view)?.player = null
             p.removeListener(listener)
             player = null
+            seq.released(SystemClock.elapsedRealtime()) // ownership moves to PlayerActivity, which releases or adopts it
             box?.visibility = View.GONE
             PreviewHandoff.offer(p, PreviewHandoffLogic.keyOf(req.url, req.prefs, req.userAgent, req.referrer))
         }
@@ -150,6 +195,8 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
 
     /** Stops and releases everything; the page is told the preview is idle. */
     fun stop() {
+        cancelPendingOpen()
+        seq.cancel()
         releasePlayer()
         transition(PreviewEvent.STOP)
         request = null
@@ -169,7 +216,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
     /** Back in the foreground: a handed-off player nobody took is released (the page starts previews fresh). */
     fun resume() { PreviewHandoff.clear(); paused = false; apply() }
 
-    private fun transition(event: PreviewEvent, error: String? = null, detail: String? = null) {
+    private fun transition(event: PreviewEvent, error: String? = null) {
         val next = PreviewLogic.next(state, event)
         val changed = next != state
         state = next
@@ -178,7 +225,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         if (changed) {
             log("state $event -> $state shown=${box?.visibility == View.VISIBLE} rect=$rect paused=$paused")
             val err = state == PreviewState.ERROR
-            activity.evaluateScript(PreviewLogic.stateScript(key, state, if (err) error else null, if (err) detail else null))
+            activity.evaluateScript(PreviewLogic.stateScript(key, state, if (err) error else null))
         }
     }
 
@@ -237,7 +284,8 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
     private fun releasePlayer() {
         main.removeCallbacks(tick)
         box?.findViewById<PlayerView>(R.id.preview_view)?.player = null
-        player?.let { it.removeListener(listener); it.release() }
+        // ExoPlayer.release() is synchronous: it stops loading and closes the data source before returning.
+        player?.let { it.removeListener(listener); it.stop(); it.release(); seq.released(SystemClock.elapsedRealtime()) }
         player = null
         box?.visibility = View.GONE
     }

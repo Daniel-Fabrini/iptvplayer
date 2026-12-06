@@ -64,8 +64,10 @@ function useRectReporting(box: React.RefObject<HTMLElement | null>, active: bool
   }, [active, bridge, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-const ERROR_KEYS: Record<string, 'preview.error.denied' | 'preview.error.notFound' | 'preview.error.unsupported' | 'preview.error.network'> = {
+// Plain-language messages only: the shell's raw diagnostic (Media3 error code, HTTP status) stays in logcat.
+const ERROR_KEYS: Record<string, 'preview.error.denied' | 'preview.error.notFound' | 'preview.error.unsupported' | 'preview.error.network' | 'preview.error.server' | 'preview.error.offline'> = {
   denied: 'preview.error.denied', notFound: 'preview.error.notFound', unsupported: 'preview.error.unsupported', network: 'preview.error.network',
+  server: 'preview.error.server', offline: 'preview.error.offline',
 };
 
 export interface NowNext { now?: Programme; next?: Programme; progress: number }
@@ -123,7 +125,7 @@ export function LivePreview({ ctl, layout, guide, guideLoading }: {
             {progress !== undefined && <span className="live-preview__progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>}
           </div>
         </div>
-        {statusText && <p className="live-preview__status" role="status">{statusText}{snap.status === 'error' && snap.detail ? <small className="live-preview__detail">{snap.detail}</small> : null}</p>}
+        {statusText && <p className="live-preview__status" role="status">{statusText}</p>}
       </div>
       {layout === 'phone' ? (
         <div className="live-preview__bar">
