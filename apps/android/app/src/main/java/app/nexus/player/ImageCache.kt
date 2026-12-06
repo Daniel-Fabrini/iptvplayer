@@ -30,7 +30,7 @@ object ImageCacheLogic {
         return out
     }
 
-    /** True when the request is for an image (`img=1`, or an image/* Accept header). */
+    /** True when the request is for an image (`img=1`, or an Accept header starting with "image/"). */
     fun isImageRequest(imgParam: String?, accept: String?): Boolean =
         imgParam == "1" || (accept != null && accept.startsWith("image/"))
 
