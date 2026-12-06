@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
 import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
@@ -218,6 +219,7 @@ export function PlayerScreen() {
       series: playable.seriesId ? seriesRequest(playable.seriesId) : undefined,
     });
     // The shell refuses streams it cannot open (only http/https); say so instead of silently going back.
+    playbackGate.markStart();
     const accepted = native.play(JSON.stringify(request));
     if (!accepted) { setNativeRefused(true); return; }
     if (playable.live) library.markChannelWatched(playable.id);
@@ -236,6 +238,7 @@ export function PlayerScreen() {
   // Load the stream whenever the playable changes (incl. channel zapping). load() tears the previous stream down.
   useEffect(() => {
     if (!engine || !playable) return;
+    playbackGate.markStart(); // background list/guide refresh waits until the stream has started
     const saved = !playable.live ? library.get().progress[playable.id] : undefined;
     engine.load(playable.url, {
       live: playable.live, startAt: saved?.position,

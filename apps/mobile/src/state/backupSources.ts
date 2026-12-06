@@ -43,7 +43,7 @@ export function registerSourceBackupParts(manager: SourceManager): void {
     import: (d) => {
       if (!isObj(d)) throw new Error('invalid');
       // Validated by readSettings() on reload: unknown intervals fall back to the default.
-      try { localStorage.setItem(REFRESH_SETTINGS_KEY, JSON.stringify({ interval: d.interval, onStart: d.onStart })); } catch { throw new Error('storage'); }
+      try { localStorage.setItem(REFRESH_SETTINGS_KEY, JSON.stringify({ interval: d.interval, guideInterval: d.guideInterval, onStart: d.onStart })); } catch { throw new Error('storage'); }
       refreshSettings.reload();
     },
   });

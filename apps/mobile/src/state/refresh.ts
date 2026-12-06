@@ -1,9 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { canSync, sleep, toSourceError, withRetry, type SourceErrorInfo, type SourceRecord } from '@nexus/core';
 import type { SourceManager, SyncPhase } from '../sources/SourceManager';
+import { playbackGate, whenIdle } from './playbackGate';
 
 /**
  * Automatic and manual source refresh.
+ *
+ * Two schedules: the channel list / catalogue (default every 12 h) and the guide on its own (default
+ * every 6 h, a guide-only sync). Automatic runs wait for an idle moment, never start while a stream is
+ * starting (playbackGate), skip checks while the app is hidden (e.g. the native player is in front),
+ * and swap data atomically (SourceManager is transactional; screens keep showing the old data until
+ * the new data is in).
  *
  * HONEST SCOPE: updates run only while the app is open (a periodic check every few minutes) or when
  * it starts / comes back to the foreground. There are NO background updates: the data layer lives in
@@ -18,27 +25,36 @@ import type { SourceManager, SyncPhase } from '../sources/SourceManager';
  */
 
 export type RefreshInterval = 'off' | '6h' | '12h' | 'daily';
+export type GuideInterval = 'off' | '3h' | '6h' | '12h' | 'daily';
 export interface RefreshSettings {
+  /** Channel list and catalogue. */
   interval: RefreshInterval;
+  /** Guide (EPG) only, between full updates. */
+  guideInterval: GuideInterval;
   /** Check (and update what is due) when the app starts or returns to the foreground. */
   onStart: boolean;
 }
 
 export const REFRESH_SETTINGS_KEY = 'nexus.refresh.v1';
-export const DEFAULT_REFRESH_SETTINGS: RefreshSettings = { interval: 'daily', onStart: true };
+export const DEFAULT_REFRESH_SETTINGS: RefreshSettings = { interval: '12h', guideInterval: '6h', onStart: true };
 export const INTERVAL_MS: Record<Exclude<RefreshInterval, 'off'>, number> = { '6h': 6 * 3600_000, '12h': 12 * 3600_000, daily: 24 * 3600_000 };
+export const GUIDE_INTERVAL_MS: Record<Exclude<GuideInterval, 'off'>, number> = { '3h': 3 * 3600_000, ...INTERVAL_MS };
+/** When a playback start blocks an automatic run, try again after this long. */
+export const BUSY_RETRY_MS = 30_000;
 /** Minimum time between two automatic attempts for one source. */
 export const MIN_ATTEMPT_GAP_MS = 15 * 60_000;
 /** While the app is open, how often due sources are checked. */
 export const CHECK_EVERY_MS = 5 * 60_000;
 
 const INTERVALS: readonly RefreshInterval[] = ['off', '6h', '12h', 'daily'];
+const GUIDE_INTERVALS: readonly GuideInterval[] = ['off', '3h', '6h', '12h', 'daily'];
 
 function readSettings(): RefreshSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(REFRESH_SETTINGS_KEY) ?? 'null') as Partial<RefreshSettings> | null;
     return {
       interval: raw && INTERVALS.includes(raw.interval as RefreshInterval) ? (raw.interval as RefreshInterval) : DEFAULT_REFRESH_SETTINGS.interval,
+      guideInterval: raw && GUIDE_INTERVALS.includes(raw.guideInterval as GuideInterval) ? (raw.guideInterval as GuideInterval) : DEFAULT_REFRESH_SETTINGS.guideInterval,
       onStart: typeof raw?.onStart === 'boolean' ? raw.onStart : DEFAULT_REFRESH_SETTINGS.onStart,
     };
   } catch {
@@ -73,6 +89,18 @@ export function nextUpdateAt(s: SourceRecord, cfg: RefreshSettings = settings): 
   const due = (s.lastSyncAt ?? 0) + INTERVAL_MS[cfg.interval];
   return Math.max(due, (s.lastAttemptAt ?? 0) + MIN_ATTEMPT_GAP_MS);
 }
+
+/** When the next guide-only update of `s` is planned (undefined: off, no guide, or not refreshable). */
+export function nextGuideUpdateAt(s: SourceRecord, cfg: RefreshSettings = settings): number | undefined {
+  if (cfg.guideInterval === 'off' || !isRefreshable(s) || s.settings?.guideMode === 'none') return undefined;
+  const last = Math.max(s.epgSyncAt ?? 0, s.lastSyncAt ?? 0);
+  return Math.max(last + GUIDE_INTERVAL_MS[cfg.guideInterval], (s.lastAttemptAt ?? 0) + MIN_ATTEMPT_GAP_MS);
+}
+
+export const isGuideDue = (s: SourceRecord, now: number, cfg: RefreshSettings = settings): boolean => {
+  const at = nextGuideUpdateAt(s, cfg);
+  return at !== undefined && at <= now;
+};
 
 /** Whether an automatic update of `s` is due at `now`. */
 export const isDue = (s: SourceRecord, now: number, cfg: RefreshSettings = settings): boolean => {
@@ -110,6 +138,14 @@ export interface SchedulerDeps {
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (handle: unknown) => void;
   settings?: () => RefreshSettings;
+  /** Waits for an idle moment before automatic work (default: requestIdleCallback). */
+  idle?: () => Promise<void>;
+  /** True while a stream is starting (default: playbackGate). */
+  busy?: () => boolean;
+  /** Whether the app is in front (default: document.visibilityState). */
+  visible?: () => boolean;
+  setTimeout?: (fn: () => void, ms: number) => unknown;
+  clearTimeout?: (handle: unknown) => void;
 }
 
 /**
@@ -125,6 +161,7 @@ export class RefreshScheduler {
   private readonly now: () => number;
   private readonly cfg: () => RefreshSettings;
   private unsubscribeProgress?: () => void;
+  private retryTimer?: unknown;
 
   constructor(private readonly manager: SourceManager, private readonly deps: SchedulerDeps = {}) {
     this.now = deps.now ?? Date.now;
@@ -152,19 +189,50 @@ export class RefreshScheduler {
     this.timer = undefined;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
     this.unsubscribeProgress?.();
+    this.clearRetry();
+  }
+
+  private clearRetry() {
+    if (this.retryTimer !== undefined) (this.deps.clearTimeout ?? ((h: unknown) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>)))(this.retryTimer);
+    this.retryTimer = undefined;
+  }
+
+  private busy = () => (this.deps.busy ?? (() => playbackGate.busy()))();
+  private visible = () => (this.deps.visible ?? (() => typeof document === 'undefined' || document.visibilityState !== 'hidden'))();
+
+  /** A stream is starting: check again a little later instead of competing for bandwidth and CPU. */
+  private retryLater(reason: Exclude<RunReason, 'manual'>) {
+    if (this.retryTimer !== undefined) return;
+    const st = this.deps.setTimeout ?? ((fn: () => void, ms: number) => globalThis.setTimeout(fn, ms));
+    this.retryTimer = st(() => { this.retryTimer = undefined; void this.checkDue(reason); }, BUSY_RETRY_MS);
   }
 
   private onVisibility = () => {
     if (document.visibilityState === 'visible' && this.cfg().onStart) void this.checkDue('resume');
   };
 
-  /** Updates every due source (no-op when the interval is Off or a run is in progress). */
+  /**
+   * Updates what is due: full updates (list + catalogue + guide) and, for the others, guide-only
+   * updates. No-op while a run is in progress or the app is hidden; deferred while a stream starts;
+   * starts only once the main thread is idle.
+   */
   async checkDue(reason: Exclude<RunReason, 'manual'>): Promise<RefreshProgress> {
-    if (this.current || this.cfg().interval === 'off') return this.state;
+    const cfg = this.cfg();
+    if (this.current || (cfg.interval === 'off' && cfg.guideInterval === 'off')) return this.state;
+    if (!this.visible()) return this.state;
+    if (this.busy()) { this.retryLater(reason); return this.state; }
     const now = this.now();
-    const due = (await this.manager.list()).filter((s) => isDue(s, now, this.cfg()) && !this.manager.isSyncing(s.id));
-    if (!due.length) return this.state;
-    return this.run(due, reason, false);
+    const all = (await this.manager.list()).filter((s) => !this.manager.isSyncing(s.id));
+    const jobs: Job[] = [];
+    for (const s of all) {
+      if (isDue(s, now, cfg)) jobs.push({ s, guideOnly: false });
+      else if (isGuideDue(s, now, cfg)) jobs.push({ s, guideOnly: true });
+    }
+    if (!jobs.length) return this.state;
+    await (this.deps.idle ?? whenIdle)();
+    if (this.current) return this.state;
+    if (this.busy()) { this.retryLater(reason); return this.state; }
+    return this.runJobs(jobs, reason, jobs.every((j) => j.guideOnly));
   }
 
   /** "Update all now": every refreshable source, regardless of schedule. */
@@ -189,6 +257,10 @@ export class RefreshScheduler {
   cancel() { this.ctrl?.abort(); }
 
   private run(list: SourceRecord[], reason: RunReason, guideOnly: boolean, maxAttempts?: number): Promise<RefreshProgress> {
+    return this.runJobs(list.map((s) => ({ s, guideOnly })), reason, guideOnly, maxAttempts);
+  }
+
+  private runJobs(list: Job[], reason: RunReason, guideOnly: boolean, maxAttempts?: number): Promise<RefreshProgress> {
     const ctrl = new AbortController();
     this.ctrl = ctrl;
     const results: RefreshProgress['results'] = {};
@@ -198,11 +270,16 @@ export class RefreshScheduler {
     const baseDelayMs = this.deps.baseDelayMs ?? (reason === 'manual' ? 3000 : 20_000);
     const p = (async () => {
       for (let i = 0; i < list.length; i++) {
-        const s = list[i]!;
+        const { s, guideOnly: onlyGuide } = list[i]!;
         if (ctrl.signal.aborted) { results[s.id] = 'cancelled'; continue; }
+        // Automatic runs: between sources, let a stream that is starting go first, then wait for idle.
+        if (reason !== 'manual' && i > 0) {
+          while (this.busy() && !ctrl.signal.aborted) await (this.deps.wait ?? sleep)(BUSY_RETRY_MS / 6, ctrl.signal).catch(() => undefined);
+          await (this.deps.idle ?? whenIdle)();
+        }
         this.set({ index: i + 1, currentId: s.id, currentName: s.name, phase: 'connecting', attempt: undefined });
         try {
-          await withRetry(() => this.manager.sync(s.id, { signal: ctrl.signal, guideOnly }), {
+          await withRetry(() => this.manager.sync(s.id, { signal: ctrl.signal, guideOnly: onlyGuide }), {
             attempts, baseDelayMs, signal: ctrl.signal, wait: this.deps.wait ?? sleep,
             onRetry: (attempt) => this.set({ attempt }),
           });
@@ -220,6 +297,8 @@ export class RefreshScheduler {
     return p;
   }
 }
+
+interface Job { s: SourceRecord; guideOnly: boolean }
 
 /** Live progress of a scheduler (re-renders on changes). */
 export function useRefreshProgress(s: RefreshScheduler | undefined): RefreshProgress {

@@ -1,5 +1,5 @@
 import {
-  SourceError, XtreamClient, canSync, clampEpgShift, migrateSourceRecord, countBy, decodePayload, displayHost, fetchBytes, normalizeChannels, normalizeServer, parseM3U,
+  SourceError, XtreamClient, canSync, clampEpgShift, migrateSourceRecord, countBy, decodePayload, displayHost, fetchBytes, normalizeChannels, normalizeServer, parseM3U, parseM3UAsync,
   shiftProgrammes, toSourceError, xtreamXmltvUrl, xtreamEpisodes, xtreamDetails, catchupInfo,
   type Channel, type Episode, type GuideMode, type MediaItem, type MediaDetails, type EncryptedBlob, type FetchLike, type Programme, type SourceAuthorization,
   type SourceErrorInfo, type SourceRecord, type SourceSecret, type SourceSettings, type SourceType,
@@ -536,7 +536,8 @@ export class SourceManager {
           phase('playlist');
           const text = await decodePayload(await fetchBytes(secret.url, opts));
           if (!looksLikeM3U(text)) throw new SourceError('invalid', 'The address did not return an M3U playlist.', undefined, { reason: 'not-m3u' });
-          const parsed = parseM3U(text);
+          // Yields to the main thread every few thousand lines: a background refresh never freezes the TV UI.
+          const parsed = await parseM3UAsync(text, { signal });
           if (parsed.channels.length > 0 && !parsed.channels.some((c) => /^[a-z][a-z0-9+.-]*:\/\//i.test(c.url))) {
             throw new SourceError('invalid', 'The playlist has entries but no stream addresses.', undefined, { reason: 'no-urls' });
           }

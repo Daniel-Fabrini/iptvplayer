@@ -29,7 +29,7 @@ describe('backup of sources and per-source settings', () => {
     // "New device": nothing configured.
     await manager.remove(s.id);
     localStorage.clear(); channelPrefs.reload(); refreshSettings.reload();
-    expect(refreshSettings.get().interval).toBe('daily');
+    expect(refreshSettings.get().interval).toBe('12h');
 
     const content = await openBackup(parseBackup(text), 'long enough password');
     const preview = previewBackup(content);

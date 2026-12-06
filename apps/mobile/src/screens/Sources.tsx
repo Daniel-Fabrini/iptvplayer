@@ -37,7 +37,11 @@ export function Sources() {
           <Button variant="ghost" icon="plus" onClick={() => navigate(MANUAL_ADD_PATH)}>{t('pair.manualEntry')}</Button>
         </div>
       )}
-      {scheduler && <RefreshBanner scheduler={scheduler} />}
+      {scheduler && sources && sources.some((x) => x.type !== 'demo') && (
+        <RefreshBanner scheduler={scheduler}
+          lastUpdate={Math.max(0, ...sources.filter((x) => x.type !== 'demo').map((x) => Math.max(x.lastSyncAt ?? 0, x.epgSyncAt ?? 0))) || undefined}
+          keptOld={sources.some((x) => x.enabled && x.status === 'error' && !!x.lastSyncAt)} />
+      )}
 
       {error && !sources ? <StateView kind="error" title={t('sources.storageError')} message={error.message} onRetry={reload} />
         : !sources ? <StateView kind="loading" />

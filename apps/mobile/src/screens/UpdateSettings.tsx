@@ -2,8 +2,8 @@ import { useNavigate } from 'react-router-dom';
 import { AppBar, Button, IconButton, OptionList, ProgressBar, StateView, Switch } from '@nexus/ui';
 import { useRefreshScheduler } from '../data/DataContext';
 import { useSources } from '../sources/useSources';
-import { describeSourceError, relativeFuture, relativeTime } from '../sources/text';
-import { isRefreshable, nextUpdateAt, refreshSettings, useRefreshProgress, useRefreshSettings, type RefreshInterval, type RefreshScheduler } from '../state/refresh';
+import { faultMessage, relativeFuture, relativeTime } from '../sources/text';
+import { isRefreshable, nextUpdateAt, refreshSettings, useRefreshProgress, useRefreshSettings, type GuideInterval, type RefreshInterval, type RefreshScheduler } from '../state/refresh';
 import { useT, type MessageKey } from '../i18n';
 import './Sources.css';
 import './UpdateSettings.css';
@@ -15,11 +15,19 @@ const INTERVALS: { value: RefreshInterval; label: MessageKey }[] = [
   { value: 'daily', label: 'updates.daily' },
 ];
 
+const GUIDE_INTERVALS: { value: GuideInterval; label: MessageKey }[] = [
+  { value: 'off', label: 'updates.off' },
+  { value: '3h', label: 'updates.3h' },
+  { value: '6h', label: 'updates.6h' },
+  { value: '12h', label: 'updates.12h' },
+  { value: 'daily', label: 'updates.daily' },
+];
+
 /**
  * Progress of the refresh scheduler ("Updating 2 of 3: name · Guide"), with Cancel, and the outcome
  * of the last manual run. Idle: an "Update all" button.
  */
-export function RefreshBanner({ scheduler, showUpdateAll = true }: { scheduler: RefreshScheduler; showUpdateAll?: boolean }) {
+export function RefreshBanner({ scheduler, showUpdateAll = true, lastUpdate, keptOld }: { scheduler: RefreshScheduler; showUpdateAll?: boolean; lastUpdate?: number; keptOld?: boolean }) {
   const t = useT();
   const p = useRefreshProgress(scheduler);
   if (p.running) {
@@ -53,14 +61,18 @@ export function RefreshBanner({ scheduler, showUpdateAll = true }: { scheduler: 
           {summary && <span>{summary}</span>}
           {!summary && ok > 0 && <span>{t('updates.done', { count: ok })}</span>}
           {failed > 0 && <span className="refresh-banner__error">{t('updates.failed', { count: failed })}</span>}
-          {Object.entries(p.errors).slice(0, 3).map(([id, e]) => <span key={id} className="nx-caption nx-muted">{describeSourceError(e, t)}</span>)}
+          {Object.entries(p.errors).slice(0, 3).map(([id, e]) => <span key={id} className="nx-caption nx-muted">{faultMessage(e, t)}</span>)}
         </div>
       )}
       {showUpdateAll && (
         <div className="refresh-banner__row">
-          <Button variant="secondary" icon="refresh" onClick={() => void scheduler.refreshAll()}>{t('sources.updateAll')}</Button>
+          <span className="nx-caption nx-muted refresh-banner__last">
+            {lastUpdate ? t('refresh.lastUpdate', { when: relativeTime(lastUpdate, t) }) : t('refresh.never')}
+          </span>
+          <Button variant="secondary" icon="refresh" onClick={() => void scheduler.refreshAll()}>{t('refresh.now')}</Button>
         </div>
       )}
+      {showUpdateAll && keptOld && !showResult && <p className="nx-caption refresh-banner__kept" role="note">{t('refresh.keptOld')}</p>}
     </div>
   );
 }
@@ -89,6 +101,13 @@ export function UpdateSettings() {
             <OptionList label={t('updates.frequency')} value={cfg.interval}
               options={INTERVALS.map((o) => ({ value: o.value, label: t(o.label) }))}
               onChange={(interval) => refreshSettings.set({ interval })} />
+          </section>
+          <section className="settings-section" aria-labelledby="updates-guide">
+            <h2 id="updates-guide" className="nx-overline">{t('updates.guideFrequency')}</h2>
+            <OptionList label={t('updates.guideFrequency')} value={cfg.guideInterval}
+              options={GUIDE_INTERVALS.map((o) => ({ value: o.value, label: t(o.label) }))}
+              onChange={(guideInterval) => refreshSettings.set({ guideInterval })} />
+            <p className="nx-caption nx-muted">{t('updates.guideHint')}</p>
           </section>
           <section className="settings-section">
             <Switch checked={cfg.onStart} label={t('updates.onStart')} onChange={(onStart) => refreshSettings.set({ onStart })} />

@@ -32,7 +32,7 @@ describe('Source page (/sources/:id)', () => {
     expect(await screen.findByText('Updated: 2 channels.')).toBeInTheDocument();
     const facts = screen.getByRole('heading', { name: 'Details' }).parentElement!;
     expect(within(facts).getByText('Last update')).toBeInTheDocument();
-    expect(within(facts).getByText(/in 24 h \(only while the app is open\)/)).toBeInTheDocument();
+    expect(within(facts).getByText(/in 12 h \(only while the app is open\)/)).toBeInTheDocument();
     // The guide failed (404) but the channels were updated; the reason is shown.
     expect(within(facts).getByText(/Guide unavailable/)).toBeInTheDocument();
   });
@@ -94,10 +94,14 @@ describe('Automatic updates settings (/settings/updates)', () => {
     await user.click(await screen.findByRole('button', { name: /Automatic updates/ }));
     expect(router.state.location.pathname).toBe('/settings/updates');
     expect(screen.getByRole('note')).toHaveTextContent(/no background updates/);
-    expect(screen.getByRole('radio', { name: 'Daily' })).toHaveAttribute('aria-checked', 'true');
-    await user.click(screen.getByRole('radio', { name: 'Every 6 hours' }));
+    const [list, guide] = screen.getAllByRole('radio', { name: 'Every 12 hours' });
+    expect(list).toHaveAttribute('aria-checked', 'true');
+    expect(guide).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getAllByRole('radio', { name: 'Every 6 hours' })[1]).toHaveAttribute('aria-checked', 'true'); // guide default
+    await user.click(screen.getAllByRole('radio', { name: 'Every 6 hours' })[0]!);
+    await user.click(screen.getAllByRole('radio', { name: 'Off' })[1]!);
     await user.click(screen.getByRole('switch', { name: 'Update when the app starts' }));
-    expect(JSON.parse(localStorage.getItem(REFRESH_SETTINGS_KEY)!)).toEqual({ interval: '6h', onStart: false });
+    expect(JSON.parse(localStorage.getItem(REFRESH_SETTINGS_KEY)!)).toEqual({ interval: '6h', guideInterval: 'off', onStart: false });
   });
 
   it('updates all sources now and reports failures without losing data', async () => {
@@ -110,7 +114,26 @@ describe('Automatic updates settings (/settings/updates)', () => {
     const status = await screen.findByText(/could not be updated/);
     expect(status).toHaveTextContent('1 source could not be updated. Its previous data is kept.');
     expect(screen.getByText('Updated 1 source.')).toBeInTheDocument();
-    expect(screen.getByText('Access denied by the server (401).')).toBeInTheDocument();
+    // Plain words, whose fault: the provider refused the login.
+    expect(screen.getByText(/The provider did not accept the username or password/)).toBeInTheDocument();
+  });
+});
+
+describe('Sources: last update + Update now', () => {
+  it('shows when the lists were last updated, and keeps the old data with a discreet note when a refresh failed', async () => {
+    const user = userEvent.setup();
+    let fail = false;
+    const fetch: FetchLike = async () => (fail ? new Response('', { status: 503 }) : new Response(PLAYLIST));
+    const { manager } = setup('/sources', fetch);
+    const s = await manager.add({ type: 'm3u-url', name: 'Good', url: 'https://p.test/good.m3u', declaredAuthorized: true });
+    await manager.sync(s.id);
+    expect(await screen.findByText('Last update just now')).toBeInTheDocument();
+    fail = true;
+    await manager.sync(s.id).catch(() => undefined);
+    expect(await screen.findByText(/previous channels and guide are still shown/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Update now' })).toBeInTheDocument();
+    expect((await manager.channels(s.id)).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Update now' }));
   });
 });
 

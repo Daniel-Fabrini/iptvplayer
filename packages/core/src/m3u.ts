@@ -16,24 +16,67 @@ export interface M3UResult {
  * URL ("http://…/stream.m3u8|User-Agent=X&Referer=Y") are split off into hints.
  */
 export function parseM3U(text: string): M3UResult {
-  const lines = text.replace(/^﻿/, '').split(/\r?\n/);
-  const channels: Channel[] = [];
-  const seen = new Map<string, number>();
-  let header: Record<string, string> = {};
-  let pending: Omit<Channel, 'key' | 'url'> | null = null;
+  const p = new M3UParser(text);
+  p.run(Infinity);
+  return p.result();
+}
 
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line) continue;
+/** Lines parsed between two yields to the main thread (≈ a few ms on a low-end TV box). */
+export const M3U_CHUNK_LINES = 4000;
 
-    if (line.startsWith('#EXTM3U')) { header = parseAttrs(line); continue; }
+/**
+ * Same result as parseM3U, but gives the main thread back every `chunk` lines so a large playlist
+ * refreshed in the background never freezes remote navigation. Small playlists never yield.
+ */
+export async function parseM3UAsync(text: string, opts: { chunk?: number; yieldFn?: () => Promise<void>; signal?: AbortSignal } = {}): Promise<M3UResult> {
+  const p = new M3UParser(text);
+  const chunk = Math.max(1, opts.chunk ?? M3U_CHUNK_LINES);
+  const pause = opts.yieldFn ?? yieldToMain;
+  while (!p.run(chunk)) {
+    await pause();
+    if (opts.signal?.aborted) throw opts.signal.reason ?? new Error('aborted');
+  }
+  return p.result();
+}
+
+/** scheduler.yield() where available (keeps priority), else a macrotask. */
+export function yieldToMain(): Promise<void> {
+  const sch = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (typeof sch?.yield === 'function') return sch.yield();
+  return new Promise((r) => setTimeout(r, 0));
+}
+
+class M3UParser {
+  private readonly lines: string[];
+  private i = 0;
+  private readonly channels: Channel[] = [];
+  private readonly seen = new Map<string, number>();
+  private header: Record<string, string> = {};
+  private pending: Omit<Channel, 'key' | 'url'> | null = null;
+
+  constructor(text: string) { this.lines = text.replace(/^\uFEFF/, '').split(/\r?\n/); }
+
+  result(): M3UResult { return { header: this.header, channels: this.channels }; }
+
+  /** Parses up to `max` lines; true when the whole text is done. */
+  run(max: number): boolean {
+    const end = Math.min(this.lines.length, this.i + max);
+    for (; this.i < end; this.i++) this.line(this.lines[this.i]!.trim());
+    return this.i >= this.lines.length;
+  }
+
+  private line(line: string) {
+    if (!line) return;
+    const header = this.header;
+
+    if (line.startsWith('#EXTM3U')) { this.header = parseAttrs(line); return; }
 
     if (line.startsWith('#EXTINF:')) {
       const attrs = parseAttrs(line);
       // Catch-up declared once in the #EXTM3U header applies to every channel that doesn't override it.
       for (const k of HEADER_INHERITED) if (header[k] !== undefined && attrs[k] === undefined) attrs[k] = header[k]!;
       const chno = Number.parseInt(attrs['tvg-chno'] ?? '', 10);
-      pending = {
+      this.pending = {
         epgId: attrs['tvg-id'] ?? '',
         name: extractName(line) || attrs['tvg-name'] || 'Unnamed',
         logo: attrs['tvg-logo'] || undefined,
@@ -42,12 +85,13 @@ export function parseM3U(text: string): M3UResult {
         hints: {},
         attrs,
       };
-      continue;
+      return;
     }
 
+    const pending = this.pending;
     if (line.startsWith('#EXTGRP:')) {
       if (pending && !pending.group) pending.group = line.slice(8).trim();
-      continue;
+      return;
     }
 
     if (line.startsWith('#EXTVLCOPT:')) {
@@ -55,10 +99,10 @@ export function parseM3U(text: string): M3UResult {
         const [k = '', ...v] = line.slice(11).split('=');
         pending.hints![k.trim()] = v.join('=').trim();
       }
-      continue;
+      return;
     }
 
-    if (line.startsWith('#')) continue;
+    if (line.startsWith('#')) return;
 
     const { url, headers } = splitUrlHeaders(line);
     // No #EXTINF: never use the URL itself as the name (it often embeds a username, password or token).
@@ -66,14 +110,12 @@ export function parseM3U(text: string): M3UResult {
     const group = base.group || 'Uncategorized';
     const hints = Object.keys(headers).length ? { ...headers, ...base.hints } : base.hints; // #EXTVLCOPT wins
     let key = `${url}|${base.name}`;
-    const dup = seen.get(key) ?? 0;
-    seen.set(key, dup + 1);
+    const dup = this.seen.get(key) ?? 0;
+    this.seen.set(key, dup + 1);
     if (dup) key += `#${dup}`;
-    channels.push({ ...base, hints, group, url, key });
-    pending = null;
+    this.channels.push({ ...base, hints, group, url, key });
+    this.pending = null;
   }
-
-  return { header, channels };
 }
 
 function parseAttrs(line: string): Record<string, string> {

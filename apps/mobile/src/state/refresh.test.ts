@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike, SourceRecord } from '@nexus/core';
 import { SourceManager } from '../sources/SourceManager';
 import { runGuideJob } from '../sources/guide';
 import {
-  DEFAULT_REFRESH_SETTINGS, INTERVAL_MS, MIN_ATTEMPT_GAP_MS, REFRESH_SETTINGS_KEY, RefreshScheduler, isDue, nextUpdateAt, refreshSettings, type RefreshSettings,
+  BUSY_RETRY_MS, DEFAULT_REFRESH_SETTINGS, INTERVAL_MS, MIN_ATTEMPT_GAP_MS, REFRESH_SETTINGS_KEY, RefreshScheduler, isDue, nextUpdateAt, refreshSettings, type RefreshSettings,
 } from './refresh';
 
 afterEach(() => refreshSettings.reload());
@@ -13,13 +13,13 @@ const T0 = Date.parse('2026-12-03T08:00:00Z');
 const rec = (p: Partial<SourceRecord>): SourceRecord => ({
   id: 's', name: 'S', type: 'm3u-url', enabled: true, status: 'ok', authorization: { level: 'declared' }, createdAt: 0, channelCount: 1, ...p,
 });
-const daily: RefreshSettings = { interval: 'daily', onStart: true };
+const daily: RefreshSettings = { interval: 'daily', guideInterval: 'off', onStart: true };
 
 describe('refresh rules', () => {
-  it('defaults to daily + on start, and persists the choice', () => {
+  it('defaults to 12 h (list) + 6 h (guide) + on start, and persists the choice', () => {
     expect(refreshSettings.get()).toEqual(DEFAULT_REFRESH_SETTINGS);
     refreshSettings.set({ interval: '6h' });
-    expect(JSON.parse(localStorage.getItem(REFRESH_SETTINGS_KEY)!)).toEqual({ interval: '6h', onStart: true });
+    expect(JSON.parse(localStorage.getItem(REFRESH_SETTINGS_KEY)!)).toEqual({ interval: '6h', guideInterval: '6h', onStart: true });
     localStorage.setItem(REFRESH_SETTINGS_KEY, '{"interval":"hourly","onStart":"x"}');
     refreshSettings.reload();
     expect(refreshSettings.get()).toEqual(DEFAULT_REFRESH_SETTINGS); // invalid values ignored
@@ -30,12 +30,12 @@ describe('refresh rules', () => {
     expect(nextUpdateAt(s, daily)).toBe(T0 + INTERVAL_MS.daily);
     expect(isDue(s, T0 + 23 * H, daily)).toBe(false);
     expect(isDue(s, T0 + 24 * H, daily)).toBe(true);
-    expect(isDue(s, T0 + 7 * H, { interval: '6h', onStart: true })).toBe(true);
+    expect(isDue(s, T0 + 7 * H, { ...daily, interval: '6h' })).toBe(true);
     // A failed attempt 5 minutes ago: wait for the 15-minute gap.
     const failed = rec({ lastSyncAt: T0, lastAttemptAt: T0 + 24 * H, status: 'error' });
     expect(isDue(failed, T0 + 24 * H + 5 * 60_000, daily)).toBe(false);
     expect(nextUpdateAt(failed, daily)).toBe(T0 + 24 * H + MIN_ATTEMPT_GAP_MS);
-    expect(nextUpdateAt(s, { interval: 'off', onStart: true })).toBeUndefined();
+    expect(nextUpdateAt(s, { ...daily, interval: 'off' })).toBeUndefined();
     expect(nextUpdateAt(rec({ enabled: false }), daily)).toBeUndefined();
     expect(nextUpdateAt(rec({ type: 'demo' }), daily)).toBeUndefined();
     expect(nextUpdateAt(rec({ authorization: { level: 'unverified' } }), daily)).toBeUndefined();
@@ -99,7 +99,7 @@ describe('RefreshScheduler', () => {
     expect((await scheduler.checkDue('periodic')).finishedAt).toBe(T0); // nothing new ran
     now = T0 + 25 * H;
     expect((await scheduler.checkDue('resume')).finishedAt).toBe(now);
-    const off = setup(async () => new Response(PLAYLIST), { interval: 'off', onStart: true });
+    const off = setup(async () => new Response(PLAYLIST), { ...daily, interval: 'off' });
     await off.manager.add({ type: 'm3u-url', name: 'A', url: 'https://p.test/a.m3u', declaredAuthorized: true });
     expect((await off.scheduler.checkDue('start')).total).toBe(0);
   });
@@ -128,5 +128,91 @@ describe('RefreshScheduler', () => {
     await scheduler.refreshOne(s.id); // waits for the start run, then runs once more on demand
     expect((await manager.get(s.id))!.status).toBe('ok');
     scheduler.stop();
+  });
+});
+
+describe('automatic background refresh (list 12 h, guide 6 h)', () => {
+  const cfg: RefreshSettings = { interval: '12h', guideInterval: '6h', onStart: true };
+  const GUIDE = '<?xml version="1.0"?><tv><channel id="one"><display-name>One</display-name></channel><programme start="20261203140000 +0000" stop="20261203160000 +0000" channel="one"><title>News</title></programme></tv>';
+  const fetchAll: FetchLike = async (u) => new Response(u.includes('guide') ? GUIDE : '#EXTM3U url-tvg="https://p.test/guide.xml"\n#EXTINF:-1 tvg-id="one",One\nhttp://h/1.m3u8\n');
+
+  function make(opts: { busy?: () => boolean; visible?: () => boolean; idle?: () => Promise<void> } = {}) {
+    let now = T0;
+    const calls: string[] = [];
+    const f: FetchLike = (u, i) => { calls.push(u); return fetchAll(u, i); };
+    const manager = new SourceManager({ fetch: f, now: () => now, parseGuide: async (j) => runGuideJob(j) });
+    const scheduler = new RefreshScheduler(manager, {
+      now: () => now, settings: () => cfg, wait: async () => {},
+      setInterval: () => 1, clearInterval: () => {},
+      setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      busy: opts.busy ?? (() => false), visible: opts.visible ?? (() => true), idle: opts.idle ?? (async () => {}),
+    });
+    return { manager, scheduler, calls, at: (ms: number) => { now = ms; } };
+  }
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('stale guide only → guide-only update (channel list not re-imported); stale list → full update', async () => {
+    const { manager, scheduler, calls, at } = make();
+    const s = await manager.add({ type: 'm3u-url', name: 'A', url: 'https://p.test/a.m3u', declaredAuthorized: true });
+    await scheduler.checkDue('start');
+    expect((await manager.get(s.id))!.lastSyncAt).toBe(T0);
+    calls.length = 0;
+    at(T0 + 3 * H);
+    expect((await scheduler.checkDue('periodic')).finishedAt).toBe(T0); // nothing stale yet
+    at(T0 + 7 * H);
+    const r = await scheduler.checkDue('resume');
+    expect(r.guideOnly).toBe(true);
+    expect(calls.some((u) => u.includes('guide'))).toBe(true);
+    expect((await manager.get(s.id))!.epgSyncAt).toBe(T0 + 7 * H);
+    expect((await manager.get(s.id))!.lastSyncAt).toBe(T0); // channel list not re-imported
+    calls.length = 0;
+    at(T0 + 13 * H);
+    const full = await scheduler.checkDue('periodic');
+    expect(full.guideOnly).toBe(false);
+    expect(calls.some((u) => u.endsWith('a.m3u'))).toBe(true);
+  });
+
+  it('never starts while a stream is starting: retries after the busy window (fake timers)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let busy = true;
+    const { manager, scheduler } = make({ busy: () => busy });
+    const s = await manager.add({ type: 'm3u-url', name: 'A', url: 'https://p.test/a.m3u', declaredAuthorized: true });
+    await scheduler.checkDue('start');
+    expect((await manager.get(s.id))!.lastSyncAt).toBeUndefined();
+    busy = false;
+    await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS);
+    vi.useRealTimers();
+    await vi.waitFor(async () => expect((await manager.get(s.id))!.lastSyncAt).toBe(T0));
+    scheduler.stop();
+  });
+
+  it('skips checks while the app is hidden (native player in front) and waits for idle before starting', async () => {
+    let visible = false;
+    let idleCalls = 0;
+    const { manager, scheduler } = make({ visible: () => visible, idle: async () => { idleCalls++; } });
+    const s = await manager.add({ type: 'm3u-url', name: 'A', url: 'https://p.test/a.m3u', declaredAuthorized: true });
+    await scheduler.checkDue('periodic');
+    expect((await manager.get(s.id))!.lastSyncAt).toBeUndefined();
+    expect(idleCalls).toBe(0);
+    visible = true;
+    await scheduler.checkDue('resume');
+    expect(idleCalls).toBe(1);
+    expect((await manager.get(s.id))!.lastSyncAt).toBe(T0);
+  });
+
+  it('a failed automatic refresh keeps the current channels (atomic swap)', async () => {
+    let fail = false;
+    let now = T0;
+    const manager = new SourceManager({ fetch: async (u) => (fail ? new Response('', { status: 503 }) : fetchAll(u)), now: () => now, parseGuide: async (j) => runGuideJob(j) });
+    const scheduler = new RefreshScheduler(manager, { now: () => now, settings: () => cfg, wait: async () => {}, busy: () => false, visible: () => true, idle: async () => {}, attempts: 1 });
+    const s = await manager.add({ type: 'm3u-url', name: 'A', url: 'https://p.test/a.m3u', declaredAuthorized: true });
+    await scheduler.checkDue('start');
+    const before = await manager.channels(s.id);
+    fail = true; now = T0 + 13 * H;
+    const r = await scheduler.checkDue('periodic');
+    expect(r.results[s.id]).toBe('error');
+    expect((await manager.channels(s.id)).map((c) => c.key)).toEqual(before.map((c) => c.key));
+    expect((await manager.get(s.id))!.lastSyncAt).toBe(T0);
   });
 });

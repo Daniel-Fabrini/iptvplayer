@@ -6,3 +6,4 @@
 .sources-add-tv { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .source-card__account { color: #D6B56E; }
 .source-card__account.is-expired { color: #e0796b; }
+.refresh-banner__kept { margin: 0; color: #D6B56E; }
