@@ -331,7 +331,37 @@ export interface XtreamEpisode {
   title?: string;
   container_extension?: string;
   season?: number | string;
-  info?: { duration_secs?: number | string; duration?: string; plot?: string; movie_image?: string; overview?: string };
+  stream_icon?: unknown;
+  still_path?: unknown;
+  thumbnail?: unknown;
+  cover?: unknown;
+  info?: {
+    duration_secs?: number | string; duration?: string; plot?: string; overview?: string;
+    movie_image?: unknown; cover_big?: unknown; cover?: unknown; thumbnail?: unknown; still_path?: unknown; backdrop_path?: unknown;
+  };
+}
+
+const TMDB_STILL = 'https://image.tmdb.org/t/p/w300';
+/** One image candidate: trims, unwraps arrays, maps TMDB relative paths ("/abc.jpg"), drops "null"/garbage. */
+export function imageUrl(v: unknown, tmdbBase = TMDB_STILL): string | undefined {
+  if (Array.isArray(v)) { for (const x of v) { const u = imageUrl(x, tmdbBase); if (u) return u; } return undefined; }
+  if (typeof v !== 'string') return undefined;
+  const s = v.trim();
+  if (!s || /^(null|undefined|none|n\/a|false|0)$/i.test(s)) return undefined;
+  if (/^https?:\/\/[^\s/]+/i.test(s)) return s;
+  if (s.startsWith('//')) return `https:${s}`;
+  if (/^\/[\w.-]+\.(jpe?g|png|webp)$/i.test(s)) return `${tmdbBase}${s}`;
+  return undefined;
+}
+
+/** Episode artwork: providers fill different fields per episode, so every known one is read. */
+export function xtreamEpisodeImage(e: XtreamEpisode): string | undefined {
+  const i = e.info ?? {};
+  for (const v of [i.movie_image, i.still_path, i.cover_big, i.cover, i.thumbnail, i.backdrop_path, e.still_path, e.thumbnail, e.cover, e.stream_icon]) {
+    const u = imageUrl(v);
+    if (u) return u;
+  }
+  return undefined;
 }
 
 /** Common detail fields of get_vod_info `info` and get_series_info `info` (providers vary). */
@@ -506,7 +536,7 @@ export function xtreamEpisodes(creds: XtreamCredentials, info: XtreamSeriesInfo)
         durationSec: Number(e.info?.duration_secs) || parseDuration(e.info?.duration) || 0,
         url: xtreamEpisodeUrl(creds, e.id, ext),
         ...(text(e.info?.plot ?? e.info?.overview) ? { synopsis: text(e.info?.plot ?? e.info?.overview) } : {}),
-        ...(httpUrl(e.info?.movie_image) ? { thumbnail: httpUrl(e.info?.movie_image) } : {}),
+        ...(xtreamEpisodeImage(e) ? { thumbnail: xtreamEpisodeImage(e) } : {}),
       });
     }
   }
@@ -514,10 +544,6 @@ export function xtreamEpisodes(creds: XtreamCredentials, info: XtreamSeriesInfo)
 }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-const httpUrl = (v: unknown): string | undefined => {
-  const s = text(v);
-  return /^https?:\/\//i.test(s) ? s : undefined;
-};
 
 /** "01:42:10" / "1:42:10" / "95 min" / "95" → seconds (0 when unknown). */
 export function parseDuration(v: unknown): number {
@@ -554,9 +580,9 @@ export function xtreamDetails(raw: XtreamDetailInfo | unknown[] | undefined): Me
   if (cast) out.cast = cast;
   const director = text(i.director);
   if (director) out.director = director;
-  const poster = httpUrl(i.movie_image) ?? httpUrl(i.cover_big) ?? httpUrl(i.cover);
+  const poster = imageUrl(i.movie_image, 'https://image.tmdb.org/t/p/w342') ?? imageUrl(i.cover_big, 'https://image.tmdb.org/t/p/w342') ?? imageUrl(i.cover, 'https://image.tmdb.org/t/p/w342');
   if (poster) out.poster = poster;
-  const backdrop = httpUrl(Array.isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path);
+  const backdrop = imageUrl(i.backdrop_path, 'https://image.tmdb.org/t/p/w780');
   if (backdrop) out.backdrop = backdrop;
   const h = Number(i.video?.height);
   const codec = text(i.video?.codec_name).toUpperCase().replace(/^H264$/, 'H.264').replace(/^HEVC$|^H265$/, 'HEVC');

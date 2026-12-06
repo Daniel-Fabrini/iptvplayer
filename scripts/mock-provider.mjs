@@ -16,6 +16,8 @@
  *   M3U:     http://localhost:8787/get.php?username=mock&password=mock&type=m3u_plus
  *   XMLTV:   http://localhost:8787/xmltv.php?username=mock&password=mock  (gzip: /guide.xml.gz)
  *
+ *   --long-series 1: first series gets 3 seasons (S1: 44 episodes) with per-episode artwork field variations.
+ *
  * Everything it returns is labelled as simulated: channel names contain "Mock", programme titles
  * start with "[Mock]", and the account carries a "SIMULATED" notice. It is not a provider and
  * its account is not a subscription.
@@ -33,6 +35,9 @@ const GUIDE_HOURS = arg('guide-hours', 48);
 // --images 1: every channel / movie / series gets generated artwork (/img/<kind>/<id>.png), oversized like
 // many real providers' posters (600×900, logos 400×400), to measure image loading and decoding.
 const IMAGES = arg('images', 0) > 0;
+// --long-series 1: the first series has 3 seasons (44/20/10 episodes) whose artwork field varies per episode like real
+// panels (info.movie_image, cover_big, TMDB-relative still_path, stream_icon, "null", arrays, a 404, none).
+const LONG_SERIES = arg('long-series', 0) > 0;
 const IMG = (kind, id) => (IMAGES ? `http://localhost:${PORT}/img/${kind}/${id}.png` : '');
 const USER = 'mock', PASS = 'mock';
 const stats = {};
@@ -82,6 +87,7 @@ function seriesInfo(id) {
   const i = Number(id) - 80000;
   const s = seriesList[i];
   if (!s) return { info: [], episodes: {} };
+  if (LONG_SERIES && i === 0) return longSeriesInfo(s);
   const seasons = 1 + (i % 6), per = 6 + (i % 18);
   const episodes = {};
   for (let k = 1; k <= seasons; k++) {
@@ -91,6 +97,29 @@ function seriesInfo(id) {
     }));
   }
   return { info: { name: s.name, plot: s.plot, genre: s.genre, cast: 'Mock Actor A, Mock Actor B', director: 'Mock Director', releaseDate: s.releaseDate, rating: '7' }, episodes };
+}
+
+function longSeriesInfo(s) {
+  const art = (n) => `http://localhost:${PORT}/img/poster/${n}.png`;
+  const episodes = {};
+  [44, 20, 10].forEach((per, si) => {
+    const k = si + 1;
+    episodes[String(k)] = Array.from({ length: per }, (_, e) => {
+      const n = e + 1, ep = { id: String(7_000_000 + k * 100 + n), episode_num: n, season: k, title: `Mock Episode ${k}x${n}`, container_extension: 'mp4', info: { duration_secs: 2400 } };
+      switch (n % 8) {
+        case 0: ep.info.movie_image = art(n); break;
+        case 1: ep.info.movie_image = ''; ep.info.cover_big = ` ${art(n)} `; break;
+        case 2: ep.info.movie_image = 'null'; ep.info.cover = art(n); break;
+        case 3: ep.info.thumbnail = [art(n)]; break;
+        case 4: ep.stream_icon = art(n); break;
+        case 5: ep.info.movie_image = `http://localhost:${PORT}/img/missing/${n}.png`; break; // 404 → series art
+        case 6: ep.info.still_path = `/mock-${n}.jpg`; break; // TMDB-relative
+        case 7: break; // no artwork at all → series art
+      }
+      return ep;
+    });
+  });
+  return { info: { name: s.name, plot: s.plot, genre: s.genre, cover: art(80000), backdrop_path: [art(80001)], releaseDate: s.releaseDate, rating: '7' }, episodes };
 }
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');

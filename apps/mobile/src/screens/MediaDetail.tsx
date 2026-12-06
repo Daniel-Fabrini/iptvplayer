@@ -190,6 +190,8 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
   const withEpisodes = useMemo(() => (item.episodes?.length || !episodes.length ? item : { ...item, episodes }), [item, episodes]);
   const next = nextUp(withEpisodes, lib);
   const remembered = seriesMemory.get(item.id);
+  const seriesDetails = merged(item, info.details);
+  const seriesArt = seriesDetails.backdrop ?? seriesDetails.poster;
   const [picked, setPicked] = useState<number | undefined>(remembered?.season);
   // Default season: the one "Continue" points to, so the episode it plays is on screen. Once the
   // viewer picks a season or ticks episodes, the view stays on that season.
@@ -267,11 +269,13 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
                   <li key={`${item.id}::${e.id}`} className={`vod-episode${watched ? ' is-watched' : ''}`}>
                     <button type="button" className="episode" onClick={() => play(e)} data-autofocus={focusEpisode === e.id ? true : undefined}
                       aria-label={[`${e.episode}. ${title}`, dur, watched ? t('vod.watched') : ''].filter(Boolean).join(', ')}>
-                      {e.thumbnail
-                        ? <Artwork seed={e.id} title={title} image={e.thumbnail} shape="landscape" showTitle={false} className="episode__thumb" />
-                        : <span className="episode__num">{e.episode}</span>}
+                      {/* Every row has the same layout: own still, else the series art dimmed with the number on top. */}
+                      <span className={`episode__media${e.thumbnail ? '' : ' is-fallback'}`}>
+                        <Artwork seed={e.id} title={title} image={e.thumbnail} fallbackImage={seriesArt} shape="landscape" showTitle={false} className="episode__thumb" />
+                        <span className="episode__badge" aria-hidden="true">{e.episode}</span>
+                      </span>
                       <span className="episode__text">
-                        <span className="episode__title">{e.thumbnail ? `${e.episode}. ${title}` : title}</span>
+                        <span className="episode__title">{title}</span>
                         {dur && <span className="nx-muted">{dur}</span>}
                         {desc && <span className="vod-episode__desc">{desc}</span>}
                         {p && <ProgressBar value={progressRatio(p)} label={t('vod.progress')} />}

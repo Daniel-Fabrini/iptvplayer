@@ -55,6 +55,8 @@ export interface ArtworkProps {
   image?: string;
   /** Draws the title's initials as the placeholder (used when the title is already shown next to the art). */
   monogram?: boolean;
+  /** Shown (dimmed, `nx-art--fallback`) when `image` is missing or fails after the retry chain. */
+  fallbackImage?: string;
 }
 
 /** "The Gilded Hour" → "GH"; up to two letters/digits, articles skipped when there are more words. */
@@ -68,15 +70,20 @@ export function initials(title: string): string {
  * Generated placeholder artwork. Real artwork comes from source metadata (tvg-logo, Xtream cover)
  * or licensed metadata providers — the demo deliberately ships no third-party images.
  */
-export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image, monogram = false, logo = false }: ArtworkProps) {
+export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image, monogram = false, logo = false, fallbackImage }: ArtworkProps) {
   const h = hashString(seed);
   const [a, b] = TONES[h % TONES.length]!;
   const angle = 120 + (h % 90);
   const variant = (h >> 4) % 3;
-  const remote = image && /^https?:\/\//i.test(image) ? sizedArtwork(image, logo ? 'logo' : shape === 'landscape' ? 'backdrop' : 'poster') : undefined;
+  const size = (u: string | undefined) => (u && /^https?:\/\//i.test(u) ? sizedArtwork(u, logo ? 'logo' : shape === 'landscape' ? 'backdrop' : 'poster') : undefined);
+  const own = size(image);
+  const fallback = size(fallbackImage);
+  const [failedOwn, setFailedOwn] = useState<string | undefined>();
+  const usingFallback = !!fallback && (!own || failedOwn === own) && fallback !== own;
+  const remote = usingFallback ? fallback : own;
   const lazy = useLazySrc<HTMLDivElement>(remote);
   return (
-    <div ref={lazy.ref} className={`nx-art nx-art--${shape} nx-art--v${variant} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
+    <div ref={lazy.ref} className={`nx-art nx-art--${shape} nx-art--v${variant}${usingFallback ? ' nx-art--fallback' : ''} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
       <span className="nx-art__geo" />
       {showTitle && <span className="nx-art__title">{title}</span>}
       {!showTitle && monogram && <span className="nx-art__mono">{initials(title)}</span>}
@@ -84,8 +91,13 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
         <img className="nx-art__logo-bg" src={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer" onError={retryOrHide} />
       )}
       {lazy.src && (
-        <img className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer"
-          onLoad={lazy.done} onError={(e) => { retryOrHide(e); if (e.currentTarget.hidden) lazy.done(); }} />
+        <img key={lazy.src} className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer"
+          onLoad={lazy.done} onError={(e) => {
+            retryOrHide(e);
+            if (!e.currentTarget.hidden) return;
+            lazy.done();
+            if (!usingFallback && fallback && own) { e.currentTarget.hidden = false; setFailedOwn(own); }
+          }} />
       )}
     </div>
   );

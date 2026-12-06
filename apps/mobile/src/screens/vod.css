@@ -163,3 +163,7 @@
   .vod-detail__head { grid-template-columns: 34% minmax(0, 1fr); }
   .vod-detail__backdrop { inset: -16px 0 auto; }
 }
+.episode__media { position: relative; flex: 0 0 auto; width: 128px; display: block; }
+.episode__media .episode__thumb { width: 100%; }
+.episode__badge { position: absolute; left: 6px; bottom: 4px; font-family: var(--nx-font-family-heading); font-weight: 700; font-size: 13px; line-height: 1; padding: 3px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: var(--nx-color-brand-ivory, #fff); }
+.episode__media:has(.nx-art--fallback) .episode__badge, .episode__media.is-fallback .episode__badge { left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); font-size: 22px; background: none; color: var(--nx-color-semantic-accent); }
