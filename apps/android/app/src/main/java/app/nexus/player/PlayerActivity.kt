@@ -365,6 +365,7 @@ class PlayerActivity : AppCompatActivity() {
         show(R.id.nx_live_badge, live)
         // Live: channel + programme live in the bottom info bar; the top bar keeps Back and the actions.
         show(R.id.nx_title_box, !live)
+        phoneSpacer?.visibility = if (live) View.VISIBLE else View.GONE
         // Phones keep the banner inside the bottom bar too, in the compact layout (compactControlsForPhone).
         show(R.id.nx_info_ctrl, live)
         view.setShowRewindButton(seekable)
@@ -806,16 +807,23 @@ class PlayerActivity : AppCompatActivity() {
         buttons.findViewById<View>(R.id.nx_list_name)?.visibility = View.GONE
         info.findViewById<ImageView>(R.id.nx_info_logo)?.layoutParams?.let { it.width = (36 * dp).toInt(); it.height = (36 * dp).toInt() }
         info.findViewById<TextView>(R.id.nx_info_number)?.textSize = 20f
-        // Smaller Champagne icon buttons (40dp target, 20dp glyph), like the accent details of the app.
-        val champagne = ColorStateList.valueOf(getColor(R.color.champagne))
+        // Tool buttons (CC, audio, quality, aspect, external) go to the top bar, right-aligned, with the same
+        // 48dp circle style and ivory glyphs as Back / guide / channels; the bottom area keeps only the banner,
+        // the live badge and (DVR / VOD) the time. Media3 keeps its references to exo_subtitle / exo_settings.
+        val top = view.findViewById<android.widget.LinearLayout>(R.id.nx_top) ?: return
         val group = buttons as ViewGroup
-        for (i in 0 until group.childCount) {
-            val b = group.getChildAt(i) as? android.widget.ImageButton ?: continue
-            (b.layoutParams as ViewGroup.MarginLayoutParams).apply { width = (40 * dp).toInt(); height = (40 * dp).toInt(); if (marginStart > 0) marginStart = (4 * dp).toInt() }
-            b.setPadding((10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt())
-            b.imageTintList = champagne
+        val tools = (0 until group.childCount).mapNotNull { group.getChildAt(it) as? android.widget.ImageButton }
+        val spacer = View(this)
+        top.addView(spacer, android.widget.LinearLayout.LayoutParams(0, 1, 1f))
+        phoneSpacer = spacer
+        for (b in tools) {
+            group.removeView(b)
+            top.addView(b, android.widget.LinearLayout.LayoutParams(b.layoutParams.width, b.layoutParams.height).apply { marginStart = (8 * dp).toInt() })
         }
     }
+
+    /** Phones: pushes the top bar's tool buttons to the right when there is no (VOD) title taking the space. */
+    private var phoneSpacer: View? = null
 
     private fun hideInfoOverlay() {
         main.removeCallbacks(hideInfoRunnable)
