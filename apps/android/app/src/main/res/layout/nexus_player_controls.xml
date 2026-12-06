@@ -135,6 +135,7 @@
             app:unplayed_color="#26F4F0E7" />
 
         <LinearLayout
+            android:id="@+id/nx_buttons_row"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal">
 
