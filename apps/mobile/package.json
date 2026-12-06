@@ -1,6 +1,6 @@
 {
   "name": "@nexus/mobile",
-  "version": "0.9.9",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "NEXUS Sprint 1 mobile prototype (React + TypeScript). Seed of the Web Player.",
