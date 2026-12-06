@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { EPG_SHIFT_LIMIT_MINUTES, EPG_SHIFT_STEP_MINUTES, canSync, countryName, type GuideMode, type SourceRecord } from '@nexus/core';
 import { AppBar, Badge, Button, CheckField, IconButton, OptionList, StateView, Switch, TextField } from '@nexus/ui';
@@ -269,8 +269,16 @@ function GuideSettings({ source: s }: { source: SourceRecord }) {
     manager.guideUrl(s.id).then((u) => { if (alive && u) setUrl(u); }, () => undefined);
     return () => { alive = false; };
   }, [manager, s.id]);
-  const shift = s.settings?.epgTimeShiftMinutes ?? 0;
-  const setShift = (m: number) => void manager.updateGuide(s.id, { epgTimeShiftMinutes: m });
+  // Quick repeated presses (remote) build on the last value asked for, not on a stored value not yet re-read.
+  const pendingShift = useRef<number | undefined>(undefined);
+  const stored = s.settings?.epgTimeShiftMinutes ?? 0;
+  useEffect(() => { if (pendingShift.current === stored) pendingShift.current = undefined; }, [stored]);
+  const shift = pendingShift.current ?? stored;
+  const setShift = (m: number) => {
+    const next = Math.max(-EPG_SHIFT_LIMIT_MINUTES, Math.min(EPG_SHIFT_LIMIT_MINUTES, m));
+    pendingShift.current = next;
+    manager.updateGuide(s.id, { epgTimeShiftMinutes: next }).catch(() => { if (pendingShift.current === next) pendingShift.current = undefined; });
+  };
   const autoLabel = s.type === 'xtream' ? t('guide.modeAutoXtream') : s.type === 'm3u-file' ? t('guide.modeAutoFile') : t('guide.modeAutoM3u');
   const save = async () => {
     try {
@@ -297,9 +305,9 @@ function GuideSettings({ source: s }: { source: SourceRecord }) {
         <h3 id="sd-shift" className="nx-title3">{t('guide.shift')}</h3>
         <p className="nx-caption nx-muted">{t('guide.shiftHint')}</p>
         <div className="source-page__stepper">
-          <IconButton icon="prev" label={t('guide.shiftEarlier')} disabled={shift <= -EPG_SHIFT_LIMIT_MINUTES} onClick={() => setShift(shift - EPG_SHIFT_STEP_MINUTES)} />
+          <IconButton icon="prev" label={t('guide.shiftEarlier')} disabled={shift <= -EPG_SHIFT_LIMIT_MINUTES} onClick={() => setShift((pendingShift.current ?? shift) - EPG_SHIFT_STEP_MINUTES)} />
           <output className="source-page__shift-value" aria-live="polite">{shiftText}</output>
-          <IconButton icon="next" label={t('guide.shiftLater')} disabled={shift >= EPG_SHIFT_LIMIT_MINUTES} onClick={() => setShift(shift + EPG_SHIFT_STEP_MINUTES)} />
+          <IconButton icon="next" label={t('guide.shiftLater')} disabled={shift >= EPG_SHIFT_LIMIT_MINUTES} onClick={() => setShift((pendingShift.current ?? shift) + EPG_SHIFT_STEP_MINUTES)} />
           <Button variant="ghost" disabled={shift === 0} onClick={() => setShift(0)}>{t('guide.shiftNone')}</Button>
         </div>
       </div>
