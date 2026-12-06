@@ -160,6 +160,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NativeHttp.init(cacheDir)
         firstLaunch = LicenseStore.firstLaunch(this)
         syncTrial()
         val loader = WebViewAssetLoader.Builder()
@@ -190,7 +191,9 @@ class MainActivity : AppCompatActivity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     // Runs on a WebView background thread, so blocking network I/O is fine here.
                     if (request.url.host == APP_HOST && request.url.path == NativeHttp.PATH && request.method == "GET") {
-                        return NativeHttp.proxy(request.url.getQueryParameter("url"))
+                        val target = request.url.getQueryParameter("url")
+                        return if (ImageCacheLogic.isImageRequest(request.url.getQueryParameter("img"), request.requestHeaders["Accept"]))
+                            NativeHttp.image(target) else NativeHttp.proxy(target)
                     }
                     return loader.shouldInterceptRequest(request.url)
                 }

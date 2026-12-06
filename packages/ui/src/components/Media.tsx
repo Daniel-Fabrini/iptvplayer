@@ -11,6 +11,15 @@ let imageRetry: ((src: string) => readonly string[]) | undefined;
  */
 export function setImageRetry(fn: ((src: string) => readonly string[]) | undefined) { imageRetry = fn; }
 
+let imagePrimary: ((src: string) => string) | undefined;
+/**
+ * First URL actually requested for remote artwork (lazyImage stays keyed by the original URL). The Android
+ * app maps http:// art to the native shell so the WebView never tries its slow mixed-content https upgrade.
+ */
+export function setImagePrimary(fn: ((src: string) => string) | undefined) { imagePrimary = fn; }
+/** URL to put in <img src> for the original artwork URL `src`. */
+export const primaryImageSrc = (src: string): string => imagePrimary?.(src) ?? src;
+
 /** Next URL to try after `img` failed, or undefined when every alternative was tried. */
 function nextCandidate(img: HTMLImageElement, original: string): string | undefined {
   const list = imageRetry?.(original) ?? [];
@@ -23,8 +32,7 @@ function nextCandidate(img: HTMLImageElement, original: string): string | undefi
 /** onError handler: retry once through `imageRetry`, then hide the image (the monogram shows). */
 function retryOrHide(e: { currentTarget: HTMLImageElement }) {
   const img = e.currentTarget;
-  img.dataset.original ??= img.getAttribute('src') ?? '';
-  const alt = nextCandidate(img, img.dataset.original);
+  const alt = nextCandidate(img, img.dataset.original ?? img.getAttribute('src') ?? '');
   if (alt) img.src = alt; else img.hidden = true;
 }
 import { useUiStrings } from './Strings';
@@ -88,10 +96,10 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
       {showTitle && <span className="nx-art__title">{title}</span>}
       {!showTitle && monogram && <span className="nx-art__mono">{initials(title)}</span>}
       {logo && lazy.src && (
-        <img className="nx-art__logo-bg" src={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer" onError={retryOrHide} />
+        <img className="nx-art__logo-bg" src={primaryImageSrc(lazy.src)} data-original={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer" onError={retryOrHide} />
       )}
       {lazy.src && (
-        <img key={lazy.src} className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer"
+        <img key={lazy.src} className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={primaryImageSrc(lazy.src)} data-original={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer"
           onLoad={lazy.done} onError={(e) => {
             retryOrHide(e);
             if (!e.currentTarget.hidden) return;
@@ -147,12 +155,18 @@ export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: stri
   const initials = name.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   // A logo URL that fails to load shows the initials, never the browser's broken-image icon. Failures are
   // remembered for the session (lazyImage), so a dead logo is not requested again on every scroll.
+  // The initials are always drawn; the logo covers them only once it has loaded (no empty tile while waiting).
   const [, setFailed] = useState<string | undefined>();
+  const [shown, setShown] = useState<string | undefined>();
   const lazy = useLazySrc<HTMLSpanElement>(src, { small: true });
   return (
     <span ref={lazy.ref} className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      {src && !lazy.failed ? (lazy.src ? <img src={lazy.src} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer" onLoad={lazy.done}
-        onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else { lazy.fail(); setFailed(src); } }} /> : initials) : initials}
+      <span className="nx-logo__mono">{initials}</span>
+      {src && !lazy.failed && lazy.src && (
+        <img key={lazy.src} className={shown === lazy.src ? 'is-loaded' : undefined} src={primaryImageSrc(lazy.src)} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer"
+          onLoad={() => { lazy.done(); setShown(lazy.src); }}
+          onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else { lazy.fail(); setFailed(src); } }} />
+      )}
     </span>
   );
 }

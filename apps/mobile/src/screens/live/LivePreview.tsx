@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { Channel, Programme } from '@nexus/core';
-import { IconButton } from '@nexus/ui';
+import { IconButton, primaryImageSrc } from '@nexus/ui';
 import { nativeBridge } from '../../native/bridge';
 import { formatTime, useLocale, useT } from '../../i18n';
 import { previewRect, rectReporter, type PreviewChannel, type PreviewController, type PreviewSnapshot } from './preview';
@@ -117,7 +117,7 @@ export function LivePreview({ ctl, layout, guide, guideLoading }: {
         {/* Under the native video (Android) this is what shows while loading, on errors and in a browser.
             A tap opens full screen; on TV OK on the channel does it, so this is not focusable. */}
         <div ref={box} className="live-preview__video" onClick={() => ctl.open()} data-testid="preview-box">
-          {c.logo ? <img className="live-preview__logo" src={c.logo} alt="" loading="lazy" /> : <span className="live-preview__logo live-preview__logo--text" aria-hidden="true">{c.name.slice(0, 2)}</span>}
+          {c.logo ? <img className="live-preview__logo" src={primaryImageSrc(c.logo)} alt="" loading="lazy" /> : <span className="live-preview__logo live-preview__logo--text" aria-hidden="true">{c.name.slice(0, 2)}</span>}
           {snap.status === 'locked' && <span className="live-preview__lock" aria-hidden="true">🔒</span>}
           <div className="live-preview__overlay">
             <strong className="live-preview__name">{c.name}</strong>

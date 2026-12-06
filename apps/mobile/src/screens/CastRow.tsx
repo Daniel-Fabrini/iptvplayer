@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { creditPeople, initials, type CastPerson } from '@nexus/core';
-import { useLazySrc } from '@nexus/ui';
+import { primaryImageSrc, useLazySrc } from '@nexus/ui';
 import { loadCastPhotos } from '../data/castPhotos';
 import { useLocale } from '../i18n/core';
 import { useT } from '../i18n';
@@ -55,7 +55,7 @@ function CastCard({ person, directorLabel }: { person: CastPerson; directorLabel
       <span ref={lazy.ref} className="cast-card__photo" aria-hidden="true">
         <span className="cast-card__initials">{initials(person.name)}</span>
         {lazy.src && !failed && (
-          <img src={lazy.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+          <img src={primaryImageSrc(lazy.src)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
             onLoad={(e) => { e.currentTarget.classList.add('is-loaded'); lazy.done(); }}
             onError={() => { setFailed(true); lazy.fail(); }} />
         )}

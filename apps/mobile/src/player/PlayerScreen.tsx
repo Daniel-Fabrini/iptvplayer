@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
-import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
+import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar, primaryImageSrc } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library } from '../state/library';
 import { health } from '../state/health';
@@ -564,7 +564,7 @@ export function PlayerScreen() {
 
       <div className="player__chrome" aria-hidden={!controlsVisible}>
         <header className="player__top">
-          {playable.channel?.logo && <img className="player-logo" src={playable.channel.logo} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+          {playable.channel?.logo && <img className="player-logo" src={primaryImageSrc(playable.channel.logo)} alt="" loading="lazy" referrerPolicy="no-referrer" />}
           <div className="player__titles">
             <p className="player__title">{playable.channel?.number !== undefined ? <span className="player-number">{playable.channel.number}</span> : null}{playable.title}</p>
             <p className="player__subtitle">{nn?.now ? `${nn.now.title} · ${formatTimeOfDay(nn.now.start)}–${formatTimeOfDay(nn.now.stop)}` : playable.subtitle}</p>
