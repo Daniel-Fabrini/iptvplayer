@@ -154,7 +154,8 @@ every cause below was found by reading the code and reproducing in Chromium (Pla
   row nothing happens; Left from the first column goes to the sidebar's **active** filter; another control
   of the same item (a channel's star) is still reachable.
 - **Sidebar (6):** `data-nav-zone="sidebar"` (Cinema, Series, Live TV categories): Up/Down walk the filters,
-  Up past the first leaves upwards, Left does nothing, Right enters the collection beside it on the item
+  Up from the first goes straight to the active tab of the top navigation (never back up through the
+  list beside it, which is scrolled under the sticky column; even when the column itself is scrolled), Left does nothing, Right enters the collection beside it on the item
   the viewer left (else its first visible item). OK applies the filter and focus stays on the filter.
 - **Home (2):** rails sit in `data-nav-section` blocks revealed as a whole (title + rail, 16 px margin);
   the × buttons are `data-nav-secondary`: still reachable with Right from their card, but never the landing
@@ -272,3 +273,14 @@ Code: `apps/mobile/src/screens/live/preview.ts` (controller), `LivePreview.tsx`,
   (`previewRect`, CSS px × devicePixelRatio, once per animation frame). It is hidden while any `<dialog>` is open
   and released before the full-screen player starts (single-connection providers), when leaving Live TV and
   when the app is paused. Locked channels are never previewed. In a browser only the logo and guide are shown.
+
+## Regression: Up from the category column walked back through the list (LG TV)
+
+Live TV / Cinema / Series at 1920×1080, list scrolled far down → Left → Up on the first category needed one
+Up per row of the list (and the header) to reach the top tabs. Cause: in `remoteNavigation.ts`, Up past the
+first sidebar item fell back to geometry (`nearestInDirection` over `<main>`). The column and the header are
+sticky, so the rows scrolled up beside / under them are geometrically "above" and were picked one by one; the
+same happened from the header's search / sort controls. Not caused by `RailItem` (the markup keeps
+`data-nav-zone="sidebar"`, and the pre-`cd4b894` build reproduces the same walk). Fix: Up from the first
+sidebar item focuses the top navigation's active tab directly; Up from a control outside a collection never
+lands on rows of a collection that follows it in the document. Tests: `src/test/tv-rail-up.test.tsx`.

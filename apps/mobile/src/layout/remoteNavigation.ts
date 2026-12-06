@@ -204,6 +204,11 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
         else if (key !== 'ArrowLeft') target = stepInRow(focusables(sidebar), active!, key === 'ArrowUp' ? 'ArrowLeft' : 'ArrowRight');
         if (target) { move(main, target); return; }
         if (key !== 'ArrowUp') return;
+        // Up from the first filter: straight to the top navigation's active tab. The sidebar is sticky,
+        // so with the list beside it scrolled, geometry would find the rows scrolled up above it and
+        // walk back up through the whole list (and its header) one item at a time.
+        const top = topTab(topbarSelector);
+        if (top) { move(main, top); return; }
       }
       if (moveInCollection(main, active!, key)) return;
       const collection = active!.closest<HTMLElement>(COLLECTIONS);
@@ -222,9 +227,8 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
       } else {
         target = nearestInDirection(active!, key, main, railEl ?? collection ?? undefined);
         if (!target && key === 'ArrowUp') {
-          const top = document.querySelector<HTMLElement>(topbarSelector);
-          if (top && sized(top)) target = top.querySelector<HTMLElement>('[aria-current="page"], .is-active') ?? focusables(top)[0];
-          else main.scrollTop = 0;
+          target = topTab(topbarSelector);
+          if (!target) main.scrollTop = 0;
         } else if (!target && key === 'ArrowDown') {
           main.scrollTop = main.scrollHeight; // reveal trailing text (disclaimers) below the last control
         }
@@ -297,6 +301,13 @@ function isNativeActivatable(el: HTMLElement): boolean {
 function enterMain(main: HTMLElement): HTMLElement | undefined {
   if (lastInMain?.isConnected && main.contains(lastInMain) && sized(lastInMain)) return lastInMain;
   return byIndex(main, savedByRoute.get(routeKey())) ?? primary(main);
+}
+
+/** The top navigation's active tab (else its first control), when a top navigation is laid out. */
+function topTab(topbarSelector: string): HTMLElement | undefined {
+  const top = document.querySelector<HTMLElement>(topbarSelector);
+  if (!top || !sized(top)) return undefined;
+  return top.querySelector<HTMLElement>('[aria-current="page"], .is-active') ?? focusables(top)[0];
 }
 
 /** The item (direct child) of a collection that holds `el`. */
@@ -524,6 +535,9 @@ function nearestInDirection(from: HTMLElement, key: Key, scope: HTMLElement, lea
       const z = leavingRail.getBoundingClientRect();
       if (r.right <= z.left || r.left >= z.right) continue;
     }
+    // Up from a sticky header (search / filters above a list): rows of a collection that follows it in the
+    // document are only "above" because they scrolled up under it; never walk back into them.
+    if (key === 'ArrowUp' && !leavingRail && el.closest(COLLECTIONS) && from.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) continue;
     const otherRail = el.closest<HTMLElement>(RAIL);
     if (otherRail && (key === 'ArrowUp' || key === 'ArrowDown')) {
       const b = otherRail.getBoundingClientRect();
