@@ -3,7 +3,7 @@
  *
  * Order of sources: (1) the provider (Xtream has no per-person images today, so names only), (2) TVmaze
  * for series — the show must match by normalised title and, when both are known, by year — and
- * (3) Wikidata for the remaining names — a human (P31 = Q5) whose label/alias equals the name and whose
+ * (3) Wikipedia page → its Wikidata item (fast path, 2 round trips), then (4) Wikidata search for the remaining names — a human (P31 = Q5) whose label/alias equals the name and whose
  * occupation (P106) is in film/TV work; its P18 image becomes a Wikimedia Commons thumbnail. Nothing found
  * means no photo (the UI draws initials): people and images are never guessed.
  *
@@ -188,6 +188,70 @@ export async function wikidataPhotos(get: JsonFetch, names: string[], lang = 'pt
   return out;
 }
 
+type WpPage = { title?: string; missing?: boolean; pageprops?: { wikibase_item?: string; disambiguation?: string }; thumbnail?: { source?: string } };
+type WpQuery = { query?: { normalized?: { from: string; to: string }[]; redirects?: { from: string; to: string }[]; pages?: WpPage[] } };
+type WdFull = { entities?: Record<string, { claims?: Record<string, Claim[]>; labels?: Record<string, { value?: string }>; aliases?: Record<string, { value?: string }[]> }> };
+
+export const wikipediaApi = (lang: string) => `https://${lang}.wikipedia.org/w/api.php`;
+
+/** One Wikipedia query (≤50 titles): name → { item id, page thumbnail } for existing, non-disambiguation pages. */
+async function wpPages(get: JsonFetch, names: string[], lang: string): Promise<Map<string, { id: string; thumb?: string }>> {
+  const out = new Map<string, { id: string; thumb?: string }>();
+  const r = await get(`${wikipediaApi(lang)}?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages|pageprops&piprop=thumbnail&pithumbsize=200&ppprop=wikibase_item|disambiguation&titles=${encodeURIComponent(names.join('|'))}`, { headers: { 'Api-User-Agent': API_USER_AGENT } }) as WpQuery;
+  const q = r?.query;
+  if (!q) return out;
+  const norm = new Map((q.normalized ?? []).map((x) => [x.from, x.to]));
+  const redir = new Map((q.redirects ?? []).map((x) => [x.from, x.to]));
+  const pages = new Map((q.pages ?? []).map((pg) => [pg.title ?? '', pg]));
+  for (const n of names) {
+    let t = norm.get(n) ?? n;
+    for (let i = 0; i < 3 && redir.has(t); i++) t = redir.get(t)!;
+    const pg = pages.get(t);
+    const id = pg?.pageprops?.wikibase_item;
+    if (!pg || pg.missing || !id || pg.pageprops?.disambiguation !== undefined) continue;
+    out.set(n, { id, thumb: pg.thumbnail?.source?.replace(/^http:/, 'https:') });
+  }
+  return out;
+}
+
+/**
+ * Fast path, 2 round trips: ONE Wikipedia titles query (en, plus `lang` in parallel), then ONE
+ * wbgetentities to verify each page's item (human, film/TV occupation, label/alias equals the name).
+ * Returns only names it resolved with confidence (url, or undefined = verified person without photo);
+ * every other name is left out for the search fallback. Throws nothing.
+ */
+export async function wikipediaPhotos(get: JsonFetch, names: string[], lang = 'pt'): Promise<Map<string, string | undefined>> {
+  const out = new Map<string, string | undefined>();
+  const langs = lang && lang !== 'en' ? ['en', lang] : ['en'];
+  const chunks = Array.from({ length: Math.ceil(names.length / 50) }, (_, i) => names.slice(i * 50, i * 50 + 50));
+  const res = await Promise.all(langs.map((l) => Promise.all(chunks.map((c) => wpPages(get, c, l).catch(() => new Map<string, { id: string; thumb?: string }>())))));
+  const found = new Map<string, { id: string; thumb?: string }[]>();
+  for (const perLang of res) for (const m of perLang) for (const [n, v] of m) { const a = found.get(n) ?? []; if (!a.some((x) => x.id === v.id)) a.push(v); found.set(n, a); }
+  const ids = [...new Set([...found.values()].flat().map((x) => x.id))];
+  if (!ids.length) return out;
+  const ent: NonNullable<WdFull['entities']> = {};
+  await Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50)).map(async (chunk) => {
+    try {
+      const r = await get(`${WIKIDATA}?action=wbgetentities&format=json&origin=*&props=claims|labels|aliases&ids=${chunk.join('|')}`, { headers: { 'Api-User-Agent': API_USER_AGENT } }) as WdFull;
+      Object.assign(ent, r?.entities ?? {});
+    } catch { /* unresolved: fallback */ }
+  }));
+  for (const [n, cands] of found) {
+    const want = normName(n);
+    for (const c of cands) {
+      const e = ent[c.id];
+      const cl = e?.claims;
+      if (!cl || !claimIds(cl.P31).includes('Q5') || !claimIds(cl.P106).some((o) => OCCUPATIONS.has(o))) continue;
+      const texts = [...Object.values(e.labels ?? {}).map((x) => x.value), ...Object.values(e.aliases ?? {}).flat().map((x) => x.value)];
+      if (!texts.some((t) => t && normName(t) === want)) continue;
+      const file = cl.P18?.[0]?.mainsnak?.datavalue?.value;
+      out.set(n, c.thumb ?? (typeof file === 'string' && file ? commonsThumb(file) : undefined));
+      break;
+    }
+  }
+  return out;
+}
+
 /** Commons thumbnail for one person on Wikidata, or undefined (no confident match / no image). */
 export async function wikidataPhoto(get: JsonFetch, name: string, lang = 'pt'): Promise<string | undefined> {
   const r = (await wikidataPhotos(get, [name], lang)).get(name);
@@ -268,7 +332,16 @@ export async function resolveCastPhotos(people: CastPerson[], o: ResolveOptions)
   }));
   emit();
   if (pending.length) {
-    const names = [...new Set(pending.map((i) => out[i]!.name))];
+    const all = [...new Set(pending.map((i) => out[i]!.name))];
+    const apply = async (n: string, r: string | undefined) => {
+      if (r) pending.forEach((i) => { if (out[i]!.name === n) out[i]!.image = r; });
+      await o.cache.set(`wd:${normName(n)}`, { v: r, t: now }).catch(() => undefined);
+    };
+    // Fast path: 2 round trips (Wikipedia titles → wbgetentities); photos are shown as soon as it returns.
+    const fast = await wikipediaPhotos(o.get, all, o.lang).catch(() => new Map<string, string | undefined>());
+    if (fast.size) { await Promise.all([...fast].map(([n, r]) => apply(n, r))); emit(); }
+    const names = all.filter((n) => !fast.has(n));
+    if (!names.length) return out;
     let res: Map<string, string | undefined | Error>;
     try { res = await wikidataPhotos(o.get, names, o.lang, o.searchLimit ?? 6); } catch { return out; }
     await Promise.all(names.map(async (n) => {

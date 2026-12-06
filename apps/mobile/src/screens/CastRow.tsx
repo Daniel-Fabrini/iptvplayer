@@ -7,7 +7,7 @@ import { useT } from '../i18n';
 
 /**
  * Director and cast as a row of round photo cards. Names are exactly the provider's; photos come from
- * TVmaze/Wikidata (keyless) once the row is near the viewport, otherwise initials. The cards have no
+ * TVmaze/Wikipedia/Wikidata (keyless), looked up as soon as the sheet mounts, otherwise initials. The cards have no
  * action (search does not cover cast), so they are plain figures: not focusable, skipped by the remote.
  */
 export function CastRow({ director, cast, title, year, series }: { director?: string; cast?: string; title: string; year?: number; series: boolean }) {
@@ -15,35 +15,23 @@ export function CastRow({ director, cast, title, year, series }: { director?: st
   const locale = useLocale();
   const people = useMemo(() => creditPeople(director, cast), [director, cast]);
   const [resolved, setResolved] = useState<CastPerson[] | undefined>();
-  const [visible, setVisible] = useState(false);
   const ref = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el || visible) return;
-    if (typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
-    // Inside a scrolling sheet the viewport root would ignore rootMargin (the sheet clips the row), so the
-    // nearest scrolling ancestor is the root: a row a little below the sheet's fold still counts as near.
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setVisible(true); }, { root: scrollParent(el), rootMargin: '300px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [visible, people.length]);
-
-  useEffect(() => {
     setResolved(undefined);
-    if (!visible || !people.length) return;
-    // Starts right after first paint (one frame + a short timeout), never on idle callbacks, which
-    // Android WebView can delay by seconds. fetch is async, so this costs the main thread nothing; each
-    // photo is shown as soon as it is known. Closing the sheet (unmount) aborts whatever is in flight.
+    if (!people.length) return;
+    // Starts on sheet mount after one frame (first paint), never behind a visibility gate, idle callback
+    // or app scheduler: the JSON lookups are tiny and Android WebView can delay idle work by seconds.
+    // Each photo is shown as soon as it is known. Closing the sheet (unmount) aborts what is in flight.
+    // No prefetch from lists (poster focus/hover): lists stay cheap.
     let live = true;
     const ctrl = new AbortController();
     const onUpdate = (r: CastPerson[]) => { if (live) setResolved(r); };
     const start = () => { if (live) void loadCastPhotos(people, title, year || undefined, series, String(locale).slice(0, 2), ctrl.signal, onUpdate).then(onUpdate); };
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => { timer = setTimeout(start, 50); }) : undefined;
-    if (raf === undefined) timer = setTimeout(start, 50);
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(start) : undefined;
+    const timer = raf === undefined ? setTimeout(start, 0) : undefined;
     return () => { live = false; if (raf !== undefined) cancelAnimationFrame(raf); clearTimeout(timer); ctrl.abort(); };
-  }, [visible, people, title, year, series, locale]);
+  }, [people, title, year, series, locale]);
 
   if (!people.length) return null;
   const shown = resolved ?? people;
@@ -78,10 +66,3 @@ function CastCard({ person, directorLabel }: { person: CastPerson; directorLabel
   );
 }
 
-function scrollParent(el: Element): Element | null {
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    const o = getComputedStyle(p).overflowY;
-    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
-  }
-  return null;
-}
