@@ -123,6 +123,8 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var channelAdapter: ChannelAdapter
     private lateinit var guideScrim: View
     private lateinit var guideList: ListView
+    private lateinit var channelClose: View
+    private lateinit var guideClose: View
     private lateinit var guideAdapter: GuideAdapter
 
     private var player: ExoPlayer? = null
@@ -331,7 +333,8 @@ class PlayerActivity : AppCompatActivity() {
         channelList.adapter = channelAdapter
         channelList.setOnItemClickListener { _, _, position, _ -> hideChannelPanel(); if (position != currentIndex) switchTo(position) }
         channelScrim.setOnClickListener { hideChannelPanel() }
-        findViewById<View>(R.id.channel_close).setOnClickListener { hideChannelPanel() }
+        channelClose = findViewById(R.id.channel_close)
+        channelClose.setOnClickListener { hideChannelPanel() }
 
         guideScrim = findViewById(R.id.guide_scrim)
         guideList = findViewById(R.id.guide_list)
@@ -340,7 +343,8 @@ class PlayerActivity : AppCompatActivity() {
         // Selecting another channel zaps to it without leaving the player; the playing one just closes the guide.
         guideList.setOnItemClickListener { _, _, position, _ -> hideGuide(); if (position != currentIndex) switchTo(position) }
         guideScrim.setOnClickListener { hideGuide() }
-        findViewById<View>(R.id.guide_close).setOnClickListener { hideGuide() }
+        guideClose = findViewById(R.id.guide_close)
+        guideClose.setOnClickListener { hideGuide() }
     }
 
     /**
@@ -1141,13 +1145,14 @@ class PlayerActivity : AppCompatActivity() {
         channelAdapter.notifyDataSetChanged()
         setOverlay(channelScrim, true)
         channelList.setItemChecked(currentIndex, true)
-        channelList.setSelection((currentIndex - 3).coerceAtLeast(0))
-        channelList.requestFocus()
+        trapPanelFocus(true)
+        focusPanelRow(channelList, panelInitialRow(currentIndex, request.items.size), initial = true)
     }
 
     private fun hideChannelPanel(restoreFocus: Boolean = true) {
         if (channelScrim.visibility != View.VISIBLE) return
         setOverlay(channelScrim, false)
+        if (!panelOpen()) trapPanelFocus(false)
         if (restoreFocus) restoreFocus()
     }
 
@@ -1160,8 +1165,8 @@ class PlayerActivity : AppCompatActivity() {
         guideAdapter.notifyDataSetChanged()
         setOverlay(guideScrim, true)
         guideList.setItemChecked(currentIndex, true)
-        guideList.setSelection((currentIndex - 1).coerceAtLeast(0))
-        guideList.requestFocus()
+        trapPanelFocus(true)
+        focusPanelRow(guideList, panelInitialRow(currentIndex, request.items.size), initial = true)
         main.removeCallbacks(guideRefresh)
         main.postDelayed(guideRefresh, 30_000)
     }
@@ -1170,7 +1175,80 @@ class PlayerActivity : AppCompatActivity() {
         main.removeCallbacks(guideRefresh)
         if (guideScrim.visibility != View.VISIBLE) return
         setOverlay(guideScrim, false)
+        if (!panelOpen()) trapPanelFocus(false)
         if (restoreFocus) restoreFocus()
+    }
+
+    /**
+     * While a side panel is open the PlayerView (and its controller) can take no focus, so a focus search
+     * leaving the list can never land on the seek bar or the top-bar buttons underneath.
+     */
+    private fun trapPanelFocus(open: Boolean) {
+        view.descendantFocusability = if (open) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
+    }
+
+    /** Selects and focuses [row], keeping it on screen; one-row moves scroll only as far as needed. */
+    private fun focusPanelRow(list: ListView, row: Int, initial: Boolean = false) {
+        if (row < 0) { list.requestFocus(); return }
+        if (!list.hasFocus()) list.requestFocus()
+        val minTop = list.paddingTop
+        if (initial) {
+            list.setSelectionFromTop(row, minTop + (PANEL_INITIAL_OFFSET_DP * resources.displayMetrics.density).toInt())
+            return
+        }
+        val child = list.getChildAt(row - list.firstVisiblePosition)
+        val top = if (child != null) {
+            child.top.coerceIn(minTop, (list.height - list.paddingBottom - child.height).coerceAtLeast(minTop))
+        } else if (row > list.selectedItemPosition) {
+            (list.height - list.paddingBottom - (list.getChildAt(0)?.height ?: 0)).coerceAtLeast(minTop)
+        } else {
+            minTop
+        }
+        list.setSelectionFromTop(row, top)
+    }
+
+    /**
+     * D-pad while a side panel is open (see panelKeyAction in PanelKeyLogic.kt). Returns null for keys the
+     * panel leaves alone; panel keys are consumed on both down and up so the PlayerView never sees them.
+     */
+    private fun handlePanelKey(event: KeyEvent): Boolean? {
+        val (list, close) = when {
+            guideScrim.visibility == View.VISIBLE -> guideList to guideClose
+            channelScrim.visibility == View.VISIBLE -> channelList to channelClose
+            else -> return null
+        }
+        val key = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> PanelKey.UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> PanelKey.DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> PanelKey.LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> PanelKey.RIGHT
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> PanelKey.OK
+            else -> return null
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        val focused = currentFocus
+        val focus = when {
+            focused === close -> PanelFocus.CLOSE
+            focused != null && (focused === list || isDescendant(list, focused)) -> PanelFocus.LIST
+            else -> PanelFocus.OUTSIDE
+        }
+        // Long-press OK repeats: act once.
+        if (key == PanelKey.OK && event.repeatCount > 0) return true
+        when (val action = panelKeyAction(key, focus, list.selectedItemPosition, currentIndex, list.count)) {
+            is PanelAction.SelectRow -> focusPanelRow(list, action.index)
+            is PanelAction.Activate -> list.performItemClick(list.getChildAt(action.index - list.firstVisiblePosition), action.index, action.index.toLong())
+            PanelAction.FocusClose -> close.requestFocus()
+            PanelAction.Close -> close.performClick()
+            PanelAction.Consume -> Unit
+            PanelAction.PassThrough -> return null
+        }
+        return true
+    }
+
+    private fun isDescendant(parent: View, child: View): Boolean {
+        var p = child.parent
+        while (p is View) { if (p === parent) return true; p = p.parent }
+        return false
     }
 
     /** Focus goes back to the control that opened the panel (or to the player). */
@@ -1365,6 +1443,7 @@ class PlayerActivity : AppCompatActivity() {
                 KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BACK -> { if (down) numberBackspace(); return true }
             }
         }
+        handlePanelKey(event)?.let { return it }
         when (code) {
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> if (request.live) { if (down) zap(+1); return true }
             KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> if (request.live) { if (down) zap(-1); return true }
@@ -1688,6 +1767,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** On opening a panel the playing row sits this far below the list top, with neighbours above it. */
+        private const val PANEL_INITIAL_OFFSET_DP = 96
         /** The live player instance, if any (see onCreate). */
         private var current: WeakReference<PlayerActivity>? = null
         /** Token for PlayRequestStore (current). */
