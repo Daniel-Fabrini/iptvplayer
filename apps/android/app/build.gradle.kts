@@ -13,6 +13,8 @@ val keystoreProps = Properties().apply {
 
 // Release channel (see docs/store/billing.md): "closed" or "production". Anything else fails the build.
 val nexusChannel = (findProperty("nexusChannel") as String?)?.trim() ?: "closed"
+val nexusTrialUrl = (findProperty("nexusTrialUrl") as String?)?.trim() ?: ""
+require(nexusTrialUrl.isEmpty() || nexusTrialUrl.startsWith("https://")) { "nexusTrialUrl must be empty or https://" }
 require(nexusChannel == "closed" || nexusChannel == "production") { "nexusChannel must be \"closed\" or \"production\", got \"$nexusChannel\"" }
 
 android {
@@ -27,6 +29,7 @@ android {
         versionName = "1.0.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "NEXUS_CHANNEL", "\"$nexusChannel\"")
+        buildConfigField("String", "NEXUS_TRIAL_URL", "\"$nexusTrialUrl\"")
     }
 
     signingConfigs {

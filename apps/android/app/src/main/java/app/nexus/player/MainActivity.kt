@@ -50,6 +50,18 @@ class MainActivity : AppCompatActivity() {
         return LicenseLogic.json(channel, BuildConfig.DEBUG, state, snap)
     }
 
+    /** Off the main thread: an earlier first launch from the trial server (reinstall) replaces the local one. */
+    private fun syncTrial() {
+        val local = firstLaunch
+        Thread({
+            val merged = TrialSync.sync(applicationContext, channel, local) ?: return@Thread
+            runOnUiThread {
+                firstLaunch = merged
+                licenseChanged()
+            }
+        }, "nexus-trial").start()
+    }
+
     /** Pushes the licence to the page (window.__nexusLicense). UI thread. */
     private fun licenseChanged() {
         if (::web.isInitialized) web.evaluateJavascript("window.__nexusLicense && window.__nexusLicense(${org.json.JSONObject.quote(licenseJson())})", null)
@@ -149,6 +161,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         firstLaunch = LicenseStore.firstLaunch(this)
+        syncTrial()
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()

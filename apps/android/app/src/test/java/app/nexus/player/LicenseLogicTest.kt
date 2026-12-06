@@ -86,4 +86,36 @@ class LicenseLogicTest {
         val noPrice = JSONObject(LicenseLogic.json(ReleaseChannel.CLOSED, true, state, BillingSnapshot()))
         assertFalse(noPrice.getJSONObject("billing").has("price"))
     }
+
+    @Test fun mergeTakesTheEarlierFirstLaunch() {
+        assertEquals(500L, LicenseLogic.mergeFirstLaunch(1000L, 500L))
+        assertEquals(1000L, LicenseLogic.mergeFirstLaunch(1000L, 2000L))
+        assertEquals(1000L, LicenseLogic.mergeFirstLaunch(1000L, null))
+        assertEquals(1000L, LicenseLogic.mergeFirstLaunch(1000L, 0L))
+        assertEquals(700L, LicenseLogic.mergeFirstLaunch(0L, 700L))
+    }
+
+    @Test fun trialDeviceIdIsStableHexAndIgnoresDebugSuffix() {
+        val a = LicenseLogic.trialDeviceId("abc123", "app.nexus.player")
+        assertTrue(Regex("^[0-9a-f]{64}$").matches(a))
+        assertEquals(a, LicenseLogic.trialDeviceId("abc123", "app.nexus.player.debug"))
+        assertFalse(a == LicenseLogic.trialDeviceId("abc124", "app.nexus.player"))
+    }
+
+    @Test fun trialRequestAndResponse() {
+        val o = JSONObject(LicenseLogic.trialRequestJson("f".repeat(64), ReleaseChannel.CLOSED))
+        assertEquals("closed", o.getString("channel"))
+        assertEquals("app.nexus.player", o.getString("app"))
+        assertEquals(3, o.length())
+        assertEquals(123L, LicenseLogic.parseFirstSeen("{\"firstSeen\":123,\"created\":false}"))
+        assertEquals(null, LicenseLogic.parseFirstSeen("{\"error\":\"bad\"}"))
+        assertEquals(null, LicenseLogic.parseFirstSeen("nope"))
+        assertEquals(null, LicenseLogic.parseFirstSeen(null))
+    }
+
+    @Test fun trialEndpointNeedsHttps() {
+        assertEquals(null, LicenseLogic.trialEndpoint(""))
+        assertEquals(null, LicenseLogic.trialEndpoint("http://x.dev"))
+        assertEquals("https://x.dev/v1/first-seen", LicenseLogic.trialEndpoint("https://x.dev/"))
+    }
 }

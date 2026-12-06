@@ -60,6 +60,38 @@ object LicenseLogic {
      */
     fun firstLaunch(stored: Long, now: Long): Long = if (stored > 0) stored else now
 
+    /**
+     * Effective first launch after asking the trial server: the earlier of the local and server times, so a
+     * reinstall (fresh local value) picks up the original first launch. A missing/invalid server value keeps local.
+     */
+    fun mergeFirstLaunch(local: Long, server: Long?): Long = when {
+        server == null || server <= 0L -> local
+        local <= 0L -> server
+        else -> minOf(local, server)
+    }
+
+    /** Anonymous trial-server device id: SHA-256 hex of ANDROID_ID, the package (without `.debug`) and a version salt. */
+    fun trialDeviceId(androidId: String, packageName: String): String {
+        val input = "$androidId:${packageName.removeSuffix(".debug")}:nexus-trial-v1"
+        return java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+            .joinToString("") { String.format(java.util.Locale.ROOT, "%02x", it) }
+    }
+
+    /** POST body for the trial worker (services/trial-worker). */
+    fun trialRequestJson(device: String, channel: ReleaseChannel): String =
+        JSONObject().put("device", device).put("app", "app.nexus.player").put("channel", channel.id).toString()
+
+    /** `firstSeen` from the worker's answer, or null when the answer is unusable. */
+    fun parseFirstSeen(body: String?): Long? = runCatching {
+        JSONObject(body ?: return null).optLong("firstSeen", 0L).takeIf { it > 0L }
+    }.getOrNull()
+
+    /** The worker's endpoint, or null when the feature is off (empty base URL) or the URL is not https. */
+    fun trialEndpoint(baseUrl: String): String? {
+        val base = baseUrl.trim().trimEnd('/')
+        return if (base.startsWith("https://")) "$base/v1/first-seen" else null
+    }
+
     /** Whole days left (rounded up), 0 once the period is over. A clock before the first launch counts as day one. */
     fun daysRemaining(firstLaunchMs: Long, nowMs: Long, days: Int): Int {
         val elapsed = (nowMs - firstLaunchMs).coerceAtLeast(0)

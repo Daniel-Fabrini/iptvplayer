@@ -7,6 +7,7 @@ export default defineConfig({
     globals: true,
     projects: [
       { extends: true, test: { name: 'design-tokens', root: 'packages/design-tokens', environment: 'node', include: ['test/**/*.test.ts'] } },
+      { extends: true, test: { name: 'trial-worker', root: 'services/trial-worker', environment: 'node', include: ['test/**/*.test.js'] } },
       { extends: true, test: { name: 'core', root: 'packages/core', environment: 'node', include: ['test/**/*.test.ts'] } },
       {
         extends: true,

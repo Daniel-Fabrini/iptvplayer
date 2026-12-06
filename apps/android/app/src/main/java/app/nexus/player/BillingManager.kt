@@ -16,7 +16,7 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 
-/** First launch and the last known purchase, in plain SharedPreferences (see docs/store/billing.md for the reinstall caveat). */
+/** First launch and the last known purchase, in plain SharedPreferences (the trial server in TrialSync survives reinstalls; see docs/store/billing.md). */
 object LicenseStore {
     private const val PREFS = "nexus_license"
     private const val FIRST_LAUNCH = "first_launch_ms"
@@ -32,6 +32,9 @@ object LicenseStore {
         if (stored <= 0L) p.edit().putLong(FIRST_LAUNCH, first).apply()
         return first
     }
+
+    /** Replaces the stored first launch (used after the trial server answered with an earlier time). */
+    fun setFirstLaunch(context: Context, value: Long) { prefs(context).edit().putLong(FIRST_LAUNCH, value).apply() }
 
     /** Last purchase verdict from Play, so a purchased app opens unlocked offline before Play answers. */
     fun purchased(context: Context): Boolean = prefs(context).getBoolean(PURCHASED, false)

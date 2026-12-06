@@ -53,13 +53,19 @@ Without Play Billing (sideloaded APK, no Play Store, product not available to th
   A failed acknowledge is retried on the next start/resume.
 - The last verdict is cached in SharedPreferences so a purchased app opens unlocked offline; a successful
   `queryPurchasesAsync` without the product clears it (refund).
-- There is no server: verification is client-side only (Play signs purchases; no backend validation yet).
+- No purchase server: verification is client-side only (Play signs purchases; no backend validation yet).
 
 ## 4. Known limits / caveats
 
-- **Reinstall resets the trial**: the first-launch time lives in SharedPreferences (`nexus_license`), and the app has
-  `allowBackup="false"`, so uninstalling and reinstalling (or clearing app data) starts a new trial. Purchases are not affected
-  (restored from Play). Preventing this needs a server-side trial (see `docs/licensing-and-payments.md`).
+- **Reinstall and the trial server**: the first-launch time lives in SharedPreferences (`nexus_license`, `allowBackup="false"`).
+  When the build has `-PnexusTrialUrl=https://...` (BuildConfig `NEXUS_TRIAL_URL`), every start posts
+  SHA-256(ANDROID_ID + ":" + package without `.debug` + ":nexus-trial-v1") and the channel to the Cloudflare Worker in
+  `services/trial-worker` (TrialSync.kt, background thread, 5 s timeout). The worker returns the first time it saw that
+  hash; the app keeps the earlier of local and server times (`LicenseLogic.mergeFirstLaunch`), so a reinstall continues
+  the original 3-day trial / 16-day closed period. Offline or failure keeps the local value and retries on the next start.
+  ANDROID_ID survives reinstall (same signing key and user, Android 8+) but changes on factory reset, so a factory reset
+  still starts a new trial. Empty `nexusTrialUrl` (default) turns this off. Debug builds still never lock.
+  Privacy: only the hash, channel and first-seen time are stored; no IP (see privacy-policy.html section 3).
 - Changing the device clock forward ends the trial early; moving it back does not restart it (the stored first launch is kept).
 - Not testable without Play: product loading, real price, purchase sheet, pending/acknowledge, restore. They need a
   build installed from a Play testing track with a license tester account.
