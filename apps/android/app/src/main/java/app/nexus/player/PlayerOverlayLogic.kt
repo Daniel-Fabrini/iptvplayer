@@ -27,3 +27,11 @@ fun statusOverlay(kind: StatusKind, started: Boolean, errorShown: Boolean): Stat
     !started -> StatusOverlay(StatusPlacement.CENTER, spinner = true, controllerAllowed = false)
     else -> StatusOverlay(StatusPlacement.CHIP, spinner = true, controllerAllowed = true)
 }
+
+/**
+ * Statuses that are over once the player is actually playing (frames advancing). Media3 does not always
+ * report BUFFERING -> READY in an order that cleared the chip (0.9.9: "Carregando o vídeo…" stayed on a
+ * playing video after a zap), so onIsPlayingChanged(true) clears these too. Reconnect / recovery / offline
+ * are left to their own flows.
+ */
+fun clearsWhenPlaying(kind: StatusKind): Boolean = kind == StatusKind.PAUSED || kind == StatusKind.BUFFERING || kind == StatusKind.LOADING

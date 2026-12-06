@@ -37,4 +37,12 @@ class PlayerOverlayLogicTest {
             assertFalse(o.placement == StatusPlacement.CENTER && o.controllerAllowed)
         }
     }
+
+    @Test fun playingClearsBufferingLoadingAndPaused() {
+        org.junit.Assert.assertTrue(clearsWhenPlaying(StatusKind.BUFFERING))
+        org.junit.Assert.assertTrue(clearsWhenPlaying(StatusKind.LOADING))
+        org.junit.Assert.assertTrue(clearsWhenPlaying(StatusKind.PAUSED))
+        org.junit.Assert.assertFalse(clearsWhenPlaying(StatusKind.RECONNECTING))
+        org.junit.Assert.assertFalse(clearsWhenPlaying(StatusKind.OFFLINE))
+    }
 }

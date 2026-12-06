@@ -580,7 +580,7 @@ class PlayerActivity : AppCompatActivity() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             // Paused by the viewer: a discreet indicator (never over the centred controls).
             val p = player
-            if (isPlaying && statusKind == StatusKind.PAUSED) hideStatus()
+            if (isPlaying && clearsWhenPlaying(statusKind)) { firstFrameShown = true; hideStatus() }
             else if (!isPlaying && p != null && !p.playWhenReady && p.playbackState == Player.STATE_READY && statusKind == StatusKind.NONE) showStatus(getString(R.string.player_paused), StatusKind.PAUSED)
             updatePip(isPlaying)
             updateGoLive()
@@ -806,6 +806,15 @@ class PlayerActivity : AppCompatActivity() {
         buttons.findViewById<View>(R.id.nx_list_name)?.visibility = View.GONE
         info.findViewById<ImageView>(R.id.nx_info_logo)?.layoutParams?.let { it.width = (36 * dp).toInt(); it.height = (36 * dp).toInt() }
         info.findViewById<TextView>(R.id.nx_info_number)?.textSize = 20f
+        // Smaller Champagne icon buttons (40dp target, 20dp glyph), like the accent details of the app.
+        val champagne = ColorStateList.valueOf(getColor(R.color.champagne))
+        val group = buttons as ViewGroup
+        for (i in 0 until group.childCount) {
+            val b = group.getChildAt(i) as? android.widget.ImageButton ?: continue
+            (b.layoutParams as ViewGroup.MarginLayoutParams).apply { width = (40 * dp).toInt(); height = (40 * dp).toInt(); if (marginStart > 0) marginStart = (4 * dp).toInt() }
+            b.setPadding((10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt())
+            b.imageTintList = champagne
+        }
     }
 
     private fun hideInfoOverlay() {
