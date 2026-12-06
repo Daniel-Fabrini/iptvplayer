@@ -125,7 +125,6 @@ export function Home() {
   return (
     <div className="screen screen--home">
       <div className="home-top">{header}</div>
-      <LicenseCard />
 
       {!media.data ? (
         <div className="hero-skeleton" role="status" aria-label={t('common.loading')}><Skeleton height={440} radius={0} /></div>
@@ -163,6 +162,7 @@ export function Home() {
       ) : <div className="home-spacer" aria-hidden="true" />}
 
       <div className="home-sections">
+        <LicenseCard />
         <AddPlaylistPrompt />
 
         {continueWatching.length > 0 && (
