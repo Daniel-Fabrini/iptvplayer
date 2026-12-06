@@ -78,9 +78,13 @@ object PreviewLogic {
         return PixelRect(x.roundToInt() + offsetX, y.roundToInt() + offsetY, w.roundToInt(), h.roundToInt())
     }
 
-    /** The native view is on screen only with a place, a first frame, and the app in the foreground. */
+    /**
+     * The native view is on screen with a place, while loading or playing, and the app in the foreground.
+     * It must be visible while LOADING: a TextureView only gets its surface once it is attached, laid out and
+     * drawn, and without a surface the first frame never renders (0.9.8 waited for PLAYING and never got there).
+     */
     fun shouldShow(rect: PixelRect?, state: PreviewState, paused: Boolean): Boolean =
-        rect != null && state == PreviewState.PLAYING && !paused
+        rect != null && (state == PreviewState.LOADING || state == PreviewState.PLAYING) && !paused
 
     /** Channel / programme overlay only when the preview is at least 96 dp tall. */
     fun showOverlay(heightPx: Int, density: Float): Boolean = heightPx >= 96 * density
@@ -108,9 +112,10 @@ object PreviewLogic {
         if (stop <= start || now < start || now > stop) null else ((now - start) * 1000 / (stop - start)).toInt()
 
     /** Script that delivers a state to the page (window.__nexusPreview). */
-    fun stateScript(key: String, state: PreviewState, error: String? = null): String {
+    fun stateScript(key: String, state: PreviewState, error: String? = null, detail: String? = null): String {
         val o = JSONObject().put("key", key).put("state", state.wire)
         if (error != null) o.put("error", error)
+        if (detail != null) o.put("detail", detail.take(120))
         return "window.__nexusPreview && window.__nexusPreview(${JSONObject.quote(o.toString())})"
     }
 

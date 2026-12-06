@@ -33,6 +33,8 @@ export interface PreviewSnapshot<C extends PreviewChannel = PreviewChannel> {
   status: PreviewStatus;
   /** Native error key (denied, notFound, unsupported, network, other). */
   error?: string;
+  /** Native diagnostic (Media3 error code name, HTTP status), shown under the message. */
+  detail?: string;
   muted: boolean;
 }
 
@@ -102,7 +104,7 @@ export class PreviewController<C extends PreviewChannel = PreviewChannel> {
     let ok = false;
     try { ok = this.opts.bridge!.previewStart!(JSON.stringify(this.opts.request(c, this.snap.muted))); } catch { ok = false; }
     this.running = ok;
-    this.set({ channel: c, status: ok ? 'loading' : 'error', error: ok ? undefined : 'unsupported' });
+    this.set({ channel: c, status: ok ? 'loading' : 'error', error: ok ? undefined : 'unsupported', detail: undefined });
   }
 
   /** Full screen for the previewed channel (or `c`): the preview is released first. */
@@ -136,13 +138,13 @@ export class PreviewController<C extends PreviewChannel = PreviewChannel> {
   receive(json: string): boolean {
     let o: unknown;
     try { o = JSON.parse(json); } catch { return false; }
-    const { key, state, error, event } = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>;
+    const { key, state, error, detail, event } = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>;
     if (typeof key !== 'string' || key !== this.snap.channel?.key) return false;
     if (event === 'open') { this.open(); return true; }
     const active = this.snap.status === 'loading' || this.snap.status === 'playing';
     if (state === 'loading' && active) this.set({ status: 'loading' });
     else if (state === 'playing' && active) this.set({ status: 'playing' });
-    else if (state === 'error' && active) { this.running = false; this.set({ status: 'error', error: typeof error === 'string' ? error.slice(0, 32) : 'other' }); }
+    else if (state === 'error' && active) { this.running = false; this.set({ status: 'error', error: typeof error === 'string' ? error.slice(0, 32) : 'other', detail: typeof detail === 'string' ? detail.slice(0, 120) : undefined }); }
     // Released by the shell (app in the background): show "resume" instead of a frozen box.
     else if (state === 'idle' && active) { this.running = false; this.set({ status: 'stopped' }); }
     else return false;

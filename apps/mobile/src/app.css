@@ -599,3 +599,4 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .live-preview__guide { gap: 6px; margin-top: 10px; }
   .live-preview__description { -webkit-line-clamp: 2; }
 }
+.live-preview__detail { display: block; margin-top: 3px; color: var(--nx-color-semantic-text-secondary); font-size: 10.5px; font-variant-numeric: tabular-nums; }

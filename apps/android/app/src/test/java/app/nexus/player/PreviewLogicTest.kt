@@ -41,7 +41,9 @@ class PreviewLogicTest {
     @Test fun showsOnlyWhenPlayingPlacedAndForeground() {
         val r = PixelRect(0, 0, 100, 56)
         assertTrue(PreviewLogic.shouldShow(r, PreviewState.PLAYING, false))
-        assertFalse(PreviewLogic.shouldShow(r, PreviewState.LOADING, false))
+        assertTrue("shown while loading so the TextureView gets a surface", PreviewLogic.shouldShow(r, PreviewState.LOADING, false))
+        assertFalse(PreviewLogic.shouldShow(r, PreviewState.ERROR, false))
+        assertFalse(PreviewLogic.shouldShow(r, PreviewState.IDLE, false))
         assertFalse(PreviewLogic.shouldShow(r, PreviewState.PLAYING, true))
         assertFalse(PreviewLogic.shouldShow(null, PreviewState.PLAYING, false))
     }
@@ -76,5 +78,6 @@ class PreviewLogicTest {
         assertTrue(s.startsWith("window.__nexusPreview && window.__nexusPreview(\""))
         assertTrue(s.contains("\\\"state\\\":\\\"error\\\""))
         assertTrue(PreviewLogic.openScript("k").contains("open"))
+        assertTrue(PreviewLogic.stateScript("k", PreviewState.ERROR, "denied", "IO_BAD_HTTP_STATUS 403").contains("403"))
     }
 }

@@ -22,6 +22,13 @@
         app:shutter_background_color="@color/obsidian"
         app:keep_content_on_player_reset="false" />
 
+    <ProgressBar
+        android:id="@+id/preview_spinner"
+        android:layout_width="28dp" android:layout_height="28dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/champagne"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/preview_overlay"
         android:layout_width="match_parent" android:layout_height="wrap_content"

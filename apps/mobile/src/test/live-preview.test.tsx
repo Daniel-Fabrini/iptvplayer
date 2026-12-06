@@ -72,3 +72,28 @@ describe('Live TV channel preview (phone)', () => {
     expect(screen.queryByRole('region', { name: 'Channel preview' })).toBeNull();
   });
 });
+
+describe('Live TV preview starts expanded', () => {
+  it('a tap with the list already scrolled shows the full preview; scrolling further collapses it', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 599px'), media: q, addEventListener() {}, removeEventListener() {}, onchange: null, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true });
+    try {
+      renderApp('/live');
+      const row = within(await screen.findByRole('list', { name: 'Channels' })).getAllByRole('button', { name: /, now: / })[0]!;
+      const scroller = document.querySelector<HTMLElement>('.shell__content') ?? document.documentElement;
+      scroller.style.overflowY = 'auto';
+      scroller.scrollTop = 800;
+      fireEvent.scroll(scroller);
+      fireEvent.click(row);
+      const preview = await screen.findByRole('region', { name: 'Channel preview' });
+      expect(preview.className).not.toContain('is-collapsed');
+      scroller.scrollTop = 1200;
+      fireEvent.scroll(scroller);
+      await waitFor(() => expect(screen.getByRole('region', { name: 'Channel preview' }).className).toContain('is-collapsed'));
+    } finally {
+      window.matchMedia = original;
+      delete (navigator as { maxTouchPoints?: number }).maxTouchPoints;
+    }
+  });
+});

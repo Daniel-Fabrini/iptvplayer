@@ -3,6 +3,7 @@ package app.nexus.player
 import android.graphics.Outline
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -13,6 +14,7 @@ import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -45,18 +47,21 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            log("playbackState=$playbackState")
             if (playbackState == Player.STATE_BUFFERING) transition(PreviewEvent.BUFFERING)
         }
 
-        override fun onRenderedFirstFrame() = transition(PreviewEvent.READY)
+        override fun onRenderedFirstFrame() { log("first frame"); transition(PreviewEvent.READY) }
 
         override fun onPlayerError(error: PlaybackException) {
             val p = player ?: return
             val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
             val cause = classifyPlaybackError(error.errorCode, status)
+            val detail = listOfNotNull(error.errorCodeName, status?.toString()).joinToString(" ")
+            Log.w(TAG, "[nexus/preview] error $detail cause=$cause host=${request?.url?.let(::redactHost)}", error)
             // A live stream that fell behind its window: back to the live edge once, like the full player.
             if (cause == PlaybackCause.BEHIND_LIVE_WINDOW) { p.seekToDefaultPosition(); p.prepare(); return }
-            transition(PreviewEvent.FAILED, PreviewLogic.errorKey(cause))
+            transition(PreviewEvent.FAILED, PreviewLogic.errorKey(cause), detail)
             releasePlayer()
         }
     }
@@ -86,8 +91,16 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         exo.addListener(listener)
         view.findViewById<PlayerView>(R.id.preview_view).player = exo
         player = exo
+        log("start key=${req.key} host=${redactHost(req.url)} kind=${detectStreamKind(req.url)} muted=${req.muted} rect=$rect")
         transition(PreviewEvent.START)
-        exo.setMediaItem(MediaItem.fromUri(req.url))
+        // Same item as the full player (PlayerActivity.toMediaItem): extensionless HLS / DASH need the MIME type.
+        val item = MediaItem.Builder().setUri(req.url).setMediaId(req.key)
+        when (detectStreamKind(req.url)) {
+            StreamKind.HLS -> item.setMimeType(MimeTypes.APPLICATION_M3U8)
+            StreamKind.DASH -> item.setMimeType(MimeTypes.APPLICATION_MPD)
+            StreamKind.PROGRESSIVE -> Unit
+        }
+        exo.setMediaItem(item.build())
         exo.playWhenReady = true
         exo.prepare()
         main.removeCallbacks(tick)
@@ -95,7 +108,14 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
     }
 
     fun setRect(x: Double, y: Double, w: Double, h: Double, visible: Boolean) {
-        rect = PreviewLogic.place(x, y, w, h, visible, web.left - root.paddingLeft, web.top - root.paddingTop, web.width, web.height)
+        // The page reports WebView pixels; the box is a child of `root` placed at its padding (system bars,
+        // cutout), so the offset is where the WebView sits relative to that padded origin.
+        val webLoc = IntArray(2).also { web.getLocationInWindow(it) }
+        val rootLoc = IntArray(2).also { root.getLocationInWindow(it) }
+        val next = PreviewLogic.place(x, y, w, h, visible,
+            webLoc[0] - rootLoc[0] - root.paddingLeft, webLoc[1] - rootLoc[1] - root.paddingTop, web.width, web.height)
+        if (next != rect) log("rect in=(${x.toInt()},${y.toInt()},${w.toInt()}x${h.toInt()},visible=$visible) web=${web.width}x${web.height} -> $next")
+        rect = next
         apply()
     }
 
@@ -108,6 +128,8 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         request = null
     }
 
+    private companion object { const val TAG = "NexusPreview" }
+
     /** App in the background (or the full-screen player opening): release now, the page shows its placeholder. */
     fun pause() {
         paused = true
@@ -116,14 +138,20 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
 
     fun resume() { paused = false; apply() }
 
-    private fun transition(event: PreviewEvent, error: String? = null) {
+    private fun transition(event: PreviewEvent, error: String? = null, detail: String? = null) {
         val next = PreviewLogic.next(state, event)
         val changed = next != state
         state = next
         apply()
         val key = request?.key ?: return
-        if (changed) activity.evaluateScript(PreviewLogic.stateScript(key, state, if (state == PreviewState.ERROR) error else null))
+        if (changed) {
+            log("state $event -> $state shown=${box?.visibility == View.VISIBLE} rect=$rect paused=$paused")
+            val err = state == PreviewState.ERROR
+            activity.evaluateScript(PreviewLogic.stateScript(key, state, if (err) error else null, if (err) detail else null))
+        }
     }
+
+    private fun log(msg: String) { Log.i(TAG, "[nexus/preview] $msg") }
 
     private fun apply() {
         val view = box ?: return
@@ -134,6 +162,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         // The collapsed phone bar is too small for text: the page shows the name beside it.
         view.findViewById<View>(R.id.preview_overlay).visibility =
             if (PreviewLogic.showOverlay(r.height, activity.resources.displayMetrics.density)) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.preview_spinner).visibility = if (state == PreviewState.LOADING) View.VISIBLE else View.GONE
         view.translationX = r.left.toFloat()
         view.translationY = r.top.toFloat()
         view.visibility = View.VISIBLE
@@ -166,7 +195,10 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         view.visibility = View.GONE
         // A tap on the video opens the channel in full screen (the page does it, so the same PIN / list rules apply).
         view.setOnClickListener { request?.key?.let { activity.evaluateScript(PreviewLogic.openScript(it)) } }
+        // Above the WebView (added after it, and raised): the WebView draws in its own hardware layer.
         root.addView(view)
+        view.translationZ = 8f * activity.resources.displayMetrics.density
+        view.bringToFront()
         box = view
         return view
     }

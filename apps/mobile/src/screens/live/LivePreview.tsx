@@ -24,17 +24,21 @@ const scrollParent = (el: HTMLElement | null): HTMLElement | null => {
  * Phone: true once the list has scrolled, so the preview shrinks to a thin bar and the list stays usable.
  * `anchor` is any element inside the scrolling screen.
  */
-export function useScrolled(anchor: React.RefObject<HTMLElement | null>, active: boolean, threshold = 24): boolean {
+export function useScrolled(anchor: React.RefObject<HTMLElement | null>, active: boolean, resetKey?: string, threshold = 24): boolean {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    if (!active) { setScrolled(false); return; }
+    setScrolled(false);
+    if (!active) return;
     const scroller = scrollParent(anchor.current);
-    const read = () => setScrolled((scroller ? scroller.scrollTop : window.scrollY) > threshold);
-    read();
+    const pos = () => (scroller ? scroller.scrollTop : window.scrollY);
+    // A new preview always starts expanded, even with the list already scrolled: it collapses only once the
+    // list is scrolled further from where it was when the channel was tapped.
+    const base = pos();
+    const read = () => setScrolled(Math.abs(pos() - base) > threshold);
     const target: HTMLElement | Window = scroller ?? window;
     target.addEventListener('scroll', read, { passive: true });
     return () => target.removeEventListener('scroll', read);
-  }, [anchor, active, threshold]);
+  }, [anchor, active, resetKey, threshold]);
   return scrolled;
 }
 
@@ -127,12 +131,12 @@ export function LivePreview({ ctl, layout, collapsed = false, guide, guideLoadin
             </div>
           )}
         </div>
-        {statusText && !collapsed && <p className="live-preview__status" role="status">{statusText}</p>}
+        {statusText && !collapsed && <p className="live-preview__status" role="status">{statusText}{snap.status === 'error' && snap.detail ? <small className="live-preview__detail">{snap.detail}</small> : null}</p>}
       </div>
       {layout === 'phone' ? (
         <div className="live-preview__bar">
           <div className="live-preview__text">
-            {collapsed ? <><strong>{c.name}</strong><span>{nn?.now?.title ?? statusText}</span></> : <span>{t('preview.tapAgain')}</span>}
+            {collapsed ? <><strong>{c.name}</strong><span>{snap.status === 'error' || snap.status === 'locked' ? statusText : nn?.now?.title ?? statusText}</span></> : <span>{t('preview.tapAgain')}</span>}
           </div>
           {canRetry && <IconButton icon="refresh" label={snap.status === 'stopped' ? t('preview.resume') : t('preview.retry')} onClick={() => ctl.select(snap.channel!)} />}
           {ctl.hasNative && <IconButton icon="audio" active={!snap.muted} label={snap.muted ? t('preview.unmute') : t('preview.mute')} onClick={() => ctl.toggleMute()} />}

@@ -179,7 +179,7 @@ export function LiveTv() {
   const splitPreview = previewOn && split;
   const asPreview = (c: LiveChannel): LivePreviewChannel => ({ key: c.key, name: c.name, url: c.url, locked: par.restricted(c), channel: c });
   const screenRef = useRef<HTMLDivElement>(null);
-  const scrolled = useScrolled(screenRef, previewOn && !split);
+  const scrolled = useScrolled(screenRef, previewOn && !split, previewSnap.channel?.key);
 
   const country$ = (code: string) => regionName(code, locale, countryName(code));
   const language$ = (code: string) => languageDisplayName(code, locale, languageName(code));
