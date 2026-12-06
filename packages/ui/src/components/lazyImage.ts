@@ -11,6 +11,12 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
  */
 const MAX_ACTIVE = 6;
 const MARGIN = '240px';
+/**
+ * A slot is given back after this long even if the image never fired load/error: a few provider image
+ * requests that hang (slow artwork servers) otherwise held all MAX_ACTIVE slots forever and every image after
+ * them — e.g. episodes 13+ in a series sheet — stayed a placeholder. The image keeps loading in the background.
+ */
+export const SLOT_TIMEOUT_MS = 6000;
 
 type Job = { start: () => void; cancelled: boolean };
 let active = 0;
@@ -51,7 +57,7 @@ function sharedObserver(): IntersectionObserver | null {
 export function useLazySrc<E extends Element>(src: string | undefined): { ref: RefObject<E | null>; src: string | undefined; done: () => void } {
   const ref = useRef<E | null>(null);
   const [granted, setGranted] = useState<string | undefined>(() => (sharedObserver() ? undefined : src));
-  const slot = useRef<{ job?: Job; holding: boolean; granted?: string }>({ holding: false });
+  const slot = useRef<{ job?: Job; holding: boolean; granted?: string; timer?: ReturnType<typeof setTimeout> }>({ holding: false });
 
   useEffect(() => {
     const io = sharedObserver();
@@ -63,7 +69,10 @@ export function useLazySrc<E extends Element>(src: string | undefined): { ref: R
     watchers.set(el, (near) => {
       if (!near) { cancel(); return; }
       if (state.job || state.holding || state.granted === src) return;
-      const job: Job = { cancelled: false, start: () => { state.job = undefined; state.holding = true; state.granted = src; setGranted(src); } };
+      const job: Job = { cancelled: false, start: () => {
+        state.job = undefined; state.holding = true; state.granted = src; setGranted(src);
+        state.timer = setTimeout(() => { state.timer = undefined; if (state.holding) { state.holding = false; release(); } }, SLOT_TIMEOUT_MS);
+      } };
       state.job = job;
       waiting.push(job);
       schedulePump();
@@ -73,12 +82,14 @@ export function useLazySrc<E extends Element>(src: string | undefined): { ref: R
       io.unobserve(el);
       watchers.delete(el);
       cancel();
+      if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
       if (state.holding) { state.holding = false; release(); }
     };
   }, [src]);
 
   const done = () => {
     const state = slot.current;
+    if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
     if (state.holding) { state.holding = false; release(); }
   };
   return { ref, src: granted === src ? granted : undefined, done };
