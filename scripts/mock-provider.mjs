@@ -6,7 +6,7 @@
  * published for player testing (Unified Streaming, Apple, Mux). Implements the subset of the
  * Xtream Codes API, M3U and XMLTV endpoints NEXUS uses, with CORS enabled.
  *
- *   node scripts/mock-provider.mjs [--port 8787] [--channels 120] [--movies 0] [--series 0] [--info-delay 0] [--guide-hours 48] [--images 0]
+ *   node scripts/mock-provider.mjs [--port 8787] [--channels 120] [--movies 0] [--series 0] [--info-delay 0] [--guide-hours 48] [--images 0] [--dead-logos 0] [--missing-logos N] [--img-delay 0]
  *
  *   --movies / --series add a fictional VOD catalogue (titles start with "Mock"); --info-delay (ms) slows
  *   get_series_info / get_vod_info down to simulate a slow provider. GET /__stats returns request counts
@@ -38,7 +38,18 @@ const IMAGES = arg('images', 0) > 0;
 // --long-series 1: the first series has 3 seasons (44/20/10 episodes) whose artwork field varies per episode like real
 // panels (info.movie_image, cover_big, TMDB-relative still_path, stream_icon, "null", arrays, a 404, none).
 const LONG_SERIES = arg('long-series', 0) > 0;
-const IMG = (kind, id) => (IMAGES ? `http://localhost:${PORT}/img/${kind}/${id}.png` : '');
+// --dead-logos N: like real playlists, some channel logos live on dead hosts. Of every N logos one points at a
+// host that accepts the connection and never answers (127.0.0.1, a different host than the rest) and one is a
+// 404. --img-delay (ms) slows every good image (a slow logo CDN).
+const DEAD_LOGOS = arg('dead-logos', 0);
+const IMG_DELAY = arg('img-delay', 0);
+const MISSING_LOGOS = arg('missing-logos', DEAD_LOGOS); // one in N logos is a 404 (default: same N)
+const IMG = (kind, id) => {
+  if (!IMAGES) return '';
+  if (kind === 'logo' && DEAD_LOGOS > 0 && id % DEAD_LOGOS === 0) return `http://127.0.0.1:${PORT}/hang/logo/${id}.png`;
+  if (kind === 'logo' && MISSING_LOGOS > 1 && id % MISSING_LOGOS === 1) return `http://localhost:${PORT}/img/missing/${id}.png`;
+  return `http://localhost:${PORT}/img/${kind}/${id}.png`;
+};
 const USER = 'mock', PASS = 'mock';
 const stats = {};
 
@@ -187,7 +198,9 @@ const server = createServer((req, res) => {
   const statKey = url.pathname === '/player_api.php' ? (url.searchParams.get('action') ?? 'login') : url.pathname.replace(/\/\d+\.\w+$/, '');
   stats[statKey] = (stats[statKey] ?? 0) + 1;
   if (url.pathname === '/__stats') { const body = { ...stats }; if (url.searchParams.has('reset')) for (const k of Object.keys(stats)) delete stats[k]; return send(200, body); }
+  if (url.pathname.startsWith('/hang/')) return; // never answers (dead logo host)
   const img = url.pathname.match(/^\/img\/(poster|logo)\/(\d+)\.png$/);
+  if (img && IMG_DELAY > 0 && !req.__delayed) { req.__delayed = true; return void setTimeout(() => server.emit('request', req, res), IMG_DELAY); }
   if (img) {
     const body = img[1] === 'poster' ? png(600, 900, Number(img[2]) % 16) : png(400, 400, Number(img[2]) % 16);
     res.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' });

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
-import { sizedArtwork, useLazySrc } from './lazyImage';
+import { isImageFailed, sizedArtwork, useLazySrc } from './lazyImage';
 
-export { sizedArtwork, useLazySrc } from './lazyImage';
+export { sizedArtwork, useLazySrc, isImageLoaded, isImageFailed, markImageFailed } from './lazyImage';
 
 let imageRetry: ((src: string) => readonly string[]) | undefined;
 /**
@@ -79,9 +79,9 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
   const own = size(image);
   const fallback = size(fallbackImage);
   const [failedOwn, setFailedOwn] = useState<string | undefined>();
-  const usingFallback = !!fallback && (!own || failedOwn === own) && fallback !== own;
+  const usingFallback = !!fallback && (!own || failedOwn === own || isImageFailed(own)) && fallback !== own;
   const remote = usingFallback ? fallback : own;
-  const lazy = useLazySrc<HTMLDivElement>(remote);
+  const lazy = useLazySrc<HTMLDivElement>(remote, { small: logo });
   return (
     <div ref={lazy.ref} className={`nx-art nx-art--${shape} nx-art--v${variant}${usingFallback ? ' nx-art--fallback' : ''} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
       <span className="nx-art__geo" />
@@ -95,7 +95,7 @@ export function Artwork({ seed, title, shape = 'poster', showTitle = true, class
           onLoad={lazy.done} onError={(e) => {
             retryOrHide(e);
             if (!e.currentTarget.hidden) return;
-            lazy.done();
+            lazy.fail();
             if (!usingFallback && fallback && own) { e.currentTarget.hidden = false; setFailedOwn(own); }
           }} />
       )}
@@ -145,13 +145,14 @@ export function PosterCard({ id, title, meta, progress, shape = 'poster', badge,
 
 export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: string; size?: number }) {
   const initials = name.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  // A logo URL that fails to load shows the initials, never the browser's broken-image icon.
-  const [failed, setFailed] = useState<string | undefined>();
-  const lazy = useLazySrc<HTMLSpanElement>(src && failed !== src ? src : undefined);
+  // A logo URL that fails to load shows the initials, never the browser's broken-image icon. Failures are
+  // remembered for the session (lazyImage), so a dead logo is not requested again on every scroll.
+  const [, setFailed] = useState<string | undefined>();
+  const lazy = useLazySrc<HTMLSpanElement>(src, { small: true });
   return (
     <span ref={lazy.ref} className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      {src && failed !== src ? (lazy.src ? <img src={lazy.src} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer" onLoad={lazy.done}
-        onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else { lazy.done(); setFailed(src); } }} /> : initials) : initials}
+      {src && !lazy.failed ? (lazy.src ? <img src={lazy.src} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer" onLoad={lazy.done}
+        onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else { lazy.fail(); setFailed(src); } }} /> : initials) : initials}
     </span>
   );
 }

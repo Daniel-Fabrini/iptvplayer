@@ -6,6 +6,9 @@ import { Resource, type ResourceState } from './resource';
 import { RefreshScheduler } from '../state/refresh';
 import { registerSourceBackupParts } from '../state/backupSources';
 import { loadLogoDirectory, withDirectoryLogos } from './logoDirectory';
+import { whenIdle } from '../state/playbackGate';
+
+const DIRECTORY_DOWNLOAD_DELAY_MS = 8000;
 
 interface Resources {
   repository: ContentRepository;
@@ -57,7 +60,11 @@ export function DataProvider({ repository, children, autoRefresh = import.meta.e
   useEffect(() => {
     if (!autoRefresh || !repository.sources || !logoFetch) return;
     let live = true;
-    void loadLogoDirectory(logoFetch).then((ix) => { if (live && ix && resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true); });
+    const reapply = () => { if (live && resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true); };
+    // The download (first start, reinstall, every 30 days) waits until the first screen and its logos had
+    // time to load, then for an idle moment: it never competes with them for the connection.
+    const beforeNetwork = () => new Promise<void>((r) => setTimeout(r, DIRECTORY_DOWNLOAD_DELAY_MS)).then(() => whenIdle());
+    void loadLogoDirectory(logoFetch, Date.now(), { beforeNetwork, onCached: reapply }).then((ix) => { if (ix) reapply(); });
     return () => { live = false; };
   }, [autoRefresh, repository, resources, logoFetch]);
   // Only the catalogue changed (a series' episodes arrived): channels and guide are not read again.

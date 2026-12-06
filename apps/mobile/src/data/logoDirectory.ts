@@ -17,12 +17,19 @@ const fallback = new Map<string, string>();
 type Fetch = (url: string) => Promise<Response>;
 
 /** Loads the index (cache first, then network if old/missing). Resolves undefined on failure. */
-export function loadLogoDirectory(fetchFn: Fetch, now = Date.now()): Promise<LogoIndex | undefined> {
+/**
+ * `beforeNetwork`: awaited before the ≈14 MB download (never before the cached index is used), so a
+ * first start or a reinstall does not download it while the first screen's channel logos are loading.
+ * `onCached`: called with a stale cached index straight away, before the download replaces it.
+ */
+export function loadLogoDirectory(fetchFn: Fetch, now = Date.now(), opts: { beforeNetwork?: () => Promise<void>; onCached?: (ix: LogoIndex) => void } = {}): Promise<LogoIndex | undefined> {
   return (loading ??= (async () => {
     const cached = await idb.get<LogoIndex>('meta', KEY).catch(() => undefined);
     if (cached?.version === 1) index = cached;
     if (cached && now - cached.builtAt < MAX_AGE) return cached;
+    if (index) opts.onCached?.(index);
     try {
+      await opts.beforeNetwork?.();
       const get = async (u: string) => { const r = await fetchFn(u); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<unknown>; };
       const [channels, logos] = await Promise.all([get(LOGO_DIRECTORY_URLS.channels), get(LOGO_DIRECTORY_URLS.logos)]);
       const built = buildLogoIndex(channels, logos, now);

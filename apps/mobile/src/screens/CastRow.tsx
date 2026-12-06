@@ -46,7 +46,7 @@ export function CastRow({ director, cast, title, year, series }: { director?: st
 }
 
 function CastCard({ person, directorLabel }: { person: CastPerson; directorLabel: string }) {
-  const lazy = useLazySrc<HTMLSpanElement>(person.image);
+  const lazy = useLazySrc<HTMLSpanElement>(person.image, { small: true });
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [person.image]);
   const sub = person.role === 'director' ? directorLabel : person.character;
@@ -57,7 +57,7 @@ function CastCard({ person, directorLabel }: { person: CastPerson; directorLabel
         {lazy.src && !failed && (
           <img src={lazy.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
             onLoad={(e) => { e.currentTarget.classList.add('is-loaded'); lazy.done(); }}
-            onError={() => { setFailed(true); lazy.done(); }} />
+            onError={() => { setFailed(true); lazy.fail(); }} />
         )}
       </span>
       <span className="cast-card__name">{person.name}</span>
