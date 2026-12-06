@@ -23,7 +23,7 @@ import { useReminders } from '../state/reminders';
 import { nativeBridge } from '../native/bridge';
 import { nativePrefs, playerPrefs, usePlayerPrefs } from '../state/playerPrefs';
 import { PreviewController } from './live/preview';
-import { LivePreview, usePreview, useScrolled, type LivePreviewChannel } from './live/LivePreview';
+import { LivePreview, usePreview, type LivePreviewChannel } from './live/LivePreview';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
@@ -179,7 +179,6 @@ export function LiveTv() {
   const splitPreview = previewOn && split;
   const asPreview = (c: LiveChannel): LivePreviewChannel => ({ key: c.key, name: c.name, url: c.url, locked: par.restricted(c), channel: c });
   const screenRef = useRef<HTMLDivElement>(null);
-  const scrolled = useScrolled(screenRef, previewOn && !split, previewSnap.channel?.key);
 
   const country$ = (code: string) => regionName(code, locale, countryName(code));
   const language$ = (code: string) => languageDisplayName(code, locale, languageName(code));
@@ -283,9 +282,11 @@ export function LiveTv() {
   };
 
   return (
-    <div className={`screen screen--live${splitPreview ? ' has-preview' : ''}`} ref={screenRef}>
+    <div className={`screen screen--live${splitPreview ? ' has-preview' : ''}${previewOn && !split && previewSnap.channel ? ' has-phone-preview' : ''}`} ref={screenRef}>
+      {/* Phone: the preview keeps its full size, pinned at the top; header and filters scroll away under it. */}
+      {previewOn && !split && <div className="live-preview-sticky"><LivePreview ctl={preview} layout="phone" guide={nowNextFor} guideLoading={guideLoading} /></div>}
       <div className="sticky-top">
-        {previewOn && !split && <LivePreview ctl={preview} layout="phone" collapsed={scrolled} guide={nowNextFor} guideLoading={guideLoading} />}
+
         <AppBar title={<h1 className="nx-title1">{t('live.title')}</h1>} trailing={(
           <div className="row live-actions">
             {demoOn && <DemoBadge />}

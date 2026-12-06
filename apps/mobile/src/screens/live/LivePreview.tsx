@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { Channel, Programme } from '@nexus/core';
 import { IconButton } from '@nexus/ui';
 import { nativeBridge } from '../../native/bridge';
@@ -21,39 +21,32 @@ const scrollParent = (el: HTMLElement | null): HTMLElement | null => {
 };
 
 /**
- * Phone: true once the list has scrolled, so the preview shrinks to a thin bar and the list stays usable.
- * `anchor` is any element inside the scrolling screen.
+ * Phone: the preview appears above a list that may already be scrolled. It is inserted in the flow at the top,
+ * so the scroller moves by its height to keep the tapped card where it was.
  */
-export function useScrolled(anchor: React.RefObject<HTMLElement | null>, active: boolean, resetKey?: string, threshold = 24): boolean {
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    setScrolled(false);
-    if (!active) return;
-    const scroller = scrollParent(anchor.current);
-    const pos = () => (scroller ? scroller.scrollTop : window.scrollY);
-    // A new preview always starts expanded, even with the list already scrolled: it collapses only once the
-    // list is scrolled further from where it was when the channel was tapped.
-    const base = pos();
-    const read = () => setScrolled(Math.abs(pos() - base) > threshold);
-    const target: HTMLElement | Window = scroller ?? window;
-    target.addEventListener('scroll', read, { passive: true });
-    return () => target.removeEventListener('scroll', read);
-  }, [anchor, active, resetKey, threshold]);
-  return scrolled;
+function useKeepListPosition(section: React.RefObject<HTMLElement | null>, shown: boolean) {
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const scroller = scrollParent(section.current);
+    const h = section.current?.offsetHeight ?? 0;
+    if (scroller && scroller.scrollTop > 0 && h > 0) scroller.scrollTop += h;
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**
  * Keeps the native preview over `box`: reported on scroll (any scroller), resize, layout changes and when a
  * dialog opens or closes (the native view is hidden under sheets, menus and the PIN form). Hidden on unmount.
  */
-function useRectReporting(box: React.RefObject<HTMLElement | null>, active: boolean, deps: unknown[]) {
+function useRectReporting(box: React.RefObject<HTMLElement | null>, active: boolean, followScroll: boolean, deps: unknown[]) {
   const bridge = nativeBridge();
   useLayoutEffect(() => {
     if (!active || !bridge?.previewRect) return;
     const reporter = rectReporter(bridge, () => previewRect(box.current));
     const schedule = () => reporter.schedule();
     schedule();
-    window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    // Phone: the preview is pinned (sticky at the top) and does not move while the list scrolls, so scrolling
+    // sends nothing (a per-frame update made the native video trail the box). The TV pane follows the scroll.
+    if (followScroll) window.addEventListener('scroll', schedule, { capture: true, passive: true });
     window.addEventListener('resize', schedule);
     document.addEventListener('visibilitychange', schedule);
     const mo = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : undefined;
@@ -77,11 +70,10 @@ const ERROR_KEYS: Record<string, 'preview.error.denied' | 'preview.error.notFoun
 
 export interface NowNext { now?: Programme; next?: Programme; progress: number }
 
-export function LivePreview({ ctl, layout, collapsed = false, guide, guideLoading }: {
+export function LivePreview({ ctl, layout, guide, guideLoading }: {
   ctl: PreviewController<LivePreviewChannel>;
   /** phone: tap interaction, controls under the video; split: TV pane with now / next. */
   layout: 'phone' | 'split';
-  collapsed?: boolean;
   guide: (c: Channel) => NowNext | undefined;
   guideLoading: boolean;
 }) {
@@ -91,7 +83,9 @@ export function LivePreview({ ctl, layout, collapsed = false, guide, guideLoadin
   const box = useRef<HTMLDivElement>(null);
   const c = snap.channel?.channel;
   const nn = c ? guide(c) : undefined;
-  useRectReporting(box, !!snap.channel && ctl.hasNative, [layout, collapsed, snap.status, snap.channel?.key]);
+  const section = useRef<HTMLElement>(null);
+  useRectReporting(box, !!snap.channel && ctl.hasNative, layout === 'split', [layout, snap.status, snap.channel?.key]);
+  useKeepListPosition(section, layout === 'phone' && !!snap.channel);
 
   const statusText = (() => {
     switch (snap.status) {
@@ -116,27 +110,25 @@ export function LivePreview({ ctl, layout, collapsed = false, guide, guideLoadin
   }
 
   return (
-    <section className={`live-preview live-preview--${layout}${collapsed ? ' is-collapsed' : ''} is-${snap.status}`} aria-label={t('preview.label')}>
+    <section ref={section} className={`live-preview live-preview--${layout} is-${snap.status}`} aria-label={t('preview.label')}>
       <div className="live-preview__stage">
         {/* Under the native video (Android) this is what shows while loading, on errors and in a browser.
             A tap opens full screen; on TV OK on the channel does it, so this is not focusable. */}
         <div ref={box} className="live-preview__video" onClick={() => ctl.open()} data-testid="preview-box">
           {c.logo ? <img className="live-preview__logo" src={c.logo} alt="" loading="lazy" /> : <span className="live-preview__logo live-preview__logo--text" aria-hidden="true">{c.name.slice(0, 2)}</span>}
           {snap.status === 'locked' && <span className="live-preview__lock" aria-hidden="true">🔒</span>}
-          {!collapsed && (
-            <div className="live-preview__overlay">
-              <strong className="live-preview__name">{c.name}</strong>
-              {nn?.now && <span className="live-preview__programme">{nn.now.title}</span>}
-              {progress !== undefined && <span className="live-preview__progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>}
-            </div>
-          )}
+          <div className="live-preview__overlay">
+            <strong className="live-preview__name">{c.name}</strong>
+            {nn?.now && <span className="live-preview__programme">{nn.now.title}</span>}
+            {progress !== undefined && <span className="live-preview__progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>}
+          </div>
         </div>
-        {statusText && !collapsed && <p className="live-preview__status" role="status">{statusText}{snap.status === 'error' && snap.detail ? <small className="live-preview__detail">{snap.detail}</small> : null}</p>}
+        {statusText && <p className="live-preview__status" role="status">{statusText}{snap.status === 'error' && snap.detail ? <small className="live-preview__detail">{snap.detail}</small> : null}</p>}
       </div>
       {layout === 'phone' ? (
         <div className="live-preview__bar">
           <div className="live-preview__text">
-            {collapsed ? <><strong>{c.name}</strong><span>{snap.status === 'error' || snap.status === 'locked' ? statusText : nn?.now?.title ?? statusText}</span></> : <span>{t('preview.tapAgain')}</span>}
+            <span>{t('preview.tapAgain')}</span>
           </div>
           {canRetry && <IconButton icon="refresh" label={snap.status === 'stopped' ? t('preview.resume') : t('preview.retry')} onClick={() => ctl.select(snap.channel!)} />}
           {ctl.hasNative && <IconButton icon="audio" active={!snap.muted} label={snap.muted ? t('preview.unmute') : t('preview.mute')} onClick={() => ctl.toggleMute()} />}

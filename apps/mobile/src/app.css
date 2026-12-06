@@ -564,13 +564,19 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-preview__text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .live-preview__text strong { color: var(--nx-color-semantic-text-primary); font-size: 13px; }
 .live-preview--phone { padding: var(--nx-space-sm, 8px) var(--nx-space-lg) 0; }
-/* Scrolled: a thin bar (small video + name + controls) so the list stays usable. */
-.live-preview--phone.is-collapsed { display: flex; align-items: center; gap: 10px; }
-.live-preview--phone.is-collapsed .live-preview__stage { flex: none; width: 104px; }
-.live-preview--phone.is-collapsed .live-preview__video { border-radius: 8px; }
-.live-preview--phone.is-collapsed .live-preview__logo--text { font-size: 16px; }
-.live-preview--phone.is-collapsed .live-preview__bar { flex: 1; min-width: 0; margin-top: 0; }
-.live-channel-with-guide.is-previewing .nx-channel__main { box-shadow: inset 3px 0 0 var(--nx-color-semantic-accent); }
+.live-preview-sticky { position: sticky; top: 0; z-index: 6; padding-bottom: 8px; background: var(--nx-color-semantic-background); }
+.live-preview-sticky:empty { display: none; }
+/* While previewing on a phone only the video is pinned: the header and chips scroll away, so they never
+   cover the top of the list. */
+.screen--live.has-phone-preview > .sticky-top { position: relative; }
+/* Selected / previewed / focused card: the WHOLE card highlights (the guide-icon column too), not just the
+   name button (which left a darker block on the right). */
+.vlist .is-compact .nx-channel:focus-within, .vlist .is-compact .nx-channel.is-active { background: none; box-shadow: none; }
+.vlist .live-channel-with-guide.is-compact:focus-within { background: #1b1a17; }
+.vlist .live-channel-with-guide.is-compact:has(.nx-channel.is-active), .vlist .live-channel-with-guide.is-compact.is-previewing {
+  background: linear-gradient(90deg, rgba(214,181,110,.13), rgba(214,181,110,.04)), #141414; box-shadow: inset 3px 0 0 var(--nx-color-semantic-accent);
+}
+.live-channel-with-guide.is-previewing:not(.is-compact) .nx-channel__main { box-shadow: inset 3px 0 0 var(--nx-color-semantic-accent); }
 .live-preview-pane { display: none; }
 @media (min-width: 760px) and (orientation: landscape) {
   /* TV split view: categories | channels | preview with now / next. Row height and the sidebar zone are unchanged. */
