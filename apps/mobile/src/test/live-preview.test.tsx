@@ -32,7 +32,7 @@ describe('Live TV channel preview (phone)', () => {
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/player\/live\//));
   });
 
-  it('shell: starts a muted native preview, reports its rect, toggles sound, and releases it before full screen', async () => {
+  it('shell: starts a native preview with sound (default), reports its rect, toggles sound, and releases it before full screen', async () => {
     const calls: string[] = [];
     const bridge = {
       play: vi.fn(() => { calls.push('play'); return true; }), version: () => 't',
@@ -47,13 +47,13 @@ describe('Live TV channel preview (phone)', () => {
     const row = await firstRow();
     fireEvent.click(row);
     expect(bridge.previewStart).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(bridge.previewStart.mock.calls[0]![0])).toMatchObject({ muted: true });
+    expect(JSON.parse(bridge.previewStart.mock.calls[0]![0])).toMatchObject({ muted: false });
     const key = JSON.parse(bridge.previewStart.mock.calls[0]![0]).key as string;
     await waitFor(() => expect(bridge.previewRect).toHaveBeenCalled());
     act(() => { window.__nexusPreview?.(JSON.stringify({ key, state: 'playing' })); });
     const preview = screen.getByRole('region', { name: 'Channel preview' });
-    fireEvent.click(within(preview).getByRole('button', { name: 'Turn sound on' }));
-    expect(bridge.previewMute).toHaveBeenCalledWith(false);
+    fireEvent.click(within(preview).getByRole('button', { name: 'Turn sound off' }));
+    expect(bridge.previewMute).toHaveBeenCalledWith(true);
     // The long-press menu still opens and hides the native view (a dialog is open).
     fireEvent.contextMenu(row.closest('.live-channel-with-guide')!);
     await screen.findByRole('dialog');
