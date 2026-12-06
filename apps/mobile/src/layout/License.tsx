@@ -42,6 +42,18 @@ export function LicenseCard() {
   let title: string;
   let body: string | undefined;
   let actions = null;
+  if (view.kind === 'closed' && !view.ended) {
+    // Closed test: one discreet line, the full wording stays in Settings → Sobre.
+    return (
+      <section className="license-card license-card--compact" role="status" aria-label={t('license.section')} data-nav-section>
+        <p className="license-card__title">
+          {t('license.closedShort')}<span className="license-card__sep" aria-hidden="true"> · </span>
+          <span className="nx-muted">{t('license.closedLeft', { count: view.daysLeft })}</span>
+        </p>
+        <IconButton icon="close" size="sm" label={t('license.dismiss')} onClick={() => { dismissCard(); setHidden(true); }} />
+      </section>
+    );
+  }
   if (view.kind === 'closed') {
     title = t('license.closedTitle', { days: view.periodDays });
     body = view.ended ? t('license.closedEnded') : t('license.closedLeft', { count: view.daysLeft });

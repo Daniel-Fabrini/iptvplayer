@@ -33,7 +33,7 @@ describe('licence UI', () => {
     shell(json({ channel: 'closed', status: 'closed', daysLeft: 10, periodDays: 16 }, { status: 'idle', pending: false }));
     renderApp('/home');
     const card = await screen.findByRole('status', { name: 'Licence' });
-    expect(card).toHaveTextContent('Closed test version — valid for 16 days');
+    expect(card).toHaveTextContent('Closed test');
     expect(card).toHaveTextContent('10 days left');
     expect(within(card).queryByRole('button', { name: /Buy/ })).toBeNull();
   });

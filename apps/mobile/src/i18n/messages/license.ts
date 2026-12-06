@@ -4,6 +4,7 @@ import type { Msg } from '../core';
 export const en = {
   'license.section': 'Licence',
   'license.closedTitle': 'Closed test version — valid for {days} days',
+  'license.closedShort': 'Closed test',
   'license.closedLeft': { one: '{count} day left', other: '{count} days left' },
   'license.closedEnded': 'The closed test period has ended. Update the app through Google Play.',
   'license.trialLeft': { one: 'Free trial: {count} day left · then {price} lifetime (one-time payment)', other: 'Free trial: {count} days left · then {price} lifetime (one-time payment)' },
@@ -26,6 +27,7 @@ type Keys = keyof typeof en;
 export const ptPT: Record<Keys, Msg> = {
   'license.section': 'Licença',
   'license.closedTitle': 'Versão de teste fechado — válida por {days} dias',
+  'license.closedShort': 'Teste fechado',
   'license.closedLeft': { one: 'Falta {count} dia', other: 'Faltam {count} dias' },
   'license.closedEnded': 'O período de teste fechado terminou. Atualize a aplicação pela Google Play.',
   'license.trialLeft': { one: 'Teste gratuito: {count} dia restante · depois {price} vitalício (pagamento único)', other: 'Teste gratuito: {count} dias restantes · depois {price} vitalício (pagamento único)' },
@@ -45,6 +47,7 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'license.closedShort': 'Teste fechado',
   'license.closedLeft': { one: '{count} dia restante', other: '{count} dias restantes' },
   'license.closedEnded': 'O período de teste fechado terminou. Atualize o app pela Google Play.',
   'license.expiredBody': 'Desbloqueie o NEXUS para sempre por {price}, pagamento único. Sem assinatura.',
@@ -58,6 +61,7 @@ export const ptBR: Record<Keys, Msg> = {
 export const es: Record<Keys, Msg> = {
   'license.section': 'Licencia',
   'license.closedTitle': 'Versión de prueba cerrada — válida por {days} días',
+  'license.closedShort': 'Prueba cerrada',
   'license.closedLeft': { one: 'Queda {count} día', other: 'Quedan {count} días' },
   'license.closedEnded': 'El período de prueba cerrada terminó. Actualiza la app desde Google Play.',
   'license.trialLeft': { one: 'Prueba gratis: queda {count} día · luego {price} de por vida (pago único)', other: 'Prueba gratis: quedan {count} días · luego {price} de por vida (pago único)' },

@@ -654,3 +654,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   }
   .live-category-rail__divider, .vod-category-rail__divider { height: 1px; margin: 6px 6px 13px; background: rgba(214,181,110,.22); }
 }
+
+/* Keep the Home brand legible over bright hero art: a soft dark scrim behind the app bar. */
+.home-top::before { content: ''; position: absolute; inset: 0 0 -48px 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(9,9,9,.72) 0%, rgba(9,9,9,.35) 55%, rgba(9,9,9,0) 100%); }

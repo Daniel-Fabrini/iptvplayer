@@ -23,3 +23,10 @@
 @media (min-width: 900px) {
   .license-card { margin: 8px 28px 22px; }
 }
+
+/* Closed test notice on Home: a single quiet line. */
+.license-card--compact { align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border-radius: 999px;
+  margin-top: 4px; margin-bottom: 12px; box-shadow: none; background: rgba(20,20,20,.7); }
+.license-card--compact .license-card__title { flex: 1; min-width: 0; font-size: .9rem; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.license-card--compact .license-card__title > :first-child { color: var(--nx-color-semantic-text-primary); }
