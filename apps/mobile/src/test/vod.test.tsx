@@ -197,7 +197,7 @@ describe('Movies (Cinema)', () => {
     sheet = await screen.findByRole('dialog', { name: 'Known Title' });
     expect(sheet.querySelector('.vod-detail__facts')!.textContent).toBe('2019Drama1h 40m★ 7.5');
     expect(within(sheet).getByText('A synopsis.')).toBeInTheDocument();
-    expect(within(sheet).getByText('Cast: Ann, Bob')).toBeInTheDocument();
+    expect(within(sheet).getByText('Ann')).toBeInTheDocument(); expect(within(sheet).getByText('Bob')).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Resume 12:34' })).toBeInTheDocument();
 
     const fav = within(sheet).getByRole('button', { name: 'Favourite' });

@@ -24,3 +24,4 @@ export * from './groupRules';
 export * from './cleanup';
 export * from './reminders';
 export * from './trackMemory';
+export * from './castPhotos';

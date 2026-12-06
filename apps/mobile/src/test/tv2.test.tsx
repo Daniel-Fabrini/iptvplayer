@@ -78,7 +78,7 @@ describe('movie detail panel', () => {
     expect(await within(sheet).findByText('A detective returns home.')).toBeInTheDocument();
     expect(details).toHaveBeenCalledWith('src1', 'xtvod:1');
     expect(within(sheet).getByText('Original title: The Return')).toBeInTheDocument();
-    expect(within(sheet).getByText('Director: Ana Lima')).toBeInTheDocument();
+    expect(within(sheet).getByText('Ana Lima')).toBeInTheDocument();
     expect(within(sheet).getByText('1h 40m')).toBeInTheDocument();
     expect(within(sheet).getByText('1080p · H.264')).toBeInTheDocument();
     expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Play' }));

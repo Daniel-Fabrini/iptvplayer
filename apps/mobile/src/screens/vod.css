@@ -167,3 +167,23 @@
 .episode__media .episode__thumb { width: 100%; }
 .episode__badge { position: absolute; left: 6px; bottom: 4px; font-family: var(--nx-font-family-heading); font-weight: 700; font-size: 13px; line-height: 1; padding: 3px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: var(--nx-color-brand-ivory, #fff); }
 .episode__media:has(.nx-art--fallback) .episode__badge, .episode__media.is-fallback .episode__badge { left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); font-size: 22px; background: none; color: var(--nx-color-semantic-accent); }
+
+/* Cast & crew: round photo cards (not focusable — they have no action). Phone: one row that scrolls
+   sideways; TV/wide: the row wraps, so every name is visible without moving focus. */
+.cast-row { display: grid; gap: 10px; min-width: 0; border-top: 1px solid var(--nx-color-semantic-border); padding-top: var(--nx-space-md); }
+.cast-row__title { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--nx-color-semantic-text-secondary); }
+.cast-row__list { display: flex; gap: 14px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.cast-row__list::-webkit-scrollbar { display: none; }
+.cast-card { flex: 0 0 auto; width: 76px; display: grid; justify-items: center; align-content: start; gap: 4px; text-align: center; }
+.cast-card__photo { position: relative; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: #141414; border: 1px solid rgba(214,181,110,.35); display: grid; place-items: center; }
+.cast-card__initials { font-family: var(--nx-font-family-heading); font-size: 20px; font-weight: 600; letter-spacing: .02em; color: #D6B56E; }
+.cast-card__photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; opacity: 0; transition: opacity 200ms ease; }
+.cast-card__photo img.is-loaded { opacity: 1; }
+.cast-card__name { font-size: 12px; line-height: 1.25; color: #F4F0E7; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cast-card__role { font-size: 11px; line-height: 1.2; color: var(--nx-color-semantic-text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .nx-sheet--wide .cast-row__list { flex-wrap: wrap; overflow: visible; gap: 16px 18px; }
+  .nx-sheet--wide .cast-card { width: 92px; }
+  .nx-sheet--wide .cast-card__photo { width: 76px; height: 76px; }
+  .nx-sheet--wide .cast-card__name { font-size: 13px; }
+}

@@ -5,6 +5,7 @@ import { Artwork, Badge, Button, Icon, ProgressBar, Spinner } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { library, progressRatio, useLibrary } from '../state/library';
 import { useT } from '../i18n';
+import { CastRow } from './CastRow';
 import { episodeDescription, nextUp, ordered, runtime, seasonsOf } from './vodModel';
 
 type DetailsState = { status: 'idle' | 'loading' | 'done' | 'error'; details: MediaDetails };
@@ -81,8 +82,7 @@ function DetailHead({ item, info, children }: { item: MediaItem; info: DetailsSt
           <p className="vod-detail__note" role="status">{t('detail.infoError')} <button type="button" className="vod-detail__retry" onClick={info.retry}>{t('common.retryShort')}</button></p>
         )}
         {children}
-        {m.director && <p className="detail__credits">{t('detail.director', { names: m.director })}</p>}
-        {m.cast && <p className="detail__credits">{t('vod.cast', { names: m.cast })}</p>}
+        {(m.director || m.cast) && <CastRow director={m.director} cast={m.cast} title={item.title} year={m.year || undefined} series={item.kind === 'series'} />}
         {!item.sourceId && item.credits && <p className="detail__credits">{t('vod.demoStream', { credits: item.credits })}</p>}
       </div>
     </div>
