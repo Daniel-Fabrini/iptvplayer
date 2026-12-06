@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Badge, Icon } from '@nexus/ui';
 import { useNavigate } from 'react-router-dom';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
-import { useT } from '../i18n';
+import { formatNumber, useT } from '../i18n';
 
 /** Current time, refreshed on an interval (EPG progress, now/next). */
 export function useNow(intervalMs = 30_000): number {
@@ -39,4 +39,17 @@ export function AddPlaylistPrompt() {
     </button>
   );
   return button;
+}
+
+/**
+ * One category-rail entry (Live, Movies, Series): its own Carbon pill with a hairline divider, an optional
+ * real item count (omitted when unknown, never estimated) and a selected state distinct from focus.
+ */
+export function RailItem({ className, active, count, onClick, children }: { className: string; active: boolean; count?: number; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className={`${className} nx-rail-item${active ? ' is-active' : ''}`} aria-pressed={active} onClick={onClick}>
+      <span className="nx-rail-item__label">{children}</span>
+      {count !== undefined && <span className="nx-rail-item__count" aria-hidden="true">{formatNumber(count)}</span>}
+    </button>
+  );
 }

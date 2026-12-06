@@ -580,7 +580,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-preview-pane { display: none; }
 @media (min-width: 760px) and (orientation: landscape) {
   /* TV split view: categories | channels | preview with now / next. Row height and the sidebar zone are unchanged. */
-  .screen--live.has-preview .live-layout { grid-template-columns: 196px minmax(0, 1fr) clamp(300px, 34vw, 560px); }
+  .screen--live.has-preview .live-layout { grid-template-columns: clamp(196px, 13vw, 252px) minmax(0, 1fr) clamp(300px, 34vw, 560px); }
   .screen--live.has-preview .live-content > .vlist, .screen--live.has-preview .live-content > .list-skeleton { padding-inline: 16px; }
   .live-preview-pane { position: sticky; top: 0; display: block; max-height: 100vh; overflow: hidden; padding: 22px clamp(20px, 2.5vw, 40px) 22px 4px; }
   .live-preview__guide { display: grid; gap: 8px; margin-top: 14px; }
@@ -609,3 +609,48 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 /* Phone with the preview open: the category chips stay pinned right under the video and its controls. */
 .live-preview-sticky > .live-mobile-categories { margin-top: 6px; }
 .live-preview-sticky:has(> .live-mobile-categories) { border-bottom: 1px solid var(--nx-color-semantic-border); }
+
+/* ---------- Channel card on TV / wide screens: the phone card, scaled for 10-foot viewing ---------- */
+.live-channel-with-guide.is-compact.is-wide { height: 88px; margin: 0 0 8px; padding-right: 6px; border-bottom: 0; border-radius: 16px; }
+.is-wide .nx-channel__main { gap: 16px; padding: 8px 0 8px 8px; }
+.is-wide .nx-logo { width: 72px !important; height: 72px !important; border-radius: 12px; }
+.is-wide .nx-channel__text { gap: 4px; min-width: 0; }
+.is-wide .nx-channel__name { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-wide .nx-channel__now { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-wide .nx-channel__progress { height: 3px; }
+.is-wide .nx-channel__fav, .is-wide .live-guide-icon, .is-wide .live-guide-icon--empty { width: 52px; height: 52px; flex-shrink: 0; align-self: center; border-radius: 12px; }
+.is-wide .nx-channel__fav:focus-visible, .is-wide .live-guide-icon:focus-visible { outline: none; box-shadow: 0 0 0 2px #F4F0E7; color: #F4F0E7; }
+/* One focus stop per row: the whole card lights up when its main area has focus; star / guide get their own ring. */
+.vlist .live-channel-with-guide.is-compact:has(.nx-channel__main:focus-visible) { box-shadow: 0 0 0 2px rgba(244,240,231,.92); background: #1d1c19; }
+.vlist .is-compact .nx-channel__main:focus-visible { outline: none; box-shadow: none; }
+.vlist .live-channel-with-guide.is-compact.is-previewing:has(.nx-channel__main:focus-visible) { box-shadow: 0 0 0 2px rgba(244,240,231,.92), inset 3px 0 0 var(--nx-color-semantic-accent); }
+
+/* ---------- Category rails (Live, Movies, Series): separated Carbon pills ---------- */
+@media (min-width: 760px) and (orientation: landscape) {
+  .live-category-rail, .vod-category-rail { gap: 0; }
+  .live-category-rail .nx-rail-item, .vod-category-rail .nx-rail-item {
+    position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 48px; margin: 0 0 7px; padding: 0 12px 0 14px;
+    border: 1px solid rgba(214,181,110,.10); border-radius: 10px; background: #141414;
+    color: #CFC9BD; font-size: 14px; font-weight: 600; box-shadow: none;
+  }
+  .live-category-rail .nx-rail-item:hover, .vod-category-rail .nx-rail-item:hover { background: #1a1917; color: #F4F0E7; }
+  .nx-rail-item__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nx-rail-item__count {
+    flex: none; min-width: 26px; padding: 2px 7px; border-radius: 999px; background: rgba(244,240,231,.06);
+    color: rgba(244,240,231,.62); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: center;
+  }
+  /* Selected: Champagne fill + border. */
+  .live-category-rail .nx-rail-item.is-active, .vod-category-rail .nx-rail-item.is-active {
+    color: #090909; border-color: #D6B56E; background: linear-gradient(90deg, #D6B56E, #c9a75f); box-shadow: none;
+  }
+  .nx-rail-item.is-active .nx-rail-item__count { background: rgba(9,9,9,.16); color: #090909; }
+  /* Focused (remote): Ivory ring, lifted surface — never confused with the selected fill. */
+  .live-category-rail .nx-rail-item:focus-visible, .vod-category-rail .nx-rail-item:focus-visible {
+    outline: none; color: #F4F0E7; background: #22201c; border-color: #F4F0E7; box-shadow: 0 0 0 2px rgba(244,240,231,.92);
+  }
+  .live-category-rail .nx-rail-item.is-active:focus-visible, .vod-category-rail .nx-rail-item.is-active:focus-visible {
+    color: #090909; background: linear-gradient(90deg, #E3C682, #D6B56E); border-color: #F4F0E7; box-shadow: 0 0 0 2px #F4F0E7, 0 0 0 5px rgba(214,181,110,.35);
+  }
+  .live-category-rail__divider, .vod-category-rail__divider { height: 1px; margin: 6px 6px 13px; background: rgba(214,181,110,.22); }
+}

@@ -148,6 +148,7 @@ export function LivePreview({ ctl, layout, guide, guideLoading }: {
           ) : <p className="live-preview__muted">{guideLoading ? t('live.loadingGuide') : t('preview.noGuide')}</p>}
           {nn?.next && <p className="live-preview__next"><span>{t('preview.next')} · {formatTime(nn.next.start, locale)}</span> {nn.next.title}</p>}
           <p className="live-preview__hint">{t('preview.okFullscreen')}</p>
+          <p className="live-preview__hint">{t('preview.holdOk')}</p>
         </div>
       )}
     </section>

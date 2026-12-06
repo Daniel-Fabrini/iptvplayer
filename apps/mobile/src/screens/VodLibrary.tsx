@@ -6,9 +6,9 @@ import { SearchButton, SearchSheet } from '../layout/Search';
 import { useMedia } from '../data/DataContext';
 import { useLibrary, progressRatio } from '../state/library';
 import { useParental } from '../state/parentalPin';
-import { DemoBadge } from '../layout/common';
+import { DemoBadge, RailItem } from '../layout/common';
 import { useLocale, useT, type MessageKey } from '../i18n';
-import { ALL, FAVOURITES, cardMeta, filterMedia, genresOf, isAdultMedia, isDemoMedia, ratingOptions, sortMedia, yearOptions, type RatingFilter, type SortKey } from './vodModel';
+import { ALL, FAVOURITES, cardMeta, filterMedia, genreCountsOf, genresOf, isAdultMedia, isDemoMedia, ratingOptions, sortMedia, yearOptions, type RatingFilter, type SortKey } from './vodModel';
 import { MovieDetail, SeriesDetail } from './MediaDetail';
 import './vod.css';
 
@@ -80,6 +80,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
   const hasDemo = useMemo(() => all.some(isDemoMedia), [all]);
   const mixed = useMemo(() => hasDemo && all.some((m) => !isDemoMedia(m)), [all, hasDemo]);
   const genres = useMemo(() => genresOf(all), [all]);
+  const genreCounts = useMemo(() => genreCountsOf(all), [all]);
   const allYears = useMemo(() => yearOptions(all), [all]);
   const allRatings = useMemo(() => ratingOptions(all), [all]);
   // Only scores count: a catalogue with no star ratings at all gets no rating filter.
@@ -196,10 +197,10 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
         {all.length > 0 && (
           <aside className="vod-category-rail" data-nav-zone="sidebar" aria-label={t('vod.categoriesOf', { title })}>
             <p className="vod-category-rail__eyebrow">{t('vod.genres')}</p>
-            <button type="button" className={`vod-category-rail__item${activeGenre === ALL ? ' is-active' : ''}`} aria-pressed={activeGenre === ALL} onClick={() => setGenre(ALL)}>{t('vod.all')}</button>
-            <button type="button" className={`vod-category-rail__item${activeGenre === FAVOURITES ? ' is-active' : ''}`} aria-pressed={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</button>
+            <RailItem className="vod-category-rail__item" active={activeGenre === ALL} count={all.length} onClick={() => setGenre(ALL)}>{t('vod.all')}</RailItem>
+            <RailItem className="vod-category-rail__item" active={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</RailItem>
             <div className="vod-category-rail__divider" />
-            {genres.map((g) => <button type="button" key={g} className={`vod-category-rail__item${g === activeGenre ? ' is-active' : ''}`} aria-pressed={g === activeGenre} onClick={() => setGenre(g)}>{g}</button>)}
+            {genres.map((g) => <RailItem className="vod-category-rail__item" key={g} active={g === activeGenre} count={genreCounts.get(g)} onClick={() => setGenre(g)}>{g}</RailItem>)}
           </aside>
         )}
         <div className="vod-content">

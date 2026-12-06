@@ -81,9 +81,15 @@ export function matchesRating(m: MediaItem, rating: RatingFilter): boolean {
 }
 
 /** Genres ordered by how many titles carry them (most common first). */
-export function genresOf(items: readonly MediaItem[]): string[] {
+/** Real number of titles per genre (a title with several genres counts in each). */
+export function genreCountsOf(items: readonly MediaItem[]): Map<string, number> {
   const count = new Map<string, number>();
-  for (const m of items) for (const g of m.genres) count.set(g, (count.get(g) ?? 0) + 1);
+  for (const m of items) for (const g of new Set(m.genres)) count.set(g, (count.get(g) ?? 0) + 1);
+  return count;
+}
+
+export function genresOf(items: readonly MediaItem[]): string[] {
+  const count = genreCountsOf(items);
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g]) => g);
 }
 

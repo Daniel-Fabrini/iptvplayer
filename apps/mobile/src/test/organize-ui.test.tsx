@@ -30,7 +30,9 @@ describe('Live TV channel versions', () => {
     await setup('/live');
     await screen.findByText('RTP 1 FHD');
     expect(screen.queryByText('RTP 1 SD')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Versions of RTP 1 FHD/ }));
+    // TV / keyboard: the Menu key on the row opens its options (same sheet as a phone long-press).
+    fireEvent.keyDown(screen.getByText('RTP 1 FHD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'RTP 1 FHD' })).getByRole('button', { name: '2 versions' }));
     const sheet = await screen.findByRole('dialog', { name: 'Versions of RTP 1 FHD' });
     expect(within(sheet).getByText('Preferred')).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Prefer this version' }));
@@ -39,7 +41,8 @@ describe('Live TV channel versions', () => {
     await screen.findByText('RTP 1 SD');
     expect(screen.queryByText('RTP 1 FHD')).toBeNull();
     // "Not the same channel": both are listed again, and the choice is persisted.
-    await user.click(screen.getByRole('button', { name: /Versions of RTP 1 SD/ }));
+    fireEvent.keyDown(screen.getByText('RTP 1 SD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'RTP 1 SD' })).getByRole('button', { name: '2 versions' }));
     const sheet2 = await screen.findByRole('dialog', { name: 'Versions of RTP 1 SD' });
     await user.click(within(sheet2).getAllByRole('button', { name: 'Not the same channel' })[0]!);
     await screen.findByText('RTP 1 FHD');
@@ -80,7 +83,8 @@ describe('Custom groups', () => {
   it('adds a channel to a new group from Live TV and filters by it', async () => {
     const user = userEvent.setup();
     await setup('/live');
-    await user.click(await screen.findByRole('button', { name: 'Add Sport TV 1 to a group' }));
+    fireEvent.keyDown((await screen.findByText('Sport TV 1')).closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sport TV 1' })).getByRole('button', { name: 'Add to a group' }));
     const sheet = await screen.findByRole('dialog', { name: 'Groups for Sport TV 1' });
     await user.type(within(sheet).getByLabelText('New group name'), 'Bola');
     await user.click(within(sheet).getByRole('button', { name: 'Create group' }));

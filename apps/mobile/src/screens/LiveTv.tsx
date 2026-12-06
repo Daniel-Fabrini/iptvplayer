@@ -5,7 +5,7 @@ import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, Sear
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
-import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
+import { AddPlaylistPrompt, DemoBadge, RailItem, useNow } from '../layout/common';
 import { VirtualList } from '../layout/VirtualList';
 import { SearchButton, SearchSheet } from '../layout/Search';
 import { useSources } from '../sources/useSources';
@@ -27,10 +27,37 @@ import { LivePreview, usePreview, type LivePreviewChannel } from './live/LivePre
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
-const ROW_HEIGHT = 84;
 /** Phone card: 68px card + 6px gap. */
 const COMPACT_ROW_HEIGHT = 74;
+/** TV / wide card: the same phone card scaled for 10-foot viewing (88px card + 8px gap). */
+const CARD_ROW_HEIGHT_WIDE = 96;
 const LONG_PRESS_MS = 500;
+
+/**
+ * Remote / keyboard: a short OK plays the channel; holding OK (or the Menu / ContextMenu key) opens the
+ * row options sheet — the same sheet a phone opens on long-press (guide, versions, add to list, lock).
+ */
+export function remoteRowKeys(open: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined; let fired = false; let held = false;
+  const clear = () => { if (timer) clearTimeout(timer); timer = undefined; };
+  return {
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.key === 'ContextMenu' || e.key === 'Menu' || (e.key === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey)) { e.preventDefault(); e.stopPropagation(); clear(); open(); return; }
+      if (e.key !== 'Enter' || !(e.target as HTMLElement).classList.contains('nx-channel__main')) return;
+      e.preventDefault();
+      if (e.repeat || held) return;
+      held = true; fired = false; clear();
+      timer = setTimeout(() => { fired = true; timer = undefined; open(); }, LONG_PRESS_MS);
+    },
+    onKeyUp: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'Enter' || !held) return;
+      held = false; clear();
+      if (!fired && (e.target as HTMLElement).classList.contains('nx-channel__main')) (e.target as HTMLElement).click();
+      fired = false;
+    },
+    onBlur: () => { held = false; clear(); },
+  };
+}
 
 /** Long-press on a phone card opens its options (contextmenu covers Android WebView; the timer covers the rest). */
 function longPress(open: () => void) {
@@ -142,7 +169,6 @@ export function LiveTv() {
   const [variantsFor, setVariantsFor] = useState<Channel | null>(null);
   const [groupsFor, setGroupsFor] = useState<Channel | null>(null);
   const [actionsFor, setActionsFor] = useState<LiveChannel | null>(null);
-  const compact = useCompactRows();
   const prefs = usePlayerPrefs();
   const split = useMatch(SPLIT_QUERY);
   const pointerNone = useMatch('(pointer: none)');
@@ -202,6 +228,7 @@ export function LiveTv() {
     return [...CATEGORY_ORDER, 'adult' as const].filter((k) => present.has(k));
   }, [base]);
   const groups = useMemo(() => countBy(base, (c) => c.group), [base]);
+  const categoryCounts = useMemo(() => { const m = new Map<CanonicalCategory, number>(); for (const c of base) m.set(c.cat, (m.get(c.cat) ?? 0) + 1); return m; }, [base]);
   const countries = useMemo(() => countBy(all.filter((c) => !par.hidden(c)), (c) => c.country), [all, par]);
   const filteredCountries = useMemo(() => {
     const q = countryQuery.trim().toLocaleLowerCase(locale);
@@ -339,14 +366,14 @@ export function LiveTv() {
         {channels.data && all.length > 0 && (
           <aside className="live-category-rail" data-nav-zone="sidebar" aria-label={t('live.categories')}>
             <p className="live-category-rail__eyebrow">{t('live.categories')}</p>
-            <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: ALL }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</button>
-            <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: FAVS }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</button>
-            <button type="button" className={`live-category-rail__item${isSel({ kind: 'special', value: RECENT }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</button>
+            <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: ALL })} count={base.length} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</RailItem>
+            <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</RailItem>
+            <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</RailItem>
             {customGroups.length > 0 && <div className="live-category-rail__divider" />}
-            {customGroups.map((g) => <button type="button" key={g.group.id} className={`live-category-rail__item${isSel({ kind: 'custom', value: g.group.id }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'custom', value: g.group.id })} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</button>)}
+            {customGroups.map((g) => <RailItem className="live-category-rail__item" key={g.group.id} active={isSel({ kind: 'custom', value: g.group.id })} count={g.keys.length} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</RailItem>)}
             <div className="live-category-rail__divider" />
-            {categories.map((category) => <button type="button" key={category} className={`live-category-rail__item${isSel({ kind: 'category', value: category }) ? ' is-active' : ''}`} aria-pressed={isSel({ kind: 'category', value: category })} onClick={() => setFilter({ kind: 'category', value: category })}>{t(`category.${category}`)}</button>)}
-            {groups.length > 1 && <><div className="live-category-rail__divider" /><button type="button" className={`live-category-rail__item${filter.kind === 'group' ? ' is-active' : ''}`} aria-pressed={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</button></>}
+            {categories.map((category) => <RailItem className="live-category-rail__item" key={category} active={isSel({ kind: 'category', value: category })} count={categoryCounts.get(category)} onClick={() => setFilter({ kind: 'category', value: category })}>{t(`category.${category}`)}</RailItem>)}
+            {groups.length > 1 && <><div className="live-category-rail__divider" /><RailItem className="live-category-rail__item" active={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</RailItem></>}
           </aside>
         )}
         <div className="live-content">
@@ -357,18 +384,16 @@ export function LiveTv() {
           {Array.from({ length: 8 }, (_, i) => <div key={i} className="list-skeleton__row"><Skeleton width={44} height={44} /><div><Skeleton width="60%" height={14} /><Skeleton width="85%" height={12} /></div></div>)}
         </div>
       ) : visible.length === 0 ? empty() : (
-        <VirtualList label={t('live.channels')} items={visible} rowHeight={compact ? COMPACT_ROW_HEIGHT : ROW_HEIGHT} getKey={(c) => c.key}
+        <VirtualList label={t('live.channels')} items={visible} rowHeight={split ? CARD_ROW_HEIGHT_WIDE : COMPACT_ROW_HEIGHT} getKey={(c) => c.key}
           render={(c) => {
             const nn = epg.data?.nowNext(c.epgId, now);
             return (
-              <div className={`live-channel-with-guide${compact ? ' is-compact' : ''}${previewSnap.channel?.key === c.key ? ' is-previewing' : ''}`} {...(compact ? longPress(() => setActionsFor(c)) : {})}
+              <div className={`live-channel-with-guide is-compact${split ? ' is-wide' : ''}${previewSnap.channel?.key === c.key ? ' is-previewing' : ''}`} {...longPress(() => setActionsFor(c))} {...remoteRowKeys(() => setActionsFor(c))}
                 onFocus={previewOn && interaction === 'focus' ? () => preview.focus(asPreview(c)) : undefined}>
                 <ChannelRow
-                  number={compact ? undefined : c.number} name={c.name} logo={c.logo}
-                  nowTitle={nn?.now?.title ?? (guideLoading ? t('live.loadingGuide') : compact ? t('mapping.noGuide') : undefined)}
-                  timeRange={nn?.now && !compact ? `${formatTime(nn.now.start, locale)}–${formatTime(nn.now.stop, locale)}` : undefined}
+                  name={c.name} logo={c.logo}
+                  nowTitle={nn?.now?.title ?? (guideLoading ? t('live.loadingGuide') : t('mapping.noGuide'))}
                   progress={nn?.now ? nn.progress : undefined}
-                  nextTitle={nn?.next && !compact ? `${formatTime(nn.next.start, locale)} ${nn.next.title}` : undefined}
                   favorite={lib.favoriteChannels.includes(c.key)} active={lib.recentChannels[0] === c.key}
                   unavailable={health.isUnavailable(c.key, healthState, now)}
                   // Catch-up only when the provider declares it for this channel (never assumed).
@@ -377,20 +402,10 @@ export function LiveTv() {
                   // The player asks for the PIN for locked channels (same gate for every route into playback).
                   onSelect={() => selectRow(c)}
                   onToggleFavorite={() => toggleFavourite(c.key)}
-                  onToggleLock={compact ? undefined : () => { setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}
+                  // Lock, versions and add-to-list live in the row options sheet (long-press / hold OK / Menu key).
                 />
-                {compact ? (
-                  // Phones: a compact card with only favourite + guide; versions, groups and lock are on long-press.
-                  c.epgId ? <IconButton icon="grid" size="md" className="live-guide-icon" label={t('live.guideFor', { name: c.name })} onClick={() => setGuideChannel(c)} /> : <span className="live-guide-icon live-guide-icon--empty" aria-hidden="true" />
-                ) : (<>
-                {variantsOf.has(c.key) && (
-                  <Button size="md" variant="ghost" className="live-variants-trigger" aria-label={`${t('variants.title', { name: c.name })}: ${t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}`} onClick={() => setVariantsFor(c)}>
-                    {t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}
-                  </Button>
-                )}
-                <IconButton icon="plus" size="md" className="live-group-trigger" label={t('groups.channelMenuLabel', { name: c.name })} onClick={() => setGroupsFor(c)} />
-                {c.epgId && <Button size="md" variant="ghost" className="live-guide-trigger" aria-label={t('live.guideFor', { name: c.name })} onClick={() => setGuideChannel(c)}>{t('live.guide')}</Button>}
-                </>)}
+                {/* Same card on phone and TV: only favourite + guide inline; versions, lists and lock are in the options sheet. */}
+                {c.epgId ? <IconButton icon="grid" size="md" className="live-guide-icon" label={t('live.guideFor', { name: c.name })} onClick={() => setGuideChannel(c)} /> : <span className="live-guide-icon live-guide-icon--empty" aria-hidden="true" />}
               </div>
             );
           }}

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Channel } from '@nexus/core';
 import { renderApp } from './renderApp';
@@ -134,8 +134,9 @@ describe('Live TV parental controls', () => {
     const user = userEvent.setup();
     const { router } = renderApp('/live');
     const list = await screen.findByRole('list', { name: 'Channels' });
-    const lockButton = within(list).getAllByRole('button', { name: /lock/i })[0]!;
-    await user.click(lockButton);
+    // Lock lives in the row options sheet (Menu key / hold OK on TV, long-press on a phone).
+    fireEvent.keyDown(list.querySelector('.live-channel-with-guide')!, { key: 'ContextMenu' });
+    await user.click(await screen.findByRole('button', { name: 'Protect channel' }));
     const sheet = await screen.findByRole('dialog', { name: 'Protect channel' });
     await user.type(within(sheet).getByLabelText('New six-digit PIN'), PIN);
     await user.type(within(sheet).getByLabelText('Confirm PIN'), '482917');

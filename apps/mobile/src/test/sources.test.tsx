@@ -63,7 +63,7 @@ describe('Sources', () => {
     expect((await manager.get('demo'))!.enabled).toBe(true);
     // Fictional demo channels shown next to real ones are tagged individually.
     expect(await within(list).findByRole('button', { name: /^Aurora News \(Demo\)/ })).toBeInTheDocument();
-    expect(within(list).getAllByRole('button', { name: 'PT: RTP UM HD' })).toHaveLength(2); // real channels: no tag
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD(,|$)/ })).toHaveLength(2); // real channels: no tag
   });
 
   it('shows a user declaration as declared, never as verified rights', async () => {

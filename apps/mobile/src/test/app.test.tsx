@@ -122,7 +122,8 @@ describe('Live TV', () => {
     renderApp('/live');
     const list = await screen.findByRole('list', { name: 'Channels' });
     expect(within(list).getByRole('button', { name: /^Aurora News, now: / })).toBeInTheDocument();
-    expect(within(list).getAllByText(/^Next: /).length).toBeGreaterThan(5);
+    // Same card as the phone: name + current programme on the row; "next" is in the preview pane / guide.
+    expect(within(list).getAllByRole('button', { name: /, now: / }).length).toBeGreaterThan(5);
   });
 
   it('shows a multi-channel six-hour TV guide with a time ruler', async () => {
