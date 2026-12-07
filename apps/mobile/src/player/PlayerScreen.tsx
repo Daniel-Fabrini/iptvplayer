@@ -3,7 +3,7 @@ import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
 import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar, primaryImageSrc } from '@nexus/ui';
-import { useChannels, useEpg, useMedia } from '../data/DataContext';
+import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
 import { health } from '../state/health';
 import { VirtualList } from '../layout/VirtualList';
@@ -34,6 +34,8 @@ interface Playable {
   catchup?: boolean;
   /** Adult film or series (by genre): needs the adult unlock, never playable in a child profile. */
   adult?: boolean;
+  /** The film / series played (profile rules: blocked categories and groups). */
+  media?: MediaItem;
   /** Episodes: this one and the ones after it, in season / episode order. */
   episodes?: { id: string; title: string; url: string }[];
   /** Episodes: the series, for the per-series audio / subtitle memory. */
@@ -55,7 +57,8 @@ const profileBlocked = (par: ParentalSnapshot, c: Channel) => par.blocked(c);
 
 function usePlayable(kind?: string, id?: string, start?: number, stop?: number): { playable?: Playable; loading: boolean; notFound: boolean; channels: Channel[] } {
   const channels = useChannels();
-  const media = useMedia();
+  // Every title, also those the active profile may not see: a deep link to one gets the profile refusal, not "not found".
+  const media = useAllMedia();
   const epg = useEpg();
   // Fixed once per catch-up route: shift/default templates embed "now", so recomputing it would
   // change the URL and restart the replay whenever channels or the guide reload.
@@ -88,7 +91,7 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
     let p: Playable | undefined;
     if (kind === 'movie') {
       const m = all.find((x) => x.id === decoded);
-      if (m?.url) p = { id: m.id, title: m.title, subtitle: `${m.year} · ${m.genres.join(' · ')}`, url: m.url, live: false, adult: isAdultMedia(m) };
+      if (m?.url) p = { id: m.id, title: m.title, subtitle: `${m.year} · ${m.genres.join(' · ')}`, url: m.url, live: false, adult: isAdultMedia(m), media: m };
     } else if (kind === 'episode') {
       for (const s of all) {
         const e = s.episodes?.find((x) => x.id === decoded);
@@ -96,7 +99,7 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
         const ordered = [...(s.episodes ?? [])].filter((x) => !!x.url).sort((a, b) => a.season - b.season || a.episode - b.episode);
         const from = ordered.findIndex((x) => x.id === e.id);
         p = {
-          id: e.id, seriesId: s.id, title: s.title, subtitle: `S${e.season} · E${e.episode} — ${e.title}`, url: e.url, live: false, adult: isAdultMedia(s),
+          id: e.id, seriesId: s.id, title: s.title, subtitle: `S${e.season} · E${e.episode} — ${e.title}`, url: e.url, live: false, adult: isAdultMedia(s), media: s,
           episodes: ordered.slice(Math.max(0, from)).map((x) => ({ id: x.id, title: `${s.title} · S${x.season} · E${x.episode} — ${x.title}`, url: x.url })),
         };
       }
@@ -149,7 +152,7 @@ export function PlayerScreen() {
   // Parental controls are enforced here, where every route into playback ends up.
   // A channel blocked by the viewer profile is final; a locked one asks for the PIN.
   const childProfile = par.profile.kind !== 'adult';
-  const notInProfile = (!!playable?.channel && profileBlocked(par, playable.channel)) || (!!playable?.adult && childProfile);
+  const notInProfile = (!!playable?.channel && profileBlocked(par, playable.channel)) || (!!playable?.adult && childProfile) || (!!playable?.media && par.mediaBlocked(playable.media));
   const blocked = notInProfile || (!!playable?.channel && par.restricted(playable.channel)) || (!!playable?.adult && !par.adultUnlocked);
   // Zapping, numeric entry, the channel list and the native player only ever see channels that may be played,
   // and stay inside the list the viewer chose in Live TV (e.g. only Brazil), when the channel came from it.

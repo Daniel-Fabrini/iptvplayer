@@ -49,6 +49,10 @@ describe('group labels and categories', () => {
     ['UK: News', '', 'news'], ['Notícias', '', 'news'], ['Infantil', '', 'kids'], ['Documentários', '', 'documentary'],
     ['Filmes', '', 'movies'], ['Music', '', 'music'], ['XXX | Adults', '', 'adult'], ['Adults 18+ only', '', 'adult'],
     ['PT | Generalistas', '', 'entertainment'], ['Misc', 'Random channel', 'general'],
+    // Adult spellings of Portuguese / Spanish / Brazilian providers (were 'general' and slipped past kid profiles).
+    ['PT | +18', '', 'adult'], ['Adultos', '', 'adult'], ['VOD | Adulto', '', 'adult'], ['Filmes +18', '', 'adult'], ['18 + Hot', '', 'adult'],
+    ['Pornô', '', 'adult'], ['Filmes Eróticos', '', 'adult'], ['Adults', '', 'adult'], ['Playboy TV', '', 'adult'],
+    ['Adulting 101', '', 'general'], ['Top 18', '', 'general'], ['Kids 18', '', 'kids'],
   ])('%s / %s → %s', (group, name, cat) => expect(canonicalCategory(group, name)).toBe(cat));
 });
 

@@ -1,4 +1,4 @@
-import { canonicalCategory, type Episode, type MediaItem } from '@nexus/core';
+import { type Episode, type MediaItem } from '@nexus/core';
 import type { MessageKey } from '../i18n';
 import type { LibraryState, ProgressEntry } from '../state/library';
 
@@ -19,7 +19,7 @@ export const ALL = '';
 export const isDemoMedia = (m: MediaItem) => !m.sourceId;
 
 /** Provider categories mapped to "adult" (e.g. "XXX | Adults") stay hidden until the PIN unlocks them. */
-export const isAdultMedia = (m: MediaItem) => m.genres.some((g) => canonicalCategory(g) === 'adult');
+export { isAdultMediaItem as isAdultMedia } from '../state/parentalPin';
 
 /** "1h 05m" / "45m", localised; empty for unknown or zero durations. */
 export function runtime(sec: number | undefined, t: T): string {

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { canonicalCategory, type CanonicalCategory, type Channel } from '@nexus/core';
+import { canonicalCategory, type CanonicalCategory, type Channel, type MediaItem } from '@nexus/core';
 import { nativeBridge } from '../native/bridge';
 
 /**
@@ -281,7 +281,18 @@ export function _resetProfiles(): void { try { localStorage.removeItem(PROFILES_
 let adultUnlocked = false;
 const passes = new Set<string>();
 
-export const isAdultChannel = (c: Channel): boolean => (c.category ?? canonicalCategory(c.group, c.name)) === 'adult';
+/** A film / series in an adult provider category ("XXX", "Adultos", "+18"…). */
+export const isAdultMediaItem = (m: MediaItem): boolean => m.genres.some((g) => canonicalCategory(g) === 'adult');
+// The category stored at import time may predate newer adult spellings ("Adultos", "+18"): the labels are
+// classified again (memoised per group + name, so lists of thousands of channels stay cheap).
+const adultLabels = new Map<string, boolean>();
+const adultLabel = (group: string, name: string): boolean => {
+  const k = `${group}\u0000${name}`;
+  let v = adultLabels.get(k);
+  if (v === undefined) { v = canonicalCategory(group, name) === 'adult'; if (adultLabels.size > 50_000) adultLabels.clear(); adultLabels.set(k, v); }
+  return v;
+};
+export const isAdultChannel = (c: Channel): boolean => c.category === 'adult' || adultLabel(c.group, c.name);
 
 /** Adult channels become visible/playable for this app session (after the PIN was verified). */
 export function unlockAdult(on: boolean): void {
@@ -310,6 +321,11 @@ export interface ParentalSnapshot {
   restricted(c: Channel): boolean;
   /** Hidden from lists and zapping (adult channels until unlocked). */
   hidden(c: Channel): boolean;
+  /**
+   * A film / series not available in the active profile (child: adult titles, and titles whose provider
+   * category is a blocked category or group). Never listed, opened or played, not even with the PIN.
+   */
+  mediaBlocked(m: MediaItem): boolean;
 }
 
 let snapshot: ParentalSnapshot | null = null;
@@ -335,6 +351,7 @@ export function parental(): ParentalSnapshot {
   snapshot = {
     pin, locked, locksUnreadable, adultUnlocked: adult, profile, profiles, profilesUnreadable: read.state !== 'ok', blocked,
     hidden: (c) => blocked(c) || (!adult && isAdultChannel(c)),
+    mediaBlocked: (m) => child && (isAdultMediaItem(m) || m.genres.some((g) => groups.has(g) || cats.has(canonicalCategory(g)))),
     restricted: (c) => blocked(c) || (!pass.has(c.key) && (locksUnreadable || locked.has(c.key) || (!adult && isAdultChannel(c)))),
   };
   return snapshot;

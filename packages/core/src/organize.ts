@@ -97,7 +97,8 @@ export const CATEGORY_ORDER: readonly CanonicalCategory[] = [
 ];
 
 const CATEGORY_KEYWORDS: [CanonicalCategory, RegExp][] = [
-  ['adult', /(?:^|[^a-z0-9])(?:adult|xxx|18\+|porn|erotic|for adults)(?=$|[^a-z0-9])/],
+  // Provider spellings seen in pt/es/br lists too: "Adultos", "Adulto", "+18", "18 +", "Pornô", "Eróticos".
+  ['adult', /(?:^|[^a-z0-9])(?:adult(?:s|os?|as?|es)?|xxx+|\+ ?18|18 ?\+|porn\w*|erotic\w*|erotik\w*|for adults|playboy|hustler)(?=$|[^a-z0-9])/],
   ['sports', /\b(sports?|desporto|deportes?|esportes?|futebol|football|soccer|futbol|calcio|fussball|f1|formula ?1|motogp|nba|nfl|nhl|mlb|ufc|boxing|boxe|boxeo|tennis|tenis|golf|cricket|rugby|eurosport|dazn|espn|sport ?tv|eleven|arena sport|racing|liga|premier league|champions)\b/],
   ['news', /\b(news|noticias|informacao|info|nachrichten|actualites|notizie|journal|cnn|bbc world|euronews|sky news|al jazeera|cnbc|bloomberg|france ?24|dw)\b/],
   ['kids', /\b(kids?|infantil|criancas|ninos|enfants|kinder|bambini|cartoons?|junior|disney (?:junior|channel)|nickelodeon|nick ?jr|baby ?tv|panda|boomerang|cartoon network)\b/],

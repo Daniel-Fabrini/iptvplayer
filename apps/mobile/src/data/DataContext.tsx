@@ -7,6 +7,7 @@ import { RefreshScheduler } from '../state/refresh';
 import { registerSourceBackupParts } from '../state/backupSources';
 import { loadLogoDirectory, withDirectoryLogos } from './logoDirectory';
 import { whenIdle } from '../state/playbackGate';
+import { useParental } from '../state/parentalPin';
 
 const DIRECTORY_DOWNLOAD_DELAY_MS = 8000;
 
@@ -94,7 +95,19 @@ function useResource<T>(res: Resource<T>): Loaded<T> {
 
 export const useChannels = () => useResource(useResources().channels);
 export const useEpg = () => useResource(useResources().epg);
-export const useMedia = () => useResource(useResources().media);
+/** Every film and series, whatever the active profile (the player checks the profile itself). */
+export const useAllMedia = () => useResource(useResources().media);
+/**
+ * Films and series of the active viewer profile: titles a child profile may not see (adult, blocked
+ * categories / groups) are removed here, so every screen (Home rails, Cinema, Séries, search, details,
+ * continue watching, a player deep link) gets the same list.
+ */
+export function useMedia(): Loaded<MediaItem[]> {
+  const r = useAllMedia();
+  const par = useParental();
+  const data = useMemo(() => (r.data && par.profile.kind !== 'adult' ? r.data.filter((m) => !par.mediaBlocked(m)) : r.data), [r.data, par]);
+  return data === r.data ? r : { ...r, data } as Loaded<MediaItem[]>;
+}
 /** The refresh scheduler (Update now / Update all / progress / cancel), or undefined in demo-only builds. */
 export const useRefreshScheduler = () => useResources().refresh;
 /** The source manager, or undefined when this build serves demo data only. */
