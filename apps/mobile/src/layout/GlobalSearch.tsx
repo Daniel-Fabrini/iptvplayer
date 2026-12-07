@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Channel, EpgIndex, MediaItem } from '@nexus/core';
 import { ChannelLogo } from '@nexus/ui';
@@ -7,6 +7,7 @@ import { formatTime, useLocale, useT } from '../i18n';
 import { GUIDE_WINDOW_MS } from '../screens/guideLayout';
 import { cardMeta } from '../screens/vodModel';
 import { SearchSheet } from './Search';
+import { remoteLikely } from './remoteNavigation';
 
 const LIMIT = 8;
 const MIN = 2;
@@ -22,6 +23,10 @@ export function GlobalSearch({ open, onClose, query, onQuery, channels, epg, med
   const t = useT();
   const locale = useLocale();
   const navigate = useNavigate();
+  // With a remote, typing shows the live suggestions under the field (above the on-screen keyboard);
+  // Enter / the keyboard's search key shows every result. Touch and mouse see both at once.
+  const [submitted, setSubmitted] = useState(false);
+  const full = submitted || !remoteLikely();
   const q = useDeferredValue(query).trim().toLocaleLowerCase();
   const results = useMemo(() => {
     if (q.length < MIN) return undefined;
@@ -45,10 +50,11 @@ export function GlobalSearch({ open, onClose, query, onQuery, channels, epg, med
   const open$ = (m: MediaItem) => { onClose(); navigate(`/${m.kind === 'movie' ? 'cinema' : 'series'}?item=${encodeURIComponent(m.id)}`); };
 
   return (
-    <SearchSheet open={open} onClose={onClose} value={query} onChange={onQuery} placeholder={t('search.placeholder')} label={t('search.title')}>
+    <SearchSheet open={open} onClose={onClose} value={query} onChange={(v) => { setSubmitted(false); onQuery(v); }} onSubmit={() => setSubmitted(true)}
+      placeholder={t('search.placeholder')} label={t('search.title')}>
       {query.trim().length > 0 && query.trim().length < MIN && <p className="search-sheet__count">{t('search.minChars')}</p>}
-      {results && results.total === 0 && <p className="search-sheet__count" role="status">{t('search.none', { query: query.trim() })}</p>}
-      {results && results.total > 0 && (
+      {full && results && results.total === 0 && <p className="search-sheet__count" role="status">{t('search.none', { query: query.trim() })}</p>}
+      {full && results && results.total > 0 && (
         <div className="search-results" aria-live="polite">
           <Group title={t('search.channels')} items={results.ch} render={(c) => (
             <button type="button" className="search-result" onClick={() => play(c)}>

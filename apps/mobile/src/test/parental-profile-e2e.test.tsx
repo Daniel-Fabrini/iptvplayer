@@ -90,7 +90,12 @@ describe('parental control with a child profile (end to end)', () => {
       await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/No results|Nothing/i));
     }
     await user.clear(box); await user.type(box, 'Family');
-    expect(await within(screen.getByRole('dialog')).findByRole('button', { name: /Family Film/ })).toBeInTheDocument();
+    expect(await within(screen.getByRole('dialog')).findAllByRole('button', { name: /Family Film/ })).not.toHaveLength(0);
+    // The live suggestions under the field follow the same rules.
+    for (const q of ['Noite', 'Hot', 'Sport']) {
+      await user.clear(box); await user.type(box, q);
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Suggestions' })).toBeNull());
+    }
   });
 
   it('Cinema and a details deep link never show a blocked film', async () => {

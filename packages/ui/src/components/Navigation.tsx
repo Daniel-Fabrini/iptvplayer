@@ -48,10 +48,12 @@ export interface SheetProps {
   size?: 'auto' | 'full' | 'wide';
   /** Accessible name of the close button (localised by the app). */
   closeLabel?: string;
+  /** Extra class on the dialog (e.g. a search sheet anchored to the top, above the on-screen keyboard). */
+  className?: string;
 }
 
 /** Modal bottom sheet (native <dialog>: focus trapping, Esc to close, inert background). */
-export function Sheet({ open, title, onClose, children, size = 'auto', closeLabel }: SheetProps) {
+export function Sheet({ open, title, onClose, children, size = 'auto', closeLabel, className = '' }: SheetProps) {
   const strings = useUiStrings();
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -74,7 +76,7 @@ export function Sheet({ open, title, onClose, children, size = 'auto', closeLabe
     }
   }, [open]);
   return (
-    <dialog ref={ref} className={`nx-sheet${size === 'full' ? ' nx-sheet--full' : size === 'wide' ? ' nx-sheet--wide' : ''}`} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref={ref} className={`nx-sheet${size === 'full' ? ' nx-sheet--full' : size === 'wide' ? ' nx-sheet--wide' : ''}${className ? ` ${className}` : ''}`} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       {open && (
         <div className="nx-sheet__panel">
