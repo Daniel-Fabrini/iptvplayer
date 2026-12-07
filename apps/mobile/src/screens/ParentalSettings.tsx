@@ -83,18 +83,21 @@ export function ParentalSettings() {
             const count = p.blockedGroups.length + p.blockedCategories.length + p.blockedChannels.length;
             return (
               <div key={p.id} className={`settings-option profile-row${active ? ' is-selected' : ''}`}>
-                <span className="settings-link__text">
-                  <strong>{profileName(p)}</strong>
-                  <span className="nx-caption nx-muted">{p.kind === 'adult' ? t('parental.kindAdult') : `${t('parental.kindChild')} · ${t('parental.blockedSummary', { count })}`}</span>
-                </span>
-                {active ? <Badge tone="gold">{t('parental.active')}</Badge> : (
-                  <Button variant="secondary" onClick={async () => {
+                {/* The whole row is the "use this profile" control: full width, so the remote reaches it going
+                    Down from "Alterar PIN" (a small button at the far right was skipped for "Adicionar perfil infantil"). */}
+                <button type="button" className="profile-row__main" aria-current={active || undefined} data-profile-id={p.id}
+                  onClick={active ? undefined : async () => {
                     setError('');
                     const r = await switchProfile(p.id);
                     if (r.ok) setNotice(t('parental.switched', { name: profileName(p) }));
                     else if (r.reason === 'pin-required') setSheet({ kind: 'switch', profile: p });
-                  }}>{t('parental.useProfile')}</Button>
-                )}
+                  }}>
+                  <span className="settings-link__text">
+                    <strong>{profileName(p)}</strong>
+                    <span className="nx-caption nx-muted">{p.kind === 'adult' ? t('parental.kindAdult') : `${t('parental.kindChild')} · ${t('parental.blockedSummary', { count })}`}</span>
+                  </span>
+                  {active ? <Badge tone="gold">{t('parental.active')}</Badge> : <span className="profile-row__use">{t('parental.useProfile')}</span>}
+                </button>
                 {p.kind === 'child' && <IconButton icon="settings" label={t('parental.editProfile', { name: profileName(p) })} onClick={() => setSheet({ kind: 'edit', profile: p })} />}
               </div>
             );
@@ -130,6 +133,8 @@ export function ParentalSettings() {
           <ParentalPinForm key={sheet.step} replace={sheet.step === 'new' && par.pin === 'set'} prompt={t('pin.enterCurrent')} submitLabel={t('pin.continue')}
             onVerified={(created) => {
               if (sheet.step === 'verify') { setSheet({ kind: 'pin', step: 'new' }); return; }
+              // Whoever just created / changed the PIN knows it: don't lock them out of this page with it.
+              settingsUnlocked = true; setUnlocked(true);
               setSheet(null); setNotice(created && par.pin !== 'set' ? t('parental.pinCreated') : t('parental.pinChanged'));
             }} />
         )}

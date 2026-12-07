@@ -44,3 +44,15 @@
 @media (prefers-reduced-motion: reduce) {
   .screen--settings .settings-link, .screen--settings .settings-option { transition: none; }
 }
+/* Parental profiles: the row itself switches profile (one wide remote target per profile). */
+.profile-row__main {
+  flex: 1; align-self: stretch; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0; margin: 0;
+  background: none; border: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: 8px;
+}
+.profile-row__main[aria-current] { cursor: default; }
+.profile-row__main:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 6px; }
+.profile-row__use {
+  flex-shrink: 0; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(214,181,110,.45);
+  color: var(--nx-color-semantic-accent); font-size: 13px; font-weight: 600;
+}
+.profile-row__main:focus-visible .profile-row__use { background: var(--nx-gold-gradient); color: var(--nx-color-semantic-text-on-accent); border-color: transparent; }

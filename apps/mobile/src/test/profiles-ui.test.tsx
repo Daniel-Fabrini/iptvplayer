@@ -20,7 +20,7 @@ describe('parental settings and profiles (UI)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add child profile' });
     await user.click(within(within(dialog).getByRole('group', { name: 'Blocked provider groups' })).getByRole('checkbox', { name: group }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await user.click(await screen.findByRole('button', { name: 'Use this profile' }));
+    await user.click(await screen.findByRole('button', { name: /Use this profile/ }));
     await waitFor(() => expect(parental().profile.kind).toBe('child'));
 
     await router.navigate('/live');
@@ -34,5 +34,30 @@ describe('parental settings and profiles (UI)', () => {
     await user.type(screen.getByLabelText('Six-digit PIN'), PIN);
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(parental().profile.kind).toBe('adult'));
+  });
+
+  it('creating the PIN keeps the page open; each profile row is one wide button (remote target) that switches to it', async () => {
+    const user = userEvent.setup();
+    renderApp('/settings/parental');
+    await user.click(await screen.findByRole('button', { name: 'Create PIN' }));
+    const pinDialog = await screen.findByRole('dialog');
+    await user.type(within(pinDialog).getByLabelText('New six-digit PIN'), PIN);
+    await user.type(within(pinDialog).getByLabelText(/Confirm/), PIN);
+    await user.click(within(pinDialog).getByRole('button', { name: /Create PIN/ }));
+    // No "enter the PIN to open" right after creating it.
+    await user.click(await screen.findByRole('button', { name: 'Add child profile' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add child profile' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    const rows = await screen.findAllByRole('button', { name: /Adult|Child/ });
+    const main = rows.find((b) => b.classList.contains('profile-row__main') && b.getAttribute('aria-current'))!;
+    const kid = rows.find((b) => b.classList.contains('profile-row__main') && !b.getAttribute('aria-current'))!;
+    expect(main).toBeTruthy();
+    expect(kid).toHaveTextContent('Use this profile');
+    // Document order = remote order: Change PIN → profile rows → Add child profile.
+    const order = [screen.getByRole('button', { name: 'Change PIN' }), main, kid, screen.getByRole('button', { name: 'Add child profile' })];
+    for (let i = 1; i < order.length; i++) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(kid);
+    await waitFor(() => expect(parental().profile.kind).toBe('child'));
   });
 });
