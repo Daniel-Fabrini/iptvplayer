@@ -56,3 +56,17 @@
   color: var(--nx-color-semantic-accent); font-size: 13px; font-weight: 600;
 }
 .profile-row__main:focus-visible .profile-row__use { background: var(--nx-gold-gradient); color: var(--nx-color-semantic-text-on-accent); border-color: transparent; }
+
+/* Child profile editor: Cancel / Save stay visible at the bottom of the sheet (sticky inside its scrolling body). */
+.profile-editor__actions {
+  /* The sheet body has bottom padding; a sticky box is held inside it, so offset by it to sit flush with the edge. */
+  position: sticky; bottom: calc(-1 * var(--nx-space-xl)); z-index: 1;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  margin: 4px calc(-1 * var(--nx-space-lg)) calc(-1 * var(--nx-space-xl));
+  padding: 12px var(--nx-space-lg);
+  background: var(--nx-color-semantic-surface-raised);
+  border-top: 1px solid rgba(214,181,110,.22);
+  box-shadow: 0 -12px 24px rgba(0,0,0,.35);
+}
+/* Items revealed with the remote (scrollIntoView) stop above the sticky footer, not under it. */
+.nx-sheet__body:has(.profile-editor__actions) { scroll-padding-bottom: 96px; }

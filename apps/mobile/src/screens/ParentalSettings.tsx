@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CATEGORY_ORDER, type CanonicalCategory } from '@nexus/core';
 import { AppBar, Badge, Button, CheckField, IconButton, SearchField, Sheet, TextField } from '@nexus/ui';
@@ -148,6 +148,7 @@ export function ParentalSettings() {
         {sheet?.kind === 'edit' && (
           <ProfileEditor profile={sheet.profile} groups={[...new Set((channels.data ?? []).map((c) => c.group))].sort((a, b) => a.localeCompare(b))}
             onSave={(p) => { try { saveProfile(p.id ? p : { ...p, id: undefined }); setSheet(null); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
+            onCancel={() => setSheet(null)}
             onDelete={sheet.profile.id ? () => { try { deleteProfile(sheet.profile.id); setSheet(null); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } } : undefined} />
         )}
       </Sheet>
@@ -176,7 +177,7 @@ function SwitchWithPin({ profile, onDone }: { profile: ViewerProfile; onDone: ()
   );
 }
 
-function ProfileEditor({ profile, groups, onSave, onDelete }: { profile: ViewerProfile; groups: string[]; onSave: (p: ViewerProfile) => void; onDelete?: () => void }) {
+function ProfileEditor({ profile, groups, onSave, onDelete, onCancel }: { profile: ViewerProfile; groups: string[]; onSave: (p: ViewerProfile) => void; onDelete?: () => void; onCancel: () => void }) {
   const t = useT();
   const [name, setName] = useState(profile.name || t('parental.childNameDefault'));
   const [cats, setCats] = useState<Set<CanonicalCategory>>(new Set(profile.blockedCategories));
@@ -184,8 +185,21 @@ function ProfileEditor({ profile, groups, onSave, onDelete }: { profile: ViewerP
   const [q, setQ] = useState('');
   const shown = useMemo(() => { const n = q.trim().toLowerCase(); return (n ? groups.filter((g) => g.toLowerCase().includes(n)) : groups).slice(0, 300); }, [groups, q]);
   const toggle = <T,>(set: Set<T>, v: T, on: boolean) => { const next = new Set(set); if (on) next.add(v); else next.delete(v); return next; };
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const lastItem = useRef<HTMLElement | null>(null);
+  // Remote: with dozens of categories / groups, Right from any item jumps straight to the (sticky) Save
+  // button, and Left from the footer goes back to the item the viewer left. Claimed with preventDefault
+  // so the global D-pad controller stands back.
+  const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    const el = e.target as HTMLElement;
+    if (e.key === 'ArrowRight' && el instanceof HTMLInputElement && el.type === 'checkbox') {
+      e.preventDefault(); lastItem.current = el; saveRef.current?.focus();
+    } else if (e.key === 'ArrowLeft' && el === saveRef.current && lastItem.current?.isConnected) {
+      e.preventDefault(); lastItem.current.focus();
+    }
+  };
   return (
-    <form className="settings stack-sm" onSubmit={(e) => { e.preventDefault(); onSave({ ...profile, name, kind: 'child', blockedCategories: [...cats], blockedGroups: [...blockedGroups] }); }}>
+    <form className="settings stack-sm profile-editor" onKeyDown={onKeyDown} onSubmit={(e) => { e.preventDefault(); onSave({ ...profile, name, kind: 'child', blockedCategories: [...cats], blockedGroups: [...blockedGroups] }); }}>
       <TextField label={t('parental.childName')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
       <p className="inline-note">{t('parental.childRules')}</p>
       <fieldset className="settings-fieldset">
@@ -203,8 +217,12 @@ function ProfileEditor({ profile, groups, onSave, onDelete }: { profile: ViewerP
           </>
         )}
       </fieldset>
-      <Button type="submit" block>{t('common.save')}</Button>
       {onDelete && <Button type="button" variant="ghost" block onClick={onDelete}>{t('parental.deleteProfile')}</Button>}
+      {/* Always visible at the bottom of the sheet, however long the lists above are. */}
+      <div className="profile-editor__actions">
+        <Button type="button" variant="secondary" onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button ref={saveRef} type="submit">{t('common.save')}</Button>
+      </div>
     </form>
   );
 }

@@ -60,4 +60,27 @@ describe('parental settings and profiles (UI)', () => {
     await user.click(kid);
     await waitFor(() => expect(parental().profile.kind).toBe('child'));
   });
+
+  it('the child profile sheet keeps Cancel / Save in a sticky footer; Right from any item jumps to Save, Left returns', async () => {
+    await setParentalPin(PIN);
+    const user = userEvent.setup();
+    renderApp('/settings/parental');
+    await screen.findByRole('heading', { level: 1 });
+    const pinField = screen.queryByLabelText('Six-digit PIN'); // the page stays unlocked for the session once opened
+    if (pinField) { await user.type(pinField, PIN); await user.click(screen.getByRole('button', { name: 'Open' })); }
+    await user.click(await screen.findByRole('button', { name: 'Add child profile' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add child profile' });
+    const footer = dialog.querySelector('.profile-editor__actions')!;
+    const save = within(footer as HTMLElement).getByRole('button', { name: 'Save' });
+    expect(within(footer as HTMLElement).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    const boxes = within(dialog).getAllByRole('checkbox');
+    const item = boxes[Math.floor(boxes.length / 2)]!;
+    item.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(save);
+    await user.keyboard('{ArrowLeft}');
+    expect(document.activeElement).toBe(item);
+    await user.click(within(footer as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add child profile' })).not.toBeInTheDocument());
+  });
 });
