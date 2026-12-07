@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { formatNumber, useT } from '../i18n';
+import { GripIcon, useReorderKeys, type ReorderHandlers } from './categoryOrder';
 
 /** Current time, refreshed on an interval (EPG progress, now/next). */
 export function useNow(intervalMs = 30_000): number {
@@ -45,10 +46,13 @@ export function AddPlaylistPrompt() {
  * One category-rail entry (Live, Movies, Series): its own Carbon pill with a hairline divider, an optional
  * real item count (omitted when unknown, never estimated) and a selected state distinct from focus.
  */
-export function RailItem({ className, active, count, onClick, children }: { className: string; active: boolean; count?: number; onClick: () => void; children: ReactNode }) {
+export function RailItem({ className, active, count, onClick, reorder, children }: { className: string; active: boolean; count?: number; onClick: () => void; reorder?: ReorderHandlers; children: ReactNode }) {
+  const { ref, props } = useReorderKeys(reorder);
+  const label = typeof children === 'string' ? children : undefined;
   return (
-    <button type="button" className={`${className} nx-rail-item${active ? ' is-active' : ''}`} aria-pressed={active} onClick={onClick}>
-      <span className="nx-rail-item__label">{children}</span>
+    <button ref={ref} type="button" className={`${className} nx-rail-item${active ? ' is-active' : ''}${reorder?.editing ? ' is-reordering' : ''}`} aria-pressed={active} onClick={onClick} title={label} {...props}>
+      {reorder?.editing && <GripIcon />}
+      <span className={`nx-rail-item__label${label && label.length > 16 ? ' is-long' : ''}`}>{children}</span>
       {count !== undefined && <span className="nx-rail-item__count" aria-hidden="true">{formatNumber(count)}</span>}
     </button>
   );

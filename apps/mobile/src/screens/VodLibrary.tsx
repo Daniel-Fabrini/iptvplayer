@@ -7,6 +7,7 @@ import { useMedia } from '../data/DataContext';
 import { useLibrary, progressRatio } from '../state/library';
 import { useParental } from '../state/parentalPin';
 import { DemoBadge, RailItem } from '../layout/common';
+import { CategoryOrderSheet, ReorderChip, reorderFor, useCategoryOrder } from '../layout/categoryOrder';
 import { useLocale, useT, type MessageKey } from '../i18n';
 import { ALL, FAVOURITES, cardMeta, filterMedia, genreCountsOf, genresOf, isAdultMedia, isDemoMedia, ratingOptions, sortMedia, yearOptions, type RatingFilter, type SortKey } from './vodModel';
 import { MovieDetail, SeriesDetail } from './MediaDetail';
@@ -80,6 +81,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
   const hasDemo = useMemo(() => all.some(isDemoMedia), [all]);
   const mixed = useMemo(() => hasDemo && all.some((m) => !isDemoMedia(m)), [all, hasDemo]);
   const genres = useMemo(() => genresOf(all), [all]);
+  const catOrder = useCategoryOrder(`${kind}:all`, genres);
   const genreCounts = useMemo(() => genreCountsOf(all), [all]);
   const allYears = useMemo(() => yearOptions(all), [all]);
   const allRatings = useMemo(() => ratingOptions(all), [all]);
@@ -187,7 +189,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
             <ChipRow label={t('vod.genres')}>
               <Chip selected={activeGenre === ALL} onClick={() => setGenre(ALL)}>{t('vod.all')}</Chip>
               <Chip selected={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</Chip>
-              {genres.map((g) => <Chip key={g} selected={g === activeGenre} onClick={() => setGenre(g)}>{g}</Chip>)}
+              {catOrder.ordered.map((g, i) => <ReorderChip key={g} selected={g === activeGenre} onClick={() => setGenre(g)} reorder={reorderFor(catOrder, g, i)}>{g}</ReorderChip>)}
             </ChipRow>
           </div>
         )}
@@ -196,11 +198,11 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
       <div className="vod-layout">
         {all.length > 0 && (
           <aside className="vod-category-rail" data-nav-zone="sidebar" aria-label={t('vod.categoriesOf', { title })}>
-            <p className="vod-category-rail__eyebrow">{t('vod.genres')}</p>
+            <p className={`vod-category-rail__eyebrow${catOrder.editing ? ' category-order-hint' : ''}`} role="status">{catOrder.editing ? t('catOrder.hint') : t('vod.genres')}</p>
             <RailItem className="vod-category-rail__item" active={activeGenre === ALL} count={all.length} onClick={() => setGenre(ALL)}>{t('vod.all')}</RailItem>
             <RailItem className="vod-category-rail__item" active={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</RailItem>
             <div className="vod-category-rail__divider" />
-            {genres.map((g) => <RailItem className="vod-category-rail__item" key={g} active={g === activeGenre} count={genreCounts.get(g)} onClick={() => setGenre(g)}>{g}</RailItem>)}
+            {catOrder.ordered.map((g, i) => <RailItem className="vod-category-rail__item" key={g} active={g === activeGenre} count={genreCounts.get(g)} onClick={() => setGenre(g)} reorder={reorderFor(catOrder, g, i)}>{g}</RailItem>)}
           </aside>
         )}
         <div className="vod-content">
@@ -256,6 +258,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
         </>
       )}
 
+      <CategoryOrderSheet order={catOrder} label={(g) => g} />
       <SearchSheet open={searching} onClose={() => { setQuery(input); setSearching(false); }} value={input} onChange={setInput}
         placeholder={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')} label={t(kind === 'movie' ? 'vod.searchMovies' : 'vod.searchSeries')}>
         {query.trim() && <p className="search-sheet__count" aria-live="polite">{t('vod.titles', { count: visible.length })}</p>}

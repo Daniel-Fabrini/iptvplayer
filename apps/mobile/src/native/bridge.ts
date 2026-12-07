@@ -245,6 +245,9 @@ export function nativeFetch(bridge: NexusAndroidBridge | undefined = nativeBridg
 export function handleSystemBack(doc: Document = document): boolean {
   const open = [...doc.querySelectorAll<HTMLDialogElement>('dialog[open]')];
   const top = open[open.length - 1];
+  // A lifted category (organise mode) is put down first, like Escape.
+  const lifted = top ? null : doc.querySelector<HTMLElement>('[data-reordering]');
+  if (lifted) { lifted.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; }
   // Nothing to close: from deep in a top-level screen, Back first moves focus to its tab (remoteBack).
   if (!top) return remoteBack();
   const cancel = new Event('cancel', { cancelable: true });

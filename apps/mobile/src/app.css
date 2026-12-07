@@ -287,7 +287,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-category-rail { display: none; }
 .live-content { min-width: 0; }
 @media (min-width: 760px) and (orientation: landscape) {
-  .live-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); align-items: start; min-height: 100%; }
+  .live-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; min-height: 100%; }
   .live-category-rail {
     position: sticky; top: 0; display: flex; flex-direction: column; gap: 6px;
     max-height: calc(100vh - 76px); overflow-y: auto; padding: 28px 16px 32px 24px;
@@ -580,7 +580,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .live-preview-pane { display: none; }
 @media (min-width: 760px) and (orientation: landscape) {
   /* TV split view: categories | channels | preview with now / next. Row height and the sidebar zone are unchanged. */
-  .screen--live.has-preview .live-layout { grid-template-columns: clamp(196px, 13vw, 252px) minmax(0, 1fr) clamp(300px, 34vw, 560px); }
+  .screen--live.has-preview .live-layout { grid-template-columns: clamp(216px, 15vw, 268px) minmax(0, 1fr) clamp(300px, 34vw, 560px); }
   .screen--live.has-preview .live-content > .vlist, .screen--live.has-preview .live-content > .list-skeleton { padding-inline: 16px; }
   .live-preview-pane { position: sticky; top: 0; display: block; max-height: 100vh; overflow: hidden; padding: 22px clamp(20px, 2.5vw, 40px) 22px 4px; }
   .live-preview__guide { display: grid; gap: 8px; margin-top: 14px; }
@@ -626,7 +626,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 
 /* ---------- Category rails (Live, Movies, Series): separated Carbon pills ---------- */
 @media (min-width: 760px) and (orientation: landscape) {
-  .live-category-rail, .vod-category-rail { gap: 0; }
+  .live-category-rail, .vod-category-rail { gap: 0; padding-left: 18px; padding-right: 12px; }
   .live-category-rail .nx-rail-item, .vod-category-rail .nx-rail-item {
     position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
     min-height: 48px; margin: 0 0 7px; padding: 0 12px 0 14px;
@@ -634,7 +634,22 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
     color: #CFC9BD; font-size: 14px; font-weight: 600; box-shadow: none;
   }
   .live-category-rail .nx-rail-item:hover, .vod-category-rail .nx-rail-item:hover { background: #1a1917; color: #F4F0E7; }
-  .nx-rail-item__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Long names wrap to two lines (smaller type) inside the same 48px pill: no ellipsis after a few letters, no height jump. */
+  .nx-rail-item__label {
+    flex: 1 1 auto; min-width: 0; overflow: hidden; line-height: 1.2; overflow-wrap: break-word; hyphens: auto;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  }
+  .nx-rail-item__label.is-long { font-size: 13px; line-height: 1.15; }
+  .live-category-rail .nx-rail-item, .vod-category-rail .nx-rail-item { padding-block: 5px; }
+  /* Focused: the whole name (rare 3-line names grow the pill only while focused). */
+  .nx-rail-item:focus-visible .nx-rail-item__label { -webkit-line-clamp: 4; }
+  /* Organise mode: the lifted item gets a Champagne outline and a grip. */
+  .live-category-rail .nx-rail-item.is-reordering, .vod-category-rail .nx-rail-item.is-reordering,
+  .live-category-rail .nx-rail-item.is-reordering:focus-visible, .vod-category-rail .nx-rail-item.is-reordering:focus-visible {
+    border-color: #D6B56E; box-shadow: 0 0 0 2px #D6B56E, 0 10px 24px rgba(0,0,0,.55); transform: translateX(4px); background: #26231d; color: #F4F0E7;
+  }
+  .nx-rail-item__grip { flex: none; color: #D6B56E; }
+  .category-order-hint { color: #D6B56E; letter-spacing: .04em; text-transform: none; }
   .nx-rail-item__count {
     flex: none; min-width: 26px; padding: 2px 7px; border-radius: 999px; background: rgba(244,240,231,.06);
     color: rgba(244,240,231,.62); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: center;
@@ -657,3 +672,8 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 /* Keep the Home brand legible over bright hero art: a soft dark scrim behind the app bar. */
 .home-top::before { content: ''; position: absolute; inset: 0 0 -48px 0; z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, rgba(9,9,9,.72) 0%, rgba(9,9,9,.35) 55%, rgba(9,9,9,0) 100%); }
+
+/* Category chips (phone) in organise mode + options sheet. */
+.nx-chip.is-reordering { border-color: #D6B56E; box-shadow: 0 0 0 2px #D6B56E; }
+.nx-chip .nx-rail-item__grip { margin-right: 6px; vertical-align: -2px; color: #D6B56E; }
+.category-order-actions__name { margin: 0; color: var(--nx-color-semantic-text-secondary); font-weight: 650; }

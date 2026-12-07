@@ -6,6 +6,7 @@ import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
 import { AddPlaylistPrompt, DemoBadge, RailItem, useNow } from '../layout/common';
+import { CategoryOrderSheet, ReorderChip, reorderFor, useCategoryOrder } from '../layout/categoryOrder';
 import { VirtualList } from '../layout/VirtualList';
 import { SearchButton, SearchSheet } from '../layout/Search';
 import { useSources } from '../sources/useSources';
@@ -227,6 +228,7 @@ export function LiveTv() {
     const present = new Set(base.map((c) => c.cat));
     return [...CATEGORY_ORDER, 'adult' as const].filter((k) => present.has(k));
   }, [base]);
+  const catOrder = useCategoryOrder(`live:${sourceId || 'all'}`, categories);
   const groups = useMemo(() => countBy(base, (c) => c.group), [base]);
   const categoryCounts = useMemo(() => { const m = new Map<CanonicalCategory, number>(); for (const c of base) m.set(c.cat, (m.get(c.cat) ?? 0) + 1); return m; }, [base]);
   const countries = useMemo(() => countBy(all.filter((c) => !par.hidden(c)), (c) => c.country), [all, par]);
@@ -317,7 +319,7 @@ export function LiveTv() {
         <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</Chip>
         <Chip selected={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</Chip>
         {customGroups.map((g) => <Chip key={g.group.id} selected={isSel({ kind: 'custom', value: g.group.id })} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</Chip>)}
-        {categories.map((c) => <Chip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })}>{t(`category.${c}`)}</Chip>)}
+        {catOrder.ordered.map((c, i) => <ReorderChip key={c} selected={isSel({ kind: 'category', value: c })} onClick={() => setFilter({ kind: 'category', value: c })} reorder={reorderFor(catOrder, c, i)}>{t(`category.${c}`)}</ReorderChip>)}
         {groups.length > 1 && <Chip selected={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</Chip>}
       </ChipRow>
     </div>
@@ -365,14 +367,14 @@ export function LiveTv() {
       <div className="live-layout">
         {channels.data && all.length > 0 && (
           <aside className="live-category-rail" data-nav-zone="sidebar" aria-label={t('live.categories')}>
-            <p className="live-category-rail__eyebrow">{t('live.categories')}</p>
+            <p className={`live-category-rail__eyebrow${catOrder.editing ? ' category-order-hint' : ''}`} role="status">{catOrder.editing ? t('catOrder.hint') : t('live.categories')}</p>
             <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: ALL })} count={base.length} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</RailItem>
             <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</RailItem>
             <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</RailItem>
             {customGroups.length > 0 && <div className="live-category-rail__divider" />}
             {customGroups.map((g) => <RailItem className="live-category-rail__item" key={g.group.id} active={isSel({ kind: 'custom', value: g.group.id })} count={g.keys.length} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</RailItem>)}
             <div className="live-category-rail__divider" />
-            {categories.map((category) => <RailItem className="live-category-rail__item" key={category} active={isSel({ kind: 'category', value: category })} count={categoryCounts.get(category)} onClick={() => setFilter({ kind: 'category', value: category })}>{t(`category.${category}`)}</RailItem>)}
+            {catOrder.ordered.map((category, i) => <RailItem className="live-category-rail__item" key={category} active={isSel({ kind: 'category', value: category })} count={categoryCounts.get(category)} onClick={() => setFilter({ kind: 'category', value: category })} reorder={reorderFor(catOrder, category, i)}>{t(`category.${category}`)}</RailItem>)}
             {groups.length > 1 && <><div className="live-category-rail__divider" /><RailItem className="live-category-rail__item" active={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</RailItem></>}
           </aside>
         )}
@@ -418,6 +420,7 @@ export function LiveTv() {
           </aside>
         )}
       </div>
+      <CategoryOrderSheet order={catOrder} label={(c) => t(`category.${c}`)} />
       <Sheet open={!!actionsFor} title={actionsFor?.name ?? ''} closeLabel={t('common.close')} onClose={() => setActionsFor(null)}>
         {actionsFor && (
           <div className="live-row-actions">
