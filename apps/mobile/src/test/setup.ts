@@ -7,12 +7,23 @@ import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { library } from '../state/library';
 import { health } from '../state/health';
+import { localeStore } from '../i18n';
+import { resetParentalSession } from '../state/parentalPin';
+import { organize } from '../state/organize';
+import { channelPrefs } from '../state/channelPrefs';
+import { reminders } from '../state/reminders';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
   library.reload();
   health.reload();
+  localeStore.reload();
+  resetParentalSession();
+  organize.reload();
+  channelPrefs.reload();
+  reminders.replace([]);
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();

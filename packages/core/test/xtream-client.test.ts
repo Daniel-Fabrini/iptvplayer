@@ -62,7 +62,8 @@ describe('XtreamClient', () => {
       name: 'SPORT TV 1 HD', number: 1, group: 'PT | Desporto', epgId: 'SportTV1.pt',
       logo: 'https://logos.example.com/stv1.png', url: 'http://provider.test/live/demo/p%40ss/101.m3u8',
     });
-    expect(channels[0]!.attrs).toMatchObject({ catchup: 'xc', 'catchup-days': '3' });
+    expect(channels[0]!.catchup).toMatchObject({ type: 'xtream', days: 3 });
+    expect(channels[1]!.catchup).toBeUndefined();
     expect(channels[1]).toMatchObject({ number: 2, logo: undefined, epgId: '', group: 'UK | News' });
     expect(channels[2]!.group).toBe('Kids');
 

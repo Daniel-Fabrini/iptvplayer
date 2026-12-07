@@ -32,7 +32,16 @@ function b64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 }
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+/**
+ * A plain loop: `Uint8Array.from(atob(s), mapFn)` calls a function per byte through the iterator protocol
+ * and took ~1.2 s of main thread for a 20k-channel list + 10k-title catalogue at start-up (perf run, Auditoria TV 3).
+ */
+function unb64(s: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 
 /**
  * `context` is authenticated (AES-GCM additional data) but not encrypted: a blob sealed for one

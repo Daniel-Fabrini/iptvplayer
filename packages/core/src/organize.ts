@@ -51,33 +51,34 @@ export interface CountrySignals {
 
 /** Best-effort country of a channel (ISO 3166-1 alpha-2), or undefined. */
 export function detectCountry({ name, group, epgId, attrs }: CountrySignals): string | undefined {
-  // 1. Explicit attribute (may list several: "PT;BR").
   const explicit = attrs?.['tvg-country']?.split(/[;,\s]+/)[0];
   const fromAttr = toCode(explicit);
   if (fromAttr) return fromAttr;
-
-  // 2. Group prefix or a group that is just a country name.
   if (group) {
     const m = group.match(PREFIX);
-    const fromPrefix = m && /[A-Z]/.test(m[1]![0]!) ? toCode(m[1]) : undefined; // require capitals: avoid "de -"
+    const fromPrefix = m && /[A-Z]/.test(m[1]![0]!) ? toCode(m[1]) : undefined;
     if (fromPrefix) return fromPrefix;
     const g = fold(group);
     for (const [k, v] of Object.entries(NAMES)) if (g === k || g.startsWith(`${k} `) || g.endsWith(` ${k}`)) return v;
   }
-
-  // 3. Channel name prefix / suffix: "PT: RTP 1", "Canal+ (FR)".
   const np = name.match(PREFIX);
   const fromName = np && np[1] === np[1]!.toUpperCase() ? toCode(np[1]) : undefined;
   if (fromName) return fromName;
   const suffix = name.match(/\(([A-Z]{2})\)\s*$/)?.[1];
   if (toCode(suffix)) return toCode(suffix);
-
-  // 4. tvg-id TLD: "rtp1.pt", "bbcone.uk", "TF1.fr@SD".
   const tld = epgId?.split('@')[0]?.match(/\.([a-z]{2})$/i)?.[1];
-  return toCode(tld);
+  if (toCode(tld)) return toCode(tld);
+  // Last resort: Brazilian networks and Brazilian-Portuguese group words (playlists from Brazil often
+  // have no country marker at all). "Sport TV" (Portugal) is not "SporTV" (Brazil).
+  const n = fold(name);
+  if (BR_NAME.test(n)) return 'BR';
+  if (group && BR_GROUP.test(fold(group))) return 'BR';
+  return undefined;
 }
 
-/** Removes a leading country marker from a group label: "PT | Desporto" → "Desporto". */
+const BR_NAME = /\b(globo\w*|sportv\d*|premiere|band(news|sports)?|sbt|record(\s?news)?|redetv|rede tv|telecine|multishow|gnt|megapix|canal brasil|gloob\w*|cnn brasil|espn brasil|espn br|tnt sports brasil|jovem pan|tv cultura|tv gazeta|combate|universal tv|tv aparecida|cancao nova|rede vida|tv brasil|brasil)\b/;
+const BR_GROUP = /\b(esportes?|canais abertos|abertos|brasil|brasileiros?|br)\b/;
+
 export function cleanGroupLabel(group: string): string {
   const m = group.match(PREFIX);
   if (m && toCode(m[1]) && /[A-Z]/.test(m[1]![0]!)) {
@@ -96,7 +97,8 @@ export const CATEGORY_ORDER: readonly CanonicalCategory[] = [
 ];
 
 const CATEGORY_KEYWORDS: [CanonicalCategory, RegExp][] = [
-  ['adult', /(?:^|[^a-z0-9])(?:adult|xxx|18\+|porn|erotic|for adults)(?=$|[^a-z0-9])/],
+  // Provider spellings seen in pt/es/br lists too: "Adultos", "Adulto", "+18", "18 +", "Pornô", "Eróticos".
+  ['adult', /(?:^|[^a-z0-9])(?:adult(?:s|os?|as?|es)?|xxx+|\+ ?18|18 ?\+|porn\w*|erotic\w*|erotik\w*|for adults|playboy|hustler)(?=$|[^a-z0-9])/],
   ['sports', /\b(sports?|desporto|deportes?|esportes?|futebol|football|soccer|futbol|calcio|fussball|f1|formula ?1|motogp|nba|nfl|nhl|mlb|ufc|boxing|boxe|boxeo|tennis|tenis|golf|cricket|rugby|eurosport|dazn|espn|sport ?tv|eleven|arena sport|racing|liga|premier league|champions)\b/],
   ['news', /\b(news|noticias|informacao|info|nachrichten|actualites|notizie|journal|cnn|bbc world|euronews|sky news|al jazeera|cnbc|bloomberg|france ?24|dw)\b/],
   ['kids', /\b(kids?|infantil|criancas|ninos|enfants|kinder|bambini|cartoons?|junior|disney (?:junior|channel)|nickelodeon|nick ?jr|baby ?tv|panda|boomerang|cartoon network)\b/],
@@ -109,11 +111,9 @@ const CATEGORY_KEYWORDS: [CanonicalCategory, RegExp][] = [
   ['entertainment', /\b(entertainment|entretenimento|entretenimiento|generalistas?|general|variety|comedy|reality|tv ?generalista)\b/],
 ];
 
-/** Maps a provider group and channel name onto a canonical category (multilingual keywords). */
 export function canonicalCategory(group: string, name = ''): CanonicalCategory {
   const match = (text: string) => CATEGORY_KEYWORDS.find(([, re]) => re.test(text))?.[0];
   const fromGroup = match(fold(group));
-  // Generic groups ("General", "Entertainment") defer to a more specific signal in the name.
   if (fromGroup && fromGroup !== 'entertainment') return fromGroup;
   const fromName = match(fold(name));
   if (fromName && fromName !== 'entertainment') return fromName;
@@ -126,10 +126,22 @@ export const CATEGORY_LABELS: Record<CanonicalCategory, string> = {
 };
 
 /** Localised country name for display ("PT" → "Portugal"). */
+/** One Intl.DisplayNames per locale (constructing one per call is slow on TV boxes). */
+const displayNames = new Map<string, Intl.DisplayNames>();
+
 export function countryName(code: string, locale?: string): string {
   try {
-    return new Intl.DisplayNames(locale ? [locale] : undefined, { type: 'region' }).of(code) ?? code;
+    let names = displayNames.get(locale ?? '');
+    if (!names) { names = new Intl.DisplayNames(locale ? [locale] : undefined, { type: 'region' }); displayNames.set(locale ?? '', names); }
+    return names.of(code) ?? code;
   } catch {
     return code;
   }
+}
+
+/** Native emoji flag for an ISO 3166-1 alpha-2 country code. Unknown values return an empty string. */
+export function countryFlagEmoji(code: string): string {
+  const normalized = code.trim().toUpperCase();
+  if (!COUNTRY_CODES.has(normalized)) return '';
+  return String.fromCodePoint(...[...normalized].map((char) => 0x1f1e6 + char.charCodeAt(0) - 65));
 }

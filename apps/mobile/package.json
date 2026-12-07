@@ -1,12 +1,12 @@
 {
   "name": "@nexus/mobile",
-  "version": "0.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "NEXUS Sprint 1 mobile prototype (React + TypeScript). Seed of the Web Player.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build",
+    "build": "tsc -p tsconfig.json && vite build && vite build -c vite.pair.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json"
   },
@@ -16,11 +16,14 @@
     "@nexus/core": "0.1.0",
     "@nexus/design-tokens": "0.1.0",
     "@nexus/ui": "0.1.0",
+    "@noble/ciphers": "^2.0.1",
+    "@noble/hashes": "^2.0.1",
     "hls.js": "^1.6.13",
     "mpegts.js": "^1.8.2",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "react-router-dom": "^7.9.1"
+    "react-router-dom": "^7.9.1",
+    "uqr": "^0.1.2"
   },
   "devDependencies": {
     "@types/react": "^19.1.12",

@@ -1,10 +1,20 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { Channel, EpgIndex, MediaItem } from '@nexus/core';
+import { normalizeMediaYears } from '@nexus/core';
 import type { ContentRepository } from './repository';
 import { Resource, type ResourceState } from './resource';
+import { RefreshScheduler } from '../state/refresh';
+import { registerSourceBackupParts } from '../state/backupSources';
+import { loadLogoDirectory, withDirectoryLogos } from './logoDirectory';
+import { whenIdle } from '../state/playbackGate';
+import { useParental } from '../state/parentalPin';
+
+const DIRECTORY_DOWNLOAD_DELAY_MS = 8000;
 
 interface Resources {
   repository: ContentRepository;
+  /** Automatic/manual source updates (undefined in demo-only builds). */
+  refresh?: RefreshScheduler;
   channels: Resource<Channel[]>;
   epg: Resource<EpgIndex>;
   media: Resource<MediaItem[]>;
@@ -12,18 +22,59 @@ interface Resources {
 
 const Ctx = createContext<Resources | null>(null);
 
-export function DataProvider({ repository, children }: { repository: ContentRepository; children: ReactNode }) {
+/** Each read is recorded as a User Timing measure ("nexus:channels"…): visible in DevTools / perf runs, no cost otherwise. */
+function timed<T>(name: string, load: () => Promise<T>): () => Promise<T> {
+  return async () => {
+    const start = typeof performance !== 'undefined' ? performance.now() : 0;
+    try { return await load(); } finally {
+      try { performance.measure(`nexus:${name}`, { start, end: performance.now() }); } catch { /* no User Timing */ }
+    }
+  };
+}
+
+/**
+ * `autoRefresh`: start automatic source updates (on start/resume and every few minutes while open).
+ * Off by default under Vitest so app tests never sync in the background.
+ */
+export function DataProvider({ repository, children, autoRefresh = import.meta.env.MODE !== 'test', logoFetch }: { repository: ContentRepository; children: ReactNode; autoRefresh?: boolean; logoFetch?: (url: string) => Promise<Response> }) {
   const resources = useMemo<Resources>(() => ({
     repository,
-    channels: new Resource(() => repository.channels()),
-    epg: new Resource(() => repository.epg()),
-    media: new Resource(() => repository.media()),
+    refresh: repository.sources ? new RefreshScheduler(repository.sources) : undefined,
+    channels: new Resource(timed('channels', async () => { const list = await repository.channels(); return repository.sources ? withDirectoryLogos(list) : list; })),
+    epg: new Resource(timed('epg', () => repository.epg())),
+    media: new Resource(timed('media', async () => normalizeMediaYears(await repository.media()))),
   }), [repository]);
+  // Backup/restore of sources and their per-source settings needs this repository's manager.
+  useEffect(() => { if (repository.sources) registerSourceBackupParts(repository.sources); }, [repository]);
   // Sources changed (added, synced, toggled, removed): refresh what screens show.
   useEffect(() => repository.subscribe?.(() => {
     if (resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true);
     if (resources.epg.getSnapshot().status !== 'idle') void resources.epg.load(true);
     if (resources.media.getSnapshot().status !== 'idle') void resources.media.load(true);
+  }), [repository, resources]);
+  useEffect(() => {
+    if (!autoRefresh || !resources.refresh) return;
+    resources.refresh.start();
+    return () => resources.refresh?.stop();
+  }, [autoRefresh, resources]);
+  // Logo directory: once loaded (cache or network), re-apply it to the channel list.
+  useEffect(() => {
+    if (!autoRefresh || !repository.sources || !logoFetch) return;
+    let live = true;
+    const reapply = () => { if (live && resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true); };
+    // The download (first start, reinstall, every 30 days) waits until the first screen and its logos had
+    // time to load, then for an idle moment: it never competes with them for the connection.
+    const beforeNetwork = () => new Promise<void>((r) => setTimeout(r, DIRECTORY_DOWNLOAD_DELAY_MS)).then(() => whenIdle());
+    void loadLogoDirectory(logoFetch, Date.now(), { beforeNetwork, onCached: reapply }).then((ix) => { if (ix) reapply(); });
+    return () => { live = false; };
+  }, [autoRefresh, repository, resources, logoFetch]);
+  // Only the catalogue changed (a series' episodes arrived): channels and guide are not read again.
+  useEffect(() => repository.subscribeMedia?.(() => {
+    if (resources.media.getSnapshot().status !== 'idle') void resources.media.load(true);
+  }), [repository, resources]);
+  // Channel customisation changed (hide, reorder, numbers, guide mapping): only the channel list changes.
+  useEffect(() => repository.subscribeChannelPrefs?.(() => {
+    if (resources.channels.getSnapshot().status !== 'idle') void resources.channels.load(true);
   }), [repository, resources]);
   return <Ctx.Provider value={resources}>{children}</Ctx.Provider>;
 }
@@ -44,15 +95,42 @@ function useResource<T>(res: Resource<T>): Loaded<T> {
 
 export const useChannels = () => useResource(useResources().channels);
 export const useEpg = () => useResource(useResources().epg);
-export const useMedia = () => useResource(useResources().media);
+/** Every film and series, whatever the active profile (the player checks the profile itself). */
+export const useAllMedia = () => useResource(useResources().media);
+/**
+ * Films and series of the active viewer profile: titles a child profile may not see (adult, blocked
+ * categories / groups) are removed here, so every screen (Home rails, Cinema, Séries, search, details,
+ * continue watching, a player deep link) gets the same list.
+ */
+export function useMedia(): Loaded<MediaItem[]> {
+  const r = useAllMedia();
+  const par = useParental();
+  const data = useMemo(() => (r.data && par.profile.kind !== 'adult' ? r.data.filter((m) => !par.mediaBlocked(m)) : r.data), [r.data, par]);
+  return data === r.data ? r : { ...r, data } as Loaded<MediaItem[]>;
+}
+/** The refresh scheduler (Update now / Update all / progress / cancel), or undefined in demo-only builds. */
+export const useRefreshScheduler = () => useResources().refresh;
 /** The source manager, or undefined when this build serves demo data only. */
 export const useSourceManager = () => useResources().repository.sources;
 
-/** Preloads everything (used by the splash screen). Resolves true when all succeeded. */
+export interface PreloadResult {
+  ok: boolean;
+  /** The first load error, when one failed. */
+  error?: unknown;
+  /** Something to show: at least one channel or title loaded. */
+  content: boolean;
+}
+
+/** Preloads everything (used by the splash screen). */
 export function usePreload() {
   const r = useResources();
-  return async () => {
+  return async (): Promise<PreloadResult> => {
     await Promise.all([r.channels.load(true), r.epg.load(true), r.media.load(true)]);
-    return [r.channels, r.epg, r.media].every((x) => x.getSnapshot().status === 'success');
+    // A source change during the first read queues another read: judge only the final result.
+    await Promise.all([r.channels.settled(), r.epg.settled(), r.media.settled()]);
+    const snaps = [r.channels, r.epg, r.media].map((x) => x.getSnapshot());
+    const failed = snaps.find((x) => x.status === 'error');
+    const content = !!r.channels.getSnapshot().data?.length || !!r.media.getSnapshot().data?.length;
+    return { ok: snaps.every((x) => x.status === 'success'), error: failed && 'error' in failed ? failed.error : undefined, content };
   };
 }

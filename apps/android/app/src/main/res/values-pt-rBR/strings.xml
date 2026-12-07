@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Português (Brasil) -->
+<resources>
+    <string name="player_back">Voltar</string>
+    <string name="player_close">Fechar</string>
+    <string name="player_channels">Canais</string>
+    <string name="player_guide">Guia de TV</string>
+    <string name="player_quality">Qualidade</string>
+    <string name="player_aspect">Proporção da imagem</string>
+    <string name="aspect_fit">Ajustar</string>
+    <string name="aspect_fill">Preencher (cortar)</string>
+    <string name="aspect_stretch">Esticar</string>
+    <string name="player_aspect_changed">Imagem: %1$s</string>
+    <string name="player_live">AO VIVO</string>
+    <string name="player_go_live">Voltar ao vivo</string>
+    <string name="player_prev_channel">Canal anterior</string>
+    <string name="player_next_channel">Próximo canal</string>
+    <string name="player_rewind">Voltar 10 segundos</string>
+    <string name="player_forward">Avançar 10 segundos</string>
+    <string name="player_subtitles">Legendas</string>
+    <string name="player_audio_settings">Áudio e velocidade</string>
+    <string name="player_now_playing">NO AR</string>
+    <string name="player_channel_count">%1$s · %2$d canais</string>
+    <string name="player_all_channels">Todos os canais</string>
+    <string name="player_channel_number">Canal %1$d</string>
+    <string name="player_channel_fallback">Canal %1$d</string>
+    <string name="player_logo">Logo do canal</string>
+
+    <string name="player_loading">Carregando…</string>
+    <string name="player_buffering">Carregando o vídeo…</string>
+    <string name="player_paused">Pausado</string>
+    <string name="player_switching">Trocando de canal…</string>
+    <string name="player_reconnecting">Reconectando… tentativa %1$d de %2$d</string>
+    <string name="player_offline">Você está sem internet. A reprodução continua quando a conexão voltar.</string>
+    <string name="player_decoder_restart">Reiniciando o decodificador de vídeo…</string>
+    <string name="player_decoder_switch">Tentando outro decodificador de vídeo…</string>
+
+    <string name="player_error_provider">O provedor não conseguiu entregar esta transmissão</string>
+    <string name="player_error_network">Sem internet neste aparelho</string>
+    <string name="player_error_player">Este aparelho não consegue reproduzir esta transmissão</string>
+    <string name="player_error_unknown">A reprodução parou</string>
+    <string name="player_err_access_denied">O seu provedor recusou a conexão — a assinatura pode ter expirado ou atingiu o limite de telas. Fale com o provedor da lista.</string>
+    <string name="player_err_not_found">O provedor não oferece mais esta transmissão.</string>
+    <string name="player_err_server">O servidor do provedor não está respondendo corretamente. Tente de novo em alguns minutos.</string>
+    <string name="player_err_bad_manifest">O provedor enviou uma transmissão vazia ou inválida.</string>
+    <string name="player_err_stream_ended">O provedor parou de enviar esta transmissão.</string>
+    <string name="player_err_network">Este aparelho perdeu a conexão com a internet. Verifique o Wi‑Fi ou o cabo e tente de novo.</string>
+    <string name="player_err_provider_unreachable">O servidor do provedor não está respondendo — a internet deste aparelho está funcionando. O problema é do provedor da lista; tente mais tarde ou assista a outro canal.</string>
+    <string name="player_err_slow_start">A transmissão demorou demais para começar. O provedor pode estar sobrecarregado ou a conexão está lenta.</string>
+    <string name="player_err_decoder">Este aparelho não conseguiu decodificar esta transmissão, nem com outro decodificador.</string>
+    <string name="player_err_unsupported">Esta transmissão usa um formato ou codec que este aparelho não consegue reproduzir.</string>
+    <string name="player_err_unknown">A reprodução parou inesperadamente.</string>
+    <string name="player_retry">Tentar de novo</string>
+    <string name="player_next">Próximo canal</string>
+
+    <string name="player_guide_now">Agora</string>
+    <string name="player_guide_next">A seguir</string>
+    <string name="player_guide_later">Mais tarde</string>
+    <string name="player_guide_empty">Sem guia para este canal</string>
+    <string name="player_guide_slot">%1$s–%2$s  %3$s</string>
+
+    <string name="player_number_entry">Número do canal</string>
+    <string name="player_number_missing">O canal %1$d não está nesta lista</string>
+
+    <string name="player_next_episode_in">Próximo episódio em %1$d…</string>
+    <string name="player_play_now">Assistir agora</string>
+    <string name="player_cancel">Cancelar</string>
+
+    <string name="player_open_external">Abrir em outro app</string>
+    <string name="player_external_title">Abrir em outro app?</string>
+    <string name="player_external_body">O endereço da transmissão será entregue ao app que você escolher. Ele pode conter o usuário e a senha do seu provedor, então use apenas apps em que você confia.</string>
+    <string name="player_external_dont_ask">Não perguntar de novo</string>
+    <string name="player_external_continue">Continuar</string>
+    <string name="player_external_none">Nenhum app deste aparelho consegue abrir esta transmissão.</string>
+    <string name="player_external_chooser">Abrir com</string>
+
+    <!-- Programme reminders (notifications) -->
+    <string name="reminders_channel">Lembretes</string>
+    <string name="reminders_channel_description">Lembretes de programas definidos no guia de TV</string>
+    <string name="reminder_title_soon">Vai começar: %1$s</string>
+    <string name="reminder_title_now">Começando agora: %1$s</string>
+
+    <!-- Catch-up (archive) failures -->
+    <string name="player_error_catchup">Não é possível rever</string>
+    <string name="player_err_catchup_refused">O provedor recusou reproduzir este programa do arquivo. Sua assinatura pode não incluir catch-up neste canal.</string>
+    <string name="player_err_catchup_gone">Este programa não está mais no arquivo do provedor.</string>
+    <string name="player_err_catchup_timeout">O arquivo do provedor não respondeu a tempo.</string>
+    <string name="player_err_catchup_server">O servidor de arquivo do provedor falhou. Tente mais tarde.</string>
+    <string name="player_pip_guide">Guia (continuar assistindo em uma janela pequena)</string>
+    <string name="gesture_volume">Volume</string>
+    <string name="gesture_brightness">Brilho</string>
+    <!-- Live EPG info bar: minutes left in the current programme. -->
+    <plurals name="player_info_left">
+        <item quantity="one">falta %d min</item>
+        <item quantity="many">faltam %d min</item>
+        <item quantity="other">faltam %d min</item>
+    </plurals>
+    <string name="preview_open">Abrir canal em tela cheia</string>
+</resources>

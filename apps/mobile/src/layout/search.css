@@ -1,0 +1,23 @@
+/* Search sheet: live suggestions right under the field (above a TV's on-screen keyboard). */
+.search-suggest__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.search-suggest__item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 12px 4px 6px;
+  border: 0; border-radius: 10px; background: rgba(244,240,231,.04); color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.search-suggest__item:hover { background: rgba(244,240,231,.08); }
+.search-suggest__item:focus-visible { outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 1px; background: rgba(214,181,110,.12); }
+.search-suggest__thumb { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: 8px; }
+.search-suggest__thumb--poster { width: 28px; height: 42px; border-radius: 4px; }
+.search-suggest__thumb--poster .nx-art { height: 100%; }
+.search-suggest__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-suggest__type {
+  flex-shrink: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--nx-color-semantic-text-secondary);
+}
+
+/* TV / landscape: the search sheet sits at the top, so the field and its suggestions stay above the keyboard. */
+@media (min-width: 760px) and (orientation: landscape) {
+  .nx-sheet.nx-sheet--search { margin: 24px auto auto; max-height: calc(100vh - 48px); }
+  .nx-sheet--search .nx-sheet__panel { max-height: calc(100vh - 48px); }
+  .nx-sheet--search .search-suggest__item { min-height: 44px; }
+}

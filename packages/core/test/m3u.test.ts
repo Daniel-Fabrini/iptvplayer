@@ -38,7 +38,7 @@ describe('parseM3U', () => {
 
   it('uses EXTGRP and falls back to Uncategorized', () => {
     expect(channels[2]!.group).toBe('Misc');
-    expect(channels[3]).toMatchObject({ name: 'http://example.com/bare.m3u8', group: 'Uncategorized' });
+    expect(channels[3]).toMatchObject({ name: 'bare.m3u8', url: 'http://example.com/bare.m3u8', group: 'Uncategorized' });
   });
 
   it('produces unique keys for duplicate entries', () => {
@@ -49,5 +49,18 @@ describe('parseM3U', () => {
   it('handles CRLF and empty input', () => {
     expect(parseM3U('#EXTM3U\r\n#EXTINF:-1,A\r\nhttp://a\r\n').channels).toHaveLength(1);
     expect(parseM3U('').channels).toEqual([]);
+  });
+
+  it('accepts single-quoted attributes', () => {
+    const [c] = parseM3U("#EXTM3U\n#EXTINF:-1 tvg-id='g.pt' group-title='Sports' tvg-logo='http://l/g.png',G\nhttp://x/g\n").channels;
+    expect(c).toMatchObject({ epgId: 'g.pt', group: 'Sports', logo: 'http://l/g.png', name: 'G' });
+  });
+
+  it('splits Kodi-style |header suffixes off the stream URL into hints', () => {
+    const [c, d] = parseM3U('#EXTM3U\n#EXTINF:-1,I\nhttp://x/i.m3u8?token=1|User-Agent=Bar%2F2&Referer=http://r2/&X-Foo=1\n#EXTINF:-1,J\n#EXTVLCOPT:http-user-agent=Vlc\nhttp://x/j.ts|User-Agent=Kodi\n').channels;
+    expect(c!.url).toBe('http://x/i.m3u8?token=1');
+    expect(c!.hints).toEqual({ 'http-user-agent': 'Bar/2', 'http-referrer': 'http://r2/', 'http-header-x-foo': '1' });
+    expect(d!.url).toBe('http://x/j.ts');
+    expect(d!.hints!['http-user-agent']).toBe('Vlc'); // explicit #EXTVLCOPT wins
   });
 });

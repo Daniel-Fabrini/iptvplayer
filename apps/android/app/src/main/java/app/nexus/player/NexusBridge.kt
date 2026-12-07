@@ -6,17 +6,189 @@ import android.webkit.JavascriptInterface
 /**
  * JavaScript interface exposed as `window.NexusAndroid` (see apps/mobile/src/native/bridge.ts).
  * Only the bundled app can call it: MainActivity refuses to navigate to any other origin.
- * Source downloads do not go through this interface: see NativeHttp (streamed, same-origin fetch).
+ * Kept deliberately small: version, play, setLocale, saveDocument (backups), programme reminders and the encrypted settings store. Every input is
+ * size-limited and validated; malformed input returns false instead of throwing (except secureGet,
+ * which fails closed on undecryptable values). Source downloads do not go through this interface:
+ * see NativeHttp (streamed, same-origin fetch). Nothing here logs request contents.
  */
-class NexusBridge(private val activity: MainActivity) {
+class NexusBridge(private val activity: MainActivity, private val secure: SecureStore = SecureStore(activity.applicationContext)) {
     @JavascriptInterface
     fun version(): String = BuildConfig.VERSION_NAME
 
+    /**
+     * Opens the native player. The request (channel list with short guides and player settings) is
+     * handed over through PlayRequestStore, not the Intent, so large lists stay under the Binder limit.
+     * Returns false when nothing in the request is playable natively (e.g. rtmp://, udp://) or the JSON
+     * is invalid / too large, so the page can say so.
+     */
     @JavascriptInterface
-    fun play(request: String) {
-        if (runCatching { PlayRequest.parse(request) }.isFailure) return // invalid or no http(s) items
+    fun play(request: String?): Boolean {
+        if (request == null || request.length > PlayRequest.MAX_CHARS) return false
+        val parsed = runCatching { PlayRequest.parse(request) }.getOrNull() ?: return false
+        // The request's language is a fallback for shells where setLocale was never called.
+        parsed.locale?.let { if (PlayerSettingsStore.locale(activity) == null) PlayerSettingsStore.setLocale(activity, it) }
+        val token = PlayRequestStore.put(activity.applicationContext, request)
         activity.runOnUiThread {
-            activity.startActivity(Intent(activity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_REQUEST, request))
+            // The Live TV preview hands its player over (same channel: no reload) or is released (PlayerActivity
+            // releases a handed-off player it cannot use before loading): single-connection providers never see two.
+            activity.preview.handOff()
+            activity.startActivity(Intent(activity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_TOKEN, token))
         }
+        return true
+    }
+
+    /** The app language ("pt-PT", "pt-BR" or "en") for native screens. False for any other tag. */
+    @JavascriptInterface
+    fun setLocale(tag: String?): Boolean = tag != null && tag.length <= MAX_TAG && PlayerSettingsStore.setLocale(activity, tag)
+
+    /**
+     * Encrypted settings (see SecureStore). Returns null when absent. A value that exists but cannot be
+     * decrypted surfaces in JavaScript as an exception, so the page fails closed instead of treating
+     * the setting as never set.
+     */
+    @JavascriptInterface
+    fun secureGet(key: String?): String? = if (key != null && SecureStore.isAllowedKey(key)) secure.get(key) else null
+
+    /** True only once the value is stored and verified by reading it back. */
+    @JavascriptInterface
+    fun secureSet(key: String?, value: String?): Boolean =
+        key != null && value != null && SecureStore.isAllowedKey(key) && value.length <= MAX_VALUE && secure.set(key, value)
+
+    /**
+     * Saves a backup file where the user chooses (system picker). Only JSON, bounded size, a plain
+     * file name. The result comes back through window.__nexusSaveResult(ok, error).
+     */
+    @JavascriptInterface
+    fun saveDocument(name: String?, mime: String?, text: String?): Boolean {
+        if (name == null || text == null || mime != "application/json") return false
+        if (text.length > MAX_DOCUMENT || !FILE_NAME.matches(name)) return false
+        return activity.saveDocument(name, text)
+    }
+
+    /**
+     * Programme reminders: replaces every scheduled alarm with this JSON list (see ReminderLogic.parse).
+     * False when the JSON is invalid or too large.
+     */
+    @JavascriptInterface
+    fun remindersSchedule(json: String?): Boolean {
+        if (json == null || json.length > ReminderLogic.MAX_CHARS) return false
+        val alarms = runCatching { ReminderLogic.parse(json) }.getOrNull() ?: return false
+        return runCatching { ReminderScheduler.replaceAll(activity, alarms) }.isSuccess
+    }
+
+    /** "granted", "denied" or "default" (Android 13+, not asked yet). */
+    @JavascriptInterface
+    fun notificationStatus(): String = ReminderScheduler.notificationStatus(activity)
+
+    /** Asks for the notification permission (Android 13+). Result via window.__nexusNotifications(status). */
+    @JavascriptInterface
+    fun requestNotifications(): Boolean = activity.requestNotifications()
+
+    /** True when exact alarms are allowed (always before Android 12). */
+    @JavascriptInterface
+    fun exactAlarms(): Boolean = ReminderScheduler.canScheduleExact(activity)
+
+    /** Opens the system screen that allows exact alarms (Android 12+). False when there is none. */
+    @JavascriptInterface
+    fun openExactAlarmSettings(): Boolean = activity.openExactAlarmSettings()
+
+    /**
+     * Auto frame rate: true only when the display offers more than one refresh rate at its current
+     * resolution (otherwise matching the video frame rate cannot change anything and the setting is hidden).
+     */
+    @JavascriptInterface
+    fun autoFrameRateSupported(): Boolean = runCatching {
+        @Suppress("DEPRECATION")
+        val d = (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) activity.display else activity.windowManager.defaultDisplay)
+            ?: return@runCatching false
+        val info = { m: android.view.Display.Mode -> DisplayModeInfo(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate) }
+        FrameRateLogic.supportsSwitching(d.supportedModes.map(info), info(d.mode))
+    }.getOrDefault(false)
+
+    /** "Only when seamless" needs Surface.setFrameRate (Android 11+); before that only "Always" can switch. */
+    @JavascriptInterface
+    fun autoFrameRateSeamless(): Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+
+    /**
+     * "Configurar através do telemóvel" (docs/qr-onboarding.md): starts the LAN pairing server and returns
+     * JSON {sessionId, url, ip, port, expiresAt, ssidAvailable} or {error: "no-network"|"no-ipv4"|"port"}.
+     * Events reach the page through window.__nexusPairing(json).
+     */
+    @JavascriptInterface
+    fun pairingStart(): String = runCatching { activity.pairing.start() }.getOrDefault("{\"error\":\"other\"}")
+
+    @JavascriptInterface
+    fun pairingStop(): Boolean = activity.pairing.stop()
+
+    /** The TV's verdict for the phone page: ok, or a result key (rejected, auth, network, empty, invalid, other). */
+    @JavascriptInterface
+    fun pairingResult(sessionId: String?, ok: Boolean, resultKey: String?): Boolean =
+        sessionId != null && sessionId.length <= 64 && (resultKey?.length ?: 0) <= 32 && activity.pairing.result(sessionId, ok, resultKey)
+
+    /** Live TV channel preview (PreviewPlayer) is available in this shell. */
+    @JavascriptInterface
+    fun previewSupported(): Boolean = true
+
+    /** Starts (or replaces) the preview. JSON NativePreviewRequest; false when invalid or not http(s). */
+    @JavascriptInterface
+    fun previewStart(json: String?): Boolean {
+        if (json == null) return false
+        val req = runCatching { PreviewRequest.parse(json) }.getOrNull() ?: return false
+        activity.runOnUiThread { activity.preview.start(req) }
+        return true
+    }
+
+    /** Where the page's preview box is, in WebView pixels (CSS rect × devicePixelRatio); hidden when !visible. */
+    @JavascriptInterface
+    fun previewRect(x: Double, y: Double, w: Double, h: Double, visible: Boolean): Boolean {
+        activity.runOnUiThread { activity.preview.setRect(x, y, w, h, visible) }
+        return true
+    }
+
+    @JavascriptInterface
+    fun previewMute(muted: Boolean): Boolean {
+        activity.runOnUiThread { activity.preview.setMuted(muted) }
+        return true
+    }
+
+    /**
+     * The page is about to open the previewed channel full screen: the preview player is parked (still
+     * playing) for PlayerActivity to adopt without reloading. Released if no player takes it.
+     */
+    @JavascriptInterface
+    fun previewHandoff(): Boolean {
+        activity.runOnUiThread { activity.preview.handOff() }
+        return true
+    }
+
+    @JavascriptInterface
+    fun previewStop(): Boolean {
+        activity.runOnUiThread { activity.preview.stop() }
+        return true
+    }
+
+    /**
+     * Licence (docs/store/billing.md): JSON {channel, debug, status, daysLeft, periodDays, locked,
+     * billing: {status, price?, pending}}. Changes are pushed through window.__nexusLicense(json).
+     */
+    @JavascriptInterface
+    fun licenseInfo(): String = activity.licenseJson()
+
+    /** Opens Play's purchase sheet for `nexus_lifetime`. False when billing is unavailable or not ready yet. */
+    @JavascriptInterface
+    fun billingBuy(): Boolean = runCatching { activity.billingBuy() }.getOrDefault(false)
+
+    /** "Restaurar compra": asks Play again for owned purchases. The result arrives via window.__nexusLicense. */
+    @JavascriptInterface
+    fun billingRestore(): Boolean = runCatching { activity.billingRestore() }.getOrDefault(false)
+
+    @JavascriptInterface
+    fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
+
+    private companion object {
+        const val MAX_VALUE = 256 * 1024
+        const val MAX_TAG = 16
+        const val MAX_DOCUMENT = 50 * 1024 * 1024
+        val FILE_NAME = Regex("^[A-Za-z0-9._-]{1,80}\\.json$")
     }
 }

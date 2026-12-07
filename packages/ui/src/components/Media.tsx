@@ -1,5 +1,41 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { isImageFailed, sizedArtwork, useLazySrc } from './lazyImage';
+
+export { sizedArtwork, useLazySrc, isImageLoaded, isImageFailed, markImageFailed } from './lazyImage';
+
+let imageRetry: ((src: string) => readonly string[]) | undefined;
+/**
+ * Second chance for artwork that fails to load directly (e.g. an http:// logo the WebView upgrades to
+ * https, or a server that rejects the WebView). The app sets this to route through the native shell.
+ */
+export function setImageRetry(fn: ((src: string) => readonly string[]) | undefined) { imageRetry = fn; }
+
+let imagePrimary: ((src: string) => string) | undefined;
+/**
+ * First URL actually requested for remote artwork (lazyImage stays keyed by the original URL). The Android
+ * app maps http:// art to the native shell so the WebView never tries its slow mixed-content https upgrade.
+ */
+export function setImagePrimary(fn: ((src: string) => string) | undefined) { imagePrimary = fn; }
+/** URL to put in <img src> for the original artwork URL `src`. */
+export const primaryImageSrc = (src: string): string => imagePrimary?.(src) ?? src;
+
+/** Next URL to try after `img` failed, or undefined when every alternative was tried. */
+function nextCandidate(img: HTMLImageElement, original: string): string | undefined {
+  const list = imageRetry?.(original) ?? [];
+  const i = Number(img.dataset.attempt ?? 0);
+  if (i >= list.length) return undefined;
+  img.dataset.attempt = String(i + 1);
+  return list[i];
+}
+
+/** onError handler: retry once through `imageRetry`, then hide the image (the monogram shows). */
+function retryOrHide(e: { currentTarget: HTMLImageElement }) {
+  const img = e.currentTarget;
+  const alt = nextCandidate(img, img.dataset.original ?? img.getAttribute('src') ?? '');
+  if (alt) img.src = alt; else img.hidden = true;
+}
+import { useUiStrings } from './Strings';
 import { ProgressBar, Badge } from './Feedback';
 
 /** Deterministic hash for generated artwork. */
@@ -22,25 +58,54 @@ export interface ArtworkProps {
   showTitle?: boolean;
   className?: string;
   /** Provider artwork; the generated NEXUS artwork stays underneath as placeholder and fallback. */
+  /** `image` is a logo: shown whole, centred on the artwork, not cropped to fill. */
+  logo?: boolean;
   image?: string;
+  /** Draws the title's initials as the placeholder (used when the title is already shown next to the art). */
+  monogram?: boolean;
+  /** Shown (dimmed, `nx-art--fallback`) when `image` is missing or fails after the retry chain. */
+  fallbackImage?: string;
+}
+
+/** "The Gilded Hour" → "GH"; up to two letters/digits, articles skipped when there are more words. */
+export function initials(title: string): string {
+  const words = title.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  const main = words.length > 2 ? words.filter((w) => !/^(the|a|an|o|os|as|um|uma|le|la|les|el|los|las|der|die|das)$/i.test(w)) : words;
+  return (main.length ? main : words).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 }
 
 /**
  * Generated placeholder artwork. Real artwork comes from source metadata (tvg-logo, Xtream cover)
  * or licensed metadata providers — the demo deliberately ships no third-party images.
  */
-export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image }: ArtworkProps) {
+export function Artwork({ seed, title, shape = 'poster', showTitle = true, className = '', image, monogram = false, logo = false, fallbackImage }: ArtworkProps) {
   const h = hashString(seed);
   const [a, b] = TONES[h % TONES.length]!;
   const angle = 120 + (h % 90);
   const variant = (h >> 4) % 3;
+  const size = (u: string | undefined) => (u && /^https?:\/\//i.test(u) ? sizedArtwork(u, logo ? 'logo' : shape === 'landscape' ? 'backdrop' : 'poster') : undefined);
+  const own = size(image);
+  const fallback = size(fallbackImage);
+  const [failedOwn, setFailedOwn] = useState<string | undefined>();
+  const usingFallback = !!fallback && (!own || failedOwn === own || isImageFailed(own)) && fallback !== own;
+  const remote = usingFallback ? fallback : own;
+  const lazy = useLazySrc<HTMLDivElement>(remote, { small: logo });
   return (
-    <div className={`nx-art nx-art--${shape} nx-art--v${variant} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
+    <div ref={lazy.ref} className={`nx-art nx-art--${shape} nx-art--v${variant}${usingFallback ? ' nx-art--fallback' : ''} ${className}`} style={{ background: `linear-gradient(${angle}deg, ${a}, ${b})` }} aria-hidden="true">
       <span className="nx-art__geo" />
       {showTitle && <span className="nx-art__title">{title}</span>}
-      {image && /^https?:\/\//i.test(image) && (
-        <img className="nx-art__img" src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-          onError={(e) => { e.currentTarget.hidden = true; }} />
+      {!showTitle && monogram && <span className="nx-art__mono">{initials(title)}</span>}
+      {logo && lazy.src && (
+        <img className="nx-art__logo-bg" src={primaryImageSrc(lazy.src)} data-original={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer" onError={retryOrHide} />
+      )}
+      {lazy.src && (
+        <img key={lazy.src} className={logo ? 'nx-art__img nx-art__img--logo' : 'nx-art__img'} src={primaryImageSrc(lazy.src)} data-original={lazy.src} alt="" decoding="async" referrerPolicy="no-referrer"
+          onLoad={lazy.done} onError={(e) => {
+            retryOrHide(e);
+            if (!e.currentTarget.hidden) return;
+            lazy.fail();
+            if (!usingFallback && fallback && own) { e.currentTarget.hidden = false; setFailedOwn(own); }
+          }} />
       )}
     </div>
   );
@@ -54,16 +119,31 @@ export interface PosterCardProps {
   shape?: 'poster' | 'landscape';
   badge?: ReactNode;
   onSelect?: () => void;
+  /** `image` is a channel logo (see Artwork). */
+  logo?: boolean;
   image?: string;
+  /** Accessible name of the progress bar (translated by the app). */
+  progressLabel?: string;
+  /** Shows a watched tick on the artwork; `watchedLabel` is its accessible text. */
+  watched?: boolean;
+  watchedLabel?: string;
+  /** Overrides the button's accessible name (default: "title, meta"). */
+  ariaLabel?: string;
 }
 
-export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image }: PosterCardProps) {
+/**
+ * Poster / landscape card. The title is drawn once, under the artwork; the placeholder behind
+ * missing or failed provider artwork shows the title's initials, never a fake poster.
+ */
+export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image, logo, progressLabel, watched, watchedLabel, ariaLabel }: PosterCardProps) {
+  const strings = useUiStrings();
   return (
-    <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={meta ? `${title}, ${meta}` : title}>
+    <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={ariaLabel ?? (meta ? `${title}, ${meta}` : title)}>
       <span className="nx-card__media">
-        <Artwork seed={id} title={title} shape={shape} image={image} />
+        <Artwork seed={id} title={title} shape={shape} image={image} logo={logo} showTitle={false} monogram />
         {badge && <span className="nx-card__badge">{badge}</span>}
-        {progress !== undefined && progress > 0 && <ProgressBar value={progress} className="nx-card__progress" />}
+        {watched && <span className="nx-card__watched" role="img" aria-label={watchedLabel ?? strings.watched}><Icon name="check" size={14} /></span>}
+        {progress !== undefined && progress > 0 && <ProgressBar value={progress} label={progressLabel ?? strings.watched} className="nx-card__progress" />}
       </span>
       <span className="nx-card__title">{title}</span>
       {meta && <span className="nx-card__meta">{meta}</span>}
@@ -73,9 +153,20 @@ export function PosterCard({ id, title, meta, progress, shape = 'poster', badge,
 
 export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: string; size?: number }) {
   const initials = name.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  // A logo URL that fails to load shows the initials, never the browser's broken-image icon. Failures are
+  // remembered for the session (lazyImage), so a dead logo is not requested again on every scroll.
+  // The initials are always drawn; the logo covers them only once it has loaded (no empty tile while waiting).
+  const [, setFailed] = useState<string | undefined>();
+  const [shown, setShown] = useState<string | undefined>();
+  const lazy = useLazySrc<HTMLSpanElement>(src, { small: true });
   return (
-    <span className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      {src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" /> : initials}
+    <span ref={lazy.ref} className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
+      <span className="nx-logo__mono">{initials}</span>
+      {src && !lazy.failed && lazy.src && (
+        <img key={lazy.src} className={shown === lazy.src ? 'is-loaded' : undefined} src={primaryImageSrc(lazy.src)} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer"
+          onLoad={() => { lazy.done(); setShown(lazy.src); }}
+          onError={(e) => { const alt = nextCandidate(e.currentTarget, src); if (alt) e.currentTarget.src = alt; else { lazy.fail(); setFailed(src); } }} />
+      )}
     </span>
   );
 }
@@ -96,24 +187,33 @@ export interface ChannelRowProps {
   tag?: string;
   onSelect?: () => void;
   onToggleFavorite?: () => void;
+  locked?: boolean;
+  onToggleLock?: () => void;
 }
 
-export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, unavailable, tag, onSelect, onToggleFavorite }: ChannelRowProps) {
+export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange, progress, favorite, active, unavailable, tag, onSelect, onToggleFavorite, locked, onToggleLock }: ChannelRowProps) {
+  const strings = useUiStrings();
   return (
     <div className={`nx-channel${active ? ' is-active' : ''}${unavailable ? ' is-unavailable' : ''}`}>
-      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${tag ? ` (${tag})` : ''}${unavailable ? ', unavailable last time' : ''}${nowTitle ? `, now: ${nowTitle}` : ''}`}>
+      <button type="button" className="nx-channel__main" onClick={onSelect} aria-label={`${name}${tag ? ` (${tag})` : ''}${unavailable ? `, ${strings.unavailableLastTime}` : ''}${nowTitle ? `, ${strings.nowPlaying(nowTitle)}` : ''}`}>
         {number !== undefined && <span className="nx-channel__num">{number}</span>}
         <ChannelLogo name={name} src={logo} />
         <span className="nx-channel__text">
           <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
           {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
-          {progress !== undefined && <ProgressBar value={progress} className="nx-channel__progress" />}
-          {nextTitle && <span className="nx-channel__next">Next: {nextTitle}</span>}
+          {progress !== undefined && <ProgressBar value={progress} label={strings.programmeProgress} className="nx-channel__progress" />}
+          {nextTitle && <span className="nx-channel__next">{strings.upNext(nextTitle)}</span>}
         </span>
       </button>
+      {onToggleLock && (
+        <button type="button" className={`nx-channel__fav${locked ? ' is-active' : ''}`} aria-pressed={!!locked}
+          aria-label={locked ? strings.unlock(name) : strings.lock(name)} onClick={onToggleLock}>
+          <Icon name={locked ? "lock" : "lockOpen"} size={18} />
+        </button>
+      )}
       {onToggleFavorite && (
         <button type="button" className={`nx-channel__fav${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
-          aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`} onClick={onToggleFavorite}>
+          aria-label={favorite ? strings.removeFavorite(name) : strings.addFavorite(name)} onClick={onToggleFavorite}>
           <Icon name="star" size={20} filled={favorite} />
         </button>
       )}
@@ -135,7 +235,7 @@ export function SectionHeader({ title, action, overline }: { title: string; over
 
 /** Horizontal, snap-scrolling content rail. */
 export function Rail({ children, label }: { children: ReactNode; label: string }) {
-  return <div className="nx-rail" role="list" aria-label={label}>{children}</div>;
+  return <div className="nx-rail" data-nav-zone="rail" role="list" aria-label={label}>{children}</div>;
 }
 
 export interface HeroProps {
@@ -146,12 +246,14 @@ export interface HeroProps {
   synopsis?: string;
   badge?: ReactNode;
   actions?: ReactNode;
+  /** Provider artwork (cover/backdrop); generated artwork otherwise. */
+  image?: string;
 }
 
-export function Hero({ id, overline, title, meta, synopsis, badge, actions }: HeroProps) {
+export function Hero({ id, overline, title, meta, synopsis, badge, actions, image }: HeroProps) {
   return (
     <section className="nx-hero" aria-label={title}>
-      <Artwork seed={id} title={title} shape="landscape" showTitle={false} className="nx-hero__art" />
+      <Artwork seed={id} title={title} shape="landscape" showTitle={false} className="nx-hero__art" image={image} />
       <div className="nx-hero__scrim" />
       <div className="nx-hero__body">
         {badge}

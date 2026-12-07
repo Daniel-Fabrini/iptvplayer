@@ -1,0 +1,9 @@
+/* Sources list (reuses .source-* from app.css). */
+.sources-card .source-card__main:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 4px; border-radius: var(--nx-radius-md); }
+.refresh-banner { margin: var(--nx-space-md) var(--nx-space-lg) 0; display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-md); border-radius: var(--nx-radius-md); border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface); font-size: 13px; }
+.refresh-banner__row { display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-md); flex-wrap: wrap; }
+.refresh-banner__error { color: var(--nx-color-functional-danger); }
+.sources-add-tv { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.source-card__account { color: #D6B56E; }
+.source-card__account.is-expired { color: #e0796b; }
+.refresh-banner__kept { margin: 0; color: #D6B56E; }

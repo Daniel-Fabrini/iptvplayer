@@ -41,6 +41,8 @@ jobs:
   android:
     name: Android APK (debug + unsigned release)
     runs-on: ubuntu-latest
+    env:
+      HAS_UPLOAD_KEY: ${{ secrets.NEXUS_UPLOAD_KEYSTORE != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,12 +53,24 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Same debug signing key on every run, so a newer debug APK installs over an older one.
+      # The key lives only in the Actions cache (never in the repository) and is a debug key, not a release key.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/nexus-debug.keystore
+          key: nexus-android-debug-keystore-v1
+      - name: Debug signing key (created once, then reused from the cache)
+        run: |
+          KS="$RUNNER_TEMP/nexus-debug.keystore"
+          [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          echo "NEXUS_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"
       - run: npm ci
       - name: Build web UI bundled into the APK
         run: npm run build
       - name: Unit tests, debug and release builds
         working-directory: apps/android
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
       - name: Verify package id and signature
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -68,7 +82,39 @@ jobs:
           "$BT/apksigner" verify --print-certs -v out/nexus-debug.apk | tee out/signature-debug.txt
           ("$BT/apksigner" verify out/nexus-release-unsigned.apk && echo "UNEXPECTED: release is signed" || echo "Release APK is unsigned (expected: signing keys are never committed)") | tee out/signature-release.txt
           sha256sum out/*.apk | tee out/SHA256SUMS
+      # Play Store bundle, signed with the UPLOAD key kept only in repository secrets (never in git).
+      # Skipped when the secrets are absent (e.g. pull requests from forks).
+      - name: Signed Play bundle (AAB)
+        if: env.HAS_UPLOAD_KEY == 'true'
+        env:
+          NEXUS_UPLOAD_KEYSTORE: ${{ secrets.NEXUS_UPLOAD_KEYSTORE }}
+          NEXUS_UPLOAD_PASSWORD: ${{ secrets.NEXUS_UPLOAD_PASSWORD }}
+          NEXUS_UPLOAD_ALIAS: ${{ secrets.NEXUS_UPLOAD_ALIAS }}
+        run: |
+          KS="$RUNNER_TEMP/nexus-upload.jks"
+          printf %s "$NEXUS_UPLOAD_KEYSTORE" | tr -d '\r\n ' | base64 -d > "$KS"
+          {
+            echo "storeFile=$KS"
+            echo "storePassword=$NEXUS_UPLOAD_PASSWORD"
+            echo "keyAlias=$NEXUS_UPLOAD_ALIAS"
+            echo "keyPassword=$NEXUS_UPLOAD_PASSWORD"
+          } > apps/android/keystore.properties
+          (cd apps/android && ./gradlew --no-daemon bundleRelease)
+          rm -f apps/android/keystore.properties "$KS"
+          mkdir -p out-play
+          cp apps/android/app/build/outputs/bundle/release/app-release.aab out-play/nexus-release.aab
+          sha256sum out-play/nexus-release.aab | tee out-play/SHA256SUMS
       - uses: actions/upload-artifact@v4
+        if: env.HAS_UPLOAD_KEY == 'true'
+        with:
+          name: nexus-play-aab
+          path: out-play
+          retention-days: 30
+      - name: Keep the Android lint report
+        if: always()
+        run: mkdir -p out && cp apps/android/app/build/reports/lint-results-debug.* out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: nexus-android
           path: out

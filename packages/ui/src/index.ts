@@ -5,3 +5,4 @@ export * from './components/Feedback';
 export * from './components/Inputs';
 export * from './components/Media';
 export * from './components/Navigation';
+export * from './components/Strings';

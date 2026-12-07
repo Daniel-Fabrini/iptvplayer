@@ -11,20 +11,38 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Release channel (see docs/store/billing.md): "closed" or "production". Anything else fails the build.
+val nexusChannel = (findProperty("nexusChannel") as String?)?.trim() ?: "closed"
+val nexusTrialUrl = (findProperty("nexusTrialUrl") as String?)?.trim() ?: ""
+require(nexusTrialUrl.isEmpty() || nexusTrialUrl.startsWith("https://")) { "nexusTrialUrl must be empty or https://" }
+require(nexusChannel == "closed" || nexusChannel == "production") { "nexusChannel must be \"closed\" or \"production\", got \"$nexusChannel\"" }
+
 android {
     namespace = "app.nexus.player"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.nexus.player"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.3.0"
+        targetSdk = 36
+        versionCode = 44
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "NEXUS_CHANNEL", "\"$nexusChannel\"")
+        buildConfigField("String", "NEXUS_TRIAL_URL", "\"$nexusTrialUrl\"")
     }
 
     signingConfigs {
+        // CI only: a stable *debug* key kept in the GitHub Actions cache (never in git), so each new debug
+        // APK installs over the previous one. Locally the standard ~/.android/debug.keystore is used.
+        System.getenv("NEXUS_DEBUG_KEYSTORE")?.let { path ->
+            if (file(path).exists()) getByName("debug") {
+                storeFile = file(path)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (keystoreProps.isNotEmpty()) {
             create("release") {
                 storeFile = file(keystoreProps.getProperty("storeFile"))
@@ -52,9 +70,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    testOptions {
+        unitTests.all { it.testLogging { events("passed", "skipped", "failed"); showStandardStreams = false } }
+    }
     buildFeatures { buildConfig = true }
-    lint { abortOnError = false }
+    lint { abortOnError = true } // lint errors fail the build; warnings are reported (CI artifact)
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 // The approved NEXUS UI is the React build (apps/mobile/dist), bundled as local assets
@@ -75,12 +99,12 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.webkit:webkit:1.14.0")
-    implementation("androidx.security:security-crypto:1.1.0")
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

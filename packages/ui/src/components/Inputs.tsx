@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { Icon } from './Icon';
+import { useUiStrings } from './Strings';
 
 export function SearchField({ onClear, ...rest }: InputHTMLAttributes<HTMLInputElement> & { onClear?: () => void }) {
+  const strings = useUiStrings();
   return (
     <label className="nx-search">
       <Icon name="search" size={20} />
-      <input type="search" autoComplete="off" spellCheck={false} {...rest} />
+      <input type="search" autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" {...rest} />
       {rest.value && onClear && (
-        <button type="button" className="nx-search__clear" aria-label="Clear search" onClick={onClear}><Icon name="close" size={16} /></button>
+        <button type="button" className="nx-search__clear" aria-label={strings.clearSearch} onClick={onClear}><Icon name="close" size={16} /></button>
       )}
     </label>
   );
@@ -96,7 +98,9 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 export function CheckField({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return (
     <label className={`nx-check${checked ? ' is-checked' : ''}`}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {/* OK on a TV remote sends Enter, which browsers don't treat as a checkbox toggle. */}
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onChange(!checked); } }} />
       <span className="nx-check__box" aria-hidden="true"><Icon name="check" size={16} /></span>
       <span className="nx-check__label">{children}</span>
     </label>
