@@ -367,7 +367,7 @@ export function LiveTv() {
       <div className="live-layout">
         {channels.data && all.length > 0 && (
           <aside className="live-category-rail" data-nav-zone="sidebar" aria-label={t('live.categories')}>
-            <p className={`live-category-rail__eyebrow${catOrder.editing ? ' category-order-hint' : ''}`} role="status">{catOrder.editing ? t('catOrder.hint') : t('live.categories')}</p>
+            <p className={`live-category-rail__eyebrow${catOrder.editing ? ' category-order-hint' : ''}`} aria-live="polite">{catOrder.editing ? t('catOrder.hint') : t('live.categories')}</p>
             <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: ALL })} count={base.length} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</RailItem>
             <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</RailItem>
             <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</RailItem>

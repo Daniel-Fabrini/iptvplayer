@@ -198,7 +198,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
       <div className="vod-layout">
         {all.length > 0 && (
           <aside className="vod-category-rail" data-nav-zone="sidebar" aria-label={t('vod.categoriesOf', { title })}>
-            <p className={`vod-category-rail__eyebrow${catOrder.editing ? ' category-order-hint' : ''}`} role="status">{catOrder.editing ? t('catOrder.hint') : t('vod.genres')}</p>
+            <p className={`vod-category-rail__eyebrow${catOrder.editing ? ' category-order-hint' : ''}`} aria-live="polite">{catOrder.editing ? t('catOrder.hint') : t('vod.genres')}</p>
             <RailItem className="vod-category-rail__item" active={activeGenre === ALL} count={all.length} onClick={() => setGenre(ALL)}>{t('vod.all')}</RailItem>
             <RailItem className="vod-category-rail__item" active={activeGenre === FAVOURITES} onClick={() => setGenre(FAVOURITES)}>{t('vod.favourites')}</RailItem>
             <div className="vod-category-rail__divider" />
