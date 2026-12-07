@@ -93,6 +93,28 @@ describe('remote navigation', () => {
     document.getElementById('pin')!.focus();
     key('ArrowUp'); expect(document.activeElement?.id).toBe('pin'); // the screen behind the dialog is not a target
   });
+
+  it('a closed <details> exposes only its summary: hidden fields never swallow Down (Add source submit reachable)', () => {
+    main.insertAdjacentHTML('beforeend', `<form>
+      <details id="more"><summary id="sum">More</summary><input id="guide"><input id="country"></details>
+      <label><input type="checkbox" id="declare"></label>
+      <button type="submit" id="submit">Add</button></form>`);
+    place(document.getElementById('sum')!, 0, 300, 300, 22);
+    place(document.getElementById('guide')!, 0, 330, 300, 40); // Chromium still lays out closed details content
+    place(document.getElementById('country')!, 0, 380, 300, 40);
+    place(document.getElementById('declare')!, 0, 340, 300, 22);
+    place(document.getElementById('submit')!, 0, 372, 300, 50);
+    window.NexusAndroid = { play: () => true, version: () => 'test' };
+    try {
+      document.getElementById('declare')!.focus();
+      key('ArrowDown'); expect(document.activeElement?.id).toBe('submit');
+      key('ArrowUp'); expect(document.activeElement?.id).toBe('declare');
+      key('ArrowUp'); expect(document.activeElement?.id).toBe('sum'); // summary is a stop of its own
+      (document.getElementById('more') as HTMLDetailsElement).open = true;
+      document.getElementById('sum')!.focus();
+      key('ArrowDown'); expect(document.activeElement?.id).toBe('guide');
+    } finally { delete window.NexusAndroid; }
+  });
 });
 
 /** The 12 remote-control scenarios of docs/tv-navigation.md, on a Home-like layout with a TV top navigation. */

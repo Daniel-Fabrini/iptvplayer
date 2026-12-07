@@ -26,7 +26,7 @@
  *    a control of the shell (keyboard user). A phone's touch scrolling is never affected.
  */
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], details > summary, button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const DIALOG = 'dialog[open], [role="dialog"], [aria-modal="true"]';
 const RAIL = '[data-nav-zone="rail"], .nx-rail';
@@ -49,7 +49,19 @@ function sized(el: HTMLElement): boolean {
 }
 
 function focusables(scope: ParentNode): HTMLElement[] {
-  return [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => sized(el) && !el.closest('[inert], [hidden], [aria-hidden="true"]'));
+  return [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => sized(el) && !el.closest('[inert], [hidden], [aria-hidden="true"]') && !inClosedDetails(el));
+}
+
+/**
+ * Controls inside a closed `<details>` (e.g. "Guia de TV e país (opcional)") still report a layout box in
+ * Chromium (content-visibility: hidden) but cannot take focus: as candidates they swallowed Down and the
+ * controls below them (the form's submit button) became unreachable. Only the summary of a closed details counts.
+ */
+function inClosedDetails(el: HTMLElement): boolean {
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) {
+    if (!d.open && !(el.tagName === 'SUMMARY' && el.parentElement === d)) return true;
+  }
+  return false;
 }
 
 function visibleFocusables(main: HTMLElement): HTMLElement[] {
