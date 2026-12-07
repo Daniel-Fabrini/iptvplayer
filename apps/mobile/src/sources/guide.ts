@@ -1,4 +1,4 @@
-import { createEpgMatcher, parseXmltv, parseXmltvChannels, parseXmltvChunked, isXmltv, SourceError, type Programme, type XmltvChannel } from '@nexus/core';
+import { matchEpgChannels, parseXmltv, parseXmltvChannels, parseXmltvChunked, isXmltv, SourceError, type Programme, type XmltvChannel } from '@nexus/core';
 
 export interface GuideJob {
   text: string;
@@ -14,7 +14,7 @@ export interface GuideJob {
 export interface GuideChannel { id: string; name: string }
 
 export interface GuideResult {
-  /** XMLTV channel id matched for each wanted channel, or null. */
+  /** XMLTV channel id matched for each wanted channel, '' when the provider id is ambiguous (show no guide), or null. */
   matched: (string | null)[];
   programmes: Programme[];
   /** Channels declared by the guide (id + first display name), from the last parse. */
@@ -24,12 +24,11 @@ export interface GuideResult {
 function prepare({ text, wanted, keepIds = [] }: GuideJob) {
   if (!isXmltv(text)) throw new SourceError('invalid', 'The guide is not an XMLTV file.', undefined, { reason: 'not-xmltv' });
   const declared = parseXmltvChannels(text);
-  const match = createEpgMatcher(declared);
-  const matched = wanted.map((w) => match(w) ?? null);
-  // Guides sometimes omit <channel> declarations: fall back to the raw tvg-id.
+  // Guides sometimes omit <channel> declarations: unmatched channels fall back to the raw tvg-id.
+  // Ambiguous numbered families sharing one id come back as '' (no guide) — see matchEpgChannels.
+  const matched = matchEpgChannels(declared, wanted, { fallbackToEpgId: true });
   const ids = new Set<string>(keepIds);
-  matched.forEach((m, i) => { const id = m ?? wanted[i]!.epgId; if (id) ids.add(id); });
-  wanted.forEach((w, i) => { if (!matched[i] && w.epgId) matched[i] = w.epgId; });
+  matched.forEach((m) => { if (m) ids.add(m); });
   const guideChannels = toGuideChannels(declared);
   return { matched, ids, guideChannels };
 }

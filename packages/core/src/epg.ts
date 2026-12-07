@@ -182,12 +182,16 @@ export function isXmltv(text: string): boolean {
 
 const QUALITY_TAGS = /\b(?:fhd|uhd|hd|sd|hq|lq|4k|8k|hevc|h\.?265|h\.?264|2160p?|1080[pi]?|720p?|576[pi]?|50fps|60fps|backup|alt|raw|vip|multi(?:audio)?)\b/g;
 
+const SUPERSCRIPTS = /[\u00b9\u00b2\u00b3\u2070-\u209f]/g;
+
 /**
- * Normalises a channel name for EPG matching:
+ * Normalises a channel name for EPG matching. Channel numbers stay significant ("SKY 10" ≠ "SKY 1");
+ * quality tags (HD/FHD/SD/4K…) and superscript markers (²) do not:
  * "PT: RTP 1 HD" → "rtp1", "Canal+ Sport (FR)" → "canalplussport".
  */
 export function normalizeChannelName(name: string): string {
   return name
+    .replace(SUPERSCRIPTS, '') // "ESPN FHD²": provider variant markers, not channel numbers
     .normalize('NFKD').replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/^\s*[[(|]?\s*[a-z]{2,3}\s*(?:[\])|:▎•]|\s[-–])\s*/, '') // "PT:", "[UK]", "|FR|", "PT - "
@@ -240,6 +244,70 @@ export function createEpgMatcher(channels: readonly XmltvChannel[]): (c: EpgMatc
     for (const k of keys) { const hit = byIdAlias.get(k); if (hit) return hit; }
     return undefined;
   };
+}
+
+/** Splits a normalised name into family base and trailing channel number: "cinesky10" → ["cinesky", "10"]. */
+function familyOf(key: string): { base: string; num?: string } {
+  const m = /^(.*?[a-z])(\d+)$/.exec(key);
+  return m ? { base: m[1]!, num: String(Number(m[2])) } : { base: key };
+}
+
+/** True when a guide/provider id carries this channel number as its own token: "CineSky10.br" / "cine.sky.10" for 10. */
+function idEncodesNumber(id: string, num: string): boolean {
+  const alias = guideIdAlias(id);
+  const m = /(\d+)$/.exec(alias);
+  return !!m && String(Number(m[1])) === num;
+}
+
+/**
+ * Matches a whole playlist against a guide (see createEpgMatcher) and drops mappings that are
+ * likely wrong. Providers often give every channel of a numbered family ("Cine SKY 10…14",
+ * "PPV 1…20") the same EPG id; showing that id's programme on all of them is misleading. When
+ * channels whose names differ only by their number resolve to the same guide id, each keeps it only
+ * if the id encodes its number or a guide display-name equals its name; otherwise the channel
+ * first tries its own name in the guide (a per-number guide channel) and else gets '' (no guide).
+ * Channels with no number ("Cine SKY") keep the mapping. Returns, per channel, the guide id, ''
+ * (explicitly no guide: an ambiguous provider id must not be kept) or null (no match).
+ */
+export function matchEpgChannels(
+  channels: readonly XmltvChannel[], wanted: readonly EpgMatchCandidate[],
+  /** Keep the raw provider id for unmatched channels (guides without <channel> declarations). */
+  opts: { fallbackToEpgId?: boolean } = {},
+): (string | null)[] {
+  const match = createEpgMatcher(channels);
+  const namesOf = new Map<string, Set<string>>();
+  const byName = new Map<string, string>();
+  for (const c of channels) {
+    const set = new Set(c.names.map(normalizeChannelName).filter(Boolean));
+    set.add(guideIdAlias(c.id));
+    namesOf.set(c.id, set);
+    for (const k of set) if (!byName.has(k)) byName.set(k, c.id);
+  }
+  const out: (string | null)[] = wanted.map((w) => match(w) ?? (opts.fallbackToEpgId && w.epgId ? w.epgId : null));
+  const groups = new Map<string, number[]>();
+  out.forEach((id, i) => {
+    if (!id) return;
+    const k = id.toLowerCase();
+    const g = groups.get(k);
+    if (g) g.push(i); else groups.set(k, [i]);
+  });
+  for (const [, idx] of groups) {
+    if (idx.length < 2) continue;
+    const fams = idx.map((i) => ({ i, key: normalizeChannelName(wanted[i]!.name), ...familyOf(normalizeChannelName(wanted[i]!.name)) }));
+    for (const f of fams) {
+      if (!f.num) continue;
+      // Siblings: same family base, a different number (or no number).
+      const clash = fams.some((o) => o !== f && o.base === f.base && o.num !== f.num);
+      if (!clash) continue;
+      const id = out[f.i]!;
+      const names = namesOf.get(id);
+      const provider = wanted[f.i]!.epgId;
+      if (names?.has(f.key) || idEncodesNumber(id, f.num) || (provider && idEncodesNumber(provider, f.num))) continue;
+      const own = byName.get(f.key);
+      out[f.i] = own && own.toLowerCase() !== id.toLowerCase() ? own : '';
+    }
+  }
+  return out;
 }
 
 export interface NowNext {

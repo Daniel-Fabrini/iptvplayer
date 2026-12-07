@@ -574,7 +574,7 @@ export class SourceManager {
 
     // Until a new guide is parsed, channels keep the guide links of the previous sync (the stored guide uses them).
     const prevEpg = new Map(previous.map((c) => [c.key, c.epgId]));
-    const keepLinks = (list: Channel[]) => (guideOnly ? list : list.map((c) => { const p = prevEpg.get(c.key); return p && p !== c.epgId ? { ...c, epgId: p } : c; }));
+    const keepLinks = (list: Channel[]) => (guideOnly ? list : list.map((c) => { const p = prevEpg.get(c.key); return p !== undefined && p !== c.epgId ? { ...c, epgId: p } : c; }));
 
     // 2. Guide: a failure keeps the previous guide (and links).
     const guideUrl = mode === 'none' ? undefined : mode === 'custom' ? secret.epgUrl : secret.type === 'm3u-file' ? secret.epgUrl : autoGuideUrl;
@@ -592,7 +592,7 @@ export class SourceManager {
         const res = await this.parseGuide({ text, wanted, keepIds: this.manualGuideIds(id), from: t - this.pastFor(channels), to: t + this.future }, signal);
         if (signal.aborted) throw new SourceError('cancelled', 'Cancelled.');
         if (res.programmes.length === 0) throw new SourceError('empty', 'The guide has no programmes for your channels in the coming hours.', undefined, { reason: 'no-channels' });
-        channels = channels.map((c, i) => (res.matched[i] && res.matched[i] !== c.epgId ? { ...c, epgId: res.matched[i]! } : c));
+        channels = channels.map((c, i) => { const m = res.matched[i]; return m != null && m !== c.epgId ? { ...c, epgId: m } : c; });
         const programmes = res.programmes.slice(0, MAX_EPG_PROGRAMMES);
         const withGuide = new Set(programmes.map((p) => p.channelId));
         newGuide = { programmes, guideChannels: res.guideChannels };
