@@ -18,9 +18,9 @@ export interface QualityLevel {
   label: string;
 }
 
-/** fit = letterbox, fill = crop to fill, stretch = distort, 16:9 / 4:3 = forced frame. */
-export type AspectMode = 'fit' | 'fill' | 'stretch' | '16:9' | '4:3';
-export const ASPECT_MODES: readonly AspectMode[] = ['fit', 'fill', 'stretch', '16:9', '4:3'];
+/** auto = fit, but fill when the video and the screen have the same shape (native player; web: fit); fit = letterbox, fill = crop to fill, stretch = distort, 16:9 / 4:3 = forced frame. */
+export type AspectMode = 'auto' | 'fit' | 'fill' | 'stretch' | '16:9' | '4:3';
+export const ASPECT_MODES: readonly AspectMode[] = ['auto', 'fit', 'fill', 'stretch', '16:9', '4:3'];
 
 export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'recovering' | 'ended' | 'error';
 

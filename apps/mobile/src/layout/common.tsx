@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Badge, Button, Icon, Sheet } from '@nexus/ui';
+import { Badge, Icon } from '@nexus/ui';
 import { useNavigate } from 'react-router-dom';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
+import { formatNumber, useT } from '../i18n';
+import { GripIcon, useReorderKeys, type ReorderHandlers } from './categoryOrder';
 
 /** Current time, refreshed on an interval (EPG progress, now/next). */
 export function useNow(intervalMs = 30_000): number {
@@ -16,23 +18,8 @@ export function useNow(intervalMs = 30_000): number {
 
 /** Marks screens backed by demonstration data. */
 export function DemoBadge() {
-  return <Badge tone="demo">Demo data</Badge>;
-}
-
-/**
- * Explains a feature that is a UI mockup in this prototype (not implemented).
- * Keeps the "implemented vs mockup" distinction visible during demos.
- */
-export function MockupSheet({ open, onClose, title, phase, children }: { open: boolean; onClose: () => void; title: string; phase: string; children: ReactNode }) {
-  return (
-    <Sheet open={open} title={title} onClose={onClose}>
-      <div className="mockup">
-        <Badge tone="demo">Mockup · {phase}</Badge>
-        <div className="mockup__body">{children}</div>
-        <Button variant="secondary" block onClick={onClose}>Got it</Button>
-      </div>
-    </Sheet>
-  );
+  const t = useT();
+  return <Badge tone="demo">{t('common.demoData')}</Badge>;
 }
 
 /**
@@ -41,15 +28,32 @@ export function MockupSheet({ open, onClose, title, phase, children }: { open: b
  */
 export function AddPlaylistPrompt() {
   const navigate = useNavigate();
+  const t = useT();
   const { sources } = useSources();
   const enabled = (sources ?? []).filter((s) => s.enabled);
   if (!sources || enabled.some((s) => s.id !== DEMO_SOURCE_ID)) return null;
   const button = (
     <button type="button" className="ai-search add-playlist" onClick={() => navigate(sources.length > 1 ? '/sources' : '/sources/new')}>
       <Icon name="plus" size={20} />
-      <span>{sources.some((s) => s.id !== DEMO_SOURCE_ID) ? 'Your sources are disabled — manage sources' : 'Add your playlist — M3U link, file or Xtream'}</span>
+      <span>{sources.some((s) => s.id !== DEMO_SOURCE_ID) ? t('prompt.sourcesDisabled') : t('prompt.addPlaylist')}</span>
       <Icon name="chevronRight" size={18} />
     </button>
   );
   return button;
+}
+
+/**
+ * One category-rail entry (Live, Movies, Series): its own Carbon pill with a hairline divider, an optional
+ * real item count (omitted when unknown, never estimated) and a selected state distinct from focus.
+ */
+export function RailItem({ className, active, count, onClick, reorder, children }: { className: string; active: boolean; count?: number; onClick: () => void; reorder?: ReorderHandlers; children: ReactNode }) {
+  const { ref, props } = useReorderKeys(reorder);
+  const label = typeof children === 'string' ? children : undefined;
+  return (
+    <button ref={ref} type="button" className={`${className} nx-rail-item${active ? ' is-active' : ''}${reorder?.editing ? ' is-reordering' : ''}`} aria-pressed={active} onClick={onClick} title={label} {...props}>
+      {reorder?.editing && <GripIcon />}
+      <span className={`nx-rail-item__label${label && label.length > 16 ? ' is-long' : ''}`}>{children}</span>
+      {count !== undefined && <span className="nx-rail-item__count" aria-hidden="true">{formatNumber(count)}</span>}
+    </button>
+  );
 }

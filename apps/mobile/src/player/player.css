@@ -1,0 +1,58 @@
+/* Web player overlays: zapping, notices, up next, mini-guide (NEXUS colours). */
+.player-logo { width: 40px; height: 40px; flex: none; object-fit: contain; border-radius: 8px; background: rgba(244,240,231,.08); }
+.player-number { margin-right: 8px; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
+
+.player-zap { position: absolute; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; display: flex; align-items: baseline; gap: var(--nx-space-sm); max-width: calc(100% - 32px); padding: var(--nx-space-sm) var(--nx-space-lg); border-radius: var(--nx-radius-md); background: rgba(9,9,9,.82); border: 1px solid rgba(214,181,110,.4); pointer-events: none; }
+.player-zap__number { font-family: var(--nx-font-family-heading); font-weight: 800; font-size: 24px; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
+.player-zap__name { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.player-notice { position: absolute; top: calc(var(--nx-space-xl) + 56px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 7; max-width: calc(100% - 32px); padding: var(--nx-space-sm) var(--nx-space-lg); border-radius: var(--nx-radius-md); background: rgba(9,9,9,.85); border: 1px solid rgba(214,181,110,.4); font-size: 14px; text-align: center; }
+
+.player-upnext { position: absolute; right: var(--nx-space-lg); bottom: calc(var(--nx-space-xxl) + 72px + env(safe-area-inset-bottom)); z-index: 6; width: min(360px, calc(100% - 32px)); display: grid; gap: var(--nx-space-xs); padding: var(--nx-space-md) var(--nx-space-lg); border-radius: 16px; background: rgba(9,9,9,.9); border: 1px solid rgba(214,181,110,.4); }
+.player-upnext__label { font-size: 12px; color: var(--nx-color-semantic-accent); }
+.player-upnext__title { font-weight: 650; }
+.player-upnext__actions { gap: var(--nx-space-sm); margin-top: var(--nx-space-xs); }
+
+.player-guide { display: grid; gap: var(--nx-space-md); }
+.player-guide__channel { display: flex; align-items: center; gap: var(--nx-space-sm); }
+.player-guide__name { flex: 1; min-width: 0; font-family: var(--nx-font-family-heading); font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-guide__empty { padding: var(--nx-space-lg) 0; color: var(--nx-color-semantic-text-secondary); text-align: center; }
+.player-guide__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.player-guide__item { display: grid; gap: 4px; padding: var(--nx-space-sm) 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.player-guide__item.is-now .player-guide__title { color: var(--nx-color-semantic-accent); }
+.player-guide__when { font-size: 12px; color: var(--nx-color-semantic-text-secondary); font-variant-numeric: tabular-nums; }
+.player-guide__title { font-weight: 650; }
+
+.player button:focus-visible, .player-guide button:focus-visible { outline: 2px solid var(--nx-color-brand-champagne); outline-offset: 2px; }
+
+/* Premium playback overlays; preserve the underlying video and native hand-off behaviour. */
+.player-zap, .player-notice, .player-upnext {
+  backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow: 0 14px 42px rgba(0,0,0,.38), inset 0 1px 0 rgba(244,240,231,.06);
+}
+.player-zap { border-color: rgba(214,181,110,.5); }
+.player-zap__number { text-shadow: 0 0 22px rgba(214,181,110,.28); }
+.player-notice { border-color: rgba(214,181,110,.42); }
+.player-upnext { border-color: rgba(214,181,110,.46); }
+.player-upnext__label { font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.player-guide__item { padding: 12px 0; }
+.player-guide__item.is-now { padding-inline: 10px; border-left: 2px solid var(--nx-color-semantic-accent); background: linear-gradient(90deg, rgba(214,181,110,.09), transparent 75%); }
+@media (min-width: 760px) and (orientation: landscape) {
+  .player-zap { bottom: max(112px, 14vh); padding: 12px 22px; }
+  .player-zap__number { font-size: 30px; }
+  .player-notice { top: max(28px, env(safe-area-inset-top)); }
+  .player-upnext { right: 28px; bottom: max(116px, 14vh); width: min(420px, 34vw); }
+  .player-guide__name { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-zap, .player-notice, .player-upnext { transition: none !important; }
+}
+
+/* Auditoria TV 3: discreet status chip (buffering / reconnecting / offline / paused) once playback started,
+   at the top so it never covers the centred controls; the centred loader is only for the first frame. */
+.player__status-title { margin: 0; font-size: 16px; font-weight: 650; color: var(--nx-color-semantic-text-primary); max-width: min(520px, 80vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-chip { position: absolute; top: calc(var(--nx-space-lg) + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 6; display: inline-flex; align-items: center; gap: 8px;
+  max-width: calc(100% - 32px); padding: 6px 14px; border-radius: var(--nx-radius-pill); background: rgba(9,9,9,.78); border: 1px solid rgba(214,181,110,.35);
+  color: var(--nx-color-semantic-text-primary); font-size: 13px; pointer-events: none; }
+.player.controls-visible .player-chip { top: calc(84px + env(safe-area-inset-top)); }
+.player.controls-visible .player-chip--paused { display: none; } /* the controls already show Play */

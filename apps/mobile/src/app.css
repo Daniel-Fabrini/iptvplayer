@@ -19,7 +19,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .stack-lg { display: grid; gap: var(--nx-space-xxl); }
 .row { display: flex; align-items: center; gap: var(--nx-space-md); }
 .row.wrap { flex-wrap: wrap; }
-.sticky-top { position: sticky; top: 0; z-index: 5; display: grid; gap: var(--nx-space-md); padding-bottom: var(--nx-space-md); background: rgba(9,9,9,.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--nx-color-semantic-border); }
+.sticky-top { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-md); padding-bottom: var(--nx-space-md); background: rgba(9,9,9,.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--nx-color-semantic-border); }
 .inline-note { padding: 0 var(--nx-space-lg); font-size: 13px; color: var(--nx-color-semantic-text-secondary); }
 .inline-note button { background: none; border: 0; color: var(--nx-color-semantic-accent); cursor: pointer; padding: 0; font-weight: 600; }
 
@@ -29,6 +29,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 @keyframes glow { from { opacity: .55; transform: scale(.96); } to { opacity: 1; transform: scale(1.04); } }
 .splash__brand { position: relative; display: grid; justify-items: center; gap: var(--nx-space-xl); animation: rise var(--nx-motion-duration-slow) var(--nx-motion-easing-decelerate) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.splash__credit { margin: calc(-1 * var(--nx-space-md)) 0 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-weight: 500; letter-spacing: .14em; }
 .splash__footer { position: relative; min-height: 120px; padding-bottom: calc(var(--nx-space-xxxl) + env(safe-area-inset-bottom)); display: grid; place-items: center; }
 
 /* ---------- home ---------- */
@@ -37,19 +38,15 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .brand-lockup { display: flex; align-items: center; gap: var(--nx-space-sm); }
 .hero-skeleton { height: 440px; }
 .home-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-xl); margin-top: var(--nx-space-sm); }
-.ai-search, .trial-banner {
+.ai-search {
   margin: 0 var(--nx-space-lg); display: flex; align-items: center; gap: var(--nx-space-md); text-align: left; cursor: pointer;
   border-radius: var(--nx-radius-md); border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface);
 }
-.ai-search, .trial-banner { min-width: 0; } /* grid items: shrink to the track instead of overflowing the screen */
+.ai-search { min-width: 0; } /* grid items: shrink to the track instead of overflowing the screen */
 .add-playlist { width: calc(100% - 2 * var(--nx-space-lg)); margin-bottom: var(--nx-space-sm); } /* <button> does not stretch by default */
 .ai-search { min-height: 50px; padding: 0 var(--nx-space-md); color: var(--nx-color-semantic-text-secondary); font-size: 14px; }
 .ai-search svg { color: var(--nx-color-semantic-accent); flex-shrink: 0; }
 .ai-search > span:nth-child(2) { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trial-banner { justify-content: space-between; padding: var(--nx-space-lg); border-color: rgba(214,181,110,.3); background: linear-gradient(120deg, rgba(214,181,110,.12), rgba(146,116,66,.04) 60%), var(--nx-color-semantic-surface); }
-.trial-banner > span:first-child { display: grid; gap: 2px; }
-.trial-banner__title { font-family: var(--nx-font-family-heading); font-weight: 700; font-size: 16px; }
-.trial-banner__sub { font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
 .home-footer { display: grid; justify-items: center; gap: var(--nx-space-sm); padding: var(--nx-space-lg); text-align: center; font-size: 12px; }
 
 .mockup { display: grid; gap: var(--nx-space-lg); justify-items: start; }
@@ -94,11 +91,16 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .player__status { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--nx-space-md); pointer-events: none; text-align: center; font-size: 13px; }
 .player__error { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(9,9,9,.85); }
 
+.player__persistent-back { position: absolute; top: calc(var(--nx-space-sm) + env(safe-area-inset-top)); left: var(--nx-space-sm); z-index: 8; }
+.player__persistent-back .nx-icon-button { box-shadow: 0 2px 12px rgba(0,0,0,.45); }
 .player__chrome { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); pointer-events: none; opacity: 0; transition: opacity var(--nx-motion-duration-base) var(--nx-ease); z-index: 3; }
 .controls-visible .player__chrome { opacity: 1; }
 .controls-visible .player__chrome > * { pointer-events: auto; }
 .player__top { display: flex; align-items: center; gap: var(--nx-space-sm); padding: calc(var(--nx-space-sm) + env(safe-area-inset-top)) var(--nx-space-sm) var(--nx-space-xxl); background: linear-gradient(rgba(9,9,9,.85), transparent); }
 .player__titles { flex: 1; min-width: 0; }
+/* The persistent Back button sits over the top-left corner: keep the title clear of it. */
+.player__top { padding-left: calc(var(--nx-space-sm) + 56px); }
+.player__gate { width: min(420px, calc(100vw - 32px)); display: grid; gap: var(--nx-space-md); padding: var(--nx-space-lg); border-radius: 16px; background: var(--nx-color-semantic-surface); }
 .player__title { font-family: var(--nx-font-family-heading); font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player__subtitle { font-size: 12px; color: rgba(244,240,231,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player__center { display: flex; align-items: center; justify-content: center; gap: var(--nx-space-xxl); pointer-events: none !important; }
@@ -166,7 +168,13 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .file-drop { position: relative; display: grid; gap: 4px; justify-items: center; text-align: center; padding: var(--nx-space-xl); border-radius: var(--nx-radius-lg); border: 1px dashed rgba(214,181,110,.5); background: rgba(214,181,110,.04); cursor: pointer; }
 .file-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .file-drop .nx-muted { font-size: 12px; }
-.live-actions { gap: 2px; }
+.live-country-filter { margin-top: calc(-1 * var(--nx-space-xs)); display: flex; align-items: center; gap: var(--nx-space-xs); }
+.live-country-filter__button { width: 100%; min-height: 46px; display: flex; align-items: center; gap: var(--nx-space-sm); padding: 0 var(--nx-space-md); border: 1px solid var(--nx-color-semantic-border); border-radius: var(--nx-radius-md); background: rgba(214,181,110,.055); color: var(--nx-color-semantic-text-primary); text-align: left; cursor: pointer; }
+.live-country-filter__button.is-active { border-color: rgba(214,181,110,.65); background: rgba(214,181,110,.1); }
+.live-country-filter__icon { font-size: 19px; }
+.live-country-filter__text { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.live-country-filter__hint { color: var(--nx-color-semantic-accent); font-size: 12px; }
+.live-actions { gap: 2px; flex-wrap: nowrap; flex-shrink: 0; }
 .setting-row { justify-content: space-between; font-size: 14px; }
 
 /* ---------- player additions ---------- */
@@ -176,3 +184,496 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .player-channels { max-height: 60vh; overflow-y: auto; margin: 0 calc(-1 * var(--nx-space-lg)); }
 .vlist__row > * { min-height: 100%; }
 .source-warning { font-size: 12px; color: var(--nx-color-functional-danger); }
+
+/* ---------- honest empty states ---------- */
+.home-empty-hero { min-height: 390px; display: flex; align-items: end; padding: 120px var(--nx-space-lg) var(--nx-space-xxl); background: radial-gradient(ellipse at 70% 20%, rgba(214,181,110,.12), transparent 58%), linear-gradient(180deg, #17140e 0%, var(--nx-color-semantic-background) 85%); }
+.home-empty-hero__content { display: grid; justify-items: start; gap: var(--nx-space-md); max-width: 34rem; }
+.home-empty-hero__content h2, .home-empty-hero__content p { margin: 0; }
+
+
+.live-channel-with-guide { display: flex; align-items: center; gap: 4px; padding-right: var(--nx-space-sm); border-bottom: 1px solid var(--nx-color-semantic-border); }
+.live-channel-with-guide > .nx-channel { border-bottom: 0; }
+.live-channel-with-guide > :first-child { flex: 1; min-width: 0; }
+.live-guide { display: grid; gap: 0; }
+.live-guide__programme { padding: var(--nx-space-md) 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.live-guide__time { color: var(--nx-color-semantic-accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.live-guide__title { margin-top: 4px; font-weight: 650; }
+.live-guide__description { margin: 6px 0 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; line-height: 1.45; }
+.live-guide__category { display: inline-block; margin-top: 6px; color: var(--nx-color-semantic-text-secondary); font-size: 11px; }
+
+
+/* ---------- multi-channel EPG grid ---------- */
+.live-guide-entry { display: flex; justify-content: flex-end; }
+
+/* TV guide (full-screen): sticky channel column and time ruler, 4 px per minute. */
+
+/* Settings */
+.screen--settings { padding-bottom: 32px; }
+.settings-section { display: grid; gap: 10px; padding: 8px 16px 20px; }
+.settings-options { display: grid; gap: 8px; }
+.settings-option, .settings-link {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 12px 16px;
+  border-radius: var(--nx-radius-md); border: 1px solid var(--nx-color-semantic-border);
+  background: var(--nx-color-semantic-surface); color: var(--nx-color-semantic-text-primary); font: inherit; text-align: start; cursor: pointer;
+}
+.settings-option > span:first-child, .settings-link__text { flex: 1; }
+.settings-link__text { display: grid; gap: 2px; }
+.settings-option.is-selected { border-color: var(--nx-color-semantic-accent); color: var(--nx-color-semantic-accent); }
+.settings-option:focus-visible, .settings-link:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
+.settings-version { padding: 0 16px; }
+.profile-row { flex-wrap: wrap; }
+.settings-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+
+/* ---------- premium TV / landscape experience ----------
+   A wide cinematic canvas and a horizontal navigation bar, inspired by the supplied TV reference.
+   Phones keep the compact bottom navigation and their full-bleed layout. */
+.nx-tv-topbar { display: none; }
+
+@media (min-width: 760px) and (orientation: landscape) {
+  .app-frame { max-width: none; width: 100%; height: 100%; top: auto; transform: none; border-radius: 0; box-shadow: none; }
+  .shell { flex-direction: column; }
+  .nx-tv-topbar {
+    position: relative; z-index: 20; display: flex; align-items: center; gap: clamp(20px, 4vw, 64px);
+    flex: 0 0 76px; min-height: 76px; padding: 0 clamp(24px, 4vw, 64px);
+    background: linear-gradient(180deg, rgba(20,19,17,.98), rgba(12,12,12,.94));
+    border-bottom: 1px solid rgba(214,181,110,.22);
+    box-shadow: 0 12px 36px rgba(0,0,0,.2);
+  }
+  .nx-tv-brand { display: inline-flex; align-items: center; gap: 12px; flex: 0 0 auto; text-decoration: none; color: var(--nx-color-semantic-text-primary); }
+  .nx-tv-nav { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 1.8vw, 28px); flex: 1; min-width: 0; }
+  .nx-tv-nav__item {
+    position: relative; display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 12px;
+    color: var(--nx-color-semantic-text-secondary); text-decoration: none; font-size: clamp(14px, 1.25vw, 18px); font-weight: 650;
+    border-radius: 10px; transition: color 160ms ease, background 160ms ease;
+  }
+  .nx-tv-nav__item:hover, .nx-tv-nav__item:focus-visible { color: var(--nx-color-semantic-text-primary); background: rgba(244,240,231,.06); outline: none; }
+  /* UI guide: active = gold-filled pill (current screen); focus (remote) = ivory ring, so the two never look alike. */
+  .nx-tv-nav__item:focus-visible { box-shadow: 0 0 0 2px rgba(244,240,231,.92); }
+  .nx-tv-nav__item.is-active { color: var(--nx-color-semantic-text-primary); background: linear-gradient(180deg, rgba(214,181,110,.32), rgba(146,116,66,.2)); box-shadow: inset 0 0 0 1px rgba(214,181,110,.5); }
+  .nx-tv-nav__item.is-active .nx-icon, .nx-tv-nav__item.is-active svg { color: var(--nx-color-semantic-accent); }
+  .nx-tv-nav__item.is-active:focus-visible { box-shadow: inset 0 0 0 1px rgba(214,181,110,.5), 0 0 0 2px rgba(244,240,231,.92); }
+  .nx-tv-nav__item.is-active::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: -15px; height: 2px; border-radius: 2px; background: var(--nx-gold-gradient); box-shadow: 0 0 14px rgba(214,181,110,.4); }
+  .shell > .nx-tabbar { display: none; }
+  .shell__content { width: 100%; }
+  .shell__content > * { max-width: 1680px; margin-inline: auto; }
+  /* App bars stay: they carry back buttons, screen actions (Live TV filters, source picker) and the demo badge. */
+  .nx-appbar { min-height: 52px; padding-inline: clamp(24px, 3vw, 48px) clamp(16px, 2.5vw, 40px); }
+  /* Home: the top bar already shows the brand; keep only the demo badge. */
+  .home-top .nx-appbar__leading { visibility: hidden; }
+  .nx-hero { min-height: clamp(300px, 48vh, 500px); }
+  .hero-skeleton { height: clamp(300px, 48vh, 500px); }
+  .home-empty-hero { min-height: clamp(300px, 48vh, 480px); }
+  .home-sections { gap: clamp(24px, 3vh, 36px); }
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 24px 18px; padding-inline: clamp(24px, 3vw, 48px); }
+  .nx-rail { gap: 20px; padding-inline: clamp(24px, 3vw, 48px); }
+  .nx-section-header { padding-inline: clamp(24px, 3vw, 48px); }
+  .nx-card--landscape { width: clamp(210px, 19vw, 300px); }
+  .nx-card--poster { width: clamp(132px, 12vw, 190px); }
+  .sticky-top { padding-inline: clamp(24px, 3vw, 48px); }
+  .nx-sheet { margin: auto; max-width: 760px; }
+  :where(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 4px;
+  }
+}
+
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 560px) {
+  .nx-tv-topbar { flex-basis: 62px; min-height: 62px; }
+  .nx-tv-nav__item { min-height: 40px; font-size: 14px; }
+  .nx-tv-nav__item.is-active::after { bottom: -11px; }
+}
+
+
+/* ---------- Live TV category rail for wide-screen browsing ---------- */
+.live-category-rail { display: none; }
+.live-content { min-width: 0; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .live-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; min-height: 100%; }
+  .live-category-rail {
+    position: sticky; top: 0; display: flex; flex-direction: column; gap: 6px;
+    max-height: calc(100vh - 76px); overflow-y: auto; padding: 28px 16px 32px 24px;
+    border-right: 1px solid rgba(214,181,110,.16);
+    background: linear-gradient(90deg, rgba(20,19,17,.72), rgba(13,13,13,.28));
+  }
+  .live-category-rail__eyebrow {
+    margin: 0 0 10px; padding: 0 12px; color: var(--nx-color-semantic-text-secondary);
+    font-size: 11px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase;
+  }
+  .live-category-rail__item {
+    display: flex; align-items: center; width: 100%; min-height: 46px; padding: 0 13px;
+    border: 1px solid transparent; border-radius: 9px; background: transparent;
+    color: var(--nx-color-semantic-text-secondary); font: inherit; font-size: 14px; font-weight: 600;
+    text-align: left; cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+  .live-category-rail__item:hover, .live-category-rail__item:focus-visible {
+    color: var(--nx-color-semantic-text-primary); background: rgba(244,240,231,.055); outline: none;
+  }
+
+  .live-category-rail__item.is-active {
+    color: var(--nx-color-semantic-accent); border-color: rgba(214,181,110,.25);
+    background: linear-gradient(90deg, rgba(214,181,110,.14), rgba(214,181,110,.035));
+    box-shadow: inset 2px 0 0 var(--nx-color-semantic-accent);
+  }
+  .live-category-rail__item:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92); }
+  .live-category-rail__item.is-active:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92), inset 3px 0 0 var(--nx-color-semantic-accent); }
+  .live-category-rail__divider { flex: none; height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
+  .live-mobile-categories { display: none; }
+  .live-content > .vlist, .live-content > .list-skeleton { padding-inline: clamp(20px, 2.5vw, 40px); }
+  .live-content > .state-view { margin-inline: clamp(20px, 2.5vw, 40px); }
+}
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 560px) {
+  .live-category-rail { max-height: calc(100vh - 62px); padding-top: 18px; }
+  .live-category-rail__item { min-height: 38px; }
+}
+
+
+/* ---------- Home: editorial cinema finish ---------- */
+.screen--home { padding-bottom: clamp(36px, 5vh, 64px); }
+.screen--home .home-sections { display: grid; gap: clamp(28px, 4vh, 48px); padding-top: clamp(18px, 2.5vh, 28px); }
+.screen--home .vod-rail { min-width: 0; }
+.screen--home .nx-section-header { align-items: end; }
+.screen--home .nx-section-header > :first-child { letter-spacing: -.025em; }
+.screen--home .nx-rail { scroll-padding-inline: clamp(18px, 3vw, 48px); }
+.screen--home .nx-rail > [role="listitem"] { transition: transform 180ms ease; }
+.screen--home .nx-rail > [role="listitem"]:hover { transform: translateY(-4px); }
+.screen--home .nx-card { border: 1px solid rgba(244,240,231,.07); box-shadow: 0 8px 26px rgba(0,0,0,.2); }
+.screen--home .nx-card:hover { border-color: rgba(214,181,110,.38); box-shadow: 0 14px 34px rgba(0,0,0,.32), 0 0 0 1px rgba(214,181,110,.12); }
+.screen--home .nx-card:focus-visible { outline: none; border-color: transparent; }
+.screen--home .home-empty-hero {
+  position: relative; overflow: hidden; min-height: clamp(360px, 52vh, 560px);
+  padding: clamp(36px, 6vw, 88px) clamp(24px, 6vw, 88px);
+  background:
+    radial-gradient(ellipse at 78% 28%, rgba(214,181,110,.16), transparent 34%),
+    radial-gradient(ellipse at 18% 82%, rgba(214,181,110,.07), transparent 42%),
+    linear-gradient(115deg, #17140f 0%, #0c0c0c 60%, #14110c 100%);
+}
+.screen--home .home-empty-hero::after {
+  content: ''; position: absolute; inset: 18px; border: 1px solid rgba(214,181,110,.12);
+  border-radius: 18px; pointer-events: none;
+}
+.screen--home .home-empty-hero__content { position: relative; z-index: 1; max-width: 620px; gap: 18px; }
+.screen--home .home-empty-hero__content h2 { font-size: clamp(32px, 4vw, 54px); line-height: 1.04; letter-spacing: -.04em; }
+.screen--home .home-empty-hero__content p { max-width: 48ch; font-size: clamp(14px, 1.25vw, 17px); line-height: 1.6; }
+.screen--home .home-footer { border-top: 1px solid var(--nx-color-semantic-border); margin: 0 clamp(18px, 3vw, 48px); padding-top: 20px; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .screen--home .home-sections { gap: clamp(32px, 4vh, 56px); padding-top: 28px; }
+  .screen--home .nx-section-header { padding-inline: clamp(28px, 3vw, 52px); }
+  .screen--home .nx-rail { padding-inline: clamp(28px, 3vw, 52px); gap: clamp(16px, 1.5vw, 24px); }
+  .screen--home .nx-card--poster { width: clamp(150px, 12.5vw, 202px); }
+  .screen--home .nx-card--landscape { width: clamp(240px, 20vw, 330px); }
+  .screen--home .home-empty-hero { margin: 0 clamp(24px, 3vw, 48px); border-radius: 0 0 18px 18px; }
+  /* Auditoria TV 3: one left edge for hero and rails (the hero's focus ring touched the screen edge). */
+  .screen--home .nx-hero__body { padding-inline: clamp(28px, 3vw, 52px); }
+  /* Rails scroll sideways, which clips them vertically: room for the focused card's ring, glow and scale. */
+  .screen--home .nx-rail, .nx-rail { padding-block: 10px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen--home .nx-rail > [role="listitem"] { transition: none; }
+  .screen--home .nx-rail > [role="listitem"]:hover { transform: none; }
+}
+
+/* Short landscape screens (1080p TVs at 2x, phones on their side): a sticky header with search,
+   guide and prompts would cover most of the screen. It scrolls away instead; the category rail stays. */
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
+  .sticky-top { position: relative; }
+}
+
+/* 1080p TV (960×540 CSS px): the top navigation already names the screen, so Live TV, Cinema and Series put search, country,
+   guide and the screen actions on one toolbar row (the title stays for screen readers). The channel list
+   and poster grid then start near the top of a 1080p TV instead of below half the screen. */
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
+  .screen--live > .sticky-top, .vod > .sticky-top {
+    grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: 12px; row-gap: 10px; padding-block: 12px;
+  }
+  .screen--live > .sticky-top > *, .vod > .sticky-top > * { grid-column: 1 / -1; }
+  .screen--live > .sticky-top > .nx-appbar, .vod > .sticky-top > .nx-appbar { grid-row: 1; grid-column: 4; min-height: 0; padding: 0; grid-template-columns: auto; }
+  .screen--live > .sticky-top > .nx-appbar > .nx-appbar__leading:empty, .vod > .sticky-top > .nx-appbar > .nx-appbar__leading:empty { display: none; }
+  .screen--live > .sticky-top > .nx-appbar > .nx-appbar__title, .vod > .sticky-top > .nx-appbar > .nx-appbar__title {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .screen--live > .sticky-top > .live-search { grid-row: 1; grid-column: 1; padding: 0; }
+  .screen--live > .sticky-top > .live-country-filter { grid-row: 1; grid-column: 2; padding: 0; margin: 0; }
+  .screen--live > .sticky-top > .live-guide-entry { grid-row: 1; grid-column: 3; padding: 0; }
+  .screen--live .live-country-filter__hint { display: none; }
+  .vod > .sticky-top > .vod-toolbar { grid-row: 1; grid-column: 1 / 4; padding: 0; }
+}
+/* 1080p TVs (960×540 CSS px at 2x): denser posters and a shorter Home hero, so a second row of posters and
+   the first Home rail are visible without scrolling. */
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
+  .vod .poster-grid[role="list"] { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 16px 14px; }
+  .screen--home .nx-hero { min-height: 250px; }
+  .screen--home .hero-skeleton { height: 250px; }
+  .screen--home .home-empty-hero { min-height: 250px; }
+}
+
+/* UI guide, cards and fields on wide screens: a focused card gets a gold border with a glow and grows a
+   little; focused search boxes and form fields get a 2px ring (a 1px border is too faint from a sofa). */
+@media (min-width: 760px) and (orientation: landscape) {
+  /* Only the transform animates (compositor); animating the 28px glow repainted every frame on TV GPUs. */
+  .nx-card .nx-card__media { transition: transform 160ms ease; }
+  .nx-card:focus-visible .nx-card__media { box-shadow: 0 0 0 3px var(--nx-color-semantic-accent), 0 0 28px rgba(214,181,110,.45); transform: scale(1.04); }
+  .nx-search:focus-within { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
+  .nx-field__input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-card:focus-visible .nx-card__media { transform: none; }
+}
+/* Live TV: channel versions + custom groups (Phase 2 organisation). */
+.live-variants-trigger { flex-shrink: 0; padding-inline: 10px; color: var(--nx-color-semantic-accent); font-size: 12px; white-space: nowrap; }
+.live-group-trigger { flex-shrink: 0; }
+.live-variant { display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-sm) 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.live-variant__main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.live-variant__actions { flex-wrap: wrap; gap: var(--nx-space-sm); }
+@media (max-width: 520px) { .live-variants-trigger { padding-inline: 6px; font-size: 11px; } }
+
+/* ---------- programme reminders & guide states ---------- */
+.reminder-control { display: grid; gap: var(--nx-space-sm); margin-top: var(--nx-space-md); }
+.reminder-control__set { margin: 0; color: var(--nx-color-semantic-accent); font-weight: 650; font-size: 14px; }
+.reminder-control__actions { gap: var(--nx-space-sm); flex-wrap: wrap; }
+.reminder-note { margin: 4px 0 0; }
+.guide-unavailable { margin: var(--nx-space-md) 0 0; padding: var(--nx-space-sm) var(--nx-space-md); border-radius: var(--nx-radius-md); border: 1px solid var(--nx-color-semantic-border); }
+.guide-unavailable p { margin: 4px 0 0; }
+.live-guide__programme--button { display: grid; gap: 2px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--nx-color-semantic-border); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.live-guide__programme--button:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: -2px; border-radius: 8px; }
+.live-guide__programme--button.is-past { opacity: .62; }
+.live-guide__programme--button.is-live { border-left: 2px solid var(--nx-color-semantic-accent); padding-left: 10px; }
+.reminders-list { list-style: none; margin: 0; }
+.reminder-row { display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-md) 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.reminder-row__main { display: grid; gap: 2px; }
+.reminder-row__lead { color: var(--nx-color-semantic-accent); }
+.reminder-row__status { color: var(--nx-color-semantic-text-secondary); font-style: italic; }
+.reminder-row.is-removed .reminder-row__main strong { text-decoration: line-through; opacity: .7; }
+.reminder-banner { position: fixed; z-index: 50; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); width: min(420px, calc(100% - 32px)); display: grid; gap: 6px; padding: var(--nx-space-md) var(--nx-space-lg); border-radius: 16px; background: rgba(9,9,9,.92); border: 1px solid rgba(214,181,110,.46); backdrop-filter: blur(18px); box-shadow: 0 14px 42px rgba(0,0,0,.38); }
+.reminder-banner__title { margin: 0; font-weight: 700; }
+.reminder-banner .row { gap: var(--nx-space-sm); }
+
+/* Remote navigation (docs/tv-navigation.md): revealed controls keep a small margin from the edges. */
+.shell__content :where(button, a, input, select, textarea, [tabindex]) { scroll-margin: 16px 24px; }
+
+/* ---------- library states (TV round 2): welcome on first run, load error with cause ---------- */
+.library-state { display: grid; justify-items: start; gap: 16px; max-width: 760px; margin: 0 auto; padding: clamp(32px, 7vh, 96px) clamp(24px, 5vw, 72px); }
+.library-state__brand { display: inline-flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.library-state__title { margin: 0; font-family: var(--nx-font-family-heading); font-size: clamp(28px, 3.4vw, 48px); line-height: 1.08; letter-spacing: -.03em; color: var(--nx-color-semantic-text-primary); }
+.library-state__text { margin: 0; max-width: 56ch; font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; color: var(--nx-color-semantic-text-primary); opacity: .86; }
+.library-state__safe { margin: 0; font-size: 14px; color: var(--nx-color-semantic-accent); }
+.library-state__note { margin: 4px 0 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); }
+.library-state__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.screen--welcome { display: grid; align-content: center; min-height: 100%;
+  background: radial-gradient(ellipse at 80% 20%, rgba(214,181,110,.12), transparent 40%), radial-gradient(ellipse at 10% 90%, rgba(214,181,110,.06), transparent 45%); }
+.splash .library-state { padding: 0 24px; justify-items: center; text-align: center; }
+.splash .library-state__actions { justify-content: center; }
+
+/* ---------- search entry (button, never a field in a navigation zone) ---------- */
+.search-launch { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.search-launch__button { min-width: 0; max-width: 100%; justify-content: flex-start; }
+.search-launch__button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-launch__button.is-active { border-color: rgba(214,181,110,.55); color: var(--nx-color-semantic-text-primary); }
+.search-sheet { display: grid; gap: var(--nx-space-md); }
+.search-sheet__hint, .search-sheet__count { margin: 0; font-size: 13px; }
+.search-results { display: grid; gap: var(--nx-space-md); }
+.search-results__group h3 { margin: 0 0 6px; font-size: 12px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; color: var(--nx-color-semantic-text-secondary); }
+.search-results__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.search-result { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 10px; background: rgba(244,240,231,.03); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.search-result:focus-visible { outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 2px; }
+.search-result__text { display: grid; min-width: 0; }
+.search-result__text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-result__meta { font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
+.home-search { padding: 0 clamp(18px, 3vw, 52px); }
+
+/* ---------- favourite feedback (Live TV) ---------- */
+.nx-toast { position: fixed; z-index: 60; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 10px 18px; border-radius: 999px;
+  background: rgba(20,20,20,.96); border: 1px solid rgba(214,181,110,.5); color: var(--nx-color-semantic-text-primary); font-size: 14px; font-weight: 600; box-shadow: 0 12px 32px rgba(0,0,0,.4); pointer-events: none; }
+.nx-toast:empty { display: none; }
+@media (min-width: 760px) and (orientation: landscape) { .nx-toast { bottom: 40px; } }
+
+/* ---------- Live TV list (TV round 2): one stable highlight, rows never move ----------
+   Rows are virtualised at one fixed height (VirtualList measures once). The focus ring is drawn
+   inside the row (rows clip their overflow, an outside ring was cut and looked like jumping bars);
+   no transition moves or resizes a row. */
+.vlist__row { transition: none; }
+.vlist__row > * { height: 100%; }
+.vlist .nx-channel { height: 100%; }
+.vlist .nx-channel__main:focus-visible, .vlist .nx-channel__fav:focus-visible, .vlist .live-variants-trigger:focus-visible {
+  outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: -3px; border-radius: 10px; }
+.vlist .nx-channel:focus-within { background: rgba(244,240,231,.05); }
+.vlist .nx-channel__fav { transition: color 120ms ease; }
+
+/* ---------- phone Live TV rows ----------
+   Name and programme always keep the width: secondary actions (guide, versions, groups, lock) sit behind
+   one "more" button, opened as a sheet. TV and wide layouts keep their fixed-height row with every action. */
+.live-row-actions { display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-sm) 0 var(--nx-space-md); }
+.live-row-actions .nx-btn { justify-content: flex-start; width: 100%; min-width: 0; }
+.live-channel-with-guide > .nx-btn, .live-channel-with-guide > .nx-icon-btn, .live-channel-with-guide .nx-channel__fav { flex-shrink: 0; }
+.live-more-trigger { flex-shrink: 0; color: var(--nx-color-semantic-text-secondary); }
+/* Phone card (set from JS: narrow + touch, never TV). */
+.live-channel-with-guide.is-compact { height: 68px; margin: 0 var(--nx-space-md) 6px; padding-right: 2px; gap: 0; border-radius: 14px; background: #141414; overflow: hidden;
+  -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.is-compact .nx-channel { flex: 1; min-width: 0; height: 100%; border-bottom: 0; background: none; }
+.is-compact .nx-channel__main { gap: var(--nx-space-sm); padding: 6px 0 6px 6px; height: 100%; }
+.is-compact .nx-logo { width: 56px !important; height: 56px !important; border-radius: 10px; }
+.is-compact .nx-channel__text { gap: 2px; }
+.is-compact .nx-channel__name { color: var(--nx-color-semantic-text-primary); font-size: 15px; }
+.is-compact .nx-channel__now { color: #D6B56E; opacity: 1; font-size: 13px; }
+.is-compact .nx-channel__progress { max-width: 100%; height: 2px; }
+.is-compact .nx-channel__fav { width: 44px; flex-shrink: 0; }
+.is-compact .nx-channel__fav.is-active svg { fill: currentColor; }
+.live-guide-icon { flex-shrink: 0; }
+.live-guide-icon--empty { width: 44px; }
+
+/* ---------- TV / wide-screen rendering cost (Auditoria TV 4, performance) ----------
+   Measured with scripts/perf/tv-nav-perf.cjs at 6x CPU throttle. Blur filters are among the most
+   expensive things a TV GPU can draw, and these were redrawn on every scroll step:
+   - the sticky toolbar blurred the whole grid scrolling under it (backdrop-filter): now solid Obsidian;
+   - every channel-logo card drew a blurred, enlarged copy of the logo behind it: not drawn on TV,
+     the card keeps its generated Carbon/Champagne artwork behind the logo.
+   Off-screen cards of long grids skip rendering (content-visibility) until they come near the viewport. */
+@media (min-width: 760px) and (orientation: landscape) {
+  .sticky-top { background: rgba(9,9,9,.97); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .nx-art__logo-bg { display: none; }
+  .poster-grid > [role="listitem"] { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+}
+
+/* ---------- Live TV channel preview (screens/live/LivePreview.tsx) ----------
+   The video itself is a native view the Android shell places over .live-preview__video; what is drawn here
+   shows while it loads, on errors, for locked channels and in a browser (logo + guide, never fake video). */
+.live-preview__stage { position: relative; }
+.live-preview__video {
+  position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; cursor: pointer;
+  border: 1px solid rgba(214,181,110,.18); border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 32%, rgba(214,181,110,.10), transparent 58%), #141414;
+}
+.live-preview__logo { max-width: 34%; max-height: 40%; object-fit: contain; opacity: .92; }
+.live-preview__logo--text {
+  color: var(--nx-color-semantic-accent); font-size: 30px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+}
+.live-preview__lock { position: absolute; top: 10px; right: 12px; font-size: 16px; }
+.live-preview__overlay {
+  position: absolute; inset: auto 0 0 0; display: grid; gap: 2px; padding: 26px 12px 9px; text-align: left;
+  background: linear-gradient(to top, rgba(9,9,9,.9), rgba(9,9,9,0));
+}
+.live-preview__name { color: var(--nx-color-semantic-text-primary); font-size: 13px; font-weight: 700; }
+.live-preview__programme { overflow: hidden; color: rgba(244,240,231,.78); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.live-preview__progress { display: block; height: 2px; margin-top: 5px; overflow: hidden; border-radius: 2px; background: rgba(244,240,231,.16); }
+.live-preview__progress > span { display: block; height: 100%; background: var(--nx-color-semantic-accent); }
+.live-preview__status {
+  position: absolute; top: 10px; left: 10px; right: 10px; margin: 0; padding: 7px 10px; border-radius: 8px;
+  background: rgba(9,9,9,.76); color: var(--nx-color-semantic-text-primary); font-size: 12px; line-height: 1.35; text-align: center;
+}
+.live-preview.is-empty .live-preview__status { position: static; background: none; color: var(--nx-color-semantic-text-secondary); }
+.live-preview__bar { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
+.live-preview__text { display: grid; flex: 1; min-width: 0; color: var(--nx-color-semantic-text-secondary); font-size: 12px; }
+.live-preview__text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.live-preview__text strong { color: var(--nx-color-semantic-text-primary); font-size: 13px; }
+.live-preview--phone { padding: var(--nx-space-sm, 8px) var(--nx-space-lg) 0; }
+.live-preview-sticky { position: sticky; top: 0; z-index: 6; padding-bottom: 8px; background: var(--nx-color-semantic-background); }
+.live-preview-sticky:empty { display: none; }
+/* While previewing on a phone only the video is pinned: the header and chips scroll away, so they never
+   cover the top of the list. */
+.screen--live.has-phone-preview > .sticky-top { position: relative; }
+/* Selected / previewed / focused card: the WHOLE card highlights (the guide-icon column too), not just the
+   name button (which left a darker block on the right). */
+.vlist .is-compact .nx-channel:focus-within, .vlist .is-compact .nx-channel.is-active { background: none; box-shadow: none; }
+.vlist .live-channel-with-guide.is-compact:focus-within { background: #1b1a17; }
+.vlist .live-channel-with-guide.is-compact:has(.nx-channel.is-active), .vlist .live-channel-with-guide.is-compact.is-previewing {
+  background: linear-gradient(90deg, rgba(214,181,110,.13), rgba(214,181,110,.04)), #141414; box-shadow: inset 3px 0 0 var(--nx-color-semantic-accent);
+}
+.live-channel-with-guide.is-previewing:not(.is-compact) .nx-channel__main { box-shadow: inset 3px 0 0 var(--nx-color-semantic-accent); }
+.live-preview-pane { display: none; }
+@media (min-width: 760px) and (orientation: landscape) {
+  /* TV split view: categories | channels | preview with now / next. Row height and the sidebar zone are unchanged. */
+  .screen--live.has-preview .live-layout { grid-template-columns: clamp(216px, 15vw, 268px) minmax(0, 1fr) clamp(300px, 34vw, 560px); }
+  .screen--live.has-preview .live-content > .vlist, .screen--live.has-preview .live-content > .list-skeleton { padding-inline: 16px; }
+  .live-preview-pane { position: sticky; top: 0; display: block; max-height: 100vh; overflow: hidden; padding: 22px clamp(20px, 2.5vw, 40px) 22px 4px; }
+  .live-preview__guide { display: grid; gap: 8px; margin-top: 14px; }
+  .live-preview__title { margin: 0; color: var(--nx-color-semantic-text-primary); font-size: 18px; font-weight: 750; }
+  .live-preview__number { margin-right: 8px; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
+  .live-preview__now { display: grid; gap: 4px; }
+  .live-preview__now strong { color: var(--nx-color-semantic-text-primary); font-size: 15px; }
+  .live-preview__time { color: var(--nx-color-semantic-accent); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .live-preview__description {
+    display: -webkit-box; overflow: hidden; color: var(--nx-color-semantic-text-secondary); font-size: 13px; line-height: 1.45;
+    -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  }
+  .live-preview__next, .live-preview__muted { margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; }
+  .live-preview__next > span { color: var(--nx-color-semantic-text-primary); font-weight: 650; }
+  .live-preview__hint {
+    margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--nx-color-semantic-border);
+    color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  }
+}
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
+  .live-preview-pane { padding-top: 14px; }
+  .live-preview__guide { gap: 6px; margin-top: 10px; }
+  .live-preview__description { -webkit-line-clamp: 2; }
+}
+/* Phone with the preview open: the category chips stay pinned right under the video and its controls. */
+.live-preview-sticky > .live-mobile-categories { margin-top: 6px; }
+.live-preview-sticky:has(> .live-mobile-categories) { border-bottom: 1px solid var(--nx-color-semantic-border); }
+
+/* ---------- Channel card on TV / wide screens: the phone card, scaled for 10-foot viewing ---------- */
+.live-channel-with-guide.is-compact.is-wide { height: 88px; margin: 0 0 8px; padding-right: 6px; border-bottom: 0; border-radius: 16px; }
+.is-wide .nx-channel__main { gap: 16px; padding: 8px 0 8px 8px; }
+.is-wide .nx-logo { width: 72px !important; height: 72px !important; border-radius: 12px; }
+.is-wide .nx-channel__text { gap: 4px; min-width: 0; }
+.is-wide .nx-channel__name { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-wide .nx-channel__now { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-wide .nx-channel__progress { height: 3px; }
+.is-wide .nx-channel__fav, .is-wide .live-guide-icon, .is-wide .live-guide-icon--empty { width: 52px; height: 52px; flex-shrink: 0; align-self: center; border-radius: 12px; }
+.is-wide .nx-channel__fav:focus-visible, .is-wide .live-guide-icon:focus-visible { outline: none; box-shadow: 0 0 0 2px #F4F0E7; color: #F4F0E7; }
+/* One focus stop per row: the whole card lights up when its main area has focus; star / guide get their own ring. */
+.vlist .live-channel-with-guide.is-compact:has(.nx-channel__main:focus-visible) { box-shadow: 0 0 0 2px rgba(244,240,231,.92); background: #1d1c19; }
+.vlist .is-compact .nx-channel__main:focus-visible { outline: none; box-shadow: none; }
+.vlist .live-channel-with-guide.is-compact.is-previewing:has(.nx-channel__main:focus-visible) { box-shadow: 0 0 0 2px rgba(244,240,231,.92), inset 3px 0 0 var(--nx-color-semantic-accent); }
+
+/* ---------- Category rails (Live, Movies, Series): separated Carbon pills ---------- */
+@media (min-width: 760px) and (orientation: landscape) {
+  .live-category-rail, .vod-category-rail { gap: 0; padding-left: 18px; padding-right: 12px; }
+  .live-category-rail .nx-rail-item, .vod-category-rail .nx-rail-item {
+    position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 48px; margin: 0 0 7px; padding: 0 12px 0 14px;
+    border: 1px solid rgba(214,181,110,.10); border-radius: 10px; background: #141414;
+    color: #CFC9BD; font-size: 14px; font-weight: 600; box-shadow: none;
+  }
+  .live-category-rail .nx-rail-item:hover, .vod-category-rail .nx-rail-item:hover { background: #1a1917; color: #F4F0E7; }
+  /* Long names wrap to two lines (smaller type) inside the same 48px pill: no ellipsis after a few letters, no height jump. */
+  .nx-rail-item__label {
+    flex: 1 1 auto; min-width: 0; overflow: hidden; line-height: 1.2; overflow-wrap: break-word; hyphens: auto;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  }
+  .nx-rail-item__label.is-long { font-size: 13px; line-height: 1.15; }
+  .live-category-rail .nx-rail-item, .vod-category-rail .nx-rail-item { padding-block: 5px; }
+  /* Focused: the whole name (rare 3-line names grow the pill only while focused). */
+  .nx-rail-item:focus-visible .nx-rail-item__label { -webkit-line-clamp: 4; }
+  /* Organise mode: the lifted item gets a Champagne outline and a grip. */
+  .live-category-rail .nx-rail-item.is-reordering, .vod-category-rail .nx-rail-item.is-reordering,
+  .live-category-rail .nx-rail-item.is-reordering:focus-visible, .vod-category-rail .nx-rail-item.is-reordering:focus-visible {
+    border-color: #D6B56E; box-shadow: 0 0 0 2px #D6B56E, 0 10px 24px rgba(0,0,0,.55); transform: translateX(4px); background: #26231d; color: #F4F0E7;
+  }
+  .nx-rail-item__grip { flex: none; color: #D6B56E; }
+  .category-order-hint { color: #D6B56E; letter-spacing: .04em; text-transform: none; }
+  .nx-rail-item__count {
+    flex: none; min-width: 26px; padding: 2px 7px; border-radius: 999px; background: rgba(244,240,231,.06);
+    color: rgba(244,240,231,.62); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: center;
+  }
+  /* Selected: Champagne fill + border. */
+  .live-category-rail .nx-rail-item.is-active, .vod-category-rail .nx-rail-item.is-active {
+    color: #090909; border-color: #D6B56E; background: linear-gradient(90deg, #D6B56E, #c9a75f); box-shadow: none;
+  }
+  .nx-rail-item.is-active .nx-rail-item__count { background: rgba(9,9,9,.16); color: #090909; }
+  /* Focused (remote): Ivory ring, lifted surface — never confused with the selected fill. */
+  .live-category-rail .nx-rail-item:focus-visible, .vod-category-rail .nx-rail-item:focus-visible {
+    outline: none; color: #F4F0E7; background: #22201c; border-color: #F4F0E7; box-shadow: 0 0 0 2px rgba(244,240,231,.92);
+  }
+  .live-category-rail .nx-rail-item.is-active:focus-visible, .vod-category-rail .nx-rail-item.is-active:focus-visible {
+    color: #090909; background: linear-gradient(90deg, #E3C682, #D6B56E); border-color: #F4F0E7; box-shadow: 0 0 0 2px #F4F0E7, 0 0 0 5px rgba(214,181,110,.35);
+  }
+  .live-category-rail__divider, .vod-category-rail__divider { height: 1px; margin: 6px 6px 13px; background: rgba(214,181,110,.22); }
+}
+
+/* Keep the Home brand legible over bright hero art: a soft dark scrim behind the app bar. */
+.home-top::before { content: ''; position: absolute; inset: 0 0 -48px 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(9,9,9,.72) 0%, rgba(9,9,9,.35) 55%, rgba(9,9,9,0) 100%); }
+
+/* Category chips (phone) in organise mode + options sheet. */
+.nx-chip.is-reordering { border-color: #D6B56E; box-shadow: 0 0 0 2px #D6B56E; }
+.nx-chip .nx-rail-item__grip { margin-right: 6px; vertical-align: -2px; color: #D6B56E; }
+.category-order-actions__name { margin: 0; color: var(--nx-color-semantic-text-secondary); font-weight: 650; }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Text buttons: champagne ring when focused (D-pad / remote), subtle fill when pressed. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40F4F0E7">
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <shape>
+                    <solid android:color="#33D6B56E" />
+                    <corners android:radius="24dp" />
+                    <stroke android:width="2dp" android:color="@color/champagne" />
+                </shape>
+            </item>
+            <item>
+                <shape>
+                    <solid android:color="#1AF4F0E7" />
+                    <corners android:radius="24dp" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

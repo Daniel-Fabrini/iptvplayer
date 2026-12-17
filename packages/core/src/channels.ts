@@ -1,5 +1,6 @@
 import type { Channel } from './types';
 import { canonicalCategory, cleanGroupLabel, detectCountry } from './organize';
+import { catchupInfo } from './catchup';
 
 export interface NormalizeOptions {
   sourceId: string;
@@ -21,6 +22,7 @@ export function normalizeChannels(raw: readonly Channel[], { sourceId, defaultCo
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     const rawGroup = c.group || 'Uncategorized';
+    const catchup = catchupInfo(c);
     return {
       ...c,
       key: n ? `${base}#${n}` : base,
@@ -28,6 +30,7 @@ export function normalizeChannels(raw: readonly Channel[], { sourceId, defaultCo
       country: defaultCountry || c.country || detectCountry({ name: c.name, group: rawGroup, epgId: c.epgId, attrs: c.attrs }),
       group: cleanGroupLabel(rawGroup),
       category: c.category ?? canonicalCategory(rawGroup, c.name),
+      ...(catchup ? { catchup } : {}),
     };
   });
 }

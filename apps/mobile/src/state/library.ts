@@ -1,32 +1,82 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * Local user library: favorites, recently watched channels, viewing progress.
- * Persisted in localStorage for the prototype; NEXUS Cloud sync (docs/api/openapi.yaml → /v1/sync/*)
- * replaces this with a synced store in Phase 8.
+ * Local user library: favourites, recently watched channels, viewing progress and watched titles.
+ * Persisted in localStorage; NEXUS Cloud sync (docs/api/openapi.yaml → /v1/sync/*) replaces this
+ * with a synced store in Phase 8.
+ *
+ * Ids: progress and watched are keyed by a movie id or an episode id (the ids the player routes use,
+ * `/player/movie/:id` and `/player/episode/:id`); favourites by media id or channel key.
  */
 export interface ProgressEntry {
+  /** Seconds. */
   position: number;
+  /** Seconds. */
   duration: number;
   updatedAt: number;
 }
 
+export interface WatchedEntry {
+  /** When it was finished or marked as watched (epoch ms). */
+  at: number;
+}
+
 export interface LibraryState {
+  /** Schema version of the stored record. */
+  version: 2;
   favoriteChannels: string[];
   favoriteMedia: string[];
   recentChannels: string[];
   progress: Record<string, ProgressEntry>;
+  watched: Record<string, WatchedEntry>;
 }
 
-const KEY = 'nexus.library.v1';
-const EMPTY: LibraryState = { favoriteChannels: [], favoriteMedia: [], recentChannels: [], progress: {} };
+/** Same key as schema v1: older records are migrated in place on first read. */
+export const LIBRARY_KEY = 'nexus.library.v1';
+const KEY = LIBRARY_KEY;
+/** Watched past this fraction = finished. */
+export const FINISHED_RATIO = 0.95;
+/** Below this many seconds, nothing worth resuming. */
+export const MIN_RESUME_SEC = 5;
+
+const empty = (): LibraryState => ({ version: 2, favoriteChannels: [], favoriteMedia: [], recentChannels: [], progress: {}, watched: {} });
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length > 0))] : []);
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Normalises any stored shape (v1 had no `watched` and no `version`; damaged or hand-edited records
+ * may carry wrong types) into the current schema. Invalid entries are dropped, valid ones kept.
+ */
+export function migrateLibrary(raw: unknown): LibraryState {
+  const out = empty();
+  if (!isObj(raw)) return out;
+  out.favoriteChannels = strings(raw.favoriteChannels);
+  out.favoriteMedia = strings(raw.favoriteMedia);
+  out.recentChannels = strings(raw.recentChannels).slice(0, 20);
+  if (isObj(raw.progress)) {
+    for (const [id, p] of Object.entries(raw.progress)) {
+      if (isObj(p) && finite(p.position) && finite(p.duration) && p.duration > 0 && p.position >= 0) {
+        out.progress[id] = { position: p.position, duration: p.duration, updatedAt: finite(p.updatedAt) ? p.updatedAt : 0 };
+      }
+    }
+  }
+  if (isObj(raw.watched)) {
+    for (const [id, w] of Object.entries(raw.watched)) {
+      if (isObj(w) && finite(w.at)) out.watched[id] = { at: w.at };
+      else if (w === true) out.watched[id] = { at: 0 };
+    }
+  }
+  return out;
+}
 
 function read(): LibraryState {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<LibraryState>) } : EMPTY;
+    return raw ? migrateLibrary(JSON.parse(raw)) : empty();
   } catch {
-    return EMPTY;
+    return empty();
   }
 }
 
@@ -51,12 +101,41 @@ export const library = {
   markChannelWatched(key: string) {
     commit({ ...state, recentChannels: [key, ...state.recentChannels.filter((k) => k !== key)].slice(0, 20) });
   },
+  /**
+   * Called by the web player every 5 s and by the native player through `window.__nexusProgress`.
+   * Past 95 % the title is finished: it leaves "Continue watching" and is marked watched.
+   * Under 5 s there is nothing to resume. Live streams (no finite duration) are ignored.
+   */
   saveProgress(id: string, position: number, duration: number) {
-    if (!Number.isFinite(duration) || duration <= 0) return;
+    if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return;
     const progress = { ...state.progress };
-    // Treat >95% as finished: drop from "Continue watching".
-    if (position / duration > 0.95 || position < 5) delete progress[id];
+    let watched = state.watched;
+    if (position / duration > FINISHED_RATIO) {
+      delete progress[id];
+      watched = { ...watched, [id]: { at: Date.now() } };
+    } else if (position < MIN_RESUME_SEC) delete progress[id];
     else progress[id] = { position, duration, updatedAt: Date.now() };
+    commit({ ...state, progress, watched });
+  },
+  /**
+   * Marks one or several movies/episodes as watched or unwatched. Watched also clears the resume
+   * point (the title leaves "Continue watching"); unwatched only removes the tick.
+   */
+  markWatched(ids: string | readonly string[], watched: boolean) {
+    const list = typeof ids === 'string' ? [ids] : ids;
+    const next = { ...state.watched };
+    const progress = { ...state.progress };
+    const at = Date.now();
+    for (const id of list) {
+      if (watched) { next[id] = { at }; delete progress[id]; } else delete next[id];
+    }
+    commit({ ...state, watched: next, progress });
+  },
+  /** Removes a title from "Continue watching" (its resume point is forgotten; it plays from the start). */
+  removeFromContinue(id: string) {
+    if (!(id in state.progress)) return;
+    const progress = { ...state.progress };
+    delete progress[id];
     commit({ ...state, progress });
   },
 };
@@ -68,3 +147,6 @@ if (typeof window !== 'undefined') {
 export function useLibrary(): LibraryState {
   return useSyncExternalStore(library.subscribe, library.get);
 }
+
+/** 0–1 progress of a resume point, safe against bad durations. */
+export const progressRatio = (p: ProgressEntry | undefined) => (p ? Math.max(0, Math.min(1, p.position / Math.max(1, p.duration))) : 0);

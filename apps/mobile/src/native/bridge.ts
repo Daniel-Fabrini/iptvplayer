@@ -1,4 +1,10 @@
-import type { FetchLike } from '@nexus/core';
+import { NetworkFailure, type FetchLike, type NetworkFailureKind } from '@nexus/core';
+import { localeStore } from '../i18n/core';
+import { library } from '../state/library';
+import { playerPrefs, type NativePlayerPrefs } from '../state/playerPrefs';
+import { receiveTrackChoice, receiveZapTime } from '../state/playbackMemory';
+import type { TrackChoice } from '@nexus/core';
+import { remoteBack } from '../layout/remoteNavigation';
 
 /**
  * Bridge to the NEXUS Android shell (apps/android). The shell injects `window.NexusAndroid`
@@ -7,19 +13,108 @@ import type { FetchLike } from '@nexus/core';
  * - play(): hands playback to the native Media3 player (HLS, DASH, MPEG-TS, progressive).
  * - nativeFetch(): playlists / guides / Xtream API via same-origin "/__nexus/fetch?url=…", answered by
  *   native HTTP in the shell (no CORS restriction, streamed, follows https→http redirects).
+ * - setLocale(): native player strings follow the app language.
+ * - window.__nexusProgress / __nexusPlayerPref: what the native player hands back (see installNativeHooks).
  */
 export interface NexusAndroidBridge {
-  /** JSON-encoded NativePlayRequest. */
-  play(request: string): void;
+  /** JSON-encoded NativePlayRequest. False when the shell cannot play it (only http/https streams are accepted). */
+  play(request: string): boolean;
   /** Version of the shell, for diagnostics. */
   version(): string;
+  /** Keystore-encrypted settings (shell 0.3.1+). Null when absent; throws when a value cannot be decrypted. */
+  secureGet?(key: string): string | null;
+  /** True only once the value is stored and read back. Keys must start with "nexus.". */
+  secureSet?(key: string, value: string): boolean;
+  secureRemove?(key: string): boolean;
+  /** Saves a JSON backup where the user chooses (shell 0.4.0+). Result via window.__nexusSaveResult. */
+  saveDocument?(name: string, mime: string, text: string): boolean;
+  /** App language for native screens: "pt-PT", "pt-BR" or "en" (shell 0.4+). */
+  setLocale?(tag: string): boolean;
+  /**
+   * Programme reminders (shell 0.7+): replaces every scheduled alarm with this JSON array of
+   * ScheduledAlarm (see @nexus/core reminders). False when the JSON is invalid.
+   */
+  remindersSchedule?(json: string): boolean;
+  /** "granted" | "denied" | "default" (Android 13+ not asked yet). */
+  notificationStatus?(): string;
+  /** Asks for POST_NOTIFICATIONS (Android 13+). Result via window.__nexusNotifications(status). */
+  requestNotifications?(): boolean;
+  /** True when exact alarms are allowed (always before Android 12). */
+  exactAlarms?(): boolean;
+  /** Opens the system screen to allow exact alarms (Android 12+). */
+  openExactAlarmSettings?(): boolean;
+  /**
+   * Auto frame rate (shell 0.8+): true only when this display offers more than one refresh rate at its
+   * current resolution, so matching the video frame rate can actually change something.
+   */
+  autoFrameRateSupported?(): boolean;
+  /** True when "only when seamless" can work (Android 11+); otherwise only "always" switches. */
+  autoFrameRateSeamless?(): boolean;
+  /**
+   * "Configurar através do telemóvel" (shell 0.9+, see pairing/tvPairing.ts and docs/qr-onboarding.md):
+   * starts the LAN pairing server. JSON {sessionId, url, ip, port, expiresAt, ssidAvailable} or {error}.
+   */
+  pairingStart?(): string;
+  pairingStop?(): boolean;
+  /** The TV's verdict for the phone page (result key: ok, rejected, auth, network, empty, invalid, other). */
+  pairingResult?(sessionId: string, ok: boolean, resultKey: string): boolean;
+  /**
+   * Live TV channel preview (shell 0.10+, see screens/live/preview.ts): one small native Media3 player placed
+   * over the WebView. States come back through window.__nexusPreview(json).
+   */
+  previewSupported?(): boolean;
+  /** JSON NativePreviewRequest; false when invalid (only http/https streams). Replaces any running preview. */
+  previewStart?(request: string): boolean;
+  /** The preview box in WebView pixels (CSS rect × devicePixelRatio); hidden when `visible` is false. */
+  previewRect?(x: number, y: number, w: number, h: number, visible: boolean): boolean;
+  previewMute?(muted: boolean): boolean;
+  /** Stops and releases the preview player. */
+  previewStop?(): boolean;
+  /**
+   * The previewed channel is opening full screen: the shell parks the preview player (still playing) so the
+   * full-screen player continues it without reloading; released if no player takes it. Newer shells only.
+   */
+  previewHandoff?(): boolean;
+  /** Licence JSON (see state/license.ts and docs/store/billing.md). Updates via window.__nexusLicense(json). */
+  licenseInfo?(): string;
+  /** Opens Play's purchase sheet for `nexus_lifetime`. False when billing is unavailable or not ready. */
+  billingBuy?(): boolean;
+  /** "Restaurar compra": asks Play again for owned purchases. */
+  billingRestore?(): boolean;
 }
+
+/** One channel for the native Live TV preview. */
+export interface NativePreviewRequest {
+  key: string;
+  title: string;
+  url: string;
+  /** Current programme, for the native overlay (epoch ms). */
+  programme?: NativeProgramme;
+  userAgent?: string;
+  referrer?: string;
+  prefs?: NativePlayerPrefs;
+  muted: boolean;
+}
+
+/** Per-series track memory sent with episode requests (see @nexus/core trackMemory). */
+export interface NativeSeriesTracks {
+  id: string;
+  audio?: TrackChoice;
+  subtitle?: TrackChoice;
+}
+
+/** One guide entry for the native mini-guide (epoch ms). */
+export interface NativeProgramme { title: string; start: number; stop: number }
 
 export interface NativePlayItem {
   key: string;
   title: string;
   url: string;
   number?: number;
+  /** Channel logo (http/https), shown in the player's top bar. */
+  logo?: string;
+  /** Now / next / later from the EPG (at most MAX_PROGRAMMES); absent when the guide has nothing. */
+  programmes?: NativeProgramme[];
 }
 
 export interface NativePlayRequest {
@@ -32,19 +127,66 @@ export interface NativePlayRequest {
   startAt?: number;
   userAgent?: string;
   referrer?: string;
+  /** Name of the list being zapped through, e.g. "Brazil · News" (native channel panel title). */
+  listName?: string;
+  /** Settings → Player, resolved for this content type. */
+  prefs?: NativePlayerPrefs;
+  /** Episodes: play the next item when one ends. */
+  autoNext?: boolean;
+  /** App language (fallback when setLocale is unavailable). */
+  locale?: string;
+  /** A programme from the provider's archive: the native player explains archive failures specifically. */
+  catchup?: boolean;
+  /** Episodes: the series and its remembered tracks; the player reports changes via __nexusTrackChoice. */
+  series?: NativeSeriesTracks;
 }
+
+export const MAX_PROGRAMMES = 6;
 
 declare global {
   interface Window {
     NexusAndroid?: NexusAndroidBridge;
+    /** Called by the Android shell on the system Back button; true when the page handled it. */
+    __nexusBack?: () => boolean;
+    /** Called by the Android shell with VOD progress from the native player (JSON). */
+    __nexusProgress?: (json: string) => void;
+    /** Called by the Android shell with a setting changed in the native player (JSON). */
+    __nexusPlayerPref?: (json: string) => void;
+    /** Called by the Android shell with the notification permission after requestNotifications(). */
+    __nexusNotifications?: (status: string) => void;
+    /** Called by the Android shell when the viewer picks an audio / subtitle track in an episode (JSON). */
+    __nexusTrackChoice?: (json: string) => void;
+    /** Called by the Android shell with a "selection → first frame" measurement (JSON {ms, kind}). */
+    __nexusZap?: (json: string) => void;
+    /** Called by the Android shell with the Live TV preview state (JSON {key, state, error?} or {key, event: "open"}). */
+    __nexusPreview?: (json: string) => void;
+    /** Called by the Android shell whenever the licence / trial / purchase state changes (JSON, see state/license.ts). */
+    __nexusLicense?: (json: string) => void;
   }
 }
 
 export const nativeBridge = (): NexusAndroidBridge | undefined => (typeof window !== 'undefined' ? window.NexusAndroid : undefined);
 
-/** Builds a play request with at most `window` neighbours on each side (keeps the intent small for 10k-channel lists). */
+export interface PlayRequestOptions {
+  live: boolean;
+  startAt?: number;
+  hints?: Record<string, string>;
+  listName?: string;
+  prefs?: NativePlayerPrefs;
+  autoNext?: boolean;
+  locale?: string;
+  catchup?: boolean;
+  series?: NativeSeriesTracks;
+  /** Guide for one item (called only for the items actually sent). */
+  guide?: (item: NativePlayItem & { epgId?: string }) => NativeProgramme[] | undefined;
+}
+
+/**
+ * Builds a play request with at most `window` neighbours on each side (keeps the request small for
+ * 10k-channel lists). `items` must already be the scoped, parental-filtered list: nothing is added here.
+ */
 export function buildPlayRequest(
-  items: readonly NativePlayItem[], currentKey: string, opts: { live: boolean; startAt?: number; hints?: Record<string, string> }, window = 200,
+  items: readonly (NativePlayItem & { epgId?: string })[], currentKey: string, opts: PlayRequestOptions, window = 200,
 ): NativePlayRequest {
   const i = Math.max(0, items.findIndex((x) => x.key === currentKey));
   const from = Math.max(0, i - window);
@@ -52,23 +194,124 @@ export function buildPlayRequest(
   return {
     live: opts.live,
     index: i - from,
-    items: slice.length ? slice.map((x) => ({ key: x.key, title: x.title, url: x.url, number: x.number })) : [],
+    items: slice.map((x) => {
+      const programmes = opts.guide?.(x)?.filter((p) => p.title && p.stop > p.start).slice(0, MAX_PROGRAMMES);
+      return {
+        key: x.key, title: x.title, url: x.url, number: x.number,
+        ...(x.logo && /^https?:\/\//i.test(x.logo) ? { logo: x.logo } : {}),
+        ...(programmes?.length ? { programmes: programmes.map((p) => ({ title: p.title, start: p.start, stop: p.stop })) } : {}),
+      };
+    }),
     startAt: opts.startAt,
     userAgent: opts.hints?.['http-user-agent'],
     referrer: opts.hints?.['http-referrer'],
+    listName: opts.listName,
+    prefs: opts.prefs,
+    autoNext: opts.autoNext,
+    locale: opts.locale,
+    ...(opts.catchup ? { catchup: true } : {}),
+    ...(opts.series ? { series: opts.series } : {}),
   };
 }
 
 export const NATIVE_FETCH_PATH = '/__nexus/fetch';
 
 /** A fetch() for SourceManager that goes through the native shell. Returns undefined in a browser. */
+/** Maps the Java exception class reported by the shell (X-Nexus-Error) to a failure kind. */
+export function nativeFailureKind(name: string): NetworkFailureKind {
+  if (/UnknownHost/i.test(name)) return 'dns';
+  if (/SSL|Certificate|CertPath|Handshake/i.test(name)) return 'tls';
+  if (/SocketTimeout|Timeout/i.test(name)) return 'timeout';
+  if (/Connect|NoRouteToHost|PortUnreachable/i.test(name)) return 'refused';
+  return 'other';
+}
+
 export function nativeFetch(bridge: NexusAndroidBridge | undefined = nativeBridge(), f: typeof fetch = (...a) => globalThis.fetch(...a)): FetchLike | undefined {
   if (!bridge) return undefined;
   return async (url, init) => {
     const res = await f(`${NATIVE_FETCH_PATH}?url=${encodeURIComponent(url)}`, { signal: init?.signal, cache: 'no-store' });
     // The shell reports network failures (DNS, refused, timeout) like fetch() does: TypeError.
     const err = res.headers.get('X-Nexus-Error');
-    if (err) throw new TypeError(err);
+    if (err) throw new NetworkFailure(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : nativeFailureKind(err));
     return res;
   };
+}
+
+/**
+ * Android Back: closes the top-most open sheet/dialog (same path as Escape: the dialog's cancel
+ * event) and reports whether it did; panels always close first. With nothing open, `remoteBack` may move
+ * focus to the screen's top tab (docs/tv-navigation.md). Otherwise the shell navigates back in history.
+ */
+export function handleSystemBack(doc: Document = document): boolean {
+  const open = [...doc.querySelectorAll<HTMLDialogElement>('dialog[open]')];
+  const top = open[open.length - 1];
+  // A lifted category (organise mode) is put down first, like Escape.
+  const lifted = top ? null : doc.querySelector<HTMLElement>('[data-reordering]');
+  if (lifted) { lifted.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; }
+  // Nothing to close: from deep in a top-level screen, Back first moves focus to its tab (remoteBack).
+  if (!top) return remoteBack();
+  const cancel = new Event('cancel', { cancelable: true });
+  top.dispatchEvent(cancel);
+  if (!cancel.defaultPrevented) top.close?.();
+  return true;
+}
+
+/** Applies VOD progress reported by the native player ({key, positionMs, durationMs}). False when invalid. */
+export function receiveNativeProgress(json: string): boolean {
+  let o: unknown;
+  try { o = JSON.parse(json); } catch { return false; }
+  if (!o || typeof o !== 'object') return false;
+  const { key, positionMs, durationMs } = o as Record<string, unknown>;
+  if (typeof key !== 'string' || !key || key.length > 512) return false;
+  if (typeof positionMs !== 'number' || typeof durationMs !== 'number' || !Number.isFinite(positionMs) || !Number.isFinite(durationMs) || positionMs < 0 || durationMs <= 0) return false;
+  library.saveProgress(key, positionMs / 1000, durationMs / 1000);
+  return true;
+}
+
+/**
+ * Applies a setting changed in the native player. Only one is accepted: the viewer ticked "Don't ask
+ * again" before opening a stream in another app.
+ */
+export function receiveNativePlayerPref(json: string): boolean {
+  let o: unknown;
+  try { o = JSON.parse(json); } catch { return false; }
+  const { key, value } = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>;
+  if (key === 'externalPlayer' && value === 'direct') { playerPrefs.update({ externalPlayer: 'direct' }); return true; }
+  return false;
+}
+
+/** True when the shell can match the display refresh rate to the video (the setting is hidden otherwise). */
+export function autoFrameRateSupported(bridge: NexusAndroidBridge | undefined = nativeBridge()): boolean {
+  try { return bridge?.autoFrameRateSupported?.() === true; } catch { return false; }
+}
+
+/** The auto frame rate choices this device can honour ("seamless" needs Android 11+). */
+export function autoFrameRateOptions(bridge: NexusAndroidBridge | undefined = nativeBridge()): ('off' | 'seamless' | 'always')[] {
+  if (!autoFrameRateSupported(bridge)) return [];
+  let seamless = false;
+  try { seamless = bridge?.autoFrameRateSeamless?.() === true; } catch { /* older shell */ }
+  return seamless ? ['off', 'seamless', 'always'] : ['off', 'always'];
+}
+
+/** Keeps the native player's language in step with the app (now and on every change). */
+export function syncNativeLocale(bridge: NexusAndroidBridge | undefined = nativeBridge()): () => void {
+  if (!bridge?.setLocale) return () => {};
+  const send = (tag: string) => { try { bridge.setLocale?.(tag); } catch { /* older shell */ } };
+  send(localeStore.get());
+  return localeStore.onChange(send);
+}
+
+/** Shell hooks: hands-back from the native player and locale sync. Harmless in a browser. */
+export function installNativeHooks(): void {
+  window.__nexusProgress = (json) => { receiveNativeProgress(json); };
+  window.__nexusPlayerPref = (json) => { receiveNativePlayerPref(json); };
+  window.__nexusTrackChoice = (json) => { receiveTrackChoice(json); };
+  window.__nexusZap = (json) => { receiveZapTime(json); };
+  syncNativeLocale();
+}
+
+/** Startup hook called by main.tsx: Back button plus the native player hooks. */
+export function installSystemBack(): void {
+  window.__nexusBack = () => handleSystemBack();
+  installNativeHooks();
 }

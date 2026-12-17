@@ -1,0 +1,189 @@
+/* Movies, Series, their detail sheets and the Home media rails. NEXUS Luxury Dark tokens only. */
+
+.vod-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-sm); }
+.vod-toolbar .nx-search { flex: 1 1 140px; min-width: 0; }
+
+.vod-sort { position: relative; display: flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 44%; }
+.vod-sort__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.vod-sort select {
+  width: 100%; height: 46px; padding: 0 var(--nx-space-sm); border-radius: var(--nx-radius-md); text-overflow: ellipsis;
+  border: 1px solid var(--nx-color-semantic-border); background: var(--nx-color-semantic-surface);
+  color: var(--nx-color-semantic-text-primary); font: inherit; font-size: 14px; cursor: pointer;
+}
+.vod-sort select:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
+
+
+.vod-count { padding: var(--nx-space-md) var(--nx-space-lg) 0; margin: 0; font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
+.vod .poster-grid[role="list"] { padding-top: var(--nx-space-md); }
+.vod-more { display: flex; justify-content: center; padding: 0 var(--nx-space-lg) var(--nx-space-lg); }
+
+/* Champagne ring for every card and control reached with a D-pad or keyboard. */
+.vod .nx-card:focus-visible .nx-card__media,
+.vod-rail .nx-card:focus-visible .nx-card__media { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent), 0 0 0 6px rgba(214,181,110,.18); }
+.vod-detail button:focus-visible, .vod-rail button:focus-visible:not(.nx-card) { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
+
+/* ---------- detail sheet ---------- */
+.vod-detail { display: grid; gap: var(--nx-space-md); }
+.vod-detail__head { display: grid; grid-template-columns: minmax(96px, 30%) 1fr; gap: var(--nx-space-md); align-items: start; }
+.vod-detail__poster { border-radius: var(--nx-radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--nx-color-semantic-border); }
+.vod-detail__info { display: grid; gap: var(--nx-space-sm); min-width: 0; }
+.vod-detail__meta { margin: 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); }
+.vod-detail__synopsis { margin: 0; color: var(--nx-color-semantic-text-primary); opacity: .88; font-size: 14px; line-height: 1.5; }
+.vod-detail__progress { display: grid; gap: 6px; font-size: 12px; }
+.vod-detail__actions { display: flex; flex-wrap: wrap; gap: var(--nx-space-sm); }
+.vod-detail__actions > .nx-btn--block { flex: 1 1 100%; }
+.vod-detail__actions > .nx-btn:not(.nx-btn--block) { flex: 1 1 auto; }
+.vod-loading { display: flex; align-items: center; gap: var(--nx-space-sm); margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; }
+
+.vod-season-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-sm); flex-wrap: wrap; margin-bottom: var(--nx-space-xs); font-size: 13px; }
+
+.vod-episode { display: flex; align-items: stretch; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.vod-episode .episode { flex: 1; min-width: 0; border-bottom: 0; }
+.vod-episode__desc { color: var(--nx-color-semantic-text-secondary); font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.vod-episode__tick {
+  flex-shrink: 0; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; margin-left: var(--nx-space-sm);
+  border-radius: 50%; border: 1.5px solid var(--nx-color-semantic-border); background: none;
+  color: var(--nx-color-semantic-text-secondary); cursor: pointer;
+}
+.vod-episode__tick.is-on { background: var(--nx-color-semantic-accent); border-color: transparent; color: var(--nx-color-semantic-text-on-accent); }
+
+/* ---------- Home rails ---------- */
+.vod-rail-item { position: relative; }
+.vod-rail-remove {
+  position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px;
+  border-radius: 50%; border: 1px solid rgba(244,240,231,.18); background: rgba(9,9,9,.72);
+  color: var(--nx-color-semantic-text-primary); cursor: pointer; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.vod-rail-remove:hover { color: var(--nx-color-semantic-accent); }
+.vod-rail-remove:focus-visible { outline: 2px solid var(--nx-color-semantic-accent); outline-offset: 2px; }
+/* Series only (no movie to feature): room for the floating Home header, no filler artwork. */
+.home-spacer { height: 72px; }
+
+
+/* ---------- cinematic VOD category rail (TV / landscape only) ---------- */
+.vod-category-rail { display: none; }
+.vod-content { min-width: 0; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .vod-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; min-height: 100%; }
+  .vod-category-rail {
+    position: sticky; top: 0; display: flex; flex-direction: column; gap: 6px;
+    max-height: calc(100vh - 76px); overflow-y: auto; padding: 28px 16px 32px 24px;
+    border-right: 1px solid rgba(214,181,110,.16);
+    background: linear-gradient(90deg, rgba(20,19,17,.72), rgba(13,13,13,.28));
+  }
+  .vod-category-rail__eyebrow {
+    margin: 0 0 10px; padding: 0 12px; color: var(--nx-color-semantic-text-secondary);
+    font-size: 11px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase;
+  }
+  .vod-category-rail__item {
+    display: flex; align-items: center; width: 100%; min-height: 46px; padding: 0 13px;
+    border: 1px solid transparent; border-radius: 9px; background: transparent;
+    color: var(--nx-color-semantic-text-secondary); font: inherit; font-size: 14px; font-weight: 600;
+    text-align: left; cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+  .vod-category-rail__item:hover, .vod-category-rail__item:focus-visible {
+    color: var(--nx-color-semantic-text-primary); background: rgba(244,240,231,.055); outline: none;
+  }
+
+  .vod-category-rail__item.is-active {
+    color: var(--nx-color-semantic-accent); border-color: rgba(214,181,110,.25);
+    background: linear-gradient(90deg, rgba(214,181,110,.14), rgba(214,181,110,.035));
+    box-shadow: inset 2px 0 0 var(--nx-color-semantic-accent);
+  }
+  .vod-category-rail__item:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92); }
+  .vod-category-rail__item.is-active:focus-visible { border-color: rgba(244,240,231,.92); box-shadow: 0 0 0 1px rgba(244,240,231,.92), inset 3px 0 0 var(--nx-color-semantic-accent); }
+  /* flex: none — in a rail that scrolls (many genres) a 1px divider would otherwise shrink to nothing. */
+  .vod-category-rail__divider { flex: none; height: 1px; margin: 8px 8px; background: var(--nx-color-semantic-border); }
+  .vod-mobile-genres { display: none; }
+  .vod-toolbar { padding-top: 20px; }
+  .vod-count { padding-inline: clamp(24px, 3vw, 48px); }
+  .vod .poster-grid[role="list"] { padding-inline: clamp(24px, 3vw, 48px); }
+}
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 560px) {
+  .vod-category-rail { max-height: calc(100vh - 62px); padding-top: 18px; }
+  .vod-category-rail__item { min-height: 38px; }
+}
+
+/* ---------- detail panel (TV round 2): poster whole, facts, synopsis, actions ---------- */
+.vod-detail__head { position: relative; }
+.vod-detail__backdrop { position: absolute; inset: -16px -24px auto; height: 260px; background-size: cover; background-position: center top; opacity: .16; filter: blur(2px); pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent); mask-image: linear-gradient(180deg, #000 30%, transparent); }
+.vod-detail__poster-wrap { position: relative; align-self: start; }
+.vod-detail__poster { background: #0f0f0e; }
+.vod-detail__poster .nx-art__img { object-fit: contain; }
+.vod-detail__info { position: relative; }
+.vod-detail__title { margin: 0; font-family: var(--nx-font-family-heading); font-size: clamp(22px, 2.4vw, 34px); line-height: 1.1; letter-spacing: -.02em; color: var(--nx-color-semantic-text-primary); }
+.vod-detail__original { margin: 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); font-style: italic; }
+.vod-detail__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; font-size: 14px; color: var(--nx-color-semantic-text-secondary); }
+.vod-detail__facts > span + span:not(.rating)::before { content: '·'; margin-right: 14px; color: rgba(214,181,110,.6); }
+.vod-detail__note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); font-style: italic; }
+.vod-detail__retry { border: 0; background: none; padding: 0; color: var(--nx-color-semantic-accent); font: inherit; font-style: normal; font-weight: 650; cursor: pointer; text-decoration: underline; }
+.vod-detail .detail__credits { margin: 0; }
+.nx-sheet--wide .nx-sheet__header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nx-sheet--wide .nx-sheet__header { justify-content: flex-end; }
+
+.season-tabs { display: flex; gap: 8px; padding: 0 0 var(--nx-space-sm) !important; margin-bottom: var(--nx-space-sm); overflow-x: auto; scrollbar-width: none; }
+.season-tab { flex: 0 0 auto; min-height: 40px; padding: 0 18px; border-radius: var(--nx-radius-pill); border: 1px solid var(--nx-color-semantic-border); background: rgba(244,240,231,.04);
+  color: var(--nx-color-semantic-text-secondary); font: inherit; font-weight: 650; cursor: pointer; transition: background 120ms ease, color 120ms ease; }
+.season-tab.is-active { color: var(--nx-color-semantic-text-on-accent); background: var(--nx-color-semantic-accent); border-color: transparent; }
+.season-tab { display: inline-flex; align-items: center; gap: 8px; }
+.season-tab__count { min-width: 22px; padding: 1px 7px; border-radius: var(--nx-radius-pill); background: rgba(244,240,231,.08); font-size: 12px; font-weight: 700; text-align: center; color: var(--nx-color-semantic-text-secondary); }
+.season-tab.is-active .season-tab__count { background: rgba(9,9,9,.18); color: inherit; }
+.vod-episode.is-watched .episode__title { color: var(--nx-color-semantic-text-secondary); }
+.episode__thumb { flex: 0 0 auto; width: 128px; border-radius: 8px; }
+
+@media (min-width: 760px) and (orientation: landscape) {
+  .nx-sheet--wide .vod-detail__head { grid-template-columns: clamp(200px, 24vw, 300px) minmax(0, 1fr); gap: clamp(24px, 3vw, 44px); }
+  .nx-sheet--wide .vod-detail__info { gap: 14px; }
+  .nx-sheet--wide .vod-detail__synopsis { font-size: clamp(16px, 1.35vw, 20px); line-height: 1.6; max-width: 68ch; opacity: .92; }
+  .nx-sheet--wide .vod-detail__actions { gap: 12px; margin-top: 6px; }
+  .nx-sheet--wide .vod-detail__actions > .nx-btn { flex: 0 0 auto; min-height: 48px; }
+  .nx-sheet--wide .detail__credits { font-size: 13px; line-height: 1.5; }
+  .nx-sheet--wide .episode { padding-block: 14px; }
+  .nx-sheet--wide .episode__title { font-size: 17px; }
+  .nx-sheet--wide .vod-episode__desc { font-size: 14px; }
+  .nx-sheet--wide .season-tab:focus-visible { outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 3px; }
+}
+@media (min-width: 760px) and (orientation: landscape) {
+  /* Series: a smaller poster so seasons and episodes start higher on a 1080p TV. */
+  .nx-sheet--wide .vod-detail--series .vod-detail__head { grid-template-columns: clamp(150px, 16vw, 210px) minmax(0, 1fr); }
+}
+
+
+.vod-sort select.is-active { border-color: var(--nx-color-semantic-accent); color: var(--nx-color-semantic-accent); }
+
+/* Phone fit: grid children default to min-width:auto, so a long season rail (many "Temporada N" tabs),
+   long names or cast lists widened the whole sheet past the screen. Keep every column shrinkable,
+   let the rails scroll inside, and never let the panel scroll sideways. */
+.vod-detail { grid-template-columns: minmax(0, 1fr); }
+.vod-detail > *, .vod-detail__head > *, .episodes { min-width: 0; }
+.vod-detail__title, .vod-detail__synopsis, .vod-detail .detail__credits { overflow-wrap: anywhere; }
+.nx-sheet__panel { overflow-x: hidden; }
+@media (max-width: 599px) {
+  .vod-detail__head { grid-template-columns: 34% minmax(0, 1fr); }
+  .vod-detail__backdrop { inset: -16px 0 auto; }
+}
+.episode__media { position: relative; flex: 0 0 auto; width: 128px; display: block; }
+.episode__media .episode__thumb { width: 100%; }
+.episode__badge { position: absolute; left: 6px; bottom: 4px; font-family: var(--nx-font-family-heading); font-weight: 700; font-size: 13px; line-height: 1; padding: 3px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: var(--nx-color-brand-ivory, #fff); }
+.episode__media:has(.nx-art--fallback) .episode__badge, .episode__media.is-fallback .episode__badge { left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); font-size: 22px; background: none; color: var(--nx-color-semantic-accent); }
+
+/* Cast & crew: round photo cards (not focusable — they have no action). Phone: one row that scrolls
+   sideways; TV/wide: the row wraps, so every name is visible without moving focus. */
+.cast-row { display: grid; gap: 10px; min-width: 0; border-top: 1px solid var(--nx-color-semantic-border); padding-top: var(--nx-space-md); }
+.cast-row__title { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--nx-color-semantic-text-secondary); }
+.cast-row__list { display: flex; gap: 14px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.cast-row__list::-webkit-scrollbar { display: none; }
+.cast-card { flex: 0 0 auto; width: 76px; display: grid; justify-items: center; align-content: start; gap: 4px; text-align: center; }
+.cast-card__photo { position: relative; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: #141414; border: 1px solid rgba(214,181,110,.35); display: grid; place-items: center; }
+.cast-card__initials { font-family: var(--nx-font-family-heading); font-size: 20px; font-weight: 600; letter-spacing: .02em; color: #D6B56E; }
+.cast-card__photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; opacity: 0; transition: opacity 200ms ease; }
+.cast-card__photo img.is-loaded { opacity: 1; }
+.cast-card__name { font-size: 12px; line-height: 1.25; color: #F4F0E7; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cast-card__role { font-size: 11px; line-height: 1.2; color: var(--nx-color-semantic-text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .nx-sheet--wide .cast-row__list { flex-wrap: wrap; overflow: visible; gap: 16px 18px; }
+  .nx-sheet--wide .cast-card { width: 92px; }
+  .nx-sheet--wide .cast-card__photo { width: 76px; height: 76px; }
+  .nx-sheet--wide .cast-card__name { font-size: 13px; }
+}

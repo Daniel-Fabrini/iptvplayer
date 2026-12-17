@@ -1,4 +1,4 @@
-import type { Channel, Episode, MediaItem } from './types';
+import type { CatchupInfo, Channel, Episode, MediaDetails, MediaItem } from './types';
 import { decodePayload } from './bytes';
 import { fetchBytes, SourceError, type FetchOptions } from './net';
 
@@ -22,6 +22,33 @@ export function normalizeServer(server: string): string {
   let base = server.trim().replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(base)) base = `http://${base}`;
   return base;
+}
+
+/**
+ * Recognises Xtream login details inside something the user pasted: a provider link such as
+ * `http://host:8080/get.php?username=U&password=P&type=m3u_plus`, `player_api.php?…`, `xmltv.php?…`,
+ * or a stream URL `http://host:8080/live/U/P/123.ts`. Returns undefined when it is not one.
+ * Never logs the input (it contains the password).
+ */
+export function parseXtreamLink(input: string): XtreamCredentials | undefined {
+  const raw = input.trim();
+  if (!raw) return undefined;
+  let u: URL;
+  try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`); } catch { return undefined; }
+  if (!/^https?:$/.test(u.protocol)) return undefined;
+  const username = u.searchParams.get('username') ?? u.searchParams.get('user') ?? '';
+  const password = u.searchParams.get('password') ?? u.searchParams.get('pass') ?? '';
+  if (username && password) {
+    const dir = u.pathname.replace(/\/[^/]*\.php$/i, '').replace(/\/+$/, '');
+    return { server: `${u.protocol}//${u.host}${dir}`, username, password };
+  }
+  const seg = u.pathname.split('/').filter(Boolean);
+  const kinds = ['live', 'movie', 'series', 'timeshift'];
+  if (seg.length >= 4 && kinds.includes(seg[0]!) && /^\d+(\.\w+)?$/.test(seg[seg.length - 1]!)) {
+    const dec = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
+    return { server: `${u.protocol}//${u.host}`, username: dec(seg[1]!), password: dec(seg[2]!) };
+  }
+  return undefined;
 }
 
 /** player_api.php URL. With no action it returns user_info/server_info (login check). */
@@ -116,6 +143,8 @@ export interface XtreamAccount {
   outputFormats: string[];
   /** Free-text notice from the provider (shown verbatim, e.g. a simulated-account warning). */
   message?: string;
+  /** Provider server time zone (IANA name from `server_info.timezone`), used to format catch-up start times. */
+  timezone?: string;
 }
 
 export interface XtreamShortEpgEntry {
@@ -130,14 +159,14 @@ export interface XtreamShortEpgEntry {
  * so every response is validated and coerced.
  */
 export class XtreamClient {
-  constructor(private readonly creds: XtreamCredentials, private readonly opts: FetchOptions = {}) {}
+  constructor(private readonly creds: XtreamCredentials, private readonly opts: FetchOptions & { now?: () => number } = {}) {}
 
   private async getJson<T>(action?: XtreamAction, params?: Record<string, string | number>): Promise<T> {
     const text = await decodePayload(await fetchBytes(xtreamApiUrl(this.creds, action, params), this.opts));
     try {
       return JSON.parse(text) as T;
     } catch {
-      throw new SourceError('invalid', 'The server did not return an Xtream Codes API response. Check the server address.');
+      throw new SourceError('invalid', 'The server did not return an Xtream Codes API response. Check the server address.', undefined, { reason: 'not-xtream' });
     }
   }
 
@@ -145,14 +174,15 @@ export class XtreamClient {
   async login(): Promise<XtreamAccount> {
     const r = await this.getJson<{ user_info?: XtreamUserInfo; server_info?: XtreamServerInfo } | unknown[]>();
     if (Array.isArray(r) || !r || typeof r !== 'object' || !('user_info' in r) || !r.user_info) {
-      throw new SourceError('auth', 'The username or password was not accepted.');
+      throw new SourceError('auth', 'The username or password was not accepted.', undefined, { reason: 'credentials-rejected' });
     }
     const u = r.user_info;
-    if (String(u.auth ?? '1') === '0') throw new SourceError('auth', 'The username or password was not accepted.');
+    if (String(u.auth ?? '1') === '0') throw new SourceError('auth', 'The username or password was not accepted.', undefined, { reason: 'credentials-rejected' });
     const exp = u.exp_date ? Number(u.exp_date) * 1000 : undefined;
     const status = String(u.status ?? 'Active');
-    if (status.toLowerCase() !== 'active') throw new SourceError('expired', `The provider reports this account as "${status}".`);
-    if (exp && exp < Date.now()) throw new SourceError('expired', 'This provider account has expired.');
+    if (status.toLowerCase() !== 'active') throw new SourceError('expired', `The provider reports this account as "${status}".`, undefined, { reason: 'account-status', params: { status: status.slice(0, 40) } });
+    if (exp && exp < (this.opts.now ?? Date.now)()) throw new SourceError('expired', 'This provider account has expired.', undefined, { reason: 'account-expired', params: { date: exp } });
+    const tz = typeof r.server_info?.timezone === 'string' && r.server_info.timezone.trim() ? r.server_info.timezone.trim() : undefined;
     return {
       username: u.username,
       status,
@@ -162,6 +192,7 @@ export class XtreamClient {
       maxConnections: Number(u.max_connections) || 0,
       outputFormats: Array.isArray(u.allowed_output_formats) ? u.allowed_output_formats : [],
       message: typeof u.message === 'string' && u.message.trim() ? u.message.trim().slice(0, 200) : undefined,
+      ...(tz ? { timezone: tz } : {}),
     };
   }
 
@@ -172,7 +203,7 @@ export class XtreamClient {
 
   async liveStreams(): Promise<XtreamLiveStream[]> {
     const r = await this.getJson<unknown>('get_live_streams');
-    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the live channel list.');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the live channel list.', undefined, { reason: 'unexpected-response' });
     return r as XtreamLiveStream[];
   }
 
@@ -194,7 +225,7 @@ export class XtreamClient {
 
   async vodStreams(): Promise<XtreamVodStream[]> {
     const r = await this.getJson<unknown>('get_vod_streams');
-    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the movie list.');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the movie list.', undefined, { reason: 'unexpected-response' });
     return r as XtreamVodStream[];
   }
 
@@ -205,14 +236,21 @@ export class XtreamClient {
 
   async series(): Promise<XtreamSeries[]> {
     const r = await this.getJson<unknown>('get_series');
-    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the series list.');
+    if (!Array.isArray(r)) throw new SourceError('invalid', 'Unexpected response for the series list.', undefined, { reason: 'unexpected-response' });
     return r as XtreamSeries[];
   }
 
   /** Episodes of one series (fetched on demand when a series is opened). */
   async seriesInfo(seriesId: number | string): Promise<XtreamSeriesInfo> {
     const r = await this.getJson<XtreamSeriesInfo>('get_series_info', { series_id: seriesId });
-    if (!r || typeof r !== 'object') throw new SourceError('invalid', 'Unexpected response for the series details.');
+    if (!r || typeof r !== 'object') throw new SourceError('invalid', 'Unexpected response for the series details.', undefined, { reason: 'unexpected-response' });
+    return r;
+  }
+
+  /** Details of one movie (plot, cast, duration…), fetched when its detail panel opens. */
+  async vodInfo(vodId: number | string): Promise<XtreamVodInfo> {
+    const r = await this.getJson<XtreamVodInfo>('get_vod_info', { vod_id: vodId });
+    if (!r || typeof r !== 'object') throw new SourceError('invalid', 'Unexpected response for the movie details.', undefined, { reason: 'unexpected-response' });
     return r;
   }
 
@@ -226,18 +264,24 @@ export class XtreamClient {
   async liveChannels(account?: XtreamAccount): Promise<Channel[]> {
     const [cats, streams] = await Promise.all([this.liveCategories(), this.liveStreams()]);
     const ext = !account || account.outputFormats.length === 0 || account.outputFormats.includes('m3u8') ? 'm3u8' : 'ts';
-    return xtreamStreamsToChannels(this.creds, streams, cats, ext);
+    return xtreamStreamsToChannels(this.creds, streams, cats, ext, account?.timezone);
   }
 }
 
 export function xtreamStreamsToChannels(
   creds: XtreamCredentials, streams: readonly XtreamLiveStream[], categories: readonly XtreamCategory[], ext: 'm3u8' | 'ts' = 'm3u8',
+  /** Provider time zone (login `server_info.timezone`), kept on catch-up info for timeshift URLs. */
+  timezone?: string,
 ): Channel[] {
   const catName = new Map(categories.map((c) => [String(c.category_id), c.category_name]));
   return streams
     .filter((s) => s && s.stream_id !== undefined && s.name)
     .map((s) => {
       const num = Number(s.num);
+      const archiveDays = Number(s.tv_archive_duration);
+      const catchup: CatchupInfo | undefined = Number(s.tv_archive) === 1 && archiveDays > 0
+        ? { type: 'xtream', days: Math.min(archiveDays, 60), ...(timezone ? { tz: timezone } : {}) }
+        : undefined;
       return {
         key: `xt:${s.stream_id}`,
         epgId: s.epg_channel_id ?? '',
@@ -246,7 +290,8 @@ export function xtreamStreamsToChannels(
         logo: s.stream_icon || undefined,
         group: catName.get(String(s.category_id)) ?? 'Uncategorized',
         url: xtreamLiveUrl(creds, s.stream_id, ext),
-        attrs: { 'xtream-stream-id': String(s.stream_id), ...(Number(s.tv_archive) ? { catchup: 'xc', 'catchup-days': String(s.tv_archive_duration ?? '') } : {}) },
+        attrs: { 'xtream-stream-id': String(s.stream_id) },
+        ...(catchup ? { catchup } : {}),
       };
     });
 }
@@ -260,6 +305,9 @@ export interface XtreamVodStream {
   rating?: string | number;
   added?: string;
   year?: string | number;
+  releaseDate?: string;
+  releasedate?: string;
+  release_date?: string;
   genre?: string;
   plot?: string;
 }
@@ -283,21 +331,145 @@ export interface XtreamEpisode {
   title?: string;
   container_extension?: string;
   season?: number | string;
-  info?: { duration_secs?: number | string; plot?: string };
+  stream_icon?: unknown;
+  still_path?: unknown;
+  thumbnail?: unknown;
+  cover?: unknown;
+  info?: {
+    duration_secs?: number | string; duration?: string; plot?: string; overview?: string;
+    movie_image?: unknown; cover_big?: unknown; cover?: unknown; thumbnail?: unknown; still_path?: unknown; backdrop_path?: unknown;
+  };
+}
+
+const TMDB_STILL = 'https://image.tmdb.org/t/p/w300';
+/** One image candidate: trims, unwraps arrays, maps TMDB relative paths ("/abc.jpg"), drops "null"/garbage. */
+export function imageUrl(v: unknown, tmdbBase = TMDB_STILL): string | undefined {
+  if (Array.isArray(v)) { for (const x of v) { const u = imageUrl(x, tmdbBase); if (u) return u; } return undefined; }
+  if (typeof v !== 'string') return undefined;
+  const s = v.trim();
+  if (!s || /^(null|undefined|none|n\/a|false|0)$/i.test(s)) return undefined;
+  if (/^https?:\/\/[^\s/]+/i.test(s)) return s;
+  if (s.startsWith('//')) return `https:${s}`;
+  if (/^\/[\w.-]+\.(jpe?g|png|webp)$/i.test(s)) return `${tmdbBase}${s}`;
+  return undefined;
+}
+
+/** Episode artwork: providers fill different fields per episode, so every known one is read. */
+export function xtreamEpisodeImage(e: XtreamEpisode): string | undefined {
+  const i = e.info ?? {};
+  for (const v of [i.movie_image, i.still_path, i.cover_big, i.cover, i.thumbnail, i.backdrop_path, e.still_path, e.thumbnail, e.cover, e.stream_icon]) {
+    const u = imageUrl(v);
+    if (u) return u;
+  }
+  return undefined;
+}
+
+/** Common detail fields of get_vod_info `info` and get_series_info `info` (providers vary). */
+export interface XtreamDetailInfo {
+  name?: string;
+  o_name?: string;
+  original_name?: string;
+  plot?: string;
+  description?: string;
+  genre?: string;
+  releasedate?: string;
+  releaseDate?: string;
+  release_date?: string;
+  rating?: string | number;
+  duration_secs?: number | string;
+  duration?: string;
+  episode_run_time?: string | number;
+  cast?: string;
+  actors?: string;
+  director?: string;
+  movie_image?: string;
+  cover_big?: string;
+  cover?: string;
+  backdrop_path?: string | string[];
+  video?: { width?: number | string; height?: number | string; codec_name?: string };
+}
+
+export interface XtreamVodInfo {
+  info?: XtreamDetailInfo | unknown[];
+  movie_data?: { name?: string };
 }
 
 export interface XtreamSeriesInfo {
-  info?: { name?: string; plot?: string };
+  info?: XtreamDetailInfo;
   episodes?: Record<string, XtreamEpisode[]> | XtreamEpisode[][];
 }
 
-/** "Movie Title (2019)" / year field / release date → year, or 0 when unknown. */
-export function extractYear(...candidates: (string | number | undefined)[]): number {
-  for (const c of candidates) {
-    const m = String(c ?? '').match(/\b(19\d{2}|20\d{2})\b/);
-    if (m) return Number(m[1]);
+const MIN_YEAR = 1900;
+const maxYear = (now: Date) => now.getFullYear();
+const plausible = (y: number, now: Date) => Number.isInteger(y) && y >= MIN_YEAR && y <= maxYear(now);
+
+/**
+ * Year from a provider metadata field: a bare year (2017, "2017") or a date ("2017-05-01",
+ * "2017/05/01", "01/05/2017", "01.05.2017"). Anything else, or a year outside 1900..current year, is 0.
+ */
+export function metadataYear(value: string | number | undefined, now = new Date()): number {
+  if (value === undefined || value === null) return 0;
+  const s = String(value).trim();
+  const m = s.match(/^(\d{4})(?:[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ].*)?)?$/) ?? s.match(/^\d{1,2}[-/.]\d{1,2}[-/.](\d{4})$/);
+  const y = m ? Number(m[1]) : 0;
+  return plausible(y, now) ? y : 0;
+}
+
+/** Release tags that providers append after the year: (L), [PT], UHD 4K, FHD, HDR, (Leg), … */
+const TRAILING_TAG = /\s*(?:\([^()]*[A-Za-z][^()]*\)|\[[^\]]*\]|\b(?:UHD|FHD|HD|SD|4K|8K|HDR10\+?|HDR|DV|HEVC|H\.?26[45]|1080p|720p|2160p|LEG|DUB|DUAL|MULTI)\b)\s*$/i;
+
+/** The title without trailing release tags (used only to look for the year at the very end). */
+function stripTrailingTags(name: string): string {
+  let s = name.trim();
+  for (let i = 0; i < 8; i++) {
+    const next = s.replace(TRAILING_TAG, '').replace(/[\s|\-–:,]+$/, '').trim();
+    if (next === s) break;
+    s = next;
   }
-  return 0;
+  return s;
+}
+
+/**
+ * Year written at the end of a title: "Title - 2017", "Title (2017)", "Title 2017", ignoring trailing
+ * tags such as "(L)", "[PT]" or "UHD 4K". Numbers that are part of the name ("Blade Runner 2049",
+ * "2073") never count: the year must follow some other text, and lie in 1900..current year.
+ */
+export function titleYear(name: string | undefined, now = new Date()): number {
+  const s = stripTrailingTags(String(name ?? ''));
+  const m = s.match(/\S.*?(?:\s+[-–]\s*|\s*\(\s*|\s+)(\d{4})\s*\)?$/);
+  if (!m) return 0;
+  // "(2017" without the closing bracket, or "2017)" without the opening one, is not a year tag.
+  const tail = s.slice(s.length - m[0].length);
+  if (/\(\s*\d{4}\s*$/.test(tail) || (/\d{4}\s*\)$/.test(tail) && !/\(\s*\d{4}\s*\)$/.test(tail))) return 0;
+  const y = Number(m[1]);
+  return plausible(y, now) ? y : 0;
+}
+
+/**
+ * Year of a catalogue entry: metadata fields first (in the order given), then the title fallback.
+ * The last candidate is treated as the title.
+ */
+/**
+ * Re-checks the year of catalogue entries already stored (possibly parsed by older rules): a stored
+ * year in 1900..current year is kept; otherwise the year is re-derived from the title, or cleared (0).
+ */
+export function normalizeMediaYears<T extends { title: string; year: number }>(items: T[], now = new Date()): T[] {
+  let changed = false;
+  const out = items.map((it) => {
+    if (plausible(it.year, now) || !it.year) return it;
+    changed = true;
+    return { ...it, year: titleYear(it.title, now) };
+  });
+  return changed ? out : items;
+}
+
+export function extractYear(...candidates: (string | number | undefined)[]): number {
+  if (!candidates.length) return 0;
+  const now = new Date();
+  const title = candidates.length > 1 ? candidates[candidates.length - 1] : undefined;
+  const meta = candidates.length > 1 ? candidates.slice(0, -1) : candidates;
+  for (const c of meta) { const y = metadataYear(c, now); if (y) return y; }
+  return typeof title === 'string' ? titleYear(title, now) : metadataYear(title, now);
 }
 
 const SAFE_EXT = /^[a-z0-9]{2,5}$/i;
@@ -318,7 +490,7 @@ export function xtreamVodToMedia(creds: XtreamCredentials, streams: readonly Xtr
         id: `xtvod:${s.stream_id}`,
         kind: 'movie' as const,
         title: String(s.name).replace(/\s*\((19|20)\d{2}\)\s*$/, '').trim(),
-        year: extractYear(s.year, s.name),
+        year: extractYear(s.year, s.releaseDate, s.releasedate, s.release_date, s.name),
         genres: genresOf(s.genre, catName.get(String(s.category_id))),
         synopsis: s.plot?.trim() ?? '',
         rating: ratingOf(s.rating),
@@ -361,10 +533,61 @@ export function xtreamEpisodes(creds: XtreamCredentials, info: XtreamSeriesInfo)
         season,
         episode,
         title: e.title?.trim() || `Episode ${episode}`,
-        durationSec: Number(e.info?.duration_secs) || 0,
+        durationSec: Number(e.info?.duration_secs) || parseDuration(e.info?.duration) || 0,
         url: xtreamEpisodeUrl(creds, e.id, ext),
+        ...(text(e.info?.plot ?? e.info?.overview) ? { synopsis: text(e.info?.plot ?? e.info?.overview) } : {}),
+        ...(xtreamEpisodeImage(e) ? { thumbnail: xtreamEpisodeImage(e) } : {}),
       });
     }
   }
   return out.sort((a, b) => a.season - b.season || a.episode - b.episode);
+}
+
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/** "01:42:10" / "1:42:10" / "95 min" / "95" → seconds (0 when unknown). */
+export function parseDuration(v: unknown): number {
+  const s = text(typeof v === 'number' ? String(v) : v);
+  if (!s) return 0;
+  const hms = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (hms) return hms[3] !== undefined ? Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]) : Number(hms[1]) * 3600 + Number(hms[2]) * 60;
+  const min = s.match(/^(\d{1,3})\s*(m|min|mins|minutes)?$/i);
+  return min ? Number(min[1]) * 60 : 0;
+}
+
+/**
+ * Normalises a get_vod_info / get_series_info `info` block. Only fields the provider actually sent
+ * are returned (nothing is invented); empty strings, "0" ratings and non-http images are dropped.
+ */
+export function xtreamDetails(raw: XtreamDetailInfo | unknown[] | undefined): MediaDetails {
+  if (!raw || Array.isArray(raw) || typeof raw !== 'object') return {};
+  const i = raw;
+  const out: MediaDetails = {};
+  const synopsis = text(i.plot) || text(i.description);
+  if (synopsis) out.synopsis = synopsis;
+  const name = text(i.name);
+  const original = text(i.o_name) || text(i.original_name);
+  if (original && original.toLocaleLowerCase() !== name.toLocaleLowerCase()) out.originalTitle = original;
+  const genres = text(i.genre).split(/[,/|]/).map((g) => g.trim()).filter(Boolean);
+  if (genres.length) out.genres = [...new Set(genres)];
+  const release = text(i.releasedate) || text(i.releaseDate) || text(i.release_date);
+  if (release) { out.releaseDate = release; const y = metadataYear(release); if (y) out.year = y; }
+  const rating = ratingOf(i.rating);
+  if (rating) out.rating = rating;
+  const duration = Number(i.duration_secs) || parseDuration(i.duration) || (Number(i.episode_run_time) > 0 ? Number(i.episode_run_time) * 60 : 0);
+  if (duration > 0) out.durationSec = duration;
+  const cast = text(i.cast) || text(i.actors);
+  if (cast) out.cast = cast;
+  const director = text(i.director);
+  if (director) out.director = director;
+  const poster = imageUrl(i.movie_image, 'https://image.tmdb.org/t/p/w342') ?? imageUrl(i.cover_big, 'https://image.tmdb.org/t/p/w342') ?? imageUrl(i.cover, 'https://image.tmdb.org/t/p/w342');
+  if (poster) out.poster = poster;
+  const backdrop = imageUrl(i.backdrop_path, 'https://image.tmdb.org/t/p/w780');
+  if (backdrop) out.backdrop = backdrop;
+  const h = Number(i.video?.height);
+  const codec = text(i.video?.codec_name).toUpperCase().replace(/^H264$/, 'H.264').replace(/^HEVC$|^H265$/, 'HEVC');
+  const res = h >= 2000 ? '4K' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : h > 0 ? `${h}p` : '';
+  const quality = [res, codec].filter(Boolean).join(' · ');
+  if (quality) out.quality = quality;
+  return out;
 }

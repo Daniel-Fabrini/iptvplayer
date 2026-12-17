@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { matchEpgChannels, normalizeChannelName, type XmltvChannel } from '../src';
+
+const ch = (id: string, ...names: string[]): XmltvChannel => ({ id, names } as XmltvChannel);
+
+describe('numbered channel families (Cine SKY 10…14 bug)', () => {
+  it('keeps numbers significant and ignores quality/superscript suffixes', () => {
+    expect(normalizeChannelName('Cine SKY 10')).toBe('cinesky10');
+    expect(normalizeChannelName('Cine SKY 1')).toBe('cinesky1');
+    expect(normalizeChannelName('ESPN FHD²')).toBe('espn');
+    expect(normalizeChannelName('ESPN 2 HD')).toBe('espn2');
+  });
+
+  it('does not show one shared provider id on every numbered sibling', () => {
+    const guide = [ch('CineSky.br', 'Cine Sky')];
+    const wanted = ['Cine SKY', 'Cine SKY 10', 'Cine SKY 11', 'Cine SKY 12', 'Cine SKY 13', 'Cine SKY 14']
+      .map((name) => ({ name, epgId: 'CineSky.br' }));
+    expect(matchEpgChannels(guide, wanted)).toEqual(['CineSky.br', '', '', '', '', '']);
+  });
+
+  it('also without guide declarations (raw provider id fallback)', () => {
+    const wanted = ['Cine SKY 10', 'Cine SKY 11'].map((name) => ({ name, epgId: 'cinesky.br' }));
+    expect(matchEpgChannels([], wanted, { fallbackToEpgId: true })).toEqual(['', '']);
+    expect(matchEpgChannels([], [{ name: 'Cine SKY 10', epgId: 'cinesky.br' }], { fallbackToEpgId: true })).toEqual(['cinesky.br']);
+  });
+
+  it('uses per-number guide channels when the guide has them', () => {
+    const guide = [ch('CineSky.br', 'Cine Sky'), ch('CineSky10.br', 'Cine Sky 10'), ch('CineSky11.br', 'Cine Sky 11')];
+    const wanted = ['Cine SKY 10', 'Cine SKY 11', 'Cine SKY 12'].map((name) => ({ name, epgId: 'CineSky.br' }));
+    expect(matchEpgChannels(guide, wanted)).toEqual(['CineSky10.br', 'CineSky11.br', '']);
+  });
+
+  it('trusts a shared mapping when the id encodes the number', () => {
+    const guide = [ch('cine.sky.10', 'Telecine')];
+    const wanted = [{ name: 'Cine SKY 10', epgId: 'cine.sky.10' }, { name: 'Cine SKY 10 HD', epgId: 'cine.sky.10' }, { name: 'Cine SKY 11', epgId: 'cine.sky.10' }];
+    expect(matchEpgChannels(guide, wanted)).toEqual(['cine.sky.10', 'cine.sky.10', '']);
+  });
+
+  it('ESPN / ESPN 2 / ESPN FHD²: ESPN 2 maps only to ESPN 2', () => {
+    const guide = [ch('ESPN.br', 'ESPN'), ch('ESPN2.br', 'ESPN 2')];
+    expect(matchEpgChannels(guide, [{ name: 'ESPN' }, { name: 'ESPN 2' }, { name: 'ESPN FHD²' }])).toEqual(['ESPN.br', 'ESPN2.br', 'ESPN.br']);
+    // Provider gave all three the same id: ESPN 2 still finds its own guide channel.
+    expect(matchEpgChannels(guide, ['ESPN', 'ESPN 2', 'ESPN FHD²'].map((name) => ({ name, epgId: 'ESPN.br' })))).toEqual(['ESPN.br', 'ESPN2.br', 'ESPN.br']);
+    // Guide has no ESPN 2: show no guide rather than ESPN's.
+    expect(matchEpgChannels([ch('ESPN.br', 'ESPN')], ['ESPN', 'ESPN 2'].map((name) => ({ name, epgId: 'ESPN.br' })))).toEqual(['ESPN.br', '']);
+  });
+
+  it('leaves unrelated channels sharing an id alone', () => {
+    const guide = [ch('Globo.br', 'Globo')];
+    expect(matchEpgChannels(guide, ['Globo HD', 'Globo SD'].map((name) => ({ name, epgId: 'Globo.br' })))).toEqual(['Globo.br', 'Globo.br']);
+  });
+});
