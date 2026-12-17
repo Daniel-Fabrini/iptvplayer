@@ -26,8 +26,8 @@ data class BufferMs(val minMs: Int, val maxMs: Int, val playbackMs: Int, val reb
         const val PLAYBACK_HIGH = 10_000
 
         /** Built-in defaults when the viewer chose "Auto". */
-        val LIVE_DEFAULT = BufferMs(15_000, 50_000, 1_500, 3_000)
-        val VOD_DEFAULT = BufferMs(25_000, 60_000, 2_500, 5_000)
+        val LIVE_DEFAULT get() = StartupLogic.LIVE_FAST
+        val VOD_DEFAULT get() = StartupLogic.VOD_FAST
 
         /** Validated custom values (null when outside the allowed ranges). */
         fun of(minMs: Int, maxMs: Int, playbackMs: Int): BufferMs? {
@@ -57,7 +57,7 @@ data class PlayerPrefs(
     /** Match the display refresh rate to the video (only acted on when the device supports it). */
     val autoFrameRate: AutoFrameRate = AutoFrameRate.OFF,
 ) {
-    fun bufferFor(live: Boolean): BufferMs = buffer ?: if (live) BufferMs.LIVE_DEFAULT else BufferMs.VOD_DEFAULT
+    fun bufferFor(live: Boolean): BufferMs = StartupLogic.loadControl(live, buffer)
 
     companion object {
         val DEFAULT = PlayerPrefs()

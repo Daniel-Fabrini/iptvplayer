@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.util.Rational
 import android.view.Display
 import android.view.KeyEvent
@@ -63,9 +64,10 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.dash.manifest.DashManifest
+import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -136,6 +138,17 @@ class PlayerActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var offline = false
     private var resizeIndex = 0
+    /** NexusStart timing: when the viewer asked (activity start / new intent / channel switch) and when prepare ran. */
+    private var tapAt = 0L
+    private var prepareAt = 0L
+    /** StreamInfoStore key of the current item, and whether this start used the cached info. */
+    private var infoKey: String? = null
+    private var infoFromCache = false
+    /** False for the one retry after cached info failed: that start takes the playlist URL. */
+    private var useInfoCache = true
+    /** URL requested for the current item and the one it landed on after redirects (from NexusHttp.onOpened). */
+    @Volatile private var requestedUrl: String? = null
+    @Volatile private var resolvedUrl: String? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     /** VOD resume position (ms) after background, rotation, process death or a reconnect. */
     private var savedPositionMs: Long = C.TIME_UNSET
@@ -223,6 +236,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tapAt = SystemClock.elapsedRealtime()
         request = readRequest(intent) ?: run { finish(); return }
         // One player at a time: a player left in picture-in-picture lives in its own task, so a new
         // play request starts a second instance there (singleTop only sees its own task). Close the old one.
@@ -244,6 +258,9 @@ class PlayerActivity : AppCompatActivity() {
         if (touchPlayer) compactControlsForPhone()
         resizeIndex = request.prefs.aspect.ordinal.coerceIn(0, RESIZE_MODES.size - 1)
         view.resizeMode = RESIZE_MODES[resizeIndex]
+        NexusHttp.onOpened = { requested, final ->
+            if (requestedUrl == requested.toString() && resolvedUrl == null) resolvedUrl = final.toString()
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -444,6 +461,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val next = readRequest(intent) ?: return
+        tapAt = SystemClock.elapsedRealtime()
         reportProgress()
         setIntent(intent)
         request = next
@@ -472,13 +490,9 @@ class PlayerActivity : AppCompatActivity() {
         val prefs = request.prefs
         val headers = LinkedHashMap(prefs.headers)
         request.referrer?.let { if (headers.keys.none { k -> k.equals("Referer", true) }) headers["Referer"] = it }
-        val http = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true) // many providers redirect https → http
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(20_000)
-            // Settings override > provider hint (#EXTVLCOPT) > NEXUS default.
-            .setUserAgent(prefs.userAgent ?: request.userAgent ?: "NEXUS/${BuildConfig.VERSION_NAME} (Android; Media3)")
-            .setDefaultRequestProperties(headers)
+        // Shared across zaps and with the preview (NexusHttp): no factory rebuilt per channel, sockets reused.
+        // Settings override > provider hint (#EXTVLCOPT) > NEXUS default.
+        val http = NexusHttp.factory(prefs.userAgent ?: request.userAgent ?: "NEXUS/${BuildConfig.VERSION_NAME} (Android; Media3)", headers)
 
         val b = prefs.bufferFor(request.live)
         val loadControl = DefaultLoadControl.Builder()
@@ -554,8 +568,23 @@ class PlayerActivity : AppCompatActivity() {
         firstFrameShown = false
         // A player handed over by the preview already has this stream loaded: keep it, no setMediaItem / prepare.
         if (!adopted) {
-            p.setMediaItem(toMediaItem(item), startMs)
+            // Remembered from the last good start of this channel: final URL (no redirect hop) and container
+            // (MIME type set, no guessing). Dropped on the first error (handleFailure).
+            val key = StreamInfo.keyOf(item.key, item.url)
+            val cached = if (useInfoCache) StreamInfoStore.get(this, key) else null
+            infoKey = key
+            infoFromCache = cached != null
+            useInfoCache = true
+            val url = cached?.finalUrl ?: item.url
+            requestedUrl = url
+            resolvedUrl = null
+            if (tapAt == 0L) tapAt = SystemClock.elapsedRealtime()
+            prepareAt = SystemClock.elapsedRealtime()
+            p.setMediaItem(toMediaItem(item, url, cached?.kind), startMs)
             p.prepare()
+        } else {
+            infoKey = null
+            tapAt = 0L
         }
         p.playWhenReady = true
         startWatchdog()
@@ -577,15 +606,16 @@ class PlayerActivity : AppCompatActivity() {
         reportProgress()
         planner.reset()
         savedPositionMs = C.TIME_UNSET
+        tapAt = SystemClock.elapsedRealtime()
         playItem(index, C.TIME_UNSET)
     }
 
-    private fun toMediaItem(item: PlayItem): MediaItem {
+    private fun toMediaItem(item: PlayItem, url: String = item.url, knownKind: StreamKind? = null): MediaItem {
         val b = MediaItem.Builder()
-            .setUri(item.url)
+            .setUri(url)
             .setMediaId(item.key)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).build())
-        when (detectStreamKind(item.url)) {
+        when (knownKind ?: detectStreamKind(item.url)) {
             StreamKind.HLS -> b.setMimeType(MimeTypes.APPLICATION_M3U8)
             StreamKind.DASH -> b.setMimeType(MimeTypes.APPLICATION_MPD)
             StreamKind.PROGRESSIVE -> Unit // ExoPlayer sniffs MPEG-TS / MP4 / MKV
@@ -607,6 +637,7 @@ class PlayerActivity : AppCompatActivity() {
                     main.postDelayed(healthyRunnable, HEALTHY_AFTER_MS)
                     if (zapCard.visibility == View.VISIBLE && !zapper.pending) { main.removeCallbacks(hideZapRunnable); main.postDelayed(hideZapRunnable, 2_500) }
                     updateLiveWindow()
+                    rememberStreamInfo()
                 }
                 Player.STATE_BUFFERING -> if (statusKind == StatusKind.NONE) showStatus(getString(R.string.player_buffering), StatusKind.BUFFERING)
                 Player.STATE_ENDED -> {
@@ -648,6 +679,11 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onRenderedFirstFrame() {
             firstFrameShown = true
+            if (tapAt > 0L && prepareAt >= tapAt) {
+                val kind = request.items.getOrNull(currentIndex)?.let { detectStreamKind(requestedUrl ?: it.url).name } ?: "?"
+                Log.i(START_TAG, StartupLogic.startLine(kind, request.live, prepareAt - tapAt, SystemClock.elapsedRealtime() - prepareAt, infoFromCache))
+                tapAt = 0L
+            }
             val started = zapStartedAt
             if (started <= 0L) return
             zapStartedAt = 0L
@@ -677,6 +713,18 @@ class PlayerActivity : AppCompatActivity() {
     /** Applies the recovery plan: reconnect with backoff, live edge, decoder recovery, wait for network or stop. */
     private fun handleFailure(cause: PlaybackCause) {
         val p = player ?: return
+        // The remembered URL / container may be stale (expired redirect token, provider change): forget it and
+        // start again on the normal path at once, without spending the recovery budget.
+        val key = infoKey
+        if (infoFromCache && key != null) {
+            StreamInfoStore.invalidate(this, key)
+            infoFromCache = false
+            useInfoCache = false
+            Log.i(START_TAG, "cached stream info failed ($cause): retrying the playlist URL")
+            main.post { if (player === p) playItem(currentIndex, if (request.live) C.TIME_UNSET else savedPositionMs, adopted = false) }
+            return
+        }
+        infoKey?.let { StreamInfoStore.invalidate(this, it) }
         if (!request.live && p.currentPosition > 0) savedPositionMs = p.currentPosition
         when (val action = planner.onError(cause, offline)) {
             RecoveryAction.SeekToLiveEdge -> { p.seekToDefaultPosition(); p.prepare(); startWatchdog() }
@@ -1420,6 +1468,23 @@ class PlayerActivity : AppCompatActivity() {
         Toast.makeText(this, getString(R.string.player_aspect_changed, getString(ASPECT_LABELS[resizeIndex])), Toast.LENGTH_SHORT).show()
     }
 
+    /** Remembers what this start resolved (final URL after redirects, container) for the next zap to this channel. */
+    private fun rememberStreamInfo() {
+        val key = infoKey ?: return
+        val p = player ?: return
+        val item = request.items.getOrNull(currentIndex) ?: return
+        if (StreamInfo.keyOf(item.key, item.url) != key) return
+        val kind = when (p.currentManifest) {
+            is HlsManifest -> StreamKind.HLS
+            is DashManifest -> StreamKind.DASH
+            else -> StreamKind.PROGRESSIVE
+        }
+        val final = resolvedUrl ?: requestedUrl ?: item.url
+        if (!final.startsWith("http://") && !final.startsWith("https://")) return
+        StreamInfoStore.put(this, key, StreamInfo(final, kind))
+        infoKey = null // once per start
+    }
+
     /**
      * "Open in another app": the stream address may carry the provider's credentials, so the viewer
      * confirms first unless they opted out ("Don't ask again", sent back to the web app's settings).
@@ -1795,6 +1860,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         if (current?.get() === this) {
             current = null
+            NexusHttp.onOpened = null
             // The stream list (URLs may carry credentials) is only kept to survive process death.
             if (isFinishing) PlayRequestStore.clear(this, intent.getStringExtra(EXTRA_TOKEN))
         }
@@ -1834,6 +1900,7 @@ class PlayerActivity : AppCompatActivity() {
         private const val HEALTHY_AFTER_MS = 15_000L
         private const val LIVE_TARGET_OFFSET_MS = 10_000L
         private const val UP_NEXT_SECONDS = 5
+        private const val START_TAG = "NexusStart"
         private val RESIZE_MODES = intArrayOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM,

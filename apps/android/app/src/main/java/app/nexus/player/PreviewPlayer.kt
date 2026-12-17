@@ -22,7 +22,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -124,14 +124,13 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         val view = ensureBox()
         val headers = LinkedHashMap(req.prefs.headers)
         req.referrer?.let { if (headers.keys.none { k -> k.equals("Referer", true) }) headers["Referer"] = it }
-        val http = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(20_000)
-            .setUserAgent(req.prefs.userAgent ?: req.userAgent ?: "NEXUS/${BuildConfig.VERSION_NAME} (Android; Media3)")
-            .setDefaultRequestProperties(headers)
+        // Shared factory (NexusHttp) and the full player's live start buffer: an adopted preview player
+        // (PreviewHandoff) behaves exactly like one the full player would have built.
+        val http = NexusHttp.factory(req.prefs.userAgent ?: req.userAgent ?: "NEXUS/${BuildConfig.VERSION_NAME} (Android; Media3)", headers)
+        val b = req.prefs.bufferFor(live = true)
         val exo = ExoPlayer.Builder(activity, DefaultRenderersFactory(activity).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(b.minMs, b.maxMs, b.playbackMs, b.rebufferMs).build())
             .build()
         applyMuted(exo, req.muted)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
