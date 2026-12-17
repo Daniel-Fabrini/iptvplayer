@@ -10,6 +10,7 @@ import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { useParental } from '../state/parentalPin';
 import { setPlaybackList } from '../state/liveContext';
 import { useSources } from '../sources/useSources';
+import { accountLine, accountView } from '../sources/text';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { useT } from '../i18n';
 import { LicenseCard } from '../layout/License';
@@ -52,6 +53,8 @@ export function Home() {
   const now = useNow();
   const par = useParental();
   const { sources } = useSources();
+  // Sources whose provider account is expired: one discreet line each, so empty lists are explained.
+  const expiredSources = (sources ?? []).filter((x) => x.enabled && x.id !== DEMO_SOURCE_ID && accountView(x)?.state === 'expired');
   const [searching, setSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -163,6 +166,12 @@ export function Home() {
 
       <div className="home-sections">
         <LicenseCard />
+        {expiredSources.map((s) => (
+          <section key={s.id} className="license-card license-card--compact account-expired" role="status" data-nav-section>
+            <p className="license-card__title">{s.name} · {accountLine(s, t)}</p>
+            <Button variant="secondary" onClick={() => navigate(`/sources/${encodeURIComponent(s.id)}`)}>{t('fault.actionSources')}</Button>
+          </section>
+        ))}
         <AddPlaylistPrompt />
 
         {continueWatching.length > 0 && (
