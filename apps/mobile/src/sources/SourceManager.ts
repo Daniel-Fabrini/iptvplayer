@@ -421,12 +421,26 @@ export class SourceManager {
     if (!item) return [];
     if (item.episodes?.length) return item.episodes;
     const { episodes } = await this.seriesInfo(sourceId, seriesItemId);
-    if (!episodes.length) return episodes;
+    if (!episodes.length) {
+      // An expired / disabled account often answers get_series_info with an empty description: confirm the
+      // account before telling the viewer the provider lists no episodes (login() throws expired / auth).
+      await this.checkAccount(sourceId);
+      return episodes;
+    }
     const current = await this.media(sourceId).catch(() => items);
     this.vodCache.set(sourceId, Promise.resolve(current.map((m) => (m.id === seriesItemId ? { ...m, episodes } : m))));
     this.saveEpisodes(sourceId, seriesItemId, episodes);
     this.mediaListeners.forEach((l) => l());
     return episodes;
+  }
+
+  /** Re-checks an Xtream account (player_api login); throws the provider's account error, if any. */
+  private async checkAccount(sourceId: string): Promise<void> {
+    const r = await this.require(sourceId);
+    if (!r.secret) return;
+    const secret = await this.open<SourceSecret>(r.secret, `${sourceId}:secret`);
+    if (secret.type !== 'xtream') return;
+    await new XtreamClient(secret, { fetch: this.f, now: this.now }).login();
   }
 
   private saveEpisodes(sourceId: string, seriesItemId: string, episodes: Episode[]): void {

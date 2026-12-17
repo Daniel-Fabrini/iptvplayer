@@ -90,4 +90,17 @@ describe('series details and episodes', () => {
     const { m, id } = await setup(async () => JSON.stringify({ info: {}, episodes: {} }));
     expect(await m.loadEpisodes(id, 'xtseries:77')).toEqual([]);
   });
+
+  it('an empty series description re-checks the account: an expired account rejects instead of "no episodes"', async () => {
+    const { m, p, id } = await setup(async () => JSON.stringify({ info: { plot: 'A show.' }, episodes: [] }));
+    const expired = JSON.stringify({ user_info: { username: 'u', auth: 1, status: 'Active', exp_date: '1000000000' }, server_info: {} });
+    const origFetch = p.fetch;
+    (m as unknown as { f: typeof origFetch }).f = async (url, o) => (url === api ? new Response(expired) : origFetch(url, o));
+    await expect(m.loadEpisodes(id, 'xtseries:77')).rejects.toMatchObject({ code: 'expired' });
+  });
+
+  it('an empty series description with an active account is a real empty list', async () => {
+    const { m, id } = await setup(async () => JSON.stringify({ info: { plot: 'A show.' }, episodes: [] }));
+    await expect(m.loadEpisodes(id, 'xtseries:77')).resolves.toEqual([]);
+  });
 });

@@ -6,6 +6,14 @@ import { useSourceManager } from '../data/DataContext';
 import { library, progressRatio, useLibrary } from '../state/library';
 import { useT } from '../i18n';
 import { CastRow } from './CastRow';
+import { errorFault, faultMessage } from '../sources/text';
+
+/** Account problems (expired, refused, login) are named; other failures keep the generic episode error. */
+const accountFault = (s: EpisodeState) => s.status === 'error' && s.error !== undefined && ['expired', 'provider-refused', 'login'].includes(errorFault(s.error));
+function episodeErrorText(s: EpisodeState, t: ReturnType<typeof useT>): string {
+  if (s.status === 'invalid') return t('vod.episodesInvalid');
+  return accountFault(s) ? faultMessage(s.error, t) : t('vod.episodesError');
+}
 import { episodeDescription, nextUp, ordered, runtime, seasonsOf } from './vodModel';
 
 type DetailsState = { status: 'idle' | 'loading' | 'done' | 'error'; details: MediaDetails };
@@ -142,7 +150,7 @@ export function MovieDetail({ item, onClose }: { item: MediaItem; onClose?: () =
  * (the provider answered something that is not a series description). Responses for another series
  * (the viewer moved on) are ignored: each request carries an id and only the latest one is applied.
  */
-type EpisodeState = { status: 'loading' | 'loaded' | 'empty' | 'error' | 'invalid'; episodes: readonly Episode[] };
+type EpisodeState = { status: 'loading' | 'loaded' | 'empty' | 'error' | 'invalid'; episodes: readonly Episode[]; error?: unknown };
 
 function useEpisodes(item: MediaItem): EpisodeState & { retry: () => void } {
   const sources = useSourceManager();
@@ -161,7 +169,7 @@ function useEpisodes(item: MediaItem): EpisodeState & { retry: () => void } {
         if (id !== request.current) return;
         console.warn('[nexus/series] episodes failed', e);
         const invalid = e instanceof SourceError && (e.reason === 'unexpected-response' || e.code === 'invalid-playlist');
-        setState({ for: item.id, status: invalid ? 'invalid' : 'error', episodes: [] });
+        setState({ for: item.id, status: invalid ? 'invalid' : 'error', episodes: [], error: e });
       },
     );
     return () => { request.current++; };
@@ -170,7 +178,7 @@ function useEpisodes(item: MediaItem): EpisodeState & { retry: () => void } {
   // The catalogue already has them (cached, or they arrived through the media reload): they win.
   if (known) return { status: 'loaded', episodes: known, retry };
   if (state.for !== item.id) return { status: needs ? 'loading' : 'empty', episodes: [], retry };
-  return { status: needs ? state.status : 'empty', episodes: state.episodes, retry };
+  return { status: needs ? state.status : 'empty', episodes: state.episodes, error: state.error, retry };
 }
 
 /** Season and episode last used per series (app session): Back from the player lands on the same episode. */
@@ -298,8 +306,9 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
       {loaded.status === 'loading' && <p className="vod-loading" role="status"><Spinner size={18} /> {t('vod.loadingEpisodes')}</p>}
       {(loaded.status === 'error' || loaded.status === 'invalid') && (
         <div className="stack-sm" role="alert">
-          <p className="nx-muted">{t(loaded.status === 'invalid' ? 'vod.episodesInvalid' : 'vod.episodesError')}</p>
+          <p className="nx-muted">{episodeErrorText(loaded, t)}</p>
           <Button variant="secondary" icon="refresh" onClick={loaded.retry}>{t('common.retry')}</Button>
+          {accountFault(loaded) && <Button variant="ghost" icon="server" onClick={() => navigate('/sources')}>{t('loadError.manage')}</Button>}
         </div>
       )}
       {loaded.status === 'empty' && <p className="nx-muted">{t('vod.noEpisodes')}</p>}

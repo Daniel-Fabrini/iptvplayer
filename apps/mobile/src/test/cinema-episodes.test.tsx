@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { EpgIndex, type MediaItem } from '@nexus/core';
+import { EpgIndex, SourceError, type MediaItem } from '@nexus/core';
 import { renderApp } from './renderApp';
 import type { ContentRepository } from '../data/repository';
 import type { SourceManager } from '../sources/SourceManager';
@@ -33,5 +33,30 @@ describe('Series — Xtream episodes loaded on demand', () => {
     expect(within(sheet).getByText('40m')).toBeInTheDocument();
     expect(loadEpisodes).toHaveBeenCalledTimes(2);
     expect(loadEpisodes).toHaveBeenCalledWith('src1', 'xtseries:77');
+  });
+
+  function repoWith(loadEpisodes: () => Promise<unknown>): ContentRepository {
+    const media: MediaItem[] = [{ id: 'xtseries:77', kind: 'series', title: 'Hidden Show', year: 2021, genres: ['Drama'], synopsis: '', sourceId: 'src1' }];
+    return {
+      channels: async () => [], epg: async () => EpgIndex.EMPTY, media: async () => media,
+      sources: { loadEpisodes, list: async () => [], subscribe: () => () => {} } as unknown as SourceManager,
+      subscribe: () => () => {},
+    };
+  }
+
+  it('an expired account names the account (with the date) and offers Try again and the sources, not "no episodes"', async () => {
+    const date = Date.UTC(2026, 11, 1);
+    renderApp('/series?item=xtseries%3A77', repoWith(async () => { throw new SourceError('expired', 'expired', undefined, { reason: 'account-expired', params: { date } }); }));
+    const sheet = await screen.findByRole('dialog', { name: 'Hidden Show' });
+    expect(await within(sheet).findByText(/account expired on/)).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(within(sheet).queryByText('The provider lists no episodes for this series.')).toBeNull();
+  });
+
+  it('only a real empty answer shows the "no episodes" message', async () => {
+    renderApp('/series?item=xtseries%3A77', repoWith(async () => []));
+    const sheet = await screen.findByRole('dialog', { name: 'Hidden Show' });
+    expect(await within(sheet).findByText('The provider lists no episodes for this series.')).toBeInTheDocument();
+    expect(within(sheet).queryByRole('alert')).toBeNull();
   });
 });
