@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
  */
 export type BufferProfile = 'auto' | 'stable' | 'unstable' | 'custom';
 export type DecoderPref = 'auto' | 'hardware' | 'software';
-export type AspectPref = 'fit' | 'fill' | 'stretch';
+export type AspectPref = 'auto' | 'fit' | 'fill' | 'stretch';
 /** ask = confirm each time; direct = the viewer chose "Don't ask again"; off = no button. */
 export type ExternalPlayerPref = 'ask' | 'direct' | 'off';
 /** Android only, when the display supports it: off, switch only when seamless, or always (may blank briefly). */
@@ -51,8 +51,8 @@ export const BUFFER_PROFILES: Record<'live' | 'vod', Record<'stable' | 'unstable
 const DEFAULT_CUSTOM: BufferMs = { minMs: 15_000, maxMs: 50_000, playbackMs: 1500 };
 
 export const DEFAULT_PLAYER_PREFS: PlayerPrefs = {
-  live: { bufferProfile: 'auto', custom: DEFAULT_CUSTOM, aspect: 'fit' },
-  vod: { bufferProfile: 'auto', custom: { minMs: 25_000, maxMs: 60_000, playbackMs: 2500 }, aspect: 'fit' },
+  live: { bufferProfile: 'auto', custom: DEFAULT_CUSTOM, aspect: 'auto' },
+  vod: { bufferProfile: 'auto', custom: { minMs: 25_000, maxMs: 60_000, playbackMs: 2500 }, aspect: 'auto' },
   userAgent: '',
   headers: {},
   decoder: 'auto',
@@ -132,7 +132,7 @@ function sanitizeContent(v: unknown, d: ContentPrefs): ContentPrefs {
   return {
     bufferProfile: oneOf(o.bufferProfile, ['auto', 'stable', 'unstable', 'custom'] as const, d.bufferProfile),
     custom: clampBuffer(o.custom, d.custom),
-    aspect: oneOf(o.aspect, ['fit', 'fill', 'stretch'] as const, d.aspect),
+    aspect: oneOf(o.aspect, ['auto', 'fit', 'fill', 'stretch'] as const, d.aspect),
   };
 }
 

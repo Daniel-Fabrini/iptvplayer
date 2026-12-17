@@ -10,8 +10,8 @@ enum class DecoderPreference {
     fun fallback(): DecoderPreference = if (this == SOFTWARE) HARDWARE else SOFTWARE
 }
 
-/** Picture size: FIT = letterbox, FILL = crop to fill, STRETCH = distort to fill. */
-enum class AspectPref { FIT, FILL, STRETCH }
+/** Picture size: AUTO = fill when the shapes match, else letterbox (AspectLogic); FIT = letterbox, FILL = crop to fill, STRETCH = distort to fill. */
+enum class AspectPref { AUTO, FIT, FILL, STRETCH }
 
 /** "Open in another app": ASK = confirm each time, DIRECT = no confirmation (opted in), OFF = button hidden. */
 enum class ExternalPlayerMode { ASK, DIRECT, OFF }
@@ -51,7 +51,7 @@ data class PlayerPrefs(
     val audioLanguage: String? = null,
     val subtitleLanguage: String? = null,
     val subtitles: Boolean = true,
-    val aspect: AspectPref = AspectPref.FIT,
+    val aspect: AspectPref = AspectPref.AUTO,
     val numberTimeoutMs: Long = 2_000,
     val externalPlayer: ExternalPlayerMode = ExternalPlayerMode.ASK,
     /** Match the display refresh rate to the video (only acted on when the device supports it). */
@@ -90,7 +90,7 @@ data class PlayerPrefs(
                 audioLanguage = o.optString("audioLanguage", "").takeIf { LANGUAGE.matches(it) },
                 subtitleLanguage = o.optString("subtitleLanguage", "").takeIf { LANGUAGE.matches(it) },
                 subtitles = o.optBoolean("subtitles", true),
-                aspect = enumOr(o.optString("aspect"), AspectPref.FIT),
+                aspect = enumOr(o.optString("aspect"), AspectPref.AUTO),
                 numberTimeoutMs = o.optLong("numberTimeoutMs", 2_000).coerceIn(1_000, 5_000),
                 externalPlayer = enumOr(o.optString("externalPlayer"), ExternalPlayerMode.ASK),
                 autoFrameRate = enumOr(o.optString("autoFrameRate"), AutoFrameRate.OFF),

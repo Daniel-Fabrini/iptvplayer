@@ -12,7 +12,7 @@ import {
 import './player-settings.css';
 
 const PROFILES: readonly BufferProfile[] = ['auto', 'stable', 'unstable', 'custom'];
-const ASPECTS: readonly AspectPref[] = ['fit', 'fill', 'stretch'];
+const ASPECTS: readonly AspectPref[] = ['auto', 'fit', 'fill', 'stretch'];
 const DECODERS: readonly DecoderPref[] = ['auto', 'hardware', 'software'];
 
 /** Settings → Player. Changes are validated and saved at once; the Android player reads them with each request. */

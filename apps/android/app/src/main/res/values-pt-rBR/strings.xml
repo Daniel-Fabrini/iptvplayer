@@ -7,6 +7,7 @@
     <string name="player_guide">Guia de TV</string>
     <string name="player_quality">Qualidade</string>
     <string name="player_aspect">Proporção da imagem</string>
+    <string name="aspect_auto">Automático</string>
     <string name="aspect_fit">Ajustar</string>
     <string name="aspect_fill">Preencher (cortar)</string>
     <string name="aspect_stretch">Esticar</string>

@@ -57,6 +57,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.VideoSize
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -137,7 +138,8 @@ class PlayerActivity : AppCompatActivity() {
     private val numberEntry = NumberEntry()
     private val main = Handler(Looper.getMainLooper())
     private var offline = false
-    private var resizeIndex = 0
+    /** Picture size for the current item: the viewer's per-channel override, else the Settings default. */
+    private var aspectPref = AspectPref.AUTO
     /** NexusStart timing: when the viewer asked (activity start / new intent / channel switch) and when prepare ran. */
     private var tapAt = 0L
     private var prepareAt = 0L
@@ -256,8 +258,8 @@ class PlayerActivity : AppCompatActivity() {
         enterImmersive()
         bindViews()
         if (touchPlayer) compactControlsForPhone()
-        resizeIndex = request.prefs.aspect.ordinal.coerceIn(0, RESIZE_MODES.size - 1)
-        view.resizeMode = RESIZE_MODES[resizeIndex]
+        // Re-decide AUTO whenever the view changes shape (rotation, PiP, multi-window).
+        view.addOnLayoutChangeListener { _, l, t, rr, b, ol, ot, orr, ob -> if (rr - l != orr - ol || b - t != ob - ot) applyAspect() }
         NexusHttp.onOpened = { requested, final ->
             if (requestedUrl == requested.toString() && resolvedUrl == null) resolvedUrl = final.toString()
         }
@@ -475,8 +477,6 @@ class PlayerActivity : AppCompatActivity() {
         numberBox.visibility = View.GONE
         decoderOverride = null
         dvr = false
-        resizeIndex = next.prefs.aspect.ordinal.coerceIn(0, RESIZE_MODES.size - 1)
-        view.resizeMode = RESIZE_MODES[resizeIndex]
         hideMessage()
         cancelUpNext()
         hideChannelPanel()
@@ -566,6 +566,8 @@ class PlayerActivity : AppCompatActivity() {
         // ExoPlayer instance is reused for every channel: setMediaItem replaces the previous stream.
         zapStartedAt = if (request.live && !adopted) SystemClock.elapsedRealtime() else 0L
         firstFrameShown = false
+        aspectPref = AspectOverrideStore.get(this, aspectKey(item)) ?: request.prefs.aspect
+        applyAspect()
         // A player handed over by the preview already has this stream loaded: keep it, no setMediaItem / prepare.
         if (!adopted) {
             // Remembered from the last good start of this channel: final URL (no redirect hop) and container
@@ -676,6 +678,8 @@ class PlayerActivity : AppCompatActivity() {
         override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
             if (seriesPref != null && parameters != ownTrackParams) userTrackChange = true
         }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) = applyAspect()
 
         override fun onRenderedFirstFrame() {
             firstFrameShown = true
@@ -1463,9 +1467,32 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun cycleAspect() {
-        resizeIndex = (resizeIndex + 1) % RESIZE_MODES.size
-        view.resizeMode = RESIZE_MODES[resizeIndex]
-        Toast.makeText(this, getString(R.string.player_aspect_changed, getString(ASPECT_LABELS[resizeIndex])), Toast.LENGTH_SHORT).show()
+        aspectPref = AspectLogic.next(aspectPref)
+        request.items.getOrNull(currentIndex)?.let { AspectOverrideStore.put(this, aspectKey(it), aspectPref) }
+        applyAspect()
+        Toast.makeText(this, getString(R.string.player_aspect_changed, getString(aspectLabel(aspectPref))), Toast.LENGTH_SHORT).show()
+    }
+
+    /** Per-channel / per-content key of the manual picture-size override. */
+    private fun aspectKey(item: PlayItem) = item.key
+
+    private fun aspectLabel(pref: AspectPref) = when (pref) {
+        AspectPref.AUTO -> R.string.aspect_auto
+        AspectPref.FIT -> R.string.aspect_fit
+        AspectPref.FILL -> R.string.aspect_fill
+        AspectPref.STRETCH -> R.string.aspect_stretch
+    }
+
+    /** Applies [aspectPref] for the current video and view size (AUTO: AspectLogic). */
+    private fun applyAspect() {
+        if (!::view.isInitialized) return
+        val vs = player?.videoSize ?: VideoSize.UNKNOWN
+        val mode = when (AspectLogic.resolve(aspectPref, vs.width, vs.height, vs.pixelWidthHeightRatio, view.width, view.height)) {
+            AspectLogic.Resolved.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            AspectLogic.Resolved.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            AspectLogic.Resolved.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+        }
+        if (view.resizeMode != mode) view.resizeMode = mode
     }
 
     /** Remembers what this start resolved (final URL after redirects, container) for the next zap to this channel. */
@@ -1622,12 +1649,19 @@ class PlayerActivity : AppCompatActivity() {
 
     @RequiresApi(Build.VERSION_CODES.O)
     private fun pipParams(playing: Boolean): PictureInPictureParams {
-        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        val b = PictureInPictureParams.Builder().setAspectRatio(pipRatio())
         val r = Rect()
         if (view.getGlobalVisibleRect(r) && !r.isEmpty) b.setSourceRectHint(r)
         // Android 12+: going home with the gesture/button enters PiP smoothly while playing.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(playing)
         return b.build()
+    }
+
+    /** PiP window shaped like the video (Android accepts 1:2.39 … 2.39:1); 16:9 while unknown. */
+    private fun pipRatio(): Rational {
+        val vs = player?.videoSize ?: return Rational(16, 9)
+        val a = AspectLogic.videoAspect(vs.width, vs.height, vs.pixelWidthHeightRatio) ?: return Rational(16, 9)
+        return Rational((a.coerceIn(1f / 2.39f, 2.39f) * 1000).toInt(), 1000)
     }
 
     private fun updatePip(playing: Boolean) {
@@ -1901,11 +1935,5 @@ class PlayerActivity : AppCompatActivity() {
         private const val LIVE_TARGET_OFFSET_MS = 10_000L
         private const val UP_NEXT_SECONDS = 5
         private const val START_TAG = "NexusStart"
-        private val RESIZE_MODES = intArrayOf(
-            AspectRatioFrameLayout.RESIZE_MODE_FIT,
-            AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-            AspectRatioFrameLayout.RESIZE_MODE_FILL,
-        )
-        private val ASPECT_LABELS = intArrayOf(R.string.aspect_fit, R.string.aspect_fill, R.string.aspect_stretch)
     }
 }

@@ -10,6 +10,7 @@
     <string name="player_guide">TV Guide</string>
     <string name="player_quality">Quality</string>
     <string name="player_aspect">Picture size</string>
+    <string name="aspect_auto">Auto</string>
     <string name="aspect_fit">Fit</string>
     <string name="aspect_fill">Fill (crop)</string>
     <string name="aspect_stretch">Stretch</string>

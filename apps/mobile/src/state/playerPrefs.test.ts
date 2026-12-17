@@ -37,7 +37,7 @@ describe('player prefs', () => {
     expect(p.subtitles).toBe(true);
     expect(p.numberTimeoutMs).toBe(5000);
     expect(p.externalPlayer).toBe('ask');
-    expect(p.live.aspect).toBe('fit');
+    expect(p.live.aspect).toBe('auto');
     expect(p.live.bufferProfile).toBe('stable');
     expect(p.headers).toEqual({ 'X-Token': 'abc' });
   });

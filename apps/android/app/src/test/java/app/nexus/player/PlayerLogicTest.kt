@@ -206,7 +206,7 @@ class PlayerPrefsTest {
         val p = PlayerPrefs.parse(JSONObject("""{"buffer":{"minMs":1000,"maxMs":500,"playbackMs":1},"decoder":"turbo","aspect":"?","numberTimeoutMs":99999,"userAgent":"a\nb","audioLanguage":"<script>"}"""))
         assertNull(p.buffer)
         assertEquals(DecoderPreference.AUTO, p.decoder)
-        assertEquals(AspectPref.FIT, p.aspect)
+        assertEquals(AspectPref.AUTO, p.aspect)
         assertEquals(5000L, p.numberTimeoutMs)
         assertNull(p.userAgent)
         assertNull(p.audioLanguage)
