@@ -294,17 +294,17 @@ describe('Connection details and backup', () => {
 
   it('exports without/with secrets (no demo) and imports in merge and replace modes', async () => {
     const m = make(provider({}).fetch);
-    const a = await m.add({ type: 'xtream', name: 'X', server: 'xt.test', username: 'u', password: 'pw', declaredAuthorized: true });
+    const a = await m.add({ type: 'xtream', name: 'X', server: 'xt.test', username: 'u', password: 'S3cr3t-Passw0rd-XYZ', declaredAuthorized: true });
     const fileSrc = await m.add({ type: 'm3u-file', name: 'File', text: '#EXTM3U\n#EXTINF:-1,One\nhttp://h/1.m3u8\n', declaredAuthorized: true });
     await m.sync(fileSrc.id); // stable, source-scoped keys
     await m.updateGuide(a.id, { epgTimeShiftMinutes: 60 });
     const plain = await m.exportForBackup({ includeSecrets: false });
     expect(plain.map((x) => x.type).sort()).toEqual(['m3u-file', 'xtream']);
-    expect(JSON.stringify(plain)).not.toContain('pw');
+    expect(JSON.stringify(plain)).not.toContain('S3cr3t-Passw0rd-XYZ');
     expect(plain.find((x) => x.type === 'xtream')!.settings.epgTimeShiftMinutes).toBe(60);
     expect(plain.find((x) => x.type === 'm3u-file')!.channels).toBeUndefined();
     const full = await m.exportForBackup({ includeSecrets: true });
-    expect(full.find((x) => x.type === 'xtream')!.secret).toMatchObject({ type: 'xtream', username: 'u', password: 'pw' });
+    expect(full.find((x) => x.type === 'xtream')!.secret).toMatchObject({ type: 'xtream', username: 'u', password: 'S3cr3t-Passw0rd-XYZ' });
     expect(full.find((x) => x.type === 'm3u-file')!.channels).toHaveLength(1);
 
     // Merge into the same device: everything is a duplicate.
