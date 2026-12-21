@@ -6,6 +6,34 @@ const CHANNELS = new Set(['closed', 'production']);
 const DEVICE_RE = /^[0-9a-f]{64}$/;
 const MAX_BODY = 512;
 
+// Rate limit per isolate, in memory only: keyed by a salted SHA-256 of the client IP (the IP itself is never kept
+// or stored), reset every window. Best effort: each Cloudflare isolate has its own map, so this slows down abuse
+// of one address rather than enforcing an exact global quota.
+export const RATE_LIMIT = 20;
+export const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_KEYS = 10_000;
+const rateSalt = crypto.getRandomValues(new Uint8Array(16)).join('.');
+const buckets = new Map();
+let windowStart = 0;
+
+async function ipHash(ip) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${rateSalt}:${ip}`));
+  return [...new Uint8Array(d).slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** True when this caller is over the limit for the current window. */
+export async function rateLimited(request, now) {
+  if (now - windowStart >= RATE_WINDOW_MS || buckets.size > RATE_MAX_KEYS) { buckets.clear(); windowStart = now; }
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const key = await ipHash(ip);
+  const n = (buckets.get(key) || 0) + 1;
+  buckets.set(key, n);
+  return n > RATE_LIMIT;
+}
+
+/** Tests only. */
+export function resetRateLimit() { buckets.clear(); windowStart = 0; }
+
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -54,6 +82,7 @@ export async function handle(request, env, now = Date.now()) {
   }
   if (pathname !== '/v1/first-seen') return json({ error: 'not_found' }, 404);
   if (request.method !== 'POST') return json({ error: 'method' }, 405);
+  if (await rateLimited(request, now)) return json({ error: 'rate_limited' }, 429);
   const ct = request.headers.get('content-type') || '';
   if (!ct.toLowerCase().startsWith('application/json')) return json({ error: 'content_type' }, 415);
   const text = await readCapped(request);

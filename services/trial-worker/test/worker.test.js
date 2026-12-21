@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { handle, parseRequest } from '../worker.js';
+import { RATE_LIMIT, handle, parseRequest, resetRateLimit } from '../worker.js';
 
 const kv = () => { const m = new Map(); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; };
 const dev = 'a'.repeat(64);
@@ -8,6 +8,16 @@ const post = (body, headers = { 'content-type': 'application/json' }) =>
 const ok = { device: dev, app: 'app.nexus.player', channel: 'production' };
 
 describe('trial worker', () => {
+  beforeEach(() => resetRateLimit());
+  it('rate-limits one address per window (in memory, IP never stored), others unaffected', async () => {
+    const env = { TRIAL: kv() };
+    const from = (ip) => new Request('https://w.test/v1/first-seen', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify(ok) });
+    for (let i = 0; i < RATE_LIMIT; i++) expect((await handle(from('1.2.3.4'), env, 1000)).status).toBe(200);
+    expect((await handle(from('1.2.3.4'), env, 1000)).status).toBe(429);
+    expect((await handle(from('5.6.7.8'), env, 1000)).status).toBe(200);
+    expect((await handle(from('1.2.3.4'), env, 1000 + 60_000)).status).toBe(200);
+    expect([...env.TRIAL.m.keys()].join()).not.toContain('1.2.3.4');
+  });
   it('health', async () => {
     const r = await handle(new Request('https://w.test/v1/health'), { TRIAL: kv() });
     expect(await r.json()).toEqual({ ok: true });
