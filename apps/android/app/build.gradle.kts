@@ -15,6 +15,10 @@ val keystoreProps = Properties().apply {
 val nexusChannel = (findProperty("nexusChannel") as String?)?.trim() ?: "closed"
 val nexusTrialUrl = (findProperty("nexusTrialUrl") as String?)?.trim() ?: ""
 require(nexusTrialUrl.isEmpty() || nexusTrialUrl.startsWith("https://")) { "nexusTrialUrl must be empty or https://" }
+// Play licence PUBLIC key (Play Console → Monetization setup → Licensing), base64. Not a secret. When set,
+// purchase signatures are verified (PurchaseSignature); empty turns verification off. See docs/store/billing.md.
+val nexusPlayLicenseKey = (findProperty("nexusPlayLicenseKey") as String?)?.replace(Regex("\\s"), "") ?: ""
+require(nexusPlayLicenseKey.isEmpty() || Regex("^[A-Za-z0-9+/]{200,}={0,2}$").matches(nexusPlayLicenseKey)) { "nexusPlayLicenseKey must be the base64 RSA public key from Play Console" }
 require(nexusChannel == "closed" || nexusChannel == "production") { "nexusChannel must be \"closed\" or \"production\", got \"$nexusChannel\"" }
 
 android {
@@ -30,6 +34,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "NEXUS_CHANNEL", "\"$nexusChannel\"")
         buildConfigField("String", "NEXUS_TRIAL_URL", "\"$nexusTrialUrl\"")
+        buildConfigField("String", "NEXUS_PLAY_LICENSE_KEY", "\"$nexusPlayLicenseKey\"")
     }
 
     signingConfigs {

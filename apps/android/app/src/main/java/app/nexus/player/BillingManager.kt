@@ -16,20 +16,32 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 
-/** First launch and the last known purchase, in plain SharedPreferences (the trial server in TrialSync survives reinstalls; see docs/store/billing.md). */
+/**
+ * Licence state in plain SharedPreferences: first launch, last known purchase, the sticky "trial expired" flag,
+ * whether the trial server ever confirmed the first launch, and the clock anchor (see LicenseLogic.trustedNow).
+ * The trial server in TrialSync survives reinstalls; see docs/store/billing.md.
+ */
 object LicenseStore {
     private const val PREFS = "nexus_license"
     private const val FIRST_LAUNCH = "first_launch_ms"
     private const val PURCHASED = "purchased"
+    private const val EXPIRED = "trial_expired"
+    private const val SERVER_CONFIRMED = "server_confirmed"
+    private const val HIGH_WATER = "clock_high_water_ms"
+    private const val SERVER_NOW = "server_now_ms"
+    private const val SERVER_ELAPSED = "server_elapsed_ms"
+    private const val SERVER_BOOT = "server_boot"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** The stored first launch, 0 when none yet (fresh install). */
+    fun storedFirstLaunch(context: Context): Long = prefs(context).getLong(FIRST_LAUNCH, 0L)
+
     /** The first launch time, stored on the very first call. */
     fun firstLaunch(context: Context, now: Long = System.currentTimeMillis()): Long {
-        val p = prefs(context)
-        val stored = p.getLong(FIRST_LAUNCH, 0L)
+        val stored = storedFirstLaunch(context)
         val first = LicenseLogic.firstLaunch(stored, now)
-        if (stored <= 0L) p.edit().putLong(FIRST_LAUNCH, first).apply()
+        if (stored <= 0L) prefs(context).edit().putLong(FIRST_LAUNCH, first).apply()
         return first
     }
 
@@ -40,6 +52,34 @@ object LicenseStore {
     fun purchased(context: Context): Boolean = prefs(context).getBoolean(PURCHASED, false)
 
     fun setPurchased(context: Context, value: Boolean) { prefs(context).edit().putBoolean(PURCHASED, value).apply() }
+
+    /** Once the trial was seen expired it stays expired on this install (only a purchase unlocks). */
+    fun expired(context: Context): Boolean = prefs(context).getBoolean(EXPIRED, false)
+
+    fun setExpired(context: Context) { if (!expired(context)) prefs(context).edit().putBoolean(EXPIRED, true).apply() }
+
+    fun serverConfirmed(context: Context): Boolean = prefs(context).getBoolean(SERVER_CONFIRMED, false)
+
+    fun anchor(context: Context): ClockAnchor = prefs(context).let {
+        ClockAnchor(it.getLong(HIGH_WATER, 0L), it.getLong(SERVER_NOW, 0L), it.getLong(SERVER_ELAPSED, 0L), it.getInt(SERVER_BOOT, -1))
+    }
+
+    /** Raises the high-water mark (never lowers it). Writes only when it moved by a minute or more. */
+    fun raiseHighWater(context: Context, value: Long) {
+        val p = prefs(context)
+        if (value - p.getLong(HIGH_WATER, 0L) >= 60_000L) p.edit().putLong(HIGH_WATER, value).apply()
+    }
+
+    /** The trial server answered: first launch, server clock anchor and "confirmed", in one write. */
+    fun applyServer(context: Context, firstLaunch: Long, serverNow: Long?, elapsed: Long, boot: Int) {
+        val e = prefs(context).edit().putLong(FIRST_LAUNCH, firstLaunch).putBoolean(SERVER_CONFIRMED, true)
+        if (serverNow != null) {
+            e.putLong(SERVER_NOW, serverNow).putLong(SERVER_ELAPSED, elapsed).putInt(SERVER_BOOT, boot)
+            // The server clock replaces the high-water mark (also undoing a device clock that was set ahead).
+            e.putLong(HIGH_WATER, serverNow)
+        }
+        e.apply()
+    }
 }
 
 /**
@@ -52,6 +92,9 @@ class BillingManager(context: Context, private val onChange: () -> Unit) : Purch
     private val main = Handler(Looper.getMainLooper())
     private var client: BillingClient? = null
     private var details: ProductDetails? = null
+    /** Play purchases carry the release package (no `.debug` suffix; debug builds have no Play purchases anyway). */
+    private val packageName = app.packageName
+    private val signature = PurchaseSignature(BuildConfig.NEXUS_PLAY_LICENSE_KEY) { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
 
     @Volatile
     var snapshot = BillingSnapshot(purchased = LicenseStore.purchased(app))
@@ -135,9 +178,11 @@ class BillingManager(context: Context, private val onChange: () -> Unit) : Purch
     }
 
     private fun handle(purchases: List<Purchase>, authoritative: Boolean) {
-        val records = purchases.map { PurchaseRecord(it.products, it.purchaseState, it.isAcknowledged) }
-        purchases.zip(records).filter { LicenseLogic.needsAcknowledge(it.second) }.forEach { acknowledge(it.first) }
-        val purchased = LicenseLogic.isPurchased(records) || (!authoritative && snapshot.purchased)
+        val records = purchases.map { PurchaseRecord(it.products, it.purchaseState, it.isAcknowledged, it.packageName, it.originalJson, it.signature) }
+        // Only purchases that pass every check count (product, PURCHASED, package, signature when a key is set).
+        val valid = records.map { LicenseLogic.accepted(it, packageName, signature::verify) }
+        purchases.zip(records).zip(valid).filter { (pr, ok) -> ok && LicenseLogic.needsAcknowledge(pr.second) }.forEach { acknowledge(it.first.first) }
+        val purchased = valid.any { it } || (!authoritative && snapshot.purchased)
         update(snapshot.copy(purchased = purchased, pending = !purchased && LicenseLogic.isPending(records)))
     }
 
