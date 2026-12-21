@@ -78,7 +78,7 @@ describe('Set up from your phone (TV screen)', () => {
 
   it('explains that a browser needs the TV app', async () => {
     setup('/sources/pair');
-    expect(await screen.findByText(/needs the NEXUS app on your TV/)).toBeInTheDocument();
+    expect(await screen.findByText(/needs the PIPO app on your TV/)).toBeInTheDocument();
   });
 
   it('QR → code → summary without password → confirm → straight to Home, existing sources kept', async () => {

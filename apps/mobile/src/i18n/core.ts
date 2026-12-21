@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * NEXUS localisation core. Locales: European Portuguese, Brazilian Portuguese, English, Spanish.
+ * PIPO localisation core. Locales: European Portuguese, Brazilian Portuguese, English, Spanish.
  * - Messages live in ./messages/<area>.ts; English is the source of truth and the other locales
  *   are typed against it, so a missing translation is a TypeScript error (and a test failure).
  * - By default the language follows the device (Android system language, read again on every start);

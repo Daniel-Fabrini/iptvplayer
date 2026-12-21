@@ -1,7 +1,7 @@
 import type { SourceErrorInfo } from './net';
 
 /**
- * Source management contract shared by every NEXUS client.
+ * Source management contract shared by every PIPO client.
  * Secrets (playlist URLs that embed credentials, Xtream passwords) are never part of
  * SourceRecord's plaintext fields — they live in `secret`, encrypted by the platform keystore.
  */
@@ -47,7 +47,7 @@ export type SourceSecret =
 /**
  * Three distinct authorisation states. They are never merged in the UI:
  * - `unverified`: nobody has made any statement. The source cannot sync.
- * - `declared`: the USER declared they are authorised. NEXUS has NOT checked broadcast rights.
+ * - `declared`: the USER declared they are authorised. PIPO has NOT checked broadcast rights.
  * - `verified`: rights were verified against documentation (today only the bundled demo source,
  *   whose streams are public test assets with documented licences). Users cannot set this level.
  */
@@ -66,7 +66,7 @@ export interface SourceAuthorization {
 /** English fallback labels. Apps translate by level (`AuthorizationLevel`) instead. */
 export const AUTHORIZATION_LABELS: Record<AuthorizationLevel, { label: string; detail: string }> = {
   unverified: { label: 'Not verified', detail: 'No authorisation declared. This source cannot sync until you declare you are authorised to use it.' },
-  declared: { label: 'Declared by you', detail: 'You declared you are authorised to use this source. NEXUS has not verified the broadcast rights.' },
+  declared: { label: 'Declared by you', detail: 'You declared you are authorised to use this source. PIPO has not verified the broadcast rights.' },
   verified: { label: 'Rights verified', detail: 'Rights verified against documentation.' },
 };
 
@@ -123,7 +123,7 @@ export interface SourceRecord {
 
 /** English fallback labels. Apps translate by type (`SourceType`) instead. */
 export const SOURCE_TYPE_LABELS: Record<SourceType, string> = {
-  demo: 'NEXUS demo',
+  demo: 'PIPO demo',
   'm3u-url': 'M3U playlist (URL)',
   'm3u-file': 'M3U playlist (file)',
   xtream: 'Xtream Codes',

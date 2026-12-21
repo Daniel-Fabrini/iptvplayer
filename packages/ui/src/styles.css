@@ -1,4 +1,4 @@
-/* NEXUS component library styles. All values come from design tokens (--nx-*). */
+/* PIPO component library styles. All values come from design tokens (--nx-*). */
 @import '@nexus/design-tokens/css';
 
 *, *::before, *::after { box-sizing: border-box; }

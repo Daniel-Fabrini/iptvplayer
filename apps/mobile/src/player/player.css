@@ -1,4 +1,4 @@
-/* Web player overlays: zapping, notices, up next, mini-guide (NEXUS colours). */
+/* Web player overlays: zapping, notices, up next, mini-guide (PIPO colours). */
 .player-logo { width: 40px; height: 40px; flex: none; object-fit: contain; border-radius: 8px; background: rgba(244,240,231,.08); }
 .player-number { margin-right: 8px; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
 

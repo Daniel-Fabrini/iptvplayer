@@ -17,7 +17,7 @@ describe('Settings → Player', () => {
 
   it('in a browser, disables native-only options with a note instead of hiding them', async () => {
     renderApp('/settings/player');
-    expect(await screen.findByRole('note')).toHaveTextContent('Only the NEXUS Android app uses these options');
+    expect(await screen.findByRole('note')).toHaveTextContent('Only the PIPO Android app uses these options');
     const buffer = screen.getByRole('radiogroup', { name: 'Buffer · Live TV' });
     expect(within(buffer).getByRole('radio', { name: /Stable connection/ })).toBeDisabled();
     expect(screen.getByLabelText('User-Agent')).toBeDisabled();

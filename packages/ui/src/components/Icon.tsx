@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-/** Stroke icon set (24px grid, 1.6 stroke). Placeholder set pending the NEXUS icon spec. */
+/** Stroke icon set (24px grid, 1.6 stroke). Placeholder set pending the PIPO icon spec. */
 const PATHS = {
   home: 'M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z',
   live: 'M3 7h18v12H3zM8 3l4 4 4-4',

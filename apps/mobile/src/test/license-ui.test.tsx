@@ -63,7 +63,7 @@ describe('licence UI', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /Buy/ }));
     expect(bridge.billingBuy).not.toHaveBeenCalled();
     expect(bridge.billingRestore).toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/Install NEXUS from the Google Play Store/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Install PIPO from the Google Play Store/);
     expect(screen.getAllByText(/7,99 €/).length).toBeGreaterThan(0);
   });
 

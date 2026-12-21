@@ -24,7 +24,7 @@ describe('Live TV channel preview (phone)', () => {
     const row = await firstRow();
     fireEvent.click(row);
     const preview = await screen.findByRole('region', { name: 'Channel preview' });
-    expect(within(preview).getByText('Video preview is available in the NEXUS Android app.')).toBeInTheDocument();
+    expect(within(preview).getByText('Video preview is available in the PIPO Android app.')).toBeInTheDocument();
     expect(preview.querySelector('video')).toBeNull();
     expect(within(preview).queryByRole('button', { name: 'Turn sound on' })).toBeNull(); // no sound to toggle
     expect(router.state.location.pathname).toBe('/live');

@@ -24,7 +24,7 @@ describe('backup screen', () => {
     const user = userEvent.setup();
     renderApp('/settings/backup');
     await user.upload(await screen.findByTestId('backup-file'), new File(['nope'], 'x.json', { type: 'application/json' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('not a valid NEXUS backup');
+    expect(await screen.findByRole('alert')).toHaveTextContent('not a valid PIPO backup');
   });
 });
 

@@ -11,7 +11,7 @@ const SECTIONS: [MessageKey, MessageKey][] = [
   ['about.limits', 'about.limitsBody'],
 ];
 
-/** Transparency: what NEXUS is, where data lives, ads and payments (licence status), how to tell provider from player problems. */
+/** Transparency: what PIPO is, where data lives, ads and payments (licence status), how to tell provider from player problems. */
 export function About() {
   const t = useT();
   const navigate = useNavigate();

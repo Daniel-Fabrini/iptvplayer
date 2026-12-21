@@ -82,7 +82,7 @@ export async function createBackup(opts: { password?: string; app?: string } = {
   const includeSecrets = !!opts.password;
   const out: Record<string, unknown> = {};
   for (const p of backupParts()) out[p.id] = await p.export({ includeSecrets });
-  const base = { format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: new Date().toISOString(), app: opts.app ?? 'NEXUS' } as const;
+  const base = { format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: new Date().toISOString(), app: opts.app ?? 'PIPO' } as const;
   if (!opts.password) return { ...base, parts: out };
   if (opts.password.length < 8) throw new BackupError('invalid', 'Use a password with at least 8 characters.');
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -94,12 +94,12 @@ export async function createBackup(opts: { password?: string; app?: string } = {
 
 /** Parses and validates a file's text. Does not decrypt. */
 export function parseBackup(text: string): BackupFile {
-  if (text.length > MAX_FILE_BYTES) throw new BackupError('too-large', 'This file is too large to be a NEXUS backup.');
+  if (text.length > MAX_FILE_BYTES) throw new BackupError('too-large', 'This file is too large to be a PIPO backup.');
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new BackupError('invalid', 'This file is not a NEXUS backup (it is not valid JSON).'); }
+  try { raw = JSON.parse(text); } catch { throw new BackupError('invalid', 'This file is not a PIPO backup (it is not valid JSON).'); }
   const f = raw as Partial<BackupFile>;
-  if (!f || typeof f !== 'object' || f.format !== BACKUP_FORMAT || typeof f.version !== 'number') throw new BackupError('invalid', 'This file is not a NEXUS backup.');
-  if (f.version > BACKUP_VERSION) throw new BackupError('too-new', 'This backup was made by a newer version of NEXUS. Update the app to restore it.');
+  if (!f || typeof f !== 'object' || f.format !== BACKUP_FORMAT || typeof f.version !== 'number') throw new BackupError('invalid', 'This file is not a PIPO backup.');
+  if (f.version > BACKUP_VERSION) throw new BackupError('too-new', 'This backup was made by a newer version of PIPO. Update the app to restore it.');
   if (f.version < 1 || !Number.isInteger(f.version)) throw new BackupError('invalid', 'This backup has an unknown version.');
   const hasParts = f.parts && typeof f.parts === 'object' && !Array.isArray(f.parts);
   const e = f.encrypted;

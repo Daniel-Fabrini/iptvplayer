@@ -42,7 +42,7 @@ function ExportSection() {
   const save = async () => {
     setBusy(true); setMsg(null);
     try {
-      const file = await createBackup({ password: pw || undefined, app: `NEXUS ${__APP_VERSION__}` });
+      const file = await createBackup({ password: pw || undefined, app: `PIPO ${__APP_VERSION__}` });
       const name = backupFileName();
       await saveTextFile(name, JSON.stringify(file, null, 1));
       setMsg({ ok: true, text: t('backup.saved', { name }) });

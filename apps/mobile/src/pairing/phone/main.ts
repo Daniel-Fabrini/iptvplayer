@@ -20,7 +20,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return e;
 }
 
-const header = el('header', { className: 'hd' }, el('div', { className: 'mark', textContent: 'NEXUS' }), el('h1', { textContent: t('title') }), el('p', { className: 'sub', textContent: t('subtitle') }));
+const header = el('header', { className: 'hd' }, el('div', { className: 'mark', textContent: 'PIPO' }), el('h1', { textContent: t('title') }), el('p', { className: 'sub', textContent: t('subtitle') }));
 const banner = el('p', { className: 'banner', hidden: true });
 banner.setAttribute('role', 'status');
 const main = el('main');

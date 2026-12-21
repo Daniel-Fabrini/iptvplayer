@@ -74,7 +74,7 @@ describe('Sources', () => {
     const sheet = await screen.findByRole('main');
     expect(await within(sheet).findByRole('heading', { name: 'Mine' })).toBeInTheDocument();
     expect(within(sheet).getByText('Declared by you')).toBeInTheDocument();
-    expect(within(sheet).getByText(/NEXUS has not verified the broadcast rights/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/PIPO has not verified the broadcast rights/)).toBeInTheDocument();
     expect(within(sheet).queryByText('Rights verified')).not.toBeInTheDocument();
     expect(within(sheet).getByText(/Unencrypted \(http\)/)).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Withdraw my declaration' }));
@@ -85,9 +85,9 @@ describe('Sources', () => {
   it('labels the demo source as fictional with verified public test streams', async () => {
     const user = userEvent.setup();
     setup('/sources');
-    await user.click(await screen.findByRole('button', { name: /^NEXUS Demo \(fictional\),/ }));
+    await user.click(await screen.findByRole('button', { name: /^PIPO Demo \(fictional\),/ }));
     const sheet = await screen.findByRole('main');
-    expect(await within(sheet).findByRole('heading', { name: 'NEXUS Demo (fictional)' })).toBeInTheDocument();
+    expect(await within(sheet).findByRole('heading', { name: 'PIPO Demo (fictional)' })).toBeInTheDocument();
     expect(within(sheet).getByText('Rights verified')).toBeInTheDocument();
     expect(within(sheet).getByText(/No provider, account or subscription is involved/)).toBeInTheDocument();
   });
@@ -144,9 +144,9 @@ describe('Sources', () => {
   it('lists sources with their status and toggles a source on and off', async () => {
     const user = userEvent.setup();
     setup('/sources');
-    expect(await screen.findByRole('button', { name: /^NEXUS Demo \(fictional\), Ready/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('switch', { name: 'Show NEXUS Demo (fictional) in Live TV' }));
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Show NEXUS Demo (fictional) in Live TV' })).toHaveAttribute('aria-checked', 'false'));
+    expect(await screen.findByRole('button', { name: /^PIPO Demo \(fictional\), Ready/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Show PIPO Demo (fictional) in Live TV' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Show PIPO Demo (fictional) in Live TV' })).toHaveAttribute('aria-checked', 'false'));
 
   });
 
@@ -197,7 +197,7 @@ describe('Sources', () => {
     await user.click(await screen.findByRole('button', { name: 'Remove source' }));
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Temp,/ })).not.toBeInTheDocument());
-    expect((await manager.list()).map((s) => s.name)).toEqual(['NEXUS Demo (fictional)']);
+    expect((await manager.list()).map((s) => s.name)).toEqual(['PIPO Demo (fictional)']);
   });
 });
 

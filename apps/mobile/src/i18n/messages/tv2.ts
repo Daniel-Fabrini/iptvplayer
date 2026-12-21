@@ -3,7 +3,7 @@ import type { Msg } from '../core';
 /** First run / load states, search, detail panels and favourite feedback (TV round 2). */
 export const en = {
   'search.channelsFound': { one: '{count} channel found', other: '{count} channels found' },
-  'welcome.title': 'Welcome to NEXUS',
+  'welcome.title': 'Welcome to PIPO',
   'welcome.text': 'Your library is still empty. Add your first IPTV list — an M3U link, a file or an Xtream account — to start watching.',
   'welcome.add': 'Add list',
   'welcome.demo': 'Explore the demo',
@@ -11,7 +11,7 @@ export const en = {
   'loadError.title': "Couldn't load your lists",
   'loadError.cause.network': 'Likely cause: no internet connection, or the provider’s server did not respond.',
   'loadError.cause.auth': 'Likely cause: the provider rejected the username or password (expired account or changed details).',
-  'loadError.cause.source': 'Likely cause: the list or the server returned data NEXUS could not read.',
+  'loadError.cause.source': 'Likely cause: the list or the server returned data PIPO could not read.',
   'loadError.cause.storage': 'Likely cause: the data saved on this device could not be read right now.',
   'loadError.safe': 'Your sources and settings were not deleted.',
   'loadError.manage': 'Manage sources',
@@ -52,7 +52,7 @@ type Keys = keyof typeof en;
 
 export const ptPT: Record<Keys, Msg> = {
   'search.channelsFound': { one: '{count} canal encontrado', other: '{count} canais encontrados' },
-  'welcome.title': 'Bem-vindo ao NEXUS',
+  'welcome.title': 'Bem-vindo ao PIPO',
   'welcome.text': 'A tua biblioteca ainda está vazia. Adiciona a tua primeira lista IPTV — link M3U, ficheiro ou conta Xtream — para começares a ver.',
   'welcome.add': 'Adicionar lista',
   'welcome.demo': 'Explorar a demonstração',
@@ -60,7 +60,7 @@ export const ptPT: Record<Keys, Msg> = {
   'loadError.title': 'Não foi possível carregar as tuas listas',
   'loadError.cause.network': 'Causa provável: sem ligação à internet ou o servidor do fornecedor não respondeu.',
   'loadError.cause.auth': 'Causa provável: o fornecedor recusou o utilizador ou a palavra-passe (conta expirada ou dados alterados).',
-  'loadError.cause.source': 'Causa provável: a lista ou o servidor devolveu dados que o NEXUS não conseguiu ler.',
+  'loadError.cause.source': 'Causa provável: a lista ou o servidor devolveu dados que o PIPO não conseguiu ler.',
   'loadError.cause.storage': 'Causa provável: os dados guardados neste dispositivo não puderam ser lidos agora.',
   'loadError.safe': 'As tuas fontes e definições não foram apagadas.',
   'loadError.manage': 'Gerir fontes',
@@ -104,7 +104,7 @@ export const ptBR: Record<Keys, Msg> = {
   'loadError.title': 'Não foi possível carregar suas listas',
   'loadError.cause.network': 'Causa provável: sem conexão com a internet ou o servidor do provedor não respondeu.',
   'loadError.cause.auth': 'Causa provável: o provedor recusou o usuário ou a senha (conta expirada ou dados alterados).',
-  'loadError.cause.source': 'Causa provável: a lista ou o servidor retornou dados que o NEXUS não conseguiu ler.',
+  'loadError.cause.source': 'Causa provável: a lista ou o servidor retornou dados que o PIPO não conseguiu ler.',
   'loadError.cause.storage': 'Causa provável: os dados salvos neste dispositivo não puderam ser lidos agora.',
   'loadError.safe': 'Suas fontes e configurações não foram apagadas.',
   'loadError.manage': 'Gerenciar fontes',
@@ -123,7 +123,7 @@ export const ptBR: Record<Keys, Msg> = {
 
 export const es: Record<Keys, Msg> = {
   'search.channelsFound': { one: '{count} canal encontrado', other: '{count} canales encontrados' },
-  'welcome.title': 'Bienvenido a NEXUS',
+  'welcome.title': 'Bienvenido o PIPO',
   'welcome.text': 'Tu biblioteca todavía está vacía. Añade tu primera lista IPTV — enlace M3U, archivo o cuenta Xtream — para empezar a ver.',
   'welcome.add': 'Añadir lista',
   'welcome.demo': 'Explorar la demo',
@@ -131,7 +131,7 @@ export const es: Record<Keys, Msg> = {
   'loadError.title': 'No se pudieron cargar tus listas',
   'loadError.cause.network': 'Causa probable: no hay conexión a internet o el servidor del proveedor no respondió.',
   'loadError.cause.auth': 'Causa probable: el proveedor rechazó el usuario o la contraseña (cuenta caducada o datos cambiados).',
-  'loadError.cause.source': 'Causa probable: la lista o el servidor devolvió datos que NEXUS no pudo leer.',
+  'loadError.cause.source': 'Causa probable: la lista o el servidor devolvió datos que PIPO no pudo leer.',
   'loadError.cause.storage': 'Causa probable: los datos guardados en este dispositivo no se pudieron leer ahora.',
   'loadError.safe': 'Tus fuentes y ajustes no se han borrado.',
   'loadError.manage': 'Administrar fuentes',

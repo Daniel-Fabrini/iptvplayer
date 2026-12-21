@@ -31,7 +31,7 @@ describe('Test my list (/sources/:id/diagnostics)', () => {
     expect(screen.getByText('1 of 2 answered with a playable stream')).toBeInTheDocument();
 
     const preview = screen.getByLabelText('Report', { selector: 'pre' });
-    expect(preview.textContent).toContain('NEXUS diagnostic report');
+    expect(preview.textContent).toContain('PIPO diagnostic report');
     expect(preview.textContent).toContain('p.test');
     expect(preview.textContent).not.toMatch(/alice|s3cret/);
     await user.click(screen.getByRole('switch', { name: 'Hide server address in the report' }));
@@ -50,7 +50,7 @@ describe('Test my list (/sources/:id/diagnostics)', () => {
     const s = await manager.add({ type: 'm3u-url', name: 'Mine', url: 'https://p.test/list.m3u', declaredAuthorized: true });
     const { router } = renderApp('/settings', new SourcesRepository(manager, new DemoRepository({ latency: 0, fail: false })));
     await user.click(await screen.findByRole('button', { name: /Test my list/ }));
-    expect(screen.queryByRole('button', { name: /NEXUS Demo/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /PIPO Demo/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /^Mine/ }));
     expect(router.state.location.pathname).toBe(`/sources/${s.id}/diagnostics`);
   });

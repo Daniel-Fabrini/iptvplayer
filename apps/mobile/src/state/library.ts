@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * Local user library: favourites, recently watched channels, viewing progress and watched titles.
- * Persisted in localStorage; NEXUS Cloud sync (docs/api/openapi.yaml → /v1/sync/*) replaces this
+ * Persisted in localStorage; PIPO Cloud sync (docs/api/openapi.yaml → /v1/sync/*) replaces this
  * with a synced store in Phase 8.
  *
  * Ids: progress and watched are keyed by a movie id or an episode id (the ids the player routes use,

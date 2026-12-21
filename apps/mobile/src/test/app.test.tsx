@@ -9,13 +9,13 @@ describe('navigation', () => {
   it('first run (no list of their own): the splash leads to a welcome, never an error; the demo stays one press away', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { router } = renderApp('/');
-    expect(screen.getByRole('img', { name: 'NEXUS' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'PIPO' })).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(2000));
     await waitFor(() => expect(router.state.location.pathname).toBe('/welcome'));
     // Storage reads started under fake timers finish only while they still run (shouldAdvanceTime).
     const demo = await screen.findByRole('button', { name: 'Explore the demo' });
     vi.useRealTimers();
-    expect(await screen.findByRole('heading', { name: 'Welcome to NEXUS' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome to PIPO' })).toBeInTheDocument();
     expect(screen.getByText(/Your library is still empty/)).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't load|Check your connection/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Add list' })).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe('navigation', () => {
     expect(screen.getByText(/Movies and series from an Xtream source with VOD/)).toBeInTheDocument();
     expect(screen.queryByText('Demo data')).not.toBeInTheDocument();
     expect(screen.queryByText('Premium preview')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Ask NEXUS AI/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ask PIPO AI/)).not.toBeInTheDocument();
     expect(screen.queryByText(/3 days of Premium remaining/)).not.toBeInTheDocument();
 
     expect(screen.queryByRole('button', { name: /Account/ })).not.toBeInTheDocument();

@@ -7,7 +7,7 @@ import type { TrackChoice } from '@nexus/core';
 import { remoteBack } from '../layout/remoteNavigation';
 
 /**
- * Bridge to the NEXUS Android shell (apps/android). The shell injects `window.NexusAndroid`
+ * Bridge to the PIPO Android shell (apps/android). The shell injects `window.NexusAndroid`
  * into its WebView; in a normal browser it is absent and every helper here is a no-op.
  *
  * - play(): hands playback to the native Media3 player (HLS, DASH, MPEG-TS, progressive).

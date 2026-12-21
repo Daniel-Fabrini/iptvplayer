@@ -49,7 +49,7 @@ function openOnce(): Promise<IDBDatabase> {
       resolve(db);
     };
     req.onerror = () => reject(req.error ?? new Error('Could not open storage.'));
-    req.onblocked = () => reject(Object.assign(new Error('Storage is blocked by another NEXUS tab. Close other tabs and retry.'), { name: 'BlockedError' }));
+    req.onblocked = () => reject(Object.assign(new Error('Storage is blocked by another PIPO tab. Close other tabs and retry.'), { name: 'BlockedError' }));
   });
 }
 

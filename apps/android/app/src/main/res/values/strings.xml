@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Native strings. Every string must also exist in values-pt-rPT and values-pt-rBR (lint MissingTranslation). -->
 <resources>
-    <string name="app_name" translatable="false">NEXUS</string>
+    <string name="app_name" translatable="false">PIPO IPTV</string>
 
     <!-- Controls -->
     <string name="player_back">Back</string>

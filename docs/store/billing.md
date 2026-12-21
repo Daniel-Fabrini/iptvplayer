@@ -1,4 +1,4 @@
-# NEXUS — Google Play Billing, trial and release channel
+# PIPO IPTV — Google Play Billing, trial and release channel
 
 What ships in the Android app (apps/android) and how to configure Google Play for it.
 Code: `LicenseLogic.kt` (pure rules, JVM tests in `LicenseLogicTest.kt`), `BillingManager.kt`
@@ -37,7 +37,7 @@ Without Play Billing (sideloaded APK, no Play Store, product not available to th
 3. **Criar o produto `nexus_lifetime`**
    *Monetizar* → *Produtos* → *Produtos únicos* (In-app products) → *Criar produto*.
    - ID do produto: `nexus_lifetime` (igual a `LicenseLogic.PRODUCT_ID`; não pode ser alterado depois)
-   - Nome / descrição: "NEXUS vitalício" / "Licença vitalícia, pagamento único. Sem assinatura."
+   - Nome / descrição: "PIPO Premium Lifetime" (pt-BR: "PIPO Premium vitalício") / "Licença vitalícia, pagamento único. Sem assinatura."
    - Compra única (não é assinatura). Preço padrão: **7,99 €** (EUR); deixe o Play converter para os outros países.
    - Salve e clique em **Ativar**.
 4. **Testadores de licença (compras de teste sem cobrança)**

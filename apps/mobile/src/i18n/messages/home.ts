@@ -24,7 +24,7 @@ export const en = {
   'home.emptyText': 'Movies and series from an Xtream source with VOD will appear here. Your M3U live channels remain available in Live TV.',
   'home.manageSources': 'Manage sources',
   'home.openLive': 'Open Live TV',
-  'home.footer': 'NEXUS ships no content. Demo titles are fictional and play public test streams.',
+  'home.footer': 'PIPO ships no content. Demo titles are fictional and play public test streams.',
 } satisfies Record<string, Msg>;
 
 type Keys = keyof typeof en;
@@ -52,7 +52,7 @@ export const ptPT: Record<Keys, Msg> = {
   'home.emptyText': 'Os filmes e séries de uma fonte Xtream com VOD aparecem aqui. Os canais M3U em direto continuam disponíveis na TV em direto.',
   'home.manageSources': 'Gerir fontes',
   'home.openLive': 'Abrir TV em direto',
-  'home.footer': 'O NEXUS não inclui conteúdos. Os títulos de demonstração são fictícios e reproduzem streams de teste públicos.',
+  'home.footer': 'O PIPO não inclui conteúdos. Os títulos de demonstração são fictícios e reproduzem streams de teste públicos.',
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -72,7 +72,7 @@ export const ptBR: Record<Keys, Msg> = {
   'home.emptyText': 'Os filmes e séries de uma fonte Xtream com VOD aparecem aqui. Os canais M3U ao vivo continuam disponíveis na TV ao vivo.',
   'home.manageSources': 'Gerenciar fontes',
   'home.openLive': 'Abrir TV ao vivo',
-  'home.footer': 'O NEXUS não inclui conteúdo. Os títulos de demonstração são fictícios e reproduzem streams de teste públicos.',
+  'home.footer': 'O PIPO não inclui conteúdo. Os títulos de demonstração são fictícios e reproduzem streams de teste públicos.',
 };
 
 export const es: Record<Keys, Msg> = {
@@ -98,5 +98,5 @@ export const es: Record<Keys, Msg> = {
   'home.emptyText': 'Aquí aparecerán las películas y series de una fuente Xtream con VOD. Tus canales M3U en vivo siguen disponibles en TV en vivo.',
   'home.manageSources': 'Administrar fuentes',
   'home.openLive': 'Abrir TV en vivo',
-  'home.footer': 'NEXUS no incluye contenido. Los títulos de demostración son ficticios y reproducen transmisiones de prueba públicas.',
+  'home.footer': 'PIPO no incluye contenido. Los títulos de demostración son ficticios y reproducen transmisiones de prueba públicas.',
 };

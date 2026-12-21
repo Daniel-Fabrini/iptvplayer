@@ -57,7 +57,7 @@ export interface ArtworkProps {
   shape?: 'poster' | 'landscape' | 'square';
   showTitle?: boolean;
   className?: string;
-  /** Provider artwork; the generated NEXUS artwork stays underneath as placeholder and fallback. */
+  /** Provider artwork; the generated PIPO artwork stays underneath as placeholder and fallback. */
   /** `image` is a logo: shown whole, centred on the artwork, not cropped to fill. */
   logo?: boolean;
   image?: string;

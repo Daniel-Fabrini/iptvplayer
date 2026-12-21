@@ -82,7 +82,7 @@ const episodesKey = (id: string) => `${id}:episodes`;
  * - Credentials (Xtream passwords, playlist URLs with tokens) and channel lists (whose stream URLs
  *   embed credentials) are stored encrypted (see secretBox).
  * - A source must carry the user's authorisation attestation before it can sync.
- * - Nothing is sent to NEXUS servers: the device talks to the provider directly.
+ * - Nothing is sent to PIPO servers: the device talks to the provider directly.
  *
  * Sync is transactional per data set: everything is downloaded and validated first (non-empty,
  * parsed); only then are VOD, guide and channels written, each as one complete record. A failed,
@@ -147,8 +147,8 @@ export class SourceManager {
     this.ready ??= (async () => {
       if (await this.store.get('meta', 'seeded')) { await this.retireDemoOnce(); return; }
       await this.store.set<SourceRecord>('sources', DEMO_SOURCE_ID, {
-        id: DEMO_SOURCE_ID, name: 'NEXUS Demo (fictional)', type: 'demo', enabled: true, status: 'ok',
-        authorization: { level: 'verified', verifiedAt: this.now(), verifiedBy: 'NEXUS (bundled demo)', evidence: DEMO_EVIDENCE },
+        id: DEMO_SOURCE_ID, name: 'PIPO Demo (fictional)', type: 'demo', enabled: true, status: 'ok',
+        authorization: { level: 'verified', verifiedAt: this.now(), verifiedBy: 'PIPO (bundled demo)', evidence: DEMO_EVIDENCE },
         createdAt: this.now(), channelCount: 0, epgStatus: 'ok',
       });
       await this.store.set('meta', 'seeded', true);

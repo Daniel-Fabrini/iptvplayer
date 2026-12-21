@@ -91,7 +91,7 @@ describe('programme reminders and guide states', () => {
     await user.click(await screen.findByRole('button', { name: 'Guide for Plain Two' }));
     await user.click(await screen.findByRole('button', { name: /Late Movie/ }));
     const sheet = await screen.findByRole('dialog', { name: 'Late Movie' });
-    expect(within(sheet).getByText(/only work while NEXUS is open/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/only work while PIPO is open/)).toBeInTheDocument();
   });
 
   it('explains catch-up failures specifically', () => {

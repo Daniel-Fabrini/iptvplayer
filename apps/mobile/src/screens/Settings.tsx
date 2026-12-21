@@ -59,7 +59,7 @@ export function Settings() {
           </button>
         ))}
       </section>
-      <p className="nx-caption nx-muted settings-version">NEXUS · {t('settings.version', { version })}</p>
+      <p className="nx-caption nx-muted settings-version">PIPO · {t('settings.version', { version })}</p>
     </div>
   );
 }

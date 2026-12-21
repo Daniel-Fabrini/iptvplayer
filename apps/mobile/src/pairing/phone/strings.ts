@@ -1,6 +1,6 @@
 /** Phone page strings (pt-PT default; pt-BR, en, es by navigator.language). Kept tiny: no app i18n bundle. */
 const ptPT = {
-  title: 'NEXUS — Ligar a tua televisão',
+  title: 'PIPO — Ligar a tua televisão',
   subtitle: 'Introduz os dados da tua lista IPTV. Enviaremos a configuração diretamente para a tua televisão.',
   connecting: 'A ligar à televisão…',
   connected: 'Ligado à televisão',
@@ -31,7 +31,7 @@ const ptPT = {
 type Dict = typeof ptPT;
 const ptBR: Dict = {
   ...ptPT,
-  title: 'NEXUS — Conectar sua TV',
+  title: 'PIPO — Conectar sua TV',
   subtitle: 'Digite os dados da sua lista IPTV. Enviaremos a configuração diretamente para a sua TV.',
   connecting: 'Conectando à TV…', connected: 'Conectado à TV', codeHint: 'Confirme que a TV mostra o mesmo código.',
   username: 'Usuário', password: 'Senha', serverHint: 'Ex.: http://provedor.exemplo:8080',
@@ -50,7 +50,7 @@ const ptBR: Dict = {
   isolation: 'Se esta página não conectar, sua rede pode bloquear a comunicação entre aparelhos (isolamento Wi‑Fi). Conecte o celular à mesma rede da TV, sem modo convidado.',
 };
 const en: Dict = {
-  title: 'NEXUS — Connect your TV',
+  title: 'PIPO — Connect your TV',
   subtitle: 'Enter your IPTV list details. We will send the configuration straight to your TV.',
   connecting: 'Connecting to the TV…', connected: 'Connected to the TV', codeLabel: 'Confirmation code', codeHint: 'Check that the TV shows the same code.',
   name: 'List name', type: 'Type', xtream: 'Xtream Codes', m3u: 'M3U URL',
@@ -75,7 +75,7 @@ const en: Dict = {
 };
 const es: Dict = {
   ...en,
-  title: 'NEXUS — Conectar tu televisor',
+  title: 'PIPO — Conectar tu televisor',
   subtitle: 'Introduce los datos de tu lista IPTV. Enviaremos la configuración directamente a tu televisor.',
   connecting: 'Conectando con el televisor…', connected: 'Conectado al televisor', codeLabel: 'Código de confirmación', codeHint: 'Comprueba que el televisor muestra el mismo código.',
   name: 'Nombre de la lista', type: 'Tipo', server: 'Servidor', username: 'Usuario', password: 'Contraseña', show: 'Mostrar', hide: 'Ocultar', url: 'Dirección de la lista M3U',

@@ -42,7 +42,7 @@ describe('library states: empty is never a failure', () => {
 
   it('Home without any source welcomes the viewer instead of showing an error', async () => {
     renderApp('/home', repo({ sources: [], media: async () => { throw new Error('nothing'); } }));
-    expect(await screen.findByRole('heading', { name: 'Welcome to NEXUS' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome to PIPO' })).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't load/)).toBeNull();
   });
 
