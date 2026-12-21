@@ -99,16 +99,27 @@ jobs:
             echo "keyAlias=$NEXUS_UPLOAD_ALIAS"
             echo "keyPassword=$NEXUS_UPLOAD_PASSWORD"
           } > apps/android/keystore.properties
+          mkdir -p out-play out-play-production
+          # Closed-testing channel (never locks).
           (cd apps/android && ./gradlew --no-daemon bundleRelease)
-          rm -f apps/android/keystore.properties "$KS"
-          mkdir -p out-play
           cp apps/android/app/build/outputs/bundle/release/app-release.aab out-play/nexus-release.aab
+          # Production channel (3-day trial, then the nexus_lifetime purchase).
+          (cd apps/android && ./gradlew --no-daemon bundleRelease -PnexusChannel=production)
+          cp apps/android/app/build/outputs/bundle/release/app-release.aab out-play-production/nexus-release-production.aab
+          rm -f apps/android/keystore.properties "$KS"
           sha256sum out-play/nexus-release.aab | tee out-play/SHA256SUMS
+          sha256sum out-play-production/nexus-release-production.aab | tee out-play-production/SHA256SUMS
       - uses: actions/upload-artifact@v4
         if: env.HAS_UPLOAD_KEY == 'true'
         with:
           name: nexus-play-aab
           path: out-play
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_UPLOAD_KEY == 'true'
+        with:
+          name: nexus-play-aab-production
+          path: out-play-production
           retention-days: 30
       - name: Keep the Android lint report
         if: always()
