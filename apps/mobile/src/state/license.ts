@@ -24,7 +24,7 @@ export interface LicenseInfo {
 }
 
 /** Shown when Play has not (yet) returned its formatted price. */
-export const FALLBACK_PRICE = 'R$ 7,99';
+export const FALLBACK_PRICE = '7,99 €';
 
 const STATUSES: readonly LicenseStatus[] = ['closed', 'closed-ended', 'checking', 'trial', 'expired', 'purchased'];
 const BILLING: readonly BillingStatus[] = ['idle', 'connecting', 'unavailable', 'ready', 'error'];

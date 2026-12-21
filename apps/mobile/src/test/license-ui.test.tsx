@@ -63,7 +63,7 @@ describe('licence UI', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /Buy/ }));
     expect(bridge.billingBuy).not.toHaveBeenCalled();
     expect(bridge.billingRestore).toHaveBeenCalled();
-    expect(screen.getAllByText(/R\$ 7,99/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/7,99 €/).length).toBeGreaterThan(0);
   });
 
   it('debug builds never lock', async () => {

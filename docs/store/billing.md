@@ -13,7 +13,7 @@ web side `apps/mobile/src/state/license.ts` + `layout/License.tsx` (vitest: `sta
 | Channel | Behaviour |
 |---|---|
 | `closed` (closed testing) | Never locks. Home card (dismissible per session) and a permanent line in Settings → Sobre: "Versão de teste fechado — válida por 16 dias" with the days left from the first launch. After 16 days it only says the test ended and to update through Google Play. Play Billing is not started. |
-| `production` | 3-day free trial from the first launch. Card: "Teste gratuito: X dias restantes · depois R$ 7,99 vitalício (pagamento único)", with the price formatted by Play when available (fallback `R$ 7,99`). After the trial: full paywall (Comprar, Restaurar compra); everything except Settings and Settings → Sobre is locked. Once purchased: no card, no lock. |
+| `production` | 3-day free trial from the first launch. Card: "Teste gratuito: X dias restantes · depois 7,99 € vitalício (pagamento único)", with the price formatted by Play when available (fallback `7,99 €`). After the trial: full paywall (Comprar, Restaurar compra); everything except Settings and Settings → Sobre is locked. Once purchased: no card, no lock. |
 
 Always: **debug builds never lock**; in a browser (no `window.NexusAndroid`) there is no licence information, nothing is shown and nothing is locked.
 Without Play Billing (sideloaded APK, no Play Store, product not available to this build) the app says
@@ -38,7 +38,7 @@ Without Play Billing (sideloaded APK, no Play Store, product not available to th
    *Monetizar* → *Produtos* → *Produtos únicos* (In-app products) → *Criar produto*.
    - ID do produto: `nexus_lifetime` (igual a `LicenseLogic.PRODUCT_ID`; não pode ser alterado depois)
    - Nome / descrição: "NEXUS vitalício" / "Licença vitalícia, pagamento único. Sem assinatura."
-   - Compra única (não é assinatura). Preço padrão: **R$ 7,99** (BRL); deixe o Play converter para os outros países.
+   - Compra única (não é assinatura). Preço padrão: **7,99 €** (EUR); deixe o Play converter para os outros países.
    - Salve e clique em **Ativar**.
 4. **Testadores de licença (compras de teste sem cobrança)**
    Play Console (nível da conta, fora do app) → *Configuração* → *Teste de licença* → adicione os e-mails Google

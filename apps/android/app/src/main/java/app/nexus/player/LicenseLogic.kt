@@ -16,7 +16,7 @@ enum class ReleaseChannel(val id: String) {
 /** Where Play Billing stands. UNAVAILABLE: no Play Billing (sideloaded build, no Play Store, product not published). */
 enum class BillingStatus(val id: String) { IDLE("idle"), CONNECTING("connecting"), UNAVAILABLE("unavailable"), READY("ready"), ERROR("error") }
 
-/** What BillingManager knows right now. `price` is Play's formatted price (e.g. "R$ 7,99"), null until loaded. */
+/** What BillingManager knows right now. `price` is Play's formatted price (e.g. "7,99 €"), null until loaded. */
 data class BillingSnapshot(
     val status: BillingStatus = BillingStatus.IDLE,
     val price: String? = null,
