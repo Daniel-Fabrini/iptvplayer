@@ -239,6 +239,8 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tapAt = SystemClock.elapsedRealtime()
+        // Licence decided natively (LicenseRuntime): a locked app never plays, whatever the web layer sent.
+        if (LicenseRuntime.locked(this)) { finish(); return }
         request = readRequest(intent) ?: run { finish(); return }
         // One player at a time: a player left in picture-in-picture lives in its own task, so a new
         // play request starts a second instance there (singleTop only sees its own task). Close the old one.
@@ -462,6 +464,7 @@ class PlayerActivity : AppCompatActivity() {
     /** A new play request while this activity is alive (e.g. from picture-in-picture). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (LicenseRuntime.locked(this)) { finish(); return }
         val next = readRequest(intent) ?: return
         tapAt = SystemClock.elapsedRealtime()
         reportProgress()

@@ -9,8 +9,8 @@ import java.net.URL
 /**
  * Asks the trial worker (services/trial-worker, BuildConfig.NEXUS_TRIAL_URL) when this device was first seen,
  * so reinstalling does not restart the trial. Sends only an anonymous SHA-256 of ANDROID_ID. Blocking: call
- * from a background thread. Returns the merged first launch (already stored), or null when nothing changed
- * (feature off, offline, or any failure; retried on the next start).
+ * from a background thread. Returns the worker's answer (first seen + server clock), or null when the feature
+ * is off, offline, or anything failed (retried on the next start / resume). LicenseRuntime.applyServer stores it.
  */
 object TrialSync {
     private const val TIMEOUT_MS = 5_000
@@ -20,15 +20,12 @@ object TrialSync {
     private fun androidId(context: Context): String? =
         runCatching { Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) }.getOrNull()?.takeIf { it.isNotBlank() }
 
-    fun sync(context: Context, channel: ReleaseChannel, local: Long): Long? {
+    fun sync(context: Context, channel: ReleaseChannel): TrialReply? {
         val endpoint = LicenseLogic.trialEndpoint(BuildConfig.NEXUS_TRIAL_URL) ?: return null
         val id = androidId(context) ?: return null
         val body = LicenseLogic.trialRequestJson(LicenseLogic.trialDeviceId(id, context.packageName), channel)
         val server = runCatching { post(endpoint, body) }.getOrNull() ?: return null
-        val merged = LicenseLogic.mergeFirstLaunch(local, LicenseLogic.parseFirstSeen(server))
-        if (merged == local) return null
-        LicenseStore.setFirstLaunch(context, merged)
-        return merged
+        return LicenseLogic.parseTrialReply(server)
     }
 
     private fun post(endpoint: String, body: String): String? {

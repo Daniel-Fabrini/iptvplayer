@@ -39,27 +39,37 @@ class MainActivity : AppCompatActivity() {
     /** "Configurar através do telemóvel": LAN server, only while the pairing screen is open. */
     val pairing = PairingHost(this)
     /** Release channel (BuildConfig.NEXUS_CHANNEL) and Play Billing; billing only runs in the production channel. */
-    val channel = ReleaseChannel.parse(BuildConfig.NEXUS_CHANNEL)
-    @Volatile private var firstLaunch = 0L
+    val channel = LicenseRuntime.channel
+    @Volatile private var syncing = false
     val billing by lazy { BillingManager(this) { licenseChanged() } }
 
     /** JSON for NexusBridge.licenseInfo() (see LicenseLogic.json). Safe from any thread. */
     fun licenseJson(): String {
         val snap = if (channel == ReleaseChannel.PRODUCTION) billing.snapshot else BillingSnapshot()
-        val state = LicenseLogic.state(channel, BuildConfig.DEBUG, firstLaunch, System.currentTimeMillis(), snap.purchased)
+        // Decided natively (LicenseRuntime); the page only displays it.
+        val state = LicenseRuntime.state(this, snap.purchased)
         return LicenseLogic.json(channel, BuildConfig.DEBUG, state, snap)
     }
 
-    /** Off the main thread: an earlier first launch from the trial server (reinstall) replaces the local one. */
+    /**
+     * Off the main thread: the trial server's first-seen time (a reinstall picks up the original one) and clock.
+     * On a fresh install the page shows "A verificar licença…" until this answers or the wait ends.
+     */
     private fun syncTrial() {
-        val local = firstLaunch
+        if (syncing) return
+        syncing = true
         Thread({
-            val merged = TrialSync.sync(applicationContext, channel, local) ?: return@Thread
+            val reply = runCatching { TrialSync.sync(applicationContext, channel) }.getOrNull()
+            val at = android.os.SystemClock.elapsedRealtime()
             runOnUiThread {
-                firstLaunch = merged
+                syncing = false
+                if (reply != null) LicenseRuntime.applyServer(this, reply, at)
                 licenseChanged()
             }
         }, "nexus-trial").start()
+        // Ends the fresh-install wait on time when the server is slow or unreachable.
+        val wait = LicenseRuntime.waitRemainingMs(this)
+        if (wait > 0) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (!isDestroyed) licenseChanged() }, wait + 50)
     }
 
     /** Pushes the licence to the page (window.__nexusLicense). UI thread. */
@@ -161,7 +171,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NativeHttp.init(cacheDir)
-        firstLaunch = LicenseStore.firstLaunch(this)
+        LicenseRuntime.init(this)
         syncTrial()
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -248,6 +258,8 @@ class MainActivity : AppCompatActivity() {
         deliverPlayerEvents()
         // Days left may have changed, and a pending purchase may have completed while away.
         if (channel == ReleaseChannel.PRODUCTION) billing.restore() else licenseChanged()
+        // Not confirmed by the trial server yet (installed offline): ask again; once online the server date wins.
+        if (LicenseRuntime.needsSync(this)) syncTrial()
         // The exact-alarm permission may have changed in system settings: schedule again with the right kind.
         runCatching { ReminderScheduler.rescheduleStored(this) }
     }

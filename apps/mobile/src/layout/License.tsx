@@ -38,7 +38,7 @@ export function LicenseCard() {
   const t = useT();
   const view = useLicenseView();
   const [hidden, setHidden] = useState(cardDismissed);
-  if (hidden || view.kind === 'none' || isLocked(view)) return null;
+  if (hidden || view.kind === 'none' || view.kind === 'checking' || isLocked(view)) return null;
   let title: string;
   let body: string | undefined;
   let actions = null;
@@ -106,7 +106,22 @@ export function Paywall() {
 export function LicenseGate() {
   const { pathname } = useLocation();
   const view = useLicenseView();
-  return isLocked(view) && !allowedWhileLocked(pathname) ? <Paywall /> : <Outlet />;
+  if (!isLocked(view) || allowedWhileLocked(pathname)) return <Outlet />;
+  return view.kind === 'checking' ? <LicenseChecking /> : <Paywall />;
+}
+
+/** Fresh install: a short wait while the shell confirms the trial start with the server. */
+export function LicenseChecking() {
+  const t = useT();
+  return (
+    <div className="screen paywall" role="region" aria-labelledby="license-checking-title" aria-busy="true">
+      <div className="paywall__panel">
+        <span className="paywall__brand"><Monogram size={44} /><Wordmark size={18} /></span>
+        <h1 id="license-checking-title" className="nx-title2">{t('license.checking')}</h1>
+        <p className="nx-body" role="status">{t('license.checkingBody')}</p>
+      </div>
+    </div>
+  );
 }
 
 /** Settings → Sobre: permanent licence line (and purchase actions in the production channel). */
@@ -126,7 +141,8 @@ export function LicenseAboutSection() {
   } else if (view.kind === 'expired') {
     lines = [t('license.expiredTitle'), t('license.expiredBody', { price: view.price }), view.locked ? '' : t('license.debugNoLock'), billingNote(t, view.billing, view.pending) ?? ''];
     actions = <PurchaseActions price={view.price} billing={view.billing} />;
-  } else lines = [t('license.none')];
+  } else if (view.kind === 'checking') lines = [t('license.checking')];
+  else lines = [t('license.none')];
   return (
     <section className="settings-section" aria-labelledby="about-license">
       <h2 id="about-license" className="nx-overline">{t('license.section')}</h2>

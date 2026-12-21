@@ -24,6 +24,7 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
     @JavascriptInterface
     fun play(request: String?): Boolean {
         if (request == null || request.length > PlayRequest.MAX_CHARS) return false
+        if (LicenseRuntime.locked(activity)) return false // decided natively: the page cannot unlock playback
         val parsed = runCatching { PlayRequest.parse(request) }.getOrNull() ?: return false
         // The request's language is a fallback for shells where setLocale was never called.
         parsed.locale?.let { if (PlayerSettingsStore.locale(activity) == null) PlayerSettingsStore.setLocale(activity, it) }
@@ -132,7 +133,7 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
     /** Starts (or replaces) the preview. JSON NativePreviewRequest; false when invalid or not http(s). */
     @JavascriptInterface
     fun previewStart(json: String?): Boolean {
-        if (json == null) return false
+        if (json == null || LicenseRuntime.locked(activity)) return false
         val req = runCatching { PreviewRequest.parse(json) }.getOrNull() ?: return false
         activity.runOnUiThread { activity.preview.start(req) }
         return true

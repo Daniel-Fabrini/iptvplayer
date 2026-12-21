@@ -118,4 +118,80 @@ class LicenseLogicTest {
         assertEquals(null, LicenseLogic.trialEndpoint("http://x.dev"))
         assertEquals("https://x.dev/v1/first-seen", LicenseLogic.trialEndpoint("https://x.dev/"))
     }
+
+    // --- hardening: reinstall, offline, clock rollback, sticky expiry, purchase checks -----------------
+
+    private val prod = ReleaseChannel.PRODUCTION
+
+    @Test fun reinstallAfterTrialShowsPaywallNotANewTrial() {
+        val now = t0 + 5 * day
+        val local = LicenseLogic.firstLaunch(0, now)
+        assertTrue(LicenseLogic.waitingForServer(prod, serverConfigured = true, freshInstall = true, serverConfirmed = false, waitedMs = 100))
+        val checking = LicenseLogic.state(prod, debug = false, firstLaunchMs = local, nowMs = now, purchased = false, checking = true)
+        assertEquals("checking", checking.status); assertTrue(checking.locked)
+        val reply = LicenseLogic.parseTrialReply("{\"firstSeen\":$t0,\"created\":false,\"now\":$now}")!!
+        val merged = LicenseLogic.mergeFirstLaunch(local, reply.firstSeen)
+        val s = LicenseLogic.state(prod, false, merged, now, purchased = false)
+        assertEquals("expired", s.status); assertTrue(s.locked)
+    }
+
+    @Test fun freshInstallWaitIsBoundedAndOnlyInProduction() {
+        assertFalse(LicenseLogic.waitingForServer(prod, true, true, false, LicenseLogic.FIRST_SYNC_WAIT_MS))
+        assertFalse(LicenseLogic.waitingForServer(prod, true, true, serverConfirmed = true, waitedMs = 0))
+        assertFalse(LicenseLogic.waitingForServer(prod, true, freshInstall = false, serverConfirmed = false, waitedMs = 0))
+        assertFalse(LicenseLogic.waitingForServer(prod, serverConfigured = false, freshInstall = true, serverConfirmed = false, waitedMs = 0))
+        assertFalse(LicenseLogic.waitingForServer(ReleaseChannel.CLOSED, true, true, false, 0))
+        assertFalse(LicenseLogic.state(prod, debug = true, firstLaunchMs = t0, nowMs = t0, purchased = false, checking = true).locked)
+    }
+
+    @Test fun offlineFreshInstallIsProvisionalThenServerWins() {
+        val provisional = LicenseLogic.state(prod, false, t0, t0 + 1, false)
+        assertEquals("trial", provisional.status); assertEquals(3, provisional.daysLeft)
+        val merged = LicenseLogic.mergeFirstLaunch(t0, t0 - 10 * day)
+        assertTrue(LicenseLogic.state(prod, false, merged, t0 + day, false).locked)
+        assertEquals(t0, LicenseLogic.mergeFirstLaunch(t0, t0 + 2 * day))
+    }
+
+    @Test fun clockRollbackDoesNotExtendTheTrial() {
+        val anchor = ClockAnchor(highWaterMs = t0 + 4 * day)
+        val now = LicenseLogic.trustedNow(wallMs = t0, elapsedMs = 1_000, boot = 3, anchor = anchor)
+        assertEquals(t0 + 4 * day, now)
+        assertTrue(LicenseLogic.clockRolledBack(t0, anchor))
+        assertFalse(LicenseLogic.clockRolledBack(t0 + 4 * day - 1_000, anchor))
+        assertTrue(LicenseLogic.state(prod, false, t0, now, false).locked)
+    }
+
+    @Test fun serverClockWinsWithinTheSameBoot() {
+        val anchor = ClockAnchor(highWaterMs = t0, serverNowMs = t0 + 5 * day, serverElapsedMs = 10_000, serverBoot = 7)
+        assertEquals(t0 + 5 * day + 50_000, LicenseLogic.trustedNow(t0 - 7 * day, 60_000, 7, anchor))
+        assertEquals(t0 + day, LicenseLogic.trustedNow(t0 + day, 5_000, 8, anchor))
+        assertEquals(t0, LicenseLogic.trustedNow(t0 - day, 5_000, 8, anchor))
+        assertEquals(t0, LicenseLogic.trustedNow(t0 - day, 60_000, -1, anchor.copy(serverBoot = -1)))
+    }
+
+    @Test fun parsesTheWorkerReplyWithAndWithoutNow() {
+        assertEquals(TrialReply(t0, t0 + 9), LicenseLogic.parseTrialReply("{\"firstSeen\":$t0,\"created\":true,\"now\":${t0 + 9}}"))
+        assertEquals(TrialReply(t0, null), LicenseLogic.parseTrialReply("{\"firstSeen\":$t0}"))
+        assertEquals(null, LicenseLogic.parseTrialReply("{\"error\":\"bad_request\"}"))
+        assertEquals(null, LicenseLogic.parseTrialReply("<html>"))
+    }
+
+    @Test fun stickyExpiryStaysLockedUntilPurchased() {
+        val s = LicenseLogic.state(prod, false, t0, t0, purchased = false, expiredSticky = true)
+        assertEquals("expired", s.status); assertTrue(s.locked)
+        assertFalse(LicenseLogic.state(prod, false, t0, t0, purchased = true, expiredSticky = true).locked)
+        assertFalse(LicenseLogic.state(prod, debug = true, firstLaunchMs = t0, nowMs = t0, purchased = false, expiredSticky = true).locked)
+        assertFalse(LicenseLogic.state(ReleaseChannel.CLOSED, false, t0, t0, false, expiredSticky = true).locked)
+    }
+
+    @Test fun onlyValidPurchasesUnlock() {
+        val pkg = "app.nexus.player"
+        val ok = PurchaseRecord(listOf(LicenseLogic.PRODUCT_ID), LicenseLogic.STATE_PURCHASED, true, pkg, "{}", "sig")
+        val yes: (String, String) -> Boolean = { _, _ -> true }
+        assertTrue(LicenseLogic.accepted(ok, pkg, yes))
+        assertFalse(LicenseLogic.accepted(ok.copy(state = LicenseLogic.STATE_PENDING), pkg, yes))
+        assertFalse(LicenseLogic.accepted(ok.copy(products = listOf("other")), pkg, yes))
+        assertFalse(LicenseLogic.accepted(ok.copy(packageName = "com.evil.clone"), pkg, yes))
+        assertFalse(LicenseLogic.accepted(ok, pkg) { _, _ -> false })
+    }
 }

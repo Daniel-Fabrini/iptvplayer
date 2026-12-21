@@ -45,6 +45,18 @@ describe('licence view', () => {
     expect(isLocked(licenseView(parseLicense(info({ status: 'expired', daysLeft: 0, locked: true, debug: true }))))).toBe(false);
   });
 
+  it('fresh install: "checking" locks release builds only, until the shell decides', () => {
+    const checking = licenseView(parseLicense(info({ status: 'checking', daysLeft: 0, locked: true })));
+    expect(checking).toEqual({ kind: 'checking', locked: true });
+    expect(isLocked(checking)).toBe(true);
+    expect(isLocked(licenseView(parseLicense(info({ status: 'checking', daysLeft: 0, locked: true, debug: true }))))).toBe(false);
+    // The shell's verdict replaces it: an expired trial found on the server shows the paywall, not a fresh trial.
+    licenseStore.receive(info({ status: 'checking', daysLeft: 0, locked: true }));
+    licenseStore.receive(info({ status: 'expired', daysLeft: 0, locked: true }));
+    expect(licenseView(licenseStore.get())).toMatchObject({ kind: 'expired', locked: true });
+    resetLicenseForTests();
+  });
+
   it('keeps Settings and About open while locked', () => {
     expect(allowedWhileLocked('/settings')).toBe(true);
     expect(allowedWhileLocked('/settings/about')).toBe(true);

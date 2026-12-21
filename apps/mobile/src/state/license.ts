@@ -10,7 +10,7 @@ import { nativeBridge, type NexusAndroidBridge } from '../native/bridge';
  * shown and nothing is ever locked.
  */
 
-export type LicenseStatus = 'closed' | 'closed-ended' | 'trial' | 'expired' | 'purchased';
+export type LicenseStatus = 'closed' | 'closed-ended' | 'checking' | 'trial' | 'expired' | 'purchased';
 export type BillingStatus = 'idle' | 'connecting' | 'unavailable' | 'ready' | 'error';
 
 export interface LicenseInfo {
@@ -26,7 +26,7 @@ export interface LicenseInfo {
 /** Shown when Play has not (yet) returned its formatted price. */
 export const FALLBACK_PRICE = 'R$ 7,99';
 
-const STATUSES: readonly LicenseStatus[] = ['closed', 'closed-ended', 'trial', 'expired', 'purchased'];
+const STATUSES: readonly LicenseStatus[] = ['closed', 'closed-ended', 'checking', 'trial', 'expired', 'purchased'];
 const BILLING: readonly BillingStatus[] = ['idle', 'connecting', 'unavailable', 'ready', 'error'];
 const count = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 366;
 
@@ -52,6 +52,8 @@ export function parseLicense(json: string | null | undefined): LicenseInfo | und
 export type LicenseView =
   | { kind: 'none' }
   | { kind: 'closed'; daysLeft: number; periodDays: number; ended: boolean }
+  /** Fresh install: the shell is confirming the trial start with the server (at most ~5 s). Locked in release builds. */
+  | { kind: 'checking'; locked: boolean }
   | { kind: 'trial'; daysLeft: number; price: string; billing: BillingStatus; pending: boolean }
   /** Trial over. `locked` is false only in debug builds (they never lock). */
   | { kind: 'expired'; locked: boolean; price: string; billing: BillingStatus; pending: boolean };
@@ -61,6 +63,7 @@ export function licenseView(info: LicenseInfo | undefined): LicenseView {
   if (info.channel === 'closed' || info.status === 'closed' || info.status === 'closed-ended') {
     return { kind: 'closed', daysLeft: info.daysLeft, periodDays: info.periodDays, ended: info.status === 'closed-ended' || info.daysLeft === 0 };
   }
+  if (info.status === 'checking') return { kind: 'checking', locked: info.locked && !info.debug };
   const price = info.billing.price ?? FALLBACK_PRICE;
   if (info.status === 'trial') return { kind: 'trial', daysLeft: info.daysLeft, price, billing: info.billing.status, pending: info.billing.pending };
   return { kind: 'expired', locked: info.locked && !info.debug, price, billing: info.billing.status, pending: info.billing.pending };
@@ -71,7 +74,11 @@ export function allowedWhileLocked(pathname: string): boolean {
   return pathname === '/' || pathname === '/settings' || pathname === '/settings/about';
 }
 
-export const isLocked = (view: LicenseView) => view.kind === 'expired' && view.locked;
+/**
+ * True when the shell says the app is locked. The shell decides natively (and PlayerActivity refuses to play
+ * while locked), so changing this page's state cannot unlock playback; this only picks what the page shows.
+ */
+export const isLocked = (view: LicenseView) => (view.kind === 'expired' || view.kind === 'checking') && view.locked;
 
 // --- store --------------------------------------------------------------------------------------
 

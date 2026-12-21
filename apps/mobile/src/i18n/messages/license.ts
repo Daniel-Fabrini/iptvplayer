@@ -20,6 +20,8 @@ export const en = {
   'license.purchased': 'Lifetime licence active. Thank you!',
   'license.none': 'No licence information in this version (browser or development build).',
   'license.dismiss': 'Dismiss notice',
+  'license.checking': 'Checking licence…',
+  'license.checkingBody': 'Confirming your free trial with the server. This takes a few seconds.',
 } satisfies Record<string, Msg>;
 
 type Keys = keyof typeof en;
@@ -43,6 +45,8 @@ export const ptPT: Record<Keys, Msg> = {
   'license.purchased': 'Licença vitalícia ativa. Obrigado!',
   'license.none': 'Sem informação de licença nesta versão (navegador ou versão de desenvolvimento).',
   'license.dismiss': 'Fechar aviso',
+  'license.checking': 'A verificar licença…',
+  'license.checkingBody': 'A confirmar o teste gratuito com o servidor. Demora alguns segundos.',
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -56,6 +60,8 @@ export const ptBR: Record<Keys, Msg> = {
   'license.error': 'Não foi possível acessar o Google Play. Tente “Restaurar compra”.',
   'license.pending': 'Pagamento pendente. O NEXUS é desbloqueado assim que o Google Play confirmar.',
   'license.none': 'Sem informação de licença nesta versão (navegador ou build de desenvolvimento).',
+  'license.checking': 'Verificando licença…',
+  'license.checkingBody': 'Confirmando o teste gratuito com o servidor. Leva alguns segundos.',
 };
 
 export const es: Record<Keys, Msg> = {
@@ -77,4 +83,6 @@ export const es: Record<Keys, Msg> = {
   'license.purchased': 'Licencia de por vida activa. ¡Gracias!',
   'license.none': 'Sin información de licencia en esta versión (navegador o compilación de desarrollo).',
   'license.dismiss': 'Cerrar aviso',
+  'license.checking': 'Verificando licencia…',
+  'license.checkingBody': 'Confirmando tu prueba gratis con el servidor. Tarda unos segundos.',
 };
