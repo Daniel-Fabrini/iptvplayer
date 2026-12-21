@@ -25,9 +25,9 @@ function PurchaseActions({ price, billing, primary }: { price: string; billing: 
   if (!billingBridge()) return null;
   return (
     <div className="license-actions">
-      {billing === 'ready' && (
-        <Button variant="primary" icon="sparkle" data-nav-primary={primary || undefined} onClick={() => buyLifetime()}>{t('license.buy', { price })}</Button>
-      )}
+      {/* Always offered: when Play has not loaded the product yet, the press reconnects to Play instead. */}
+      <Button variant="primary" icon="sparkle" data-nav-primary={primary || undefined}
+        onClick={() => (billing === 'ready' ? buyLifetime() : restorePurchase())}>{t('license.buy', { price })}</Button>
       <Button variant="secondary" icon="refresh" onClick={() => restorePurchase()}>{t('license.restore')}</Button>
     </div>
   );

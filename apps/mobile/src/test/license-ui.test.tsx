@@ -56,12 +56,14 @@ describe('licence UI', () => {
     expect(screen.queryByRole('status', { name: 'Licence' })).toBeNull();
   });
 
-  it('without Play Billing: says purchase is only in the Play Store version and offers no Buy button', async () => {
-    shell(json({ status: 'expired', daysLeft: 0, locked: true }, { status: 'unavailable', pending: false }));
+  it('without Play Billing: explains it, and Buy reconnects to Play instead of buying', async () => {
+    const bridge = shell(json({ status: 'expired', daysLeft: 0, locked: true }, { status: 'unavailable', pending: false }));
     renderApp('/cinema');
     expect(await screen.findByText('Purchase available only in the Play Store version')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Buy/ })).toBeNull();
-    expect(screen.getByText(/R\$ 7,99/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /Buy/ }));
+    expect(bridge.billingBuy).not.toHaveBeenCalled();
+    expect(bridge.billingRestore).toHaveBeenCalled();
+    expect(screen.getAllByText(/R\$ 7,99/).length).toBeGreaterThan(0);
   });
 
   it('debug builds never lock', async () => {

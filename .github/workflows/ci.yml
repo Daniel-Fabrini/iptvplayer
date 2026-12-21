@@ -101,7 +101,7 @@ jobs:
           } > apps/android/keystore.properties
           mkdir -p out-play out-play-production
           # Closed-testing channel (never locks).
-          (cd apps/android && ./gradlew --no-daemon bundleRelease)
+          (cd apps/android && ./gradlew --no-daemon bundleRelease -PnexusChannel=closed)
           cp apps/android/app/build/outputs/bundle/release/app-release.aab out-play/nexus-release.aab
           # Production channel (3-day trial, then the nexus_lifetime purchase).
           (cd apps/android && ./gradlew --no-daemon bundleRelease -PnexusChannel=production)
