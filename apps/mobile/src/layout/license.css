@@ -30,3 +30,5 @@
 .license-card--compact .license-card__title { flex: 1; min-width: 0; font-size: .9rem; font-weight: 500;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .license-card--compact .license-card__title > :first-child { color: var(--nx-color-semantic-text-primary); }
+
+.license-hint { margin: 8px 0 0; color: var(--nx-color-semantic-accent, #D6B56E); }

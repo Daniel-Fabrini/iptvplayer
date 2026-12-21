@@ -22,14 +22,19 @@ function billingNote(t: T, billing: BillingStatus, pending: boolean): string | u
 /** Comprar (only when Play has the product loaded) and Restaurar compra (asks Play again). */
 function PurchaseActions({ price, billing, primary }: { price: string; billing: BillingStatus; primary?: boolean }) {
   const t = useT();
+  // A press that cannot reach Play's purchase sheet always gets a visible answer (never a silent no-op).
+  const [hint, setHint] = useState(false);
   if (!billingBridge()) return null;
   return (
+    <>
     <div className="license-actions">
       {/* Always offered: when Play has not loaded the product yet, the press reconnects to Play instead. */}
       <Button variant="primary" icon="sparkle" data-nav-primary={primary || undefined}
-        onClick={() => (billing === 'ready' ? buyLifetime() : restorePurchase())}>{t('license.buy', { price })}</Button>
+        onClick={() => { if (billing === 'ready') { buyLifetime(); setHint(false); } else { restorePurchase(); setHint(true); } }}>{t('license.buy', { price })}</Button>
       <Button variant="secondary" icon="refresh" onClick={() => restorePurchase()}>{t('license.restore')}</Button>
     </div>
+    {hint && billing !== 'ready' && <p className="nx-caption license-hint" role="alert">{t('license.installFromPlay')}</p>}
+    </>
   );
 }
 
