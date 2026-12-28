@@ -232,8 +232,8 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 }
 .app-header__action:hover { background: var(--nx-state-hover); }
 .app-header__action:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); transform: scale(var(--nx-focus-scale)); }
-.app-header__settings[aria-current="page"] { background: var(--nx-color-semantic-selected); color: var(--nx-color-semantic-text-on-selected); }
-.app-header__settings[aria-current="page"]:focus-visible { box-shadow: var(--nx-focus-ring-gap); }
+.app-header__settings[aria-current="page"], .app-header__search[aria-current="page"] { background: var(--nx-color-semantic-selected); color: var(--nx-color-semantic-text-on-selected); }
+.app-header__settings[aria-current="page"]:focus-visible, .app-header__search[aria-current="page"]:focus-visible { box-shadow: var(--nx-focus-ring-gap); }
 .app-header__profile { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; transition: transform var(--nx-motion-duration-focus) var(--nx-ease); }
 .app-header__profile:focus-visible { outline: none; transform: scale(var(--nx-focus-scale)); }
 .app-header__profile:focus-visible .nx-avatar {
@@ -282,7 +282,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .app-header__action, .app-header__profile { width: clamp(40px, 2.6vw, 52px); height: clamp(40px, 2.6vw, 52px); color: var(--nx-color-semantic-text-secondary); }
   .app-header__action:hover, .app-header__action:focus-visible { color: var(--nx-color-semantic-text-primary); }
   .app-header__action svg { width: clamp(22px, 1.35vw, 28px); height: clamp(22px, 1.35vw, 28px); }
-  .app-header__settings[aria-current="page"] { color: var(--nx-color-semantic-text-on-selected); }
+  .app-header__settings[aria-current="page"], .app-header__search[aria-current="page"] { color: var(--nx-color-semantic-text-on-selected); }
   .app-header__profile .nx-avatar { width: clamp(32px, 2.1vw, 42px) !important; height: clamp(32px, 2.1vw, 42px) !important; font-size: clamp(14px, 0.95vw, 18px) !important; }
   .shell > .nx-tabbar { display: none; }
   .shell__content { width: 100%; }

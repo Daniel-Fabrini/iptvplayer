@@ -139,6 +139,11 @@ export interface NativePlayRequest {
   catchup?: boolean;
   /** Episodes: the series and its remembered tracks; the player reports changes via __nexusTrackChoice. */
   series?: NativeSeriesTracks;
+  /**
+   * Incognito (state/incognito.ts): the native player keeps no trace of this playback — it queues no progress,
+   * zapping-time or track-choice events for the web app and remembers no stream info. Absent = record as usual.
+   */
+  incognito?: boolean;
 }
 
 export const MAX_PROGRAMMES = 6;
@@ -177,6 +182,8 @@ export interface PlayRequestOptions {
   locale?: string;
   catchup?: boolean;
   series?: NativeSeriesTracks;
+  /** Incognito: the native player records nothing of this playback (see NativePlayRequest.incognito). */
+  incognito?: boolean;
   /** Guide for one item (called only for the items actually sent). */
   guide?: (item: NativePlayItem & { epgId?: string }) => NativeProgramme[] | undefined;
 }
@@ -211,6 +218,7 @@ export function buildPlayRequest(
     locale: opts.locale,
     ...(opts.catchup ? { catchup: true } : {}),
     ...(opts.series ? { series: opts.series } : {}),
+    ...(opts.incognito ? { incognito: true } : {}),
   };
 }
 

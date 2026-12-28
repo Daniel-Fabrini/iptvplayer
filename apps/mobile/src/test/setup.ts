@@ -13,6 +13,9 @@ import { organize } from '../state/organize';
 import { channelPrefs } from '../state/channelPrefs';
 import { reminders } from '../state/reminders';
 import { mediaLists } from '../state/mediaLists';
+import { _resetIncognito } from '../state/incognito';
+import { reloadRecentSearches } from '../state/recentSearches';
+import { resetSearchSession } from '../screens/search/searchSession';
 
 afterEach(() => {
   cleanup();
@@ -26,6 +29,9 @@ afterEach(() => {
   channelPrefs.reload();
   reminders.replace([]);
   mediaLists.reload();
+  _resetIncognito(); // a fresh app start: incognito off (it is never stored)
+  reloadRecentSearches();
+  resetSearchSession();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();

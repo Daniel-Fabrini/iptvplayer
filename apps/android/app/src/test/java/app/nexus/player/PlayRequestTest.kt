@@ -19,6 +19,12 @@ class PlayRequestTest {
         assertEquals("Brazil · News", named.listName)
     }
 
+    @Test fun incognitoIsOffUnlessTheWebAppAsksForIt() {
+        val item = """[{"key":"a","url":"https://x/a.m3u8"}]"""
+        assertEquals(false, PlayRequest.parse("""{"index":0,"items":$item}""").incognito)
+        assertEquals(true, PlayRequest.parse("""{"index":0,"incognito":true,"items":$item}""").incognito)
+    }
+
     @Test fun skipsMalformedNeighboursButNeverTheRequestedItem() {
         // Regression: one item without a url/key used to reject the whole channel list.
         val r = PlayRequest.parse("""{"index":2,"items":[{"key":"a","url":"https://x/a.m3u8"},{"key":"b"},{"key":"c","url":"https://x/c.m3u8"},{"url":"https://x/d"}]}""")

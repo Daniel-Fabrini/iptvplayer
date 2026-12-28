@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isIncognito } from './incognito';
 
 /**
  * Local user library: favourites, recently watched channels, viewing progress and watched titles.
@@ -7,6 +8,10 @@ import { useSyncExternalStore } from 'react';
  *
  * Ids: progress and watched are keyed by a movie id or an episode id (the ids the player routes use,
  * `/player/movie/:id` and `/player/episode/:id`); favourites by media id or channel key.
+ *
+ * Incognito (state/incognito.ts): what playback records on its own — recently watched channels, resume points
+ * and the automatic "watched" mark at the end — is dropped before it reaches memory or storage. Explicit edits
+ * (favourites, marking watched / unwatched by hand, removing from "continue watching") are kept.
  */
 export interface ProgressEntry {
   /** Seconds. */
@@ -98,15 +103,19 @@ export const library = {
   reload() { state = read(); listeners.forEach((l) => l()); },
   toggleFavoriteChannel(key: string) { commit({ ...state, favoriteChannels: toggle(state.favoriteChannels, key) }); },
   toggleFavoriteMedia(id: string) { commit({ ...state, favoriteMedia: toggle(state.favoriteMedia, id) }); },
+  /** Playback of a live channel (automatic): not recorded while incognito. */
   markChannelWatched(key: string) {
+    if (isIncognito()) return;
     commit({ ...state, recentChannels: [key, ...state.recentChannels.filter((k) => k !== key)].slice(0, 20) });
   },
   /**
    * Called by the web player every 5 s and by the native player through `window.__nexusProgress`.
    * Past 95 % the title is finished: it leaves "Continue watching" and is marked watched.
    * Under 5 s there is nothing to resume. Live streams (no finite duration) are ignored.
+   * Incognito: nothing is recorded (no resume point, no automatic watched mark).
    */
   saveProgress(id: string, position: number, duration: number) {
+    if (isIncognito()) return;
     if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return;
     const progress = { ...state.progress };
     let watched = state.watched;

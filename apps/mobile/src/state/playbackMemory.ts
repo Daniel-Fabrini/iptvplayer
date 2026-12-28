@@ -4,6 +4,7 @@ import {
   type SeriesTrackPref, type TrackChoice, type ZapSample,
 } from '@nexus/core';
 import { registerBackupPart } from './backup';
+import { isIncognito } from './incognito';
 
 /**
  * Playback memory kept on this device:
@@ -11,6 +12,7 @@ import { registerBackupPart } from './backup';
  *   next episode only when a matching track exists (see @nexus/core trackMemory). Backed up.
  * - zapTimes: the last MAX_ZAP_SAMPLES "selection → first frame" measurements (Phase 4.2), shown in
  *   Settings → Player. Diagnostics only: never backed up.
+ * Incognito (state/incognito.ts): neither is recorded (a track picked still applies to what is playing).
  */
 export const SERIES_TRACKS_KEY = 'nexus.player.seriesTracks.v1';
 export const ZAP_TIMES_KEY = 'nexus.player.zapTimes.v1';
@@ -31,6 +33,7 @@ export const seriesTracks = {
   all: () => series,
   /** Remembers one kind of track for a series (invalid choices are ignored). */
   remember(seriesId: string, kind: 'audio' | 'subtitle', choice: TrackChoice | undefined, now = Date.now()): boolean {
+    if (isIncognito()) return false;
     const c = sanitizeTrackChoice(choice);
     if (!seriesId || seriesId.length > 512 || !c) return false;
     series = sanitizeSeriesTrackPrefs({ ...series, [seriesId]: { ...series[seriesId], [kind]: c, updatedAt: now } });
@@ -76,6 +79,7 @@ export const zapTimes = {
   get: () => zaps,
   subscribe(l: () => void) { zapListeners.add(l); return () => { zapListeners.delete(l); }; },
   record(sample: Omit<ZapSample, 'at'> & { at?: number }): boolean {
+    if (isIncognito()) return false;
     const valid = sanitizeZapSamples([{ at: Date.now(), ...sample }]);
     if (!valid.length) return false;
     zaps = [...zaps, ...valid].slice(-MAX_ZAP_SAMPLES);

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EpgIndex, type Channel, type MediaItem, type SourceRecord } from '@nexus/core';
 import { renderApp } from './renderApp';
@@ -19,46 +19,39 @@ const repo = (): ContentRepository => ({
 // Phone / touch: the system keyboard and live suggestions under the field (TV uses TvSearch, see tv-search.test).
 describe('search: live suggestions under the field (phone)', () => {
 
-  it('Home (header search): typing shows up to six mixed suggestions with their type; Enter shows every result', async () => {
-    const user = userEvent.setup();
-    renderApp('/home', repo());
-    await user.click(await screen.findByRole('button', { name: 'Open search' }));
-    const box = screen.getByRole('searchbox', { name: 'Search' });
-    await user.click(box);
-    await user.type(box, 'star');
-    const sugg = await screen.findByRole('region', { name: 'Suggestions' });
-    const items = within(sugg).getAllByRole('button');
-    expect(items).toHaveLength(6);
-    expect(items.slice(0, 3).map((b) => b.querySelector('.search-suggest__type')!.textContent)).toEqual(['Channel', 'Film', 'Series']);
-    expect(items.map((b) => b.querySelector('.search-suggest__title')!.textContent)).toEqual(expect.arrayContaining(['Star Wars', 'Stargate']));
-    // The suggestions come straight after the field, before anything else in the sheet.
-    expect(box.closest('.nx-search')!.nextElementSibling).toBe(sugg);
-    await user.keyboard('{Enter}');
-    expect(await screen.findByRole('region', { name: 'Channels' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Suggestions' })).toBeNull();
-  });
-
-  it('a suggestion plays the channel / opens the film', async () => {
+  it('the header opens the search screen (Module 7): typing shows the results grouped per kind, best first', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/home', repo());
     await user.click(await screen.findByRole('button', { name: 'Open search' }));
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'star w');
-    await user.click(within(await screen.findByRole('region', { name: 'Suggestions' })).getByRole('button', { name: /Star Wars/ }));
-    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/cinema?item=m1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'star');
+    const groups = await screen.findAllByRole('region', { name: /^(Channels|Films|Series)$/ }, { timeout: 3000 });
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Channels', 'Films', 'Series']);
+    expect(within(groups[0]!).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(groups[1]!).getByRole('button', { name: /^Star Wars/ })).toBeInTheDocument();
+    expect(within(groups[2]!).getByRole('button', { name: /^Stargate/ })).toBeInTheDocument();
   });
 
-  it('the header search on Live is global: suggestions and grouped results cover channels, films and series', async () => {
+  it('a result plays the channel / opens the film', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/home', repo());
+    await user.click(await screen.findByRole('button', { name: 'Open search' }));
+    await user.type(await screen.findByRole('searchbox', { name: 'Search' }), 'star w');
+    await user.click(within(await screen.findByRole('region', { name: 'Films' }, { timeout: 3000 })).getByRole('button', { name: /^Star Wars/ }));
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/cinema?item=m1'));
+    await act(() => router.navigate(-1));
+    await user.clear(await screen.findByRole('searchbox', { name: 'Search' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'star life');
+    await user.click(within(await screen.findByRole('region', { name: 'Channels' }, { timeout: 3000 })).getByRole('button', { name: /Star Life/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/player/live/c2'));
+  });
+
+  it('the header search on Live is global: channels, films and series together', async () => {
     const user = userEvent.setup();
     renderApp('/live', repo());
     await user.click(await screen.findByRole('button', { name: 'Open search' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Search' });
-    const box = within(dlg).getByRole('searchbox', { name: 'Search' });
-    await user.type(box, 'star');
-    const sugg = await within(dlg).findByRole('region', { name: 'Suggestions' });
-    expect(within(sugg).getByText('Star Wars')).toBeInTheDocument();
-    expect(within(sugg).getByText('Stargate')).toBeInTheDocument();
-    await user.keyboard('{Enter}');
-    const groups = await within(dlg).findAllByRole('region', { name: /^(Channels|Films|Series)$/ });
+    await user.type(await screen.findByRole('searchbox', { name: 'Search' }), 'star');
+    const groups = await screen.findAllByRole('region', { name: /^(Channels|Films|Series)$/ }, { timeout: 3000 });
     expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Channels', 'Films', 'Series']);
   });
 

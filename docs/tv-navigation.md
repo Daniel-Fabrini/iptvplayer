@@ -407,3 +407,29 @@ Module 4 (Series) — `series-remote` walk and remote behaviour:
   controller's route focus and Down from the header land on it.
 - Back from the player returns to the same channel and programme (`guideMemory`, memory only).
 
+
+## Search and profile panel (Module 7)
+
+`screens/search/SearchScreen.tsx` (route `/search`, opened by the app header's search button, which is the header's
+current entry there) and `layout/ProfilePanel.tsx` (opened by the header avatar).
+
+- **Search, TV:** the app header stays on top; on the left the search field and the on-screen keyboard
+  (`SearchKeyboard.tsx`: A–Z, 0–9, Space, Delete, Clear), pinned while the results on the right scroll with the screen
+  (their sections are `data-nav-section`, revealed whole). A fresh visit focuses the key "A"; the keyboard claims its
+  arrows itself (`preventDefault`, like the guide grid) and keeps the column across rows. OK types; the remote's number
+  keys and a hardware keyboard type wherever focus is on the screen. Up from the keyboard's top row: the search field
+  (locked read-only by the controller; OK opens the system keyboard, with voice input where the TV offers it); Up from
+  the field: the header's search button. Right past the last column (or Down past the last row) enters the results on
+  the result focused last, else the first card. Left from a rail's first card (or a grid's first column) returns to the
+  key used last; Up from the first line of results reaches the header's search button. The chips (Tudo / Canais /
+  Filmes / Séries / Pessoas / Programas, only kinds with results) switch between the rails and a grid of one kind.
+- **Back:** a part of a screen marked `data-nav-back` may take Back for its own step first: `remoteBack` dispatches a
+  cancelable `nexus:back` event on the focused control. The search uses it so that Back (and Escape) from the results
+  returns to the keyboard; Back from the keyboard leaves the search (history back) and focus returns to the header's
+  search button. A person's titles (`/search?person=`) are a history entry: Back returns to the results on the
+  person's card. Back from a title or a channel opened from the results lands on the same card, the query kept (memory
+  only, per profile: `searchSession.ts`).
+- **Profile panel:** a modal `<dialog>` anchored under the avatar: focus starts on the first item, Up / Down move
+  through the items (the controller's dialog zone), Back / Escape close it and focus returns to the avatar. Leaving a
+  child profile shows a PIN step inside the panel (`switchProfile`, attempt limiter unchanged).
+- **Walks:** `search` (generic), `search-remote` and `profiles-remote` in `scripts/qa/remote-walk.cjs`.

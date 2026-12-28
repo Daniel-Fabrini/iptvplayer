@@ -2,14 +2,35 @@
  * App wiring of the keyless cast photo lookup (packages/core/src/castPhotos.ts): results, including
  * "no photo", are kept in IndexedDB (meta store) so a title's photos are fetched once a month at most.
  */
-import { limiter, resolveCastPhotos, type CastPerson, type JsonFetch, type PhotoCache } from '@nexus/core';
+import { limiter, normName, resolveCastPhotos, type CastPerson, type JsonFetch, type PhotoCache } from '@nexus/core';
 import { idb } from '../storage/idb';
+import { isIncognito, onIncognitoEnd } from '../state/incognito';
 
 const memory = new Map<string, { v?: string; t: number }>();
+/**
+ * Lookups made while incognito (state/incognito.ts) stay in memory only (they would tell which titles were
+ * opened) and are forgotten when incognito ends.
+ */
+const incognitoKeys = new Set<string>();
+onIncognitoEnd(() => { incognitoKeys.forEach((k) => memory.delete(k)); incognitoKeys.clear(); });
 const cache: PhotoCache = {
   get: async (key) => memory.get(key) ?? await idb.get<{ v?: string; t: number }>('meta', `castPhoto.v1:${key}`).catch(() => undefined),
-  set: async (key, value) => { memory.set(key, value); await idb.set('meta', `castPhoto.v1:${key}`, value).catch(() => undefined); },
+  set: async (key, value) => {
+    memory.set(key, value);
+    if (isIncognito()) { incognitoKeys.add(key); return; }
+    await idb.set('meta', `castPhoto.v1:${key}`, value).catch(() => undefined);
+  },
 };
+
+/**
+ * A person's photo already known on this device (a details page found it earlier), without any network
+ * request: used by the search's people results. Undefined when none was found (the card shows initials).
+ */
+export async function cachedPersonPhoto(name: string): Promise<string | undefined> {
+  if (import.meta.env.MODE === 'test') return undefined;
+  const hit = await cache.get(`wd:${normName(name)}`).catch(() => undefined);
+  return hit?.v || undefined;
+}
 
 /** Keyless JSON GET (8 s timeout, no cookies, no referrer): cast photos and sports crests. */
 export const getJson = (outer?: AbortSignal): JsonFetch => async (url, init) => {
@@ -67,3 +88,5 @@ export function loadCastPhotos(people: CastPerson[], title: string, year: number
 
 /** Tests. */
 export function _resetCastPhotoMemory() { memory.clear(); }
+/** Tests: the cache the lookups go through (memory + IndexedDB). */
+export const _castPhotoCache = cache;

@@ -23,6 +23,7 @@
  *              screen for the top navigation; Up from the first row goes to the top navigation.
  *  - Local handlers claim a key by calling `preventDefault()` in their own keydown handler (React
  *    handlers run before this document listener). This is the only escape hatch: e.g. the TV guide grid.
+ *    Back works the same way for a part of a screen marked `data-nav-back`: see `remoteBack` (the search's results).
  *  - Text fields are never trapped: Up/Down leave them, Left/Right only with the caret at that end.
  *    Range inputs keep Left/Right (they change the value); a select keeps arrows only without a remote.
  *  - Focus moves with `preventScroll`, then the element is revealed only if it is not fully visible
@@ -481,6 +482,13 @@ export function remoteBack(): boolean {
   if (!main || !remoteLikely() || openDialog()) return false;
   const active = document.activeElement as HTMLElement | null;
   if (!active || !main.contains(active)) return false;
+  // A part of a screen marked `data-nav-back` may take Back for its own step first (the search: from the results
+  // back to the on-screen keyboard): it listens for `nexus:back` on the focused control and cancels it.
+  if (active.closest('[data-nav-back]')) {
+    const step = new Event('nexus:back', { bubbles: true, cancelable: true });
+    active.dispatchEvent(step);
+    if (step.defaultPrevented) return true;
+  }
   const top = document.querySelector<HTMLElement>(TOPBAR);
   if (!top || !sized(top)) return false;
   const tab = top.querySelector<HTMLElement>('[aria-current="page"]');

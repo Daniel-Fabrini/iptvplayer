@@ -63,6 +63,19 @@
  * the follow toggles and the "Onde ver" channel rows, Escape back to the card; "Calendário" opens the agenda on the event
  * live or next, rows down and back, Up to the day chips, "Amanhã" then Down lands on tomorrow's first event; OK on a row
  * opens its page and Escape returns to the row; "Ver agora" plays and Back from the player returns to it.
+ *
+ * `search-remote` (Module 7) walks the search screen with the same checks after every key, plus where focus must land:
+ * OK on the header's search button opens it on the keyboard's first key; typing with the D-pad (moves + OK) fills the
+ * field; Right past the keyboard's last column enters the results on the first card; Down through the result rails and
+ * Up back; Left from a rail's first card returns to the key used last and Right goes back to the same card; Up from the
+ * first row reaches the chips, then the header's search button (the current entry), Down returns; the "Filmes" chip
+ * shows the grid, rows down, Left from the first column to the keyboard; OK on a film opens its page and Back from it
+ * lands on the same card with the query kept; a person opens their titles and Escape returns to the person's card;
+ * Escape in the results goes to the keyboard and Escape there leaves, focus back on the header's search button.
+ *
+ * `profiles-remote` (Module 7) walks the profile panel: OK on the header avatar opens it with focus inside; Down / Up
+ * through its items never leave it; OK on "Modo incógnito" turns it on (the avatar shows the mark); Escape closes it
+ * and focus returns to the avatar; it is turned off again the same way.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -101,7 +114,9 @@ const SCREENS = [
   { name: 'sources', route: '#/sources', downs: 8 },
   { name: 'detail-movie', route: '#/cinema?item=xtvod%3A50000', downs: 8 },
   { name: 'detail-series', route: '#/series?item=xtseries%3A80000', downs: 14 },
-  { name: 'search', route: '#/home', open: 'search', downs: 8, dialog: true },
+  { name: 'search', route: '#/search', downs: 8 },
+  { name: 'search-remote', route: '#/home', custom: walkSearch },
+  { name: 'profiles-remote', route: '#/home', custom: walkProfiles },
 ];
 
 /** Runs in the page: what is focused, is it visible, in the viewport and ringed. */
@@ -169,11 +184,6 @@ async function walk(page, screen) {
   };
   await page.goto(`${BASE}${screen.route}`);
   await sleep(1800);
-  if (screen.open === 'search') {
-    await page.evaluate(() => document.querySelector('.app-header__action[aria-label]')?.focus());
-    await page.keyboard.press('Enter');
-    await sleep(500);
-  }
   if (screen.dialog) await page.waitForSelector('dialog[open]', { timeout: 8000 }).catch(() => issues.push({ step: 0, problem: 'dialog-did-not-open' }));
   let p = await page.evaluate(probe);
   last = p;
@@ -1044,6 +1054,197 @@ async function walkSports(page, screen) {
     s = await state();
     expect(s.hero && s.label === heroLabel, 'Back from the player did not return to "Ver agora"', s);
   } else issues.push({ step: steps, problem: 'the hero has no live event to play (the mock guide has one on air)' });
+  return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+}
+
+/** Search screen paths (Module 7): where focus lands, and the probe after every key. */
+async function walkSearch(page, screen) {
+  const issues = [];
+  const seen = new Set();
+  let steps = 0;
+  const state = () => page.evaluate(() => {
+    const el = document.activeElement;
+    return {
+      label: el?.getAttribute('aria-label') || (el?.textContent || '').trim().slice(0, 50),
+      kb: el?.dataset?.kb ?? '',
+      field: !!el?.closest('.search-field'),
+      results: !!el?.closest('.search-main'),
+      chip: el?.getAttribute('data-search-chip') ?? '',
+      first: !!el?.closest('[data-search-first]'),
+      rail: el?.closest('.search-rail') ? [...el.closest('.search-rails, .search-person')?.querySelectorAll('.search-rail') ?? []].indexOf(el.closest('.search-rail')) : -1,
+      railIndex: el?.closest('.nx-rail') ? Array.prototype.indexOf.call(el.closest('.nx-rail').children, el.closest('.nx-rail > *')) : -1,
+      grid: !!el?.closest('.search-grid'),
+      key: el?.closest('[data-search-key]')?.getAttribute('data-search-key') ?? '',
+      inTopbar: !!el?.closest('[data-nav-zone="topbar"]'),
+      current: el?.getAttribute('aria-current') === 'page',
+      query: document.querySelector('.search-field input')?.value ?? null,
+      hash: location.hash,
+    };
+  });
+  const settle = async (ms = 60) => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await sleep(ms); };
+  const press = async (key, wait = 60) => {
+    await page.keyboard.press(key);
+    await settle(wait);
+    const p = await page.evaluate(probe);
+    steps++;
+    if (p.id && p.zone !== 'topbar') seen.add(p.id);
+    if (!p.ok) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
+    if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}]`);
+    return state();
+  };
+  const expect = (cond, problem, st) => { if (!cond) issues.push({ step: steps, problem, el: st?.label }); };
+  const open = async () => {
+    for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open]')); i++) { await page.keyboard.press('Escape'); await sleep(300); }
+    await page.goto(`${BASE}${screen.route}`); await sleep(1500);
+    await page.evaluate(() => document.querySelector('.app-header__search')?.focus());
+    await page.keyboard.press('Enter'); await settle(900);
+  };
+  /** Moves on the keyboard to a key (row / column arithmetic of the 6-column grid) and presses OK. */
+  const typeKey = async (k) => {
+    const pos = (id) => { const i = 'abcdefghijklmnopqrstuvwxyz1234567890'.indexOf(id); return [Math.floor(i / 6), i % 6]; };
+    let s = await state();
+    const [tr, tc] = pos(k);
+    for (let guard = 0; guard < 14 && s.kb !== k; guard++) {
+      const [r, c] = pos(s.kb);
+      s = await press(r < tr ? 'ArrowDown' : r > tr ? 'ArrowUp' : c < tc ? 'ArrowRight' : 'ArrowLeft', 40);
+    }
+    await press('Enter', 80);
+  };
+
+  await open();
+  let s = await state();
+  expect(/#\/search/.test(s.hash) && s.kb === 'a', 'OK on the header\'s search button did not open the search on the key "A"', s);
+  const total = await page.evaluate(countControls, false);
+  for (const k of 'aur') await typeKey(k);
+  await settle(700);
+  s = await state();
+  expect(s.query === 'aur', `typing with the D-pad gave "${s.query}" instead of "aur"`, s);
+
+  // Into the results: Right past the last column lands on the first card.
+  for (let i = 0; i < 8 && !s.results; i++) s = await press('ArrowRight');
+  expect(s.results && s.first, 'Right past the keyboard did not enter the results on the first card', s);
+  const firstKey = s.key;
+  const rails = new Set([s.rail]);
+  for (let i = 0; i < 6; i++) { s = await press('ArrowDown', 90); if (s.rail >= 0) rails.add(s.rail); expect(s.results, 'Down left the results', s); }
+  expect(rails.size >= 3, `Down reached only ${rails.size} result rails`, s);
+  for (let i = 0; i < 10 && !(s.rail === 0); i++) s = await press('ArrowUp', 90);
+  expect(s.results && s.rail === 0, 'Up through the rails did not return to the first rail', s);
+  for (let i = 0; i < 3; i++) s = await press('ArrowRight');
+  expect(s.railIndex >= 2, 'Right did not move along the rail', s);
+  for (let i = 0; i < 3; i++) s = await press('ArrowLeft');
+  expect(s.railIndex === 0, 'Left did not return to the rail\'s first card', s);
+  s = await press('ArrowLeft');
+  expect(s.kb === 'r', 'Left from the first card did not return to the key used last ("R")', s);
+  s = await press('ArrowRight');
+  expect(s.results && s.key === firstKey, 'Right from the keyboard did not return to the same card', s);
+
+  // Up: the chips, then the header's search button (the current entry); Down returns.
+  for (let i = 0; i < 3 && !s.chip; i++) s = await press('ArrowUp');
+  expect(!!s.chip, 'Up from the first rail did not reach the category chips', s);
+  s = await press('ArrowUp');
+  expect(s.inTopbar && s.current, 'Up from the chips did not reach the header\'s search button', s);
+  s = await press('ArrowDown');
+  expect(s.results, 'Down from the header did not return to the results', s);
+
+  // The "Filmes" chip: the grid; rows; Left from the first column to the keyboard.
+  await page.evaluate(() => document.querySelector('[data-search-chip="movie"]')?.focus());
+  s = await press('Enter', 500);
+  s = await press('ArrowDown', 200);
+  expect(s.grid, '"Filmes" then Down did not enter the films grid', s);
+  for (let i = 0; i < 8 && s.grid; i++) s = await press('ArrowLeft');
+  expect(!!s.kb, 'Left along the grid\'s row did not end on the keyboard', s);
+  s = await press('ArrowRight');
+  expect(s.grid, 'Right from the keyboard did not return to the grid', s);
+  const filmKey = s.key;
+
+  // OK on a film: its page; Back: the same card, the query kept.
+  await page.keyboard.press('Enter'); await settle(1400);
+  s = await state();
+  expect(/item=/.test(s.hash), 'OK on a film did not open its page', s);
+  await page.goBack(); await settle(1600);
+  s = await state();
+  expect(/#\/search/.test(s.hash) && s.query === 'aur' && s.key === filmKey, 'Back from the film did not land on the same card with the query kept', s);
+
+  // A person: their titles; Escape returns to the person's card.
+  await open();
+  await page.keyboard.type('mock actor', { delay: 30 }); await settle(900);
+  await page.evaluate(() => document.querySelector('[data-search-chip="person"]')?.focus());
+  if (await page.evaluate(() => !!document.activeElement?.matches('[data-search-chip]'))) {
+    await page.keyboard.press('Enter'); await settle(500);
+    s = await press('ArrowDown', 200);
+    const personKey = s.key;
+    expect(/^person:/.test(personKey), 'Down from the "Pessoas" chip did not reach a person', s);
+    await page.keyboard.press('Enter'); await settle(1200);
+    s = await state();
+    expect(/person=/.test(s.hash) && s.results && s.first, 'OK on a person did not open their titles on the first one', s);
+    await page.keyboard.press('Escape'); await settle(1200);
+    s = await state();
+    expect(!/person=/.test(s.hash) && s.key === personKey, 'Escape on the person\'s titles did not return to the person\'s card', s);
+  } else issues.push({ step: steps, problem: 'no "Pessoas" chip for "mock actor" (the mock lists a cast for most series)' });
+
+  // Escape: results → keyboard; keyboard → leave, focus on the header's search button.
+  s = await press('Escape', 200);
+  expect(!!s.kb, 'Escape in the results did not return to the keyboard', s);
+  s = await press('Escape', 1200);
+  expect(!/#\/search/.test(s.hash) && s.inTopbar && /pesquisa/i.test(s.label), 'Escape on the keyboard did not leave the search with focus on the header\'s search button', s);
+  return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+}
+
+/** Profile panel (Module 7): focus inside, items, incognito on / off, Escape back to the avatar. */
+async function walkProfiles(page, screen) {
+  const issues = [];
+  const seen = new Set();
+  let steps = 0;
+  const state = () => page.evaluate(() => {
+    const el = document.activeElement;
+    return {
+      label: el?.getAttribute('aria-label') || (el?.textContent || '').trim().slice(0, 50),
+      inPanel: !!el?.closest('dialog.profile-panel[open]'),
+      avatar: !!el?.matches('.app-header__profile'),
+      incognitoItem: !!el?.matches('.profile-panel__incognito'),
+      checked: el?.getAttribute('aria-checked'),
+      mark: !!document.querySelector('.app-header__profile .app-header__incognito'),
+      open: !!document.querySelector('dialog.profile-panel[open]'),
+    };
+  });
+  const settle = async (ms = 60) => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await sleep(ms); };
+  const press = async (key, wait = 60) => {
+    await page.keyboard.press(key);
+    await settle(wait);
+    const p = await page.evaluate(probe);
+    steps++;
+    if (p.id) seen.add(p.id);
+    if (!p.ok) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
+    if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}]`);
+    return state();
+  };
+  const expect = (cond, problem, st) => { if (!cond) issues.push({ step: steps, problem, el: st?.label }); };
+  for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open]')); i++) { await page.keyboard.press('Escape'); await sleep(300); }
+  await page.goto(`${BASE}${screen.route}`); await sleep(1500);
+  // Up into the header, then Right to its last control: the avatar.
+  let s;
+  for (let i = 0; i < 12; i++) { s = await press('ArrowUp'); if (await page.evaluate(() => !!document.activeElement?.closest('[data-nav-zone="topbar"]'))) break; }
+  for (let i = 0; i < 10; i++) s = await press('ArrowRight');
+  expect(s.avatar, 'Right along the header did not end on the profile avatar', s);
+  s = await press('Enter', 500);
+  expect(s.open && s.inPanel, 'OK on the avatar did not open the panel with focus inside', s);
+  const total = await page.evaluate(() => document.querySelectorAll('dialog.profile-panel[open] button:not(:disabled)').length);
+  const items = new Set([s.label]);
+  for (let i = 0; i < 8; i++) { s = await press('ArrowDown'); items.add(s.label); expect(s.inPanel, 'Down left the panel', s); }
+  expect(s.incognitoItem, 'Down did not reach "Modo incógnito" at the end of the panel', s);
+  expect(items.size >= 4, `Down reached only ${items.size} panel items`, s);
+  for (let i = 0; i < 8; i++) { s = await press('ArrowUp'); expect(s.inPanel, 'Up left the panel', s); }
+  for (let i = 0; i < 8 && !s.incognitoItem; i++) s = await press('ArrowDown');
+  s = await press('Enter', 300);
+  expect(s.checked === 'true' && s.mark, 'OK on "Modo incógnito" did not turn it on (or the avatar shows no mark)', s);
+  s = await press('Escape', 400);
+  expect(!s.open && s.avatar, 'Escape did not close the panel with focus back on the avatar', s);
+  s = await press('Enter', 500);
+  for (let i = 0; i < 8 && !s.incognitoItem; i++) s = await press('ArrowDown');
+  s = await press('Enter', 300);
+  expect(s.checked === 'false' && !s.mark, 'OK on "Modo incógnito" did not turn it off again', s);
+  s = await press('Escape', 400);
+  expect(!s.open && s.avatar, 'Escape did not close the panel the second time', s);
   return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
 }
 

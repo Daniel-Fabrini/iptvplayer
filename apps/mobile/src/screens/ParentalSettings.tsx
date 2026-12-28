@@ -1,13 +1,14 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CATEGORY_ORDER, type CanonicalCategory } from '@nexus/core';
 import { AppBar, Badge, Button, CheckField, IconButton, SearchField, Sheet, TextField } from '@nexus/ui';
 import { useChannels } from '../data/DataContext';
 import { useT } from '../i18n';
 import { ParentalPinForm } from '../layout/ParentalPin';
 import {
-  MAIN_PROFILE_ID, deleteProfile, resetLockedChannels, saveProfile, setChannelLocked, switchProfile, useParental, type ViewerProfile,
+  MAIN_PROFILE_ID, resetLockedChannels, saveProfile, setChannelLocked, useParental, type ViewerProfile,
 } from '../state/parentalPin';
+import { removeProfile, switchToProfile } from '../state/profileSession';
 
 /** Parental settings unlock lasts while this module is loaded (until the app restarts or a child profile becomes active). */
 let settingsUnlocked = false;
@@ -27,6 +28,16 @@ export function ParentalSettings() {
   const [sheet, setSheet] = useState<SheetState>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  // "Add profile" from the profile panel (`?add=1`): once the page is open for an adult, the new child profile sheet
+  // (or, without a PIN yet, creating the PIN first: child profiles need one).
+  const [params, setParams] = useSearchParams();
+  const adding = params.get('add') === '1';
+  const open = par.profile.kind === 'adult' && (par.pin === 'none' || (par.pin === 'set' && unlocked));
+  useEffect(() => {
+    if (!adding || !open || sheet) return;
+    setParams({}, { replace: true });
+    setSheet(par.pin === 'set' ? { kind: 'edit', profile: { id: '', name: '', kind: 'child', blockedGroups: [], blockedCategories: [], blockedChannels: [] } } : { kind: 'pin', step: 'new' });
+  }, [adding, open, sheet, par.pin, setParams]);
   const profileName = (p: ViewerProfile) => (p.id === MAIN_PROFILE_ID && !p.name ? t('parental.mainProfile') : p.name || t('parental.childNameDefault'));
 
   const header = (
@@ -88,7 +99,7 @@ export function ParentalSettings() {
                 <button type="button" className="profile-row__main" aria-current={active || undefined} data-profile-id={p.id}
                   onClick={active ? undefined : async () => {
                     setError('');
-                    const r = await switchProfile(p.id);
+                    const r = await switchToProfile(p.id);
                     if (r.ok) setNotice(t('parental.switched', { name: profileName(p) }));
                     else if (r.reason === 'pin-required') setSheet({ kind: 'switch', profile: p });
                   }}>
@@ -149,7 +160,7 @@ export function ParentalSettings() {
           <ProfileEditor profile={sheet.profile} groups={[...new Set((channels.data ?? []).map((c) => c.group))].sort((a, b) => a.localeCompare(b))}
             onSave={(p) => { try { saveProfile(p.id ? p : { ...p, id: undefined }); setSheet(null); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
             onCancel={() => setSheet(null)}
-            onDelete={sheet.profile.id ? () => { try { deleteProfile(sheet.profile.id); setSheet(null); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } } : undefined} />
+            onDelete={sheet.profile.id ? () => { try { removeProfile(sheet.profile.id); setSheet(null); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } } : undefined} />
         )}
       </Sheet>
     </div>
@@ -163,7 +174,7 @@ function SwitchWithPin({ profile, onDone }: { profile: ViewerProfile; onDone: ()
   return (
     <form className="settings stack-sm" onSubmit={async (e) => {
       e.preventDefault();
-      const r = await switchProfile(profile.id, pin);
+      const r = await switchToProfile(profile.id, pin);
       if (r.ok) { onDone(); return; }
       setPin('');
       setError(r.reason === 'throttled' ? t('pin.throttled', { seconds: Math.ceil((r.retryInMs ?? 0) / 1000) }) : r.reason === 'unreadable' ? t('pin.cannotRead') : t('pin.wrong'));

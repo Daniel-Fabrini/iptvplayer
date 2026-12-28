@@ -7,6 +7,7 @@ import {
 import { idb } from '../storage/idb';
 import { open as openBlob, seal as sealBlob } from '../storage/secretBox';
 import { channelPrefs } from '../state/channelPrefs';
+import { isIncognito } from '../state/incognito';
 import { defaultGuideParser, type GuideChannel, type GuideParser } from './guide';
 
 /** What the add-source form collects. Secrets are sealed immediately and never stored in plaintext. */
@@ -429,7 +430,8 @@ export class SourceManager {
     }
     const current = await this.media(sourceId).catch(() => items);
     this.vodCache.set(sourceId, Promise.resolve(current.map((m) => (m.id === seriesItemId ? { ...m, episodes } : m))));
-    this.saveEpisodes(sourceId, seriesItemId, episodes);
+    // Incognito: the episodes stay in memory for this session only; a saved record would show the series was opened.
+    if (!isIncognito()) this.saveEpisodes(sourceId, seriesItemId, episodes);
     this.mediaListeners.forEach((l) => l());
     return episodes;
   }

@@ -214,6 +214,8 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'sports.eventGoneTitle': 'Este evento não está mais no guia',
+  'sports.eventGoneText': 'O guia da lista foi atualizado e não o mostra mais.',
   'sports.toolbar': 'Ferramentas de Esportes',
   'sports.filter': 'Esporte',
   'sports.sport.basketball': 'Basquete',

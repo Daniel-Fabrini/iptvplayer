@@ -60,6 +60,12 @@ const PATHS = {
   trailer: 'M3 5h18v14H3zM10 9v6l5-3z',
   /** Photos (picture). */
   image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01',
+  /** Incognito mode (hat and glasses). */
+  incognito: 'M2.5 11h19M5.5 11l1.7-6.2a1 1 0 0 1 1-.8h7.6a1 1 0 0 1 1 .8l1.7 6.2M4.5 16.5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M13.5 16.5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M10.5 16.2c1-.6 2-.6 3 0',
+  /** Delete the last character (on-screen keyboard). */
+  backspace: 'M8.5 5.5H20a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8.5L3 12zM11.5 9.5l5 5M16.5 9.5l-5 5',
+  /** Several people (profiles). */
+  users: 'M9 4.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM2.5 20a6.5 6.5 0 0 1 13 0M16 5a3.2 3.2 0 0 1 0 6.2M18 14.2a6 6 0 0 1 3.5 5.8',
 } as const;
 
 export type IconName = keyof typeof PATHS;

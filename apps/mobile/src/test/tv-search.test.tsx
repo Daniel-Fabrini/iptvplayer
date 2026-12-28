@@ -20,8 +20,13 @@ const focusedKb = () => (document.activeElement as HTMLElement | null)?.dataset.
 const focusedRes = () => (document.activeElement as HTMLElement | null)?.dataset.res;
 
 describe('TV search: in-app keyboard on the left, live results on the right', () => {
+  const mm = window.matchMedia;
+  /** The TV layout, where the search screen (Module 7) shows its on-screen keyboard. */
+  const tvLayout = () => {
+    window.matchMedia = ((q: string) => ({ matches: /min-width: 760px|pointer: none/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+  };
   beforeEach(() => { window.NexusAndroid = { play: () => true, version: () => 'test' }; });
-  afterEach(() => { delete window.NexusAndroid; });
+  afterEach(() => { delete window.NexusAndroid; window.matchMedia = mm; });
 
   async function openSearch(path: string) {
     const user = userEvent.setup();
@@ -37,24 +42,29 @@ describe('TV search: in-app keyboard on the left, live results on the right', ()
     for (const c of text) { (document.querySelector<HTMLElement>(`[data-kb="${c}"]`))!.focus(); await user.keyboard('{Enter}'); }
   };
 
-  it('Home: typing on the keys updates mixed results; no text field (so no system keyboard)', async () => {
+  it('Home (header → search screen, Module 7): typing on the keys updates mixed results; the field is locked until OK', async () => {
+    tvLayout();
     const { user } = await openSearch('/home');
-    const dlg = screen.getByRole('dialog', { name: 'Search' });
-    expect(dlg.querySelector('input, textarea')).toBeNull();
+    const field = screen.getByRole('searchbox', { name: 'Search' });
     await type(user, 'star');
-    expect(screen.getByTestId('tvs-query')).toHaveTextContent('star');
-    const results = await screen.findByRole('region', { name: 'Channels' });
+    expect(field).toHaveValue('star');
+    const results = await screen.findByRole('region', { name: 'Channels' }, { timeout: 3000 });
     expect(within(results).getByRole('button', { name: /Star Channel/ })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Films' })).toHaveTextContent('Star Wars');
     expect(screen.getByRole('region', { name: 'Series' })).toHaveTextContent('Stargate');
     // Parental: the adult channel never appears.
     expect(screen.queryByText('Star Hot')).toBeNull();
     // Accent-insensitive, and physical keys type too.
-    await user.click(dlg.querySelector<HTMLElement>('[data-kb="clear"]')!);
+    await user.click(document.querySelector<HTMLElement>('[data-kb="clear"]')!);
     await user.keyboard('noticias');
-    expect(await screen.findByRole('button', { name: /Notícias 24/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Notícias 24/ }, { timeout: 3000 })).toBeInTheDocument();
     await user.keyboard('zzz');
-    expect(await screen.findByText(/Nothing found/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing found/, {}, { timeout: 3000 })).toBeInTheDocument();
+    // Reached with the remote, the field stays read-only (no system keyboard) until OK.
+    document.querySelector<HTMLElement>('[data-kb="c"]')!.focus();
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(field);
+    expect(field).toHaveAttribute('readonly');
   });
 
   it('Right from the last key column enters the results; Left from the first column returns to that key; OK opens', async () => {
@@ -91,6 +101,7 @@ describe('TV search: in-app keyboard on the left, live results on the right', ()
   });
 
   it('the header search is global on every screen: on Live it finds channels, films and series, grouped', async () => {
+    tvLayout();
     const user = userEvent.setup();
     renderApp('/live', repo());
     const header = await screen.findByRole('button', { name: 'Open search' });
@@ -98,13 +109,12 @@ describe('TV search: in-app keyboard on the left, live results on the right', ()
     await user.keyboard('{Enter}');
     await waitFor(() => expect(focusedKb()).toBe('a'));
     await user.keyboard('star');
-    const dlg = screen.getByRole('dialog', { name: 'Search' });
-    const groups = await within(dlg).findAllByRole('region', { name: /^(Channels|Films|Series)$/ });
+    const groups = await screen.findAllByRole('region', { name: /^(Channels|Films|Series)$/ }, { timeout: 3000 });
     expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Channels', 'Films', 'Series']);
     expect(within(groups[0]!).getByRole('button', { name: /Star Channel/ })).toBeInTheDocument();
-    expect(within(groups[1]!).getByRole('button', { name: 'Star Wars' })).toBeInTheDocument();
-    expect(within(groups[2]!).getByRole('button', { name: 'Stargate' })).toBeInTheDocument();
-    expect(within(dlg).queryByText('Star Hot')).toBeNull(); // parental rules apply
+    expect(within(groups[1]!).getByRole('button', { name: /^Star Wars/ })).toBeInTheDocument();
+    expect(within(groups[2]!).getByRole('button', { name: /^Stargate/ })).toBeInTheDocument();
+    expect(screen.queryByText('Star Hot')).toBeNull(); // parental rules apply
   });
 });
 

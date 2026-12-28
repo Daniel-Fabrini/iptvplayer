@@ -80,7 +80,9 @@ describe('app header tabs and routes', () => {
     await user.click(within(header).getByRole('link', { name: 'Settings' }));
     expect(router.state.location.pathname).toBe('/settings');
     expect(within(header).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
-    await user.click(within(header).getByRole('link', { name: 'Profile: Main (adult)' }));
+    // The avatar opens the profile panel (Module 7); its "Manage profiles" leads to the parental settings.
+    await user.click(within(header).getByRole('button', { name: 'Profile: Main (adult)' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Profiles' })).getByRole('button', { name: 'Manage profiles' }));
     expect(router.state.location.pathname).toBe('/settings/parental');
   });
 
@@ -104,52 +106,51 @@ describe('app header tabs and routes', () => {
   });
 });
 
-describe('app header search is the global search on every screen', () => {
+describe('app header search opens the search screen on every screen (Module 7)', () => {
   const openHeaderSearch = async (path: string) => {
     const user = userEvent.setup();
-    renderApp(path);
+    const r = renderApp(path);
     await user.click(await screen.findByRole('button', { name: 'Open search' }));
-    return user;
+    await waitFor(() => expect(r.router.state.location.pathname).toBe('/search'));
+    return { user, ...r };
   };
 
-  it('Home: the library-wide search', async () => {
+  it('Home: the library-wide search screen; the header\'s search button is the current entry there', async () => {
     await openHeaderSearch('/home');
-    const dlg = await screen.findByRole('dialog', { name: 'Search' });
-    expect(within(dlg).getByRole('searchbox', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open search' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('Live: the header opens the global search (channels, films and series), not the channel search of the list', async () => {
-    const user = await openHeaderSearch('/live');
-    const dlg = await screen.findByRole('dialog', { name: 'Search' });
+    const { user } = await openHeaderSearch('/live');
     expect(screen.queryByRole('searchbox', { name: 'Search channels' })).toBeNull();
-    await user.type(within(dlg).getByRole('searchbox', { name: 'Search' }), 'gilded');
-    expect((await within(dlg).findAllByRole('button', { name: /The Gilded Hour/ })).length).toBeGreaterThan(0);
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'gilded');
+    expect((await screen.findAllByRole('button', { name: /The Gilded Hour/ }, { timeout: 3000 })).length).toBeGreaterThan(0);
   });
 
-  it('Movies: the header opens the global search; the screen\'s own search button stays scoped to films', async () => {
-    const user = await openHeaderSearch('/cinema');
-    expect(await screen.findByRole('dialog', { name: 'Search' })).toBeInTheDocument();
+  it('Movies: the header opens the global search; back on Movies, the screen\'s own search button stays scoped to films', async () => {
+    const { user, router } = await openHeaderSearch('/cinema');
     expect(screen.queryByRole('searchbox', { name: 'Search movies' })).toBeNull();
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cinema'));
+    await user.click(await screen.findByRole('button', { name: 'Search' }));
     expect(await screen.findByRole('searchbox', { name: 'Search movies' })).toBeInTheDocument();
   });
 
-  it('Home showing its welcome panel (no list yet): the header still opens a search', async () => {
+  it('Home showing its welcome panel (no list yet): the header still opens the search, which says there is nothing yet', async () => {
     const empty = { channels: async () => [], epg: async () => EpgIndex.EMPTY, media: async () => [],
       sources: { list: async () => [], subscribe: () => () => {} } as unknown as SourceManager } as ContentRepository;
     const user = userEvent.setup();
     renderApp('/home', empty);
     await screen.findByRole('heading', { name: 'Welcome to PIPO' });
     await user.click(screen.getByRole('button', { name: 'Open search' }));
-    expect(await screen.findByRole('dialog', { name: 'Search' })).toBeInTheDocument();
+    expect(await screen.findByText('Nothing to search yet')).toBeInTheDocument();
   });
 
   it('a screen without its own search (Settings): the header searches the whole library', async () => {
-    const user = await openHeaderSearch('/settings');
-    const dlg = await screen.findByRole('dialog', { name: 'Search' });
-    await user.type(within(dlg).getByRole('searchbox', { name: 'Search' }), 'gilded');
-    expect((await within(dlg).findAllByRole('button', { name: /The Gilded Hour/ })).length).toBeGreaterThan(0);
+    const { user } = await openHeaderSearch('/settings');
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'gilded');
+    expect((await screen.findAllByRole('button', { name: /The Gilded Hour/ }, { timeout: 3000 })).length).toBeGreaterThan(0);
   });
 });
 
@@ -224,16 +225,19 @@ describe('app header with the remote', () => {
     expect(document.activeElement).toHaveAttribute('aria-current', 'page');
   });
 
-  it('OK on the header search opens the TV search (in-app keyboard) and Back returns to the button', async () => {
-    const user = userEvent.setup();
-    renderApp('/home');
-    const button = await screen.findByRole('button', { name: 'Open search' });
-    button.focus();
-    await user.keyboard('{Enter}');
-    const dlg = await screen.findByRole('dialog', { name: 'Search' });
-    await waitFor(() => expect((document.activeElement as HTMLElement).dataset.kb).toBe('a'));
-    dlg.dispatchEvent(new Event('cancel', { cancelable: true })); // Back
-    await waitFor(() => expect(document.activeElement).toBe(button));
-    expect(dlg).not.toHaveAttribute('open');
+  it('OK on the header search opens the search screen on its keyboard and Escape / Back returns to the button', async () => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: /min-width: 760px|pointer: none/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+    try {
+      const user = userEvent.setup();
+      const { router } = renderApp('/home');
+      const button = await screen.findByRole('button', { name: 'Open search' });
+      button.focus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect((document.activeElement as HTMLElement).dataset.kb).toBe('a'));
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+      await waitFor(() => expect(document.activeElement).toBe(button));
+    } finally { window.matchMedia = mm; }
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SourceError, type Episode, type MediaDetails, type MediaItem } from '@nexus/core';
 import { useSourceManager } from '../data/DataContext';
+import { rememberCredits } from '../data/searchCredits';
 import { useT } from '../i18n';
 import { errorFault, faultMessage } from '../sources/text';
 
@@ -33,7 +34,7 @@ export function useDetails(item: MediaItem): DetailsState & { retry: () => void 
     let live = true;
     setState((s) => ({ ...s, status: 'loading' }));
     sources.mediaDetails(item.sourceId, item.id).then(
-      (details) => { if (live) setState({ status: 'done', details }); },
+      (details) => { rememberCredits(item.id, details.cast, details.director); if (live) setState({ status: 'done', details }); },
       (error: unknown) => { if (live) setState((s) => ({ ...s, status: 'error', error })); },
     );
     return () => { live = false; };

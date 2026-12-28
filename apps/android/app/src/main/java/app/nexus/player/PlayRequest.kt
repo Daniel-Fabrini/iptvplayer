@@ -33,6 +33,8 @@ data class PlayRequest(
     val catchup: Boolean = false,
     /** Episodes: the series and its remembered audio / subtitle choice (TrackMemory). */
     val series: SeriesTracks? = null,
+    /** Incognito in the web app: no progress / zap / track events are queued and no stream info is remembered. */
+    val incognito: Boolean = false,
 ) {
     companion object {
         /** Requests larger than this are refused (10k-channel lists are windowed by the web app first). */
@@ -68,6 +70,7 @@ data class PlayRequest(
                 locale = normalizeLocaleTag(o.optString("locale")),
                 catchup = o.optBoolean("catchup", false),
                 series = SeriesTracks.parse(o.optJSONObject("series")),
+                incognito = o.optBoolean("incognito", false),
             )
         }
 

@@ -6,6 +6,7 @@ import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, Progr
 import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
 import { health } from '../state/health';
+import { isIncognito, onIncognitoEnd } from '../state/incognito';
 import { VirtualList } from '../layout/VirtualList';
 import { ChannelRow } from '@nexus/ui';
 import { STREAM_BY_URL } from '../data/demo';
@@ -45,6 +46,8 @@ interface Playable {
 /** Channel watched before the current one (per tab), for the "last channel" button. */
 let lastChannelKey: string | undefined;
 let currentChannelKey: string | undefined;
+// Memory only; what was zapped through while incognito is forgotten when incognito ends.
+onIncognitoEnd(() => { lastChannelKey = undefined; currentChannelKey = undefined; });
 
 /** Zapping waits this long after the last press so quick CH+ CH+ CH+ starts one stream, not three. */
 export const ZAP_DEBOUNCE_MS = 400;
@@ -220,6 +223,7 @@ export function PlayerScreen() {
       prefs: nativePrefs(prefs, playable.live), autoNext: playable.episodes ? prefs.autoNext : undefined, locale: localeStore.get(), catchup: playable.catchup || undefined,
       guide: (it) => guideFor(epg.data, it.epgId, at),
       series: playable.seriesId ? seriesRequest(playable.seriesId) : undefined,
+      incognito: isIncognito(),
     });
     // The shell refuses streams it cannot open (only http/https); say so instead of silently going back.
     playbackGate.markStart();

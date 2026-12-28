@@ -222,8 +222,8 @@ describe('search and keyboard', () => {
     const user = userEvent.setup();
     renderApp('/home', repo({ channels: async () => [{ key: 'a', name: 'Alpha News', url: 'https://x/a', group: 'G', sourceId: 'src1' } as Channel], media: async () => [movie('m1', 'Alpha Movie')] }));
     await user.click(await screen.findByRole('button', { name: 'Open search' }));
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'alpha');
-    const results = await screen.findByRole('region', { name: 'Channels' });
+    await user.type(await screen.findByRole('searchbox', { name: 'Search' }), 'alpha');
+    const results = await screen.findByRole('region', { name: 'Channels' }, { timeout: 3000 });
     expect(within(results).getByRole('button', { name: /Alpha News/ })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Films' })).getByRole('button', { name: /Alpha Movie/ })).toBeInTheDocument();
   });

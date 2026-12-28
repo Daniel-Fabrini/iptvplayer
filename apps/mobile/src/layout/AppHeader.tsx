@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useNavigate, useNavigationType } from 'react-router-dom';
 import { Avatar, Icon, IconButton, Monogram, PillNav, type IconName } from '@nexus/ui';
-import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { formatShortDate, formatTime, useLocale, useT, type MessageKey } from '../i18n';
-import { MAIN_PROFILE_ID, useParental } from '../state/parentalPin';
-import { isAdultMedia } from '../screens/vodModel';
-import { GlobalSearch } from './GlobalSearch';
-import { useNow } from './common';
+import { useParental } from '../state/parentalPin';
+import { useIncognito } from '../state/incognito';
+import { ProfilePanel, profileName as nameOf } from './ProfilePanel';
+import { remoteLikely } from './remoteNavigation';
 
 export interface ShellTab { key: string; label: MessageKey; icon: IconName; href: string; iconOnly?: boolean }
 
@@ -26,7 +25,7 @@ export const BOTTOM_TABS: readonly ShellTab[] = [
   { key: 'settings', label: 'nav.settings', icon: 'settings', href: '#/settings' },
 ];
 
-const SECTIONS = ['home', 'live', 'cinema', 'series', 'guide', 'sports', 'settings'] as const;
+const SECTIONS = ['home', 'live', 'cinema', 'series', 'guide', 'sports', 'settings', 'search'] as const;
 /** Top-level screens: on phones the compact header (title, search, profile) is shown only there. */
 const TOP_LEVEL = new Set(['home', 'live', 'cinema', 'series', 'guide', 'sports']);
 
@@ -66,40 +65,38 @@ export function HeaderClock() {
   );
 }
 
-/** The global search (channels, films, series and programmes), the same on every screen. */
-function LibrarySearch({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const channels = useChannels();
-  const epg = useEpg();
-  const media = useMedia();
-  const par = useParental();
-  const now = useNow();
-  const [query, setQuery] = useState('');
-  const visible = useMemo(() => (channels.data ?? []).filter((c) => !par.restricted(c)), [channels.data, par]);
-  const catalogue = useMemo(() => (media.data ?? []).filter((m) => par.adultUnlocked || !isAdultMedia(m)), [media.data, par.adultUnlocked]);
-  return <GlobalSearch open={open} onClose={() => { setQuery(''); onClose(); }} query={query} onQuery={setQuery} channels={visible} epg={epg.data} media={catalogue} now={now} />;
-}
-
 /**
  * The app header. TV / wide screens: PIPO monogram with the time and date · pill navigation (For you, Live,
  * Movies, Series, Guide, Sports) · search, Settings and the active profile. One remote focus row
  * (`data-nav-zone="topbar"`): Left/Right across every control, Down into the screen, and Up from a screen's
  * first row (or its category column) lands on the current tab (`aria-current="page"`).
  * Phones: a compact bar (title, search, profile) on the top-level screens; the bottom tab bar navigates.
+ * Search opens the search screen (`/search`, Module 7; the button is the current entry there); the avatar opens the
+ * profile panel beside it, and carries a small incognito mark while incognito mode is on.
  */
 export function AppHeader({ active }: { active?: string }) {
   const t = useT();
   const navigate = useNavigate();
   const par = useParental();
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchUsed, setSearchUsed] = useState(false);
-  const profile = par.profile;
-  const profileName = profile.id === MAIN_PROFILE_ID && !profile.name ? t('parental.mainProfile') : profile.name || t('parental.childNameDefault');
+  const incognito = useIncognito();
+  const [panelOpen, setPanelOpen] = useState(false);
+  const avatarRef = useRef<HTMLButtonElement>(null);
+  const profileName = nameOf(par.profile, t);
   const tabs = HEADER_TABS.map((x) => ({ ...x, label: t(x.label) }));
   const current = HEADER_TABS.find((x) => x.key === active);
   const go = (href: string) => (e: MouseEvent) => { e.preventDefault(); navigate(href.slice(1)); };
-  // Always the global search (channels, films and series together), whatever the screen: the search
-  // buttons inside Live, Movies and Series stay scoped to their own list.
-  const search = () => { setSearchUsed(true); setSearchOpen(true); };
+  // Always the global search screen, whatever the screen: the search buttons inside Live, Movies and Series stay
+  // scoped to their own list. Back from it (remote) puts focus on the search button again, where the viewer left.
+  const search = () => { if (active !== 'search') navigate('/search'); };
+  const navType = useNavigationType();
+  const lastSection = useRef(active);
+  useEffect(() => {
+    const left = lastSection.current === 'search' && active !== 'search';
+    lastSection.current = active;
+    if (!left || navType !== 'POP' || !remoteLikely()) return;
+    const a = document.activeElement;
+    if (!a || a === document.body) document.querySelector<HTMLElement>('.app-header__search')?.focus({ preventScroll: true });
+  }, [active, navType]);
   return (<>
     <header className={`nx-tv-topbar app-header${active && TOP_LEVEL.has(active) ? '' : ' app-header--sub'}`} data-nav-zone="topbar">
       <div className="app-header__start">
@@ -109,17 +106,20 @@ export function AppHeader({ active }: { active?: string }) {
       </div>
       <PillNav className="app-header__nav" items={tabs} activeKey={active} label={t('nav.tv')} onNavigate={(x) => navigate(x.href.slice(1))} />
       <div className="app-header__end">
-        <IconButton icon="search" label={t('shell.search')} className="app-header__action" onClick={search} />
+        <IconButton icon="search" label={t('shell.search')} className="app-header__action app-header__search" onClick={search}
+          aria-current={active === 'search' ? 'page' : undefined} />
         <a href="#/settings" className="app-header__action app-header__settings" aria-label={t('nav.settings')} title={t('nav.settings')}
           aria-current={active === 'settings' ? 'page' : undefined} onClick={go('#/settings')}>
           <Icon name="settings" size={22} />
         </a>
-        <a href="#/settings/parental" className="app-header__profile" aria-label={t('shell.profile', { name: profileName })} title={profileName}
-          onClick={go('#/settings/parental')}>
+        <button ref={avatarRef} type="button" className={`app-header__profile${incognito ? ' is-incognito' : ''}`}
+          aria-label={incognito ? `${t('shell.profile', { name: profileName })}, ${t('incognito.on')}` : t('shell.profile', { name: profileName })} title={profileName}
+          aria-haspopup="dialog" aria-expanded={panelOpen} onClick={() => setPanelOpen(true)}>
           <Avatar name={profileName} size={32} ring />
-        </a>
+          {incognito && <span className="app-header__incognito" aria-hidden="true"><Icon name="incognito" size={12} /></span>}
+        </button>
       </div>
     </header>
-    {searchUsed && <LibrarySearch open={searchOpen} onClose={() => setSearchOpen(false)} />}
+    <ProfilePanel open={panelOpen} onClose={() => setPanelOpen(false)} anchor={avatarRef} />
   </>);
 }

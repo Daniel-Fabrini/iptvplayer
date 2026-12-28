@@ -452,7 +452,7 @@ class PlayerActivity : AppCompatActivity() {
 
     /** Leaves {key, positionMs, durationMs} for the web app's "Continue watching" (drained by MainActivity). */
     private fun reportProgress(finished: Boolean = false) {
-        if (request.live) return
+        if (request.live || request.incognito) return
         val p = player ?: return
         val item = request.items.getOrNull(currentIndex) ?: return
         val duration = p.duration
@@ -694,7 +694,7 @@ class PlayerActivity : AppCompatActivity() {
             val started = zapStartedAt
             if (started <= 0L) return
             zapStartedAt = 0L
-            PlayerEvents.zap(SystemClock.elapsedRealtime() - started, zapIsStart, System.currentTimeMillis())?.let { PlayerSettingsStore.queueEvent(this@PlayerActivity, it) }
+            if (!request.incognito) PlayerEvents.zap(SystemClock.elapsedRealtime() - started, zapIsStart, System.currentTimeMillis())?.let { PlayerSettingsStore.queueEvent(this@PlayerActivity, it) }
             zapIsStart = false
         }
 
@@ -995,7 +995,7 @@ class PlayerActivity : AppCompatActivity() {
                 val next = s.copy(audio = a ?: s.audio, subtitle = t ?: s.subtitle)
                 seriesPref = next
                 // Both kinds are sent: a newer event for the same series replaces an older one in the queue.
-                PlayerEvents.track(next.id, next.audio, next.subtitle)?.let { PlayerSettingsStore.queueEvent(this, it) }
+                if (!request.incognito) PlayerEvents.track(next.id, next.audio, next.subtitle)?.let { PlayerSettingsStore.queueEvent(this, it) }
             }
         }
         if (audioNow != null) lastAudioChoice = audioNow
@@ -1500,6 +1500,7 @@ class PlayerActivity : AppCompatActivity() {
 
     /** Remembers what this start resolved (final URL after redirects, container) for the next zap to this channel. */
     private fun rememberStreamInfo() {
+        if (request.incognito) { infoKey = null; return }
         val key = infoKey ?: return
         val p = player ?: return
         val item = request.items.getOrNull(currentIndex) ?: return

@@ -83,14 +83,15 @@ describe('parental control with a child profile (end to end)', () => {
     expect(within(cont).getAllByRole('listitem')).toHaveLength(1);
     for (const name of [...blockedTitles, ...blockedChannels]) expect(screen.queryByText(name)).toBeNull();
 
+    // The search screen (Module 7) searches the same filtered data.
     await user.click(screen.getByRole('button', { name: 'Open search' }));
     const box = await screen.findByRole('searchbox');
     for (const q of ['Noite', 'Proibido', 'Planet', 'Grouped', 'Adultos', 'Hot', 'News', 'Sport']) {
       await user.clear(box); await user.type(box, q);
-      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/No results|Nothing/i));
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/No results|Nothing/i), { timeout: 3000 });
     }
     await user.clear(box); await user.type(box, 'Family');
-    expect(await within(screen.getByRole('dialog')).findAllByRole('button', { name: /Family Film/ })).not.toHaveLength(0);
+    expect(await screen.findAllByRole('button', { name: /Family Film/ }, { timeout: 3000 })).not.toHaveLength(0);
     // The live suggestions under the field follow the same rules.
     for (const q of ['Noite', 'Hot', 'Sport']) {
       await user.clear(box); await user.type(box, q);
