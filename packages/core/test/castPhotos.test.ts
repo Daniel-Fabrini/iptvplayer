@@ -57,7 +57,7 @@ describe('resolveCastPhotos', () => {
     const get = wikidata({ 'Wagner Moura': { id: 'Q1', file: 'Wagner Moura 2019.jpg' } });
     const [p] = await resolveCastPhotos([{ name: 'Wagner Moura', role: 'cast' }], { title: 'Tropa de Elite', series: false, get, cache: memCache() });
     expect(p!.image).toBe(commonsThumb('Wagner Moura 2019.jpg'));
-    expect(p!.image).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/Wagner_Moura_2019.jpg/200px-Wagner_Moura_2019.jpg');
+    expect(p!.image).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/Wagner_Moura_2019.jpg/250px-Wagner_Moura_2019.jpg');
     expect((get.mock.calls[0] as unknown[])[1]).toEqual({ headers: { 'Api-User-Agent': 'NEXUS-IPTV/1.0 (cast photos)' } });
   });
   it('rejects non-humans, other occupations and different names', async () => {
@@ -97,11 +97,11 @@ describe('commons thumbnails', () => {
     expect(md5('Example.jpg')).toBe('a91fe217e45a700fc2dab0cc476f01c7');
   });
   it('builds direct upload.wikimedia.org paths', () => {
-    expect(commonsThumb('Example.jpg')).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/200px-Example.jpg');
-    expect(commonsThumb('example.svg')).toMatch(/\/thumb\/.\/..\/Example\.svg\/200px-Example\.svg\.png$/);
-    expect(commonsThumb('A b.tif')).toMatch(/\/A_b\.tif\/lossy-page1-200px-A_b\.tif\.jpg$/);
-    expect(commonsThumb('A.webp')).toMatch(/\/A\.webp\/200px-A\.webp$/);
-    expect(commonsThumb('José (1990).jpg')).toContain('/Jos%C3%A9_(1990).jpg/200px-Jos%C3%A9_(1990).jpg');
+    expect(commonsThumb('Example.jpg')).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/250px-Example.jpg');
+    expect(commonsThumb('example.svg')).toMatch(/\/thumb\/.\/..\/Example\.svg\/250px-Example\.svg\.png$/);
+    expect(commonsThumb('A b.tif')).toMatch(/\/A_b\.tif\/lossy-page1-250px-A_b\.tif\.jpg$/);
+    expect(commonsThumb('A.webp')).toMatch(/\/A\.webp\/250px-A\.webp$/);
+    expect(commonsThumb('José (1990).jpg')).toContain('/Jos%C3%A9_(1990).jpg/250px-Jos%C3%A9_(1990).jpg');
   });
 });
 

@@ -61,6 +61,14 @@ export interface Programme {
   episode?: string;
   start: number; // epoch ms
   stop: number;  // epoch ms
+  /**
+   * XMLTV `<icon src>` / `<live/>` / `<previously-shown>`: kept only for sports-like programmes (a sports category or
+   * an event-like title, see `keepsProgrammeExtras`), so a guide that sends an image with every listing does not grow
+   * the stored guide. The Sports hub (Module 6) shows the image and tells a live broadcast from a replay with them.
+   */
+  icon?: string;
+  live?: boolean;
+  rerun?: boolean;
 }
 
 export type MediaKind = 'movie' | 'series';

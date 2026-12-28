@@ -120,10 +120,13 @@ export function md5(input: string): string {
 
 /**
  * Direct upload.wikimedia.org thumbnail URL for a Commons file (no Special:FilePath redirect hop).
- * SVG thumbs are PNG ("200px-X.svg.png"); TIFF thumbs are JPEG ("lossy-page1-200px-X.tif.jpg");
- * WebP/PNG/JPEG/GIF keep their own extension.
+ * SVG thumbs are PNG ("250px-X.svg.png"); TIFF thumbs are JPEG ("lossy-page1-250px-X.tif.jpg");
+ * WebP/PNG/JPEG/GIF keep their own extension. `width` must be one of Wikimedia's standard thumbnail steps
+ * (120, 250, 330, 500, 960…): other widths are refused with HTTP 400 ("Use thumbnail sizes listed on w.wiki/GHai").
  */
-export function commonsThumb(file: string, width = 200): string {
+export const COMMONS_THUMB_WIDTHS = [120, 250, 330, 500, 960] as const;
+export function commonsThumb(file: string, width = 250): string {
+  width = COMMONS_THUMB_WIDTHS.find((w) => w >= width) ?? 960;
   const name = file.trim().replace(/ /g, '_');
   const name1 = name.charAt(0).toUpperCase() + name.slice(1);
   const h = md5(name1);
@@ -197,7 +200,7 @@ export const wikipediaApi = (lang: string) => `https://${lang}.wikipedia.org/w/a
 /** One Wikipedia query (≤50 titles): name → { item id, page thumbnail } for existing, non-disambiguation pages. */
 async function wpPages(get: JsonFetch, names: string[], lang: string): Promise<Map<string, { id: string; thumb?: string }>> {
   const out = new Map<string, { id: string; thumb?: string }>();
-  const r = await get(`${wikipediaApi(lang)}?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages|pageprops&piprop=thumbnail&pithumbsize=200&ppprop=wikibase_item|disambiguation&titles=${encodeURIComponent(names.join('|'))}`, { headers: { 'Api-User-Agent': API_USER_AGENT } }) as WpQuery;
+  const r = await get(`${wikipediaApi(lang)}?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages|pageprops&piprop=thumbnail&pithumbsize=250&ppprop=wikibase_item|disambiguation&titles=${encodeURIComponent(names.join('|'))}`, { headers: { 'Api-User-Agent': API_USER_AGENT } }) as WpQuery;
   const q = r?.query;
   if (!q) return out;
   const norm = new Map((q.normalized ?? []).map((x) => [x.from, x.to]));

@@ -542,8 +542,3 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 
 /* ---------- Guide (header tab): screens/guide/guide.css (Module 5) ---------- */
 
-/* ---------- Sports (header tab): an honest "coming soon" until the sports module ---------- */
-.soon { display: grid; justify-items: center; gap: var(--nx-space-md); max-width: 600px; margin: 0 auto; padding: clamp(40px, 10vh, 120px) var(--nx-gutter); text-align: center; }
-.soon__icon { display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: var(--nx-space-sm); border-radius: 50%; background: var(--nx-color-semantic-surface); color: var(--nx-color-semantic-accent); }
-.soon__text { max-width: 46ch; color: var(--nx-color-semantic-text-secondary); line-height: 1.55; }
-.soon .nx-btn { margin-top: var(--nx-space-sm); }

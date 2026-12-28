@@ -16,6 +16,7 @@ import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layou
 import { reveal } from '../layout/remoteNavigation';
 import { cardMeta, isAdultMedia, isDemoMedia, runtime } from './vodModel';
 import { HomeHero } from './home/HomeHero';
+import { SportsHomeRail } from './sports/SportsHomeRail';
 import {
   becauseYouWatched, channelsByKeys, continueWatching, heroSlides, recommendedForYou, topFeatured, viewHistory, type ContinueEntry,
 } from './home/homeModel';
@@ -209,6 +210,8 @@ export function Home() {
           {forYou.length >= 3 && <MediaRail title={t('home.forYouPicks')} items={forYou} onSelect={openDetails} />}
         </>)}
         {recentChannels.length >= 2 && <ChannelRail title={t('home.recentChannels')} channels={recentChannels} now={now} onPlay={playChannel} />}
+        {/* Module 6: live / starting-soon sports from the guide; read only once Home is painted and idle. */}
+        {media.data && <SportsHomeRail ready={ready} />}
 
         {demoShown && (
           <footer className="home-footer">

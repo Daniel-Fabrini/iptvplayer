@@ -51,6 +51,15 @@
  *   all (and a few episodes without one), and, like movies, a trailer, several backdrops, an age certificate, an
  *   original title and a cast for some and not others.
  *
+ *   --sports 1 (default with --art): eight fictional sports channels (stream ids 2000–2007, after every other channel, so
+ *   earlier ids never move) with a sports guide for the Sports hub (Module 6): football ("Liga Mock: Mock FC Aurora vs
+ *   Mock United", live now on three channels under three spellings), basketball ("Liga Mock de Basquetebol: Mock City
+ *   Hoopers vs Mock Bay Dunkers", on two channels), a Grand Prix weekend ("Fórmula 1: Grande Prémio Mock — Qualificação"),
+ *   a fight card ("UFC Mock 999: …"), a national-teams cup ("Taça Mock das Nações"), tennis, events later today, in the
+ *   next days and finished a moment ago (one channel keeps a 3-day archive), a replay "(R)", highlights ("Resumo"), and
+ *   sports magazines / previews that are NOT events. A few listings carry a programme image (/art/sport/<n>.svg).
+ *   Every team, competition and athlete name is invented and contains "Mock".
+ *
  * Everything it returns is labelled as simulated: channel names contain "Mock", programme titles
  * start with "[Mock]", and the account carries a "SIMULATED" notice. It is not a provider and
  * its account is not a subscription.
@@ -125,6 +134,19 @@ const channels = Array.from({ length: COUNT }, (_, i) => {
 });
 // One deliberately broken channel to exercise reconnect + "Unavailable".
 channels.push({ num: COUNT + 1, name: 'PT: Mock Offline', stream_type: 'live', stream_id: 9999, stream_icon: '', epg_channel_id: '', category_id: '1', tv_archive: 0, url: 'https://offline.nexus-mock.invalid/live.m3u8' });
+
+// --sports (default with --art): fictional sports channels with their own guide (sportsGuide below). Added after every
+// other channel so the ids and numbers of the classic line-up never change.
+const SPORTS = arg('sports', ART ? 1 : 0) > 0;
+const SPORT_CHANNELS = SPORTS ? [
+  ['PT: Mock Desporto 1 HD', '2', 3], ['PT: Mock Desporto 2', '2', 0], ['PT: Mock Arena Sport', '2', 0], ['UK: Mock Sports Plus', '9', 0],
+  ['PT: Mock Motor', '2', 0], ['PT: Mock Combate', '2', 0], ['PT: Mock Basket TV', '2', 0], ['PT: Mock Generalista Plus', '1', 0],
+].map(([name, category_id, archive], k) => ({
+  num: COUNT + 2 + k, name, stream_type: 'live', stream_id: 2000 + k, stream_icon: IMAGES ? `http://localhost:${PORT}/art/logo/${2000 + k}.svg` : '',
+  epg_channel_id: `mocksport${k}.${name.slice(0, 2).toLowerCase()}`, category_id, tv_archive: archive ? 1 : 0, ...(archive ? { tv_archive_duration: archive } : {}),
+  url: STREAMS[k % STREAMS.length], sports: true,
+})) : [];
+channels.push(...SPORT_CHANNELS);
 
 /** A fictional one-paragraph plot (mock catalogue with --art), clearly generic. */
 function fictionalPlot(i, kind) {
@@ -353,6 +375,7 @@ function guide() {
   const now = Date.now(), start = now - (now % 3600_000) - 6 * 3600_000;
   let out = '<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="nexus-mock">\n';
   channels.forEach((c, i) => {
+    if (c.sports) { out += `  <channel id="${c.epg_channel_id}"><display-name>${esc(c.name)}</display-name></channel>\n`; return; }
     if (noGuide(i)) return;
     const id = c.epg_channel_id || `byname${i}.mock`;
     out += `  <channel id="${id}"><display-name>${esc(c.name)}</display-name></channel>\n`;
@@ -363,7 +386,7 @@ function guide() {
     return `  <programme start="${xmlTime(t)}" stop="${xmlTime(t + len)}" channel="${id}"><title>[Mock] ${title}</title><desc>${esc(desc)}</desc>${extra}</programme>\n`;
   };
   channels.forEach((c, i) => {
-    if (noGuide(i)) return;
+    if (c.sports || noGuide(i)) return;
     const id = c.epg_channel_id || `byname${i}.mock`;
     // --guide-past beyond the usual 6 hours: listings before `start`, built backwards (what is on now never changes).
     for (let t = start, k = i + 5000; t > now - GUIDE_PAST * 3600_000; k++) {
@@ -377,7 +400,103 @@ function guide() {
       t += len + gap;
     }
   });
+  if (SPORTS) out += sportsGuide(now);
   return out + '</tv>\n';
+}
+
+/**
+ * --sports: the sports channels' guide. Events at fixed offsets from the current hour (so screenshots always find
+ * something live, later today, tomorrow and finished), magazines in between. All names are fictional ("Mock").
+ */
+function sportsGuide(now) {
+  const H = 3600_000, M = 60_000, h0 = now - (now % H);
+  const img = (n) => `http://localhost:${PORT}/art/sport/${n}.svg`;
+  // [channel index, start offset (min from the hour), length (min), title, category, extra]
+  const E = [
+    // Football — live now on three channels, three spellings (one event).
+    [0, -45, 120, 'Liga Mock: Mock FC Aurora vs Mock United', 'Futebol', { live: true, icon: img(1), desc: 'Jornada 12 da Liga Mock: a Mock FC Aurora recebe a Mock United no Estádio Mock. Transmissão fictícia.' }],
+    [1, -43, 118, 'Mock FC Aurora x Mock United', 'Desporto', { desc: 'Liga Mock, jornada 12. Transmissão fictícia.' }],
+    [3, -45, 120, 'Liga Mock - Mock Aurora FC v Mock United', 'Sports', { desc: 'Live coverage of the Mock League. Fictional listing.' }],
+    // Finished a moment ago, on the channel with a 3-day archive.
+    [0, -200, 110, 'Liga Mock: Mock Cobalt vs Mock Ember', 'Futebol', { desc: 'Jornada 12 da Liga Mock. Transmissão fictícia.' }],
+    [1, 90, 30, 'Resumo: Mock Cobalt vs Mock Ember', 'Desporto', { desc: 'Os melhores momentos do jogo. Programa fictício.' }],
+    // Later today.
+    [0, 180, 115, 'Liga Mock: Mock Atlético Meridian vs Mock Harbour City', 'Futebol', { icon: img(2), desc: 'Jornada 12 da Liga Mock. Transmissão fictícia.' }],
+    [2, 182, 113, 'Liga Mock: Mock Atlético Meridian vs Mock Harbour City', 'Futebol', {}],
+    [7, 300, 120, 'Taça Mock das Nações: Mock Portugal vs Mock Espanha', 'Desporto', { icon: img(3), desc: 'Jogo entre seleções fictícias da Taça Mock das Nações. Transmissão fictícia.' }],
+    [1, 300, 120, 'Taça Mock das Nações: Mock Portugal vs Mock Espanha', 'Futebol', {}],
+    [2, 480, 110, 'Liga Mock: Mock FC Aurora vs Mock United (R)', 'Futebol', { rerun: true, desc: 'Repetição do jogo da jornada 12. Programa fictício.' }],
+    [0, 120, 50, 'Antevisão: Mock Atlético Meridian vs Mock Harbour City', 'Desporto', { desc: 'Programa de antevisão. Fictício.' }],
+    // Tomorrow and the next days.
+    [0, 24 * 60 + 90, 115, 'Liga Mock: Mock Riverside vs Mock FC Aurora', 'Futebol', {}],
+    [3, 24 * 60 + 90, 115, 'Liga Mock: Mock Riverside vs Mock FC Aurora', 'Sports', {}],
+    [2, 48 * 60 + 120, 120, 'Taça Mock: Mock Vertex SC vs Mock Lumen FC - Meia-final', 'Futebol', { desc: 'Meia-final da Taça Mock. Transmissão fictícia.' }],
+    [0, 72 * 60 - 60, 115, 'Liga Mock: Mock United vs Mock Cobalt', 'Futebol', {}],
+    // Basketball — live now on two channels; later; tomorrow.
+    [6, -30, 120, 'Liga Mock de Basquetebol: Mock City Hoopers vs Mock Bay Dunkers', 'Basquetebol', { live: true, icon: img(4), desc: 'Jogo da Liga Mock de Basquetebol. Transmissão fictícia.' }],
+    [2, -30, 120, 'Liga Mock de Basquetebol: Mock City Hoopers vs Mock Bay Dunkers', 'Basquetebol', {}],
+    [6, 540, 120, 'Liga Mock de Basquetebol: Mock Harbor Giants @ Mock Summit Kings', 'Basquetebol', {}],
+    [6, 24 * 60 + 300, 120, 'Liga Mock de Basquetebol: Mock Bay Dunkers vs Mock Summit Kings', 'Basquetebol', {}],
+    // Formula 1 weekend (fictional Grand Prix).
+    [4, -240, 60, 'Fórmula 1: Grande Prémio Mock — Treinos Livres 3', 'Motorsport', { desc: 'Última sessão de treinos do Grande Prémio Mock. Transmissão fictícia.' }],
+    [4, 120, 60, 'Fórmula 1: Grande Prémio Mock — Qualificação', 'Motorsport', { icon: img(5), desc: 'Qualificação do Grande Prémio Mock. Transmissão fictícia.' }],
+    [4, 24 * 60 + 60, 120, 'Fórmula 1: Grande Prémio Mock — Corrida', 'Motorsport', { desc: 'A corrida do Grande Prémio Mock. Transmissão fictícia.' }],
+    [1, 24 * 60 + 60, 120, 'Fórmula 1: Grande Prémio Mock — Corrida', 'Desporto', {}],
+    // UFC (fictional card).
+    [5, 240, 120, 'UFC Mock 999: Prelims', 'MMA', { desc: 'Combates preliminares do UFC Mock 999. Transmissão fictícia.' }],
+    [5, 360, 150, 'UFC Mock 999: Mock Fighter Silva vs Mock Fighter Novak', 'MMA', { icon: img(6), desc: 'Combate principal do UFC Mock 999. Transmissão fictícia.' }],
+    [5, 24 * 60 + 420, 150, 'UFC Fight Night Mock: Mock Fighter Costa vs Mock Fighter Reyes', 'MMA', {}],
+    // Tennis.
+    [3, 150, 120, 'Ténis: M. Mockova vs J. Mockson', 'Ténis', { desc: 'Fictional tennis match. Fictional listing.' }],
+  ];
+  const FILLERS = [
+    ['Mock Futebol Total', 'Desporto', 'Magazine de futebol com os golos da semana. Programa fictício.'],
+    ['Mock Desporto Notícias', 'Sports talk', 'As notícias do dia no desporto. Programa fictício.'],
+    ['Mock Arena Magazine', 'Desporto', 'Reportagens e entrevistas. Programa fictício.'],
+    ['Mock Sports Tonight', 'Sports', 'The day in sport. Fictional listing.'],
+    ['Mock Paddock', 'Motorsport', 'Magazine dos desportos motorizados. Programa fictício.'],
+    ['Mock UFC Embedded', 'MMA', 'Nos bastidores do UFC Mock 999. Programa fictício.'],
+    ['Mock Basket Magazine', 'Basquetebol', 'O melhor da semana no basquetebol. Programa fictício.'],
+    ['Mock Manhã Geral', 'Entretenimento', 'Programa da manhã com convidados. Programa fictício.'],
+  ];
+  const from = now - GUIDE_PAST * H, to = now + GUIDE_HOURS * H;
+  let out = '';
+  SPORT_CHANNELS.forEach((c, k) => {
+    const id = c.epg_channel_id;
+    const list = E.filter((e) => e[0] === k).map(([, off, len, title, category, extra]) => ({ start: h0 + off * M, stop: h0 + (off + len) * M, title, category, extra }))
+      .sort((a, b) => a.start - b.start);
+    const [fTitle, fCat, fDesc] = FILLERS[k];
+    let t = from - (from % H);
+    const emit = (p) => {
+      const x = p.extra ?? {};
+      out += `  <programme start="${xmlTime(p.start)}" stop="${xmlTime(p.stop)}" channel="${id}"><title>[Mock] ${esc(p.title)}</title><desc>${esc(x.desc ?? p.desc ?? 'Fictional listing.')}</desc><category>${esc(p.category)}</category>${x.icon ? `<icon src="${x.icon}"/>` : ''}${x.live ? '<live/>' : ''}${x.rerun ? '<previously-shown/>' : ''}</programme>\n`;
+    };
+    for (const e of list) {
+      while (t < e.start) { const stop = Math.min(e.start, t + H); emit({ start: t, stop, title: fTitle, category: fCat, desc: fDesc }); t = stop; }
+      emit(e); t = Math.max(t, e.stop);
+    }
+    while (t < to) { emit({ start: t, stop: t + H, title: fTitle, category: fCat, desc: fDesc }); t += H; }
+  });
+  return out;
+}
+
+/** --sports: a fictional programme image (16:9): a floodlit pitch / court / track at night, no text, no brands. */
+function sportArt(n) {
+  const W = 1280, H = 720;
+  const p = PALETTES[n % PALETTES.length];
+  const kind = n === 6 ? 3 : n % 3; // 0 pitch, 1 court, 2 track, 3 ring (the fight card)
+  const ground = kind === 0 ? '#1f4a2c' : kind === 1 ? '#5a3a1e' : kind === 3 ? '#1d2233' : '#2a2a30';
+  let g = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070c"/><stop offset="1" stop-color="${p.sky[0]}"/></linearGradient>`
+    + `<radialGradient id="glow" cx=".5" cy=".1" r=".7"><stop offset="0" stop-color="#fff6dc" stop-opacity=".5"/><stop offset="1" stop-color="#fff6dc" stop-opacity="0"/></radialGradient></defs>`
+    + `<rect width="${W}" height="${H}" fill="url(#sky)"/><rect width="${W}" height="${H}" fill="url(#glow)"/>`
+    + `<path d="M0 ${H} L${W * 0.18} ${H * 0.46} L${W * 0.82} ${H * 0.46} L${W} ${H}Z" fill="${ground}"/>`;
+  const line = (d) => `<path d="${d}" fill="none" stroke="#e9f2ea" stroke-opacity=".55" stroke-width="3"/>`;
+  if (kind === 0) g += line(`M${W * 0.5} ${H * 0.46} L${W * 0.5} ${H}`) + `<ellipse cx="${W / 2}" cy="${H * 0.66}" rx="${W * 0.12}" ry="${H * 0.06}" fill="none" stroke="#e9f2ea" stroke-opacity=".5" stroke-width="3"/>`;
+  else if (kind === 1) g += line(`M${W * 0.3} ${H} L${W * 0.42} ${H * 0.46} M${W * 0.7} ${H} L${W * 0.58} ${H * 0.46}`) + line(`M${W * 0.36} ${H * 0.72} L${W * 0.64} ${H * 0.72}`);
+  else if (kind === 3) for (const y of [0.58, 0.66, 0.74]) g += line(`M${W * 0.3} ${H * y} L${W * 0.7} ${H * y}`) + line(`M${W * 0.3} ${H * 0.52} L${W * 0.3} ${H * 0.8} M${W * 0.7} ${H * 0.52} L${W * 0.7} ${H * 0.8}`);
+  else for (let k = 1; k < 6; k++) g += line(`M${W * (0.18 + k * 0.11)} ${H} L${W * (0.32 + k * 0.06)} ${H * 0.46}`);
+  for (const x of [0.12, 0.88]) g += `<rect x="${W * x - 4}" y="${H * 0.08}" width="8" height="${H * 0.4}" fill="#0b0b0d"/><circle cx="${W * x}" cy="${H * 0.08}" r="26" fill="#fff8e6" opacity=".9"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}<rect width="${W}" height="${H}" fill="#000" opacity=".12"/></svg>`;
 }
 
 function playlist(base) {
@@ -426,6 +545,20 @@ const server = createServer((req, res) => {
   if (url.pathname.startsWith('/hang/')) return; // never answers (dead logo host)
   const img = url.pathname.match(/^\/img\/(poster|logo)\/(\d+)\.png$/);
   if (img && IMG_DELAY > 0 && !req.__delayed) { req.__delayed = true; return void setTimeout(() => server.emit('request', req, res), IMG_DELAY); }
+  // Test fixture only (screenshot scripts): a fictional crest, labelled MOCK. The app never asks the mock for crests.
+  const crest = url.pathname.match(/^\/art\/crest\/(\d+)\.svg$/);
+  if (crest) {
+    const p = PALETTES[Number(crest[1]) % PALETTES.length];
+    res.writeHead(200, { 'content-type': 'image/svg+xml', 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' });
+    return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200"><path d="M100 10 176 38 168 120Q160 164 100 192 40 164 32 120L24 38Z" fill="${p.sky[1]}" stroke="#0b0b0b" stroke-width="6"/>`
+      + `<path d="M100 30 156 52 150 118Q144 150 100 172 56 150 50 118L44 52Z" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4"/>`
+      + `<text x="100" y="112" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="32" font-weight="700" fill="#fff">MOCK</text></svg>`);
+  }
+  const sport = url.pathname.match(/^\/art\/sport\/(\d+)\.svg$/);
+  if (sport) {
+    res.writeHead(200, { 'content-type': 'image/svg+xml', 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' });
+    return res.end(sportArt(Number(sport[1])));
+  }
   const art = url.pathname.match(/^\/art\/(poster|logo|backdrop|still)\/(\d+)\.svg$/);
   if (art) {
     res.writeHead(200, { 'content-type': 'image/svg+xml', 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' });

@@ -1,0 +1,227 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Badge, ChannelLogo, Icon, ProgressBar, primaryImageSrc } from '@nexus/ui';
+import { FadeImage } from '../home/HomeHero';
+import { SPORT_PHOTOS } from '../../assets/sports/photos';
+import { useCrest } from '../../data/sportsCrests';
+import { formatDate, formatTime, useLocale, useT, type MessageKey } from '../../i18n';
+import { longPress, remoteRowKeys } from '../live/LiveRow';
+import type { LiveChannel } from '../live/liveModel';
+import { competitionBase, dayOffset, eventProgress, eventStatus, normWords, type FollowKind, type Sport, type SportsEvent } from './sportsModel';
+
+/**
+ * Pieces shared by the Sports hub, its calendar, an event's page and Home's "Desporto em direto" rail (Module 6):
+ * the event's artwork (the guide's image, else our sport photograph, else the Carbon plate), the sides' badges
+ * (initials, or a free crest from Wikimedia Commons for football / basketball when one is found), the status chip
+ * (DIRETO in red, "Hoje 20:45", "Terminado", "Repetição") and the landscape event card.
+ */
+
+// ---------------------------------------------------------------- text
+
+const CLUB = new Set(['fc', 'sc', 'cf', 'sad', 'afc', 'cfc', 'ac', 'cd', 'ud', 'sl', 'fk', 'sk', 'sv', 'bk', 'ssc', 'as', 'rc', 'cp', 'club', 'clube', 'bc', 'kk']);
+
+/** Badge initials of a team / athlete / competition: club words skipped, first + last word ("Mock FC Aurora" → "MA"), one word → three letters. */
+export function badgeInitials(name: string): string {
+  const all = normWords(name).split(' ').filter(Boolean);
+  const words = all.filter((w) => !CLUB.has(w));
+  const use = words.length ? words : all;
+  if (!use.length) return '?';
+  if (use.length === 1) return [...use[0]!].slice(0, 3).join('').toUpperCase();
+  return `${[...use[0]!][0]}${[...use[use.length - 1]!][0]}`.toUpperCase();
+}
+
+/** The hub's labels for an event, in the UI language. */
+export function useEventText() {
+  const t = useT();
+  const locale = useLocale();
+  return useMemo(() => {
+    const time = (ms: number) => formatTime(ms, locale);
+    const dayName = (ms: number, now: number) => {
+      const d = dayOffset(now, ms);
+      if (d === 0) return t('guide.today');
+      if (d === 1) return t('guide.tomorrow');
+      if (d === -1) return t('guide.yesterday');
+      let wd = formatDate(ms, locale, { weekday: 'short' });
+      if (locale.startsWith('pt') && !wd.endsWith('.')) wd = `${wd.slice(0, 3)}.`;
+      return `${wd.charAt(0).toLocaleUpperCase(locale)}${wd.slice(1)} ${formatDate(ms, locale, { day: 'numeric' })}`;
+    };
+    /** "Hoje 20:45", "Amanhã 18:00", "Qua. 30 21:00". */
+    const startLabel = (ms: number, now: number) => {
+      const d = dayOffset(now, ms);
+      if (d === 0) return t('sports.status.today', { time: time(ms) });
+      if (d === 1) return t('sports.status.tomorrow', { time: time(ms) });
+      return t('sports.status.day', { day: dayName(ms, now), time: time(ms) });
+    };
+    const replayLabel = (e: SportsEvent) => (e.replay === 'highlights' ? t('sports.status.highlights') : e.replay === 'delayed' ? t('sports.status.delayed') : t('sports.status.replay'));
+    /** The competition line: the guide's competition, else the sport. */
+    const kind = (e: SportsEvent) => (e.sport === 'formula1' ? t('sports.formula1') : e.sport === 'ufc' ? 'UFC' : t(`sports.discipline.${e.discipline}` as MessageKey));
+    /** The competition line: the guide's competition (unless the title already starts with it), else the sport. */
+    const overline = (e: SportsEvent) => (e.competition && !e.title.startsWith(e.competition) ? e.competition : kind(e));
+    /** When, in words, for a card's meta line / an accessible name. */
+    const when = (e: SportsEvent, now: number) => {
+      const s = eventStatus(e, now);
+      if (s === 'live') return e.replay ? `${replayLabel(e)} · ${time(e.start)}–${time(e.stop)}` : `${t('home.live')} · ${time(e.start)}–${time(e.stop)}`;
+      if (s === 'finished') return `${t('sports.status.finished')} · ${dayName(e.start, now)} ${time(e.start)}`;
+      return e.replay ? `${replayLabel(e)} · ${startLabel(e.start, now)}` : startLabel(e.start, now);
+    };
+    /** The time part of a card's meta line (the chip already says live / finished / replay). */
+    const metaTime = (e: SportsEvent, now: number) => {
+      const s = eventStatus(e, now);
+      if (s === 'live') return `${time(e.start)}–${time(e.stop)}`;
+      if (s === 'finished') return `${dayName(e.start, now)} ${time(e.start)}–${time(e.stop)}`;
+      return startLabel(e.start, now);
+    };
+    const sportLabel = (s: Sport | 'international' | 'all') => (s === 'all' ? t('sports.filter.all') : t(`sports.sport.${s}` as MessageKey));
+    const kindLabel = (k: FollowKind) => t(`sports.kind.${k}` as MessageKey);
+    return { time, dayName, startLabel, replayLabel, overline, when, metaTime, sportLabel, kindLabel };
+  }, [t, locale]);
+}
+
+// ---------------------------------------------------------------- visibility
+
+/** True once the element has come near the viewport (and stays true): crests are looked up only for what is shown. */
+export function useSeen<E extends Element>(margin = '160px'): [RefObject<E | null>, boolean] {
+  const ref = useRef<E | null>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (seen) return;
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setSeen(true); return; }
+    const io = new IntersectionObserver((entries) => { if (entries.some((x) => x.isIntersecting)) { setSeen(true); io.disconnect(); } }, { rootMargin: margin });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen, margin]);
+  return [ref, seen];
+}
+
+// ---------------------------------------------------------------- artwork, badges, chips
+
+/**
+ * An event's artwork: the guide's own image for it when there is one; otherwise our photograph of the sport (bundled,
+ * credited in Settings → Sobre); under both the Carbon plate. Images fade in; a failed one simply leaves the layer below.
+ */
+export function EventArt({ event, className = '' }: { event: Pick<SportsEvent, 'discipline' | 'icon'>; className?: string }) {
+  return (
+    <span className={`sports-art sports-art--${event.discipline} ${className}`} aria-hidden="true">
+      <FadeImage src={SPORT_PHOTOS[event.discipline]} className="sports-art__photo" />
+      {event.icon && <FadeImage key={event.icon} src={event.icon} className="sports-art__icon" />}
+    </span>
+  );
+}
+
+const crestSport = (s: Sport): 'football' | 'basketball' | undefined => (s === 'football' || s === 'basketball' ? s : undefined);
+
+/**
+ * A team's, athlete's or competition's round badge: its initials on the Champagne-on-Carbon plate; for football and
+ * basketball teams and competitions, a free crest from Wikimedia Commons fades in over them once one is found
+ * (looked up only when the badge comes into view). `onCrest`: a crest was shown (the page credits Commons then).
+ */
+export function SideBadge({ name, kind, sport, className = '', onCrest }: { name: string; kind: 'team' | 'competition' | 'athlete'; sport: Sport; className?: string; onCrest?: () => void }) {
+  const locale = useLocale();
+  const [ref, seen] = useSeen<HTMLSpanElement>();
+  const cs = crestSport(sport);
+  const query = useMemo(() => (cs && kind !== 'athlete' ? { sport: cs, kind: kind === 'competition' ? 'competition' as const : 'team' as const, name: kind === 'competition' ? competitionBase(name) : name } : undefined), [cs, kind, name]);
+  const url = useCrest(query, seen, locale);
+  const [shown, setShown] = useState<string | undefined>();
+  const [failed, setFailed] = useState<string | undefined>();
+  return (
+    <span ref={ref} className={`sports-badge ${shown && shown === url ? 'has-crest ' : ''}${className}`} aria-hidden="true">
+      <span className="sports-badge__mono">{badgeInitials(name)}</span>
+      {url && failed !== url && (
+        <img key={url} src={primaryImageSrc(url)} alt="" decoding="async" referrerPolicy="no-referrer" className={shown === url ? 'is-loaded' : undefined}
+          onLoad={() => { setShown(url); onCrest?.(); }} onError={() => setFailed(url)} />
+      )}
+    </span>
+  );
+}
+
+/** The sides of an event as badges ("vs" between two), or the competition's badge for an event without sides. */
+export function EventSides({ event, className = '', onCrest }: { event: SportsEvent; className?: string; onCrest?: () => void }) {
+  const athletes = event.sport === 'ufc' || event.discipline === 'combat' || event.discipline === 'tennis';
+  if (event.participants.length === 2) {
+    return (
+      <span className={`sports-sides ${className}`} aria-hidden="true">
+        <SideBadge name={event.participants[0]!} kind={athletes ? 'athlete' : 'team'} sport={event.sport} onCrest={onCrest} />
+        <span className="sports-sides__vs">{event.separator === '@' ? '@' : 'vs'}</span>
+        <SideBadge name={event.participants[1]!} kind={athletes ? 'athlete' : 'team'} sport={event.sport} onCrest={onCrest} />
+      </span>
+    );
+  }
+  const name = event.competition ?? event.title;
+  return (
+    <span className={`sports-sides sports-sides--single ${className}`} aria-hidden="true">
+      <SideBadge name={name} kind="competition" sport={event.sport} onCrest={onCrest} />
+    </span>
+  );
+}
+
+/** DIRETO (red, as in Live) / "Hoje 20:45" / "Terminado" / "Repetição". */
+export function StatusChip({ event, now }: { event: SportsEvent; now: number }) {
+  const t = useT();
+  const text = useEventText();
+  const s = eventStatus(event, now);
+  if (event.replay && s !== 'finished') return <span className="sports-chip is-replay">{text.replayLabel(event)}</span>;
+  if (s === 'live') return <Badge tone="live">{t('home.live')}</Badge>;
+  if (s === 'finished') return <span className="sports-chip is-finished">{t('sports.status.finished')}</span>;
+  return <span className="sports-chip">{text.startLabel(event.start, now)}</span>;
+}
+
+/** The first channel's logo and "+2" for the others. */
+export function ChannelStack({ channels, className = '' }: { channels: readonly LiveChannel[]; className?: string }) {
+  const first = channels[0];
+  if (!first) return null;
+  return (
+    <span className={`sports-logos ${className}`} aria-hidden="true">
+      <ChannelLogo name={first.name} src={first.logo} size={34} />
+      {channels.length > 1 && <span className="sports-logos__more">+{channels.length - 1}</span>}
+    </span>
+  );
+}
+
+/** The channels of an event that the viewer may see (parental rules applied upstream), first airing first. */
+export function eventChannels(e: SportsEvent, byKey: ReadonlyMap<string, LiveChannel>): LiveChannel[] {
+  const out: LiveChannel[] = [];
+  for (const a of e.airings) { const c = byKey.get(a.channelKey); if (c && !out.includes(c)) out.push(c); }
+  return out;
+}
+
+// ---------------------------------------------------------------- card
+
+export interface CardActions {
+  open(e: SportsEvent): void;
+  /** Hold OK / Menu / long-press: the event's options (watch / remind, details, follow). */
+  options(e: SportsEvent): void;
+}
+
+/**
+ * A landscape event card: the artwork with the status chip, the sides' badges, the channel's logo ("+2") and, live, the
+ * red progress; under it the competition, the title and when / where. OK opens the event's page; holding OK (or Menu,
+ * or a long-press) opens its options.
+ */
+export const EventCard = memo(function EventCard({ event, now, channels, followed, restoreKey, actions }: {
+  event: SportsEvent; now: number; channels: readonly LiveChannel[]; followed: boolean; restoreKey: string; actions: CardActions;
+}) {
+  const t = useT();
+  const text = useEventText();
+  const s = eventStatus(event, now);
+  const open = useCallback(() => actions.options(event), [actions, event]);
+  const handlers = useMemo(() => ({ ...longPress(open), ...remoteRowKeys(open, 'sports-card') }), [open]);
+  const where = channels[0]?.name;
+  const label = t('sports.cardLabel', { title: event.title, competition: text.overline(event), when: text.when(event, now), channels: channels.map((c) => c.name).join(', ') || t('sports.channels', { count: 0 }) });
+  return (
+    <div role="listitem" className="sports-card-item" data-restore-key={restoreKey} {...handlers}>
+      <button type="button" className={`sports-card is-${s}${event.replay ? ' is-replay' : ''}`} onClick={() => actions.open(event)} aria-label={followed ? `${label}, ${t('sports.followed')}` : label}>
+        <span className="sports-card__media">
+          <EventArt event={event} />
+          <span className="sports-card__shade" aria-hidden="true" />
+          <span className="sports-card__top"><StatusChip event={event} now={now} />{followed && <Icon name="star" size={14} filled className="sports-card__fav" />}</span>
+          <EventSides event={event} className="sports-card__sides" />
+          <ChannelStack channels={channels} className="sports-card__logos" />
+          {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone="live" className="sports-card__progress" label={t('common.progress')} />}
+        </span>
+        <span className="sports-card__comp">{text.overline(event)}</span>
+        <span className="sports-card__title">{event.title}</span>
+        <span className="sports-card__meta">{[text.metaTime(event, now), where].filter(Boolean).join(' · ')}</span>
+      </button>
+    </div>
+  );
+});

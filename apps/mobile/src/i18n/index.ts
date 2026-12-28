@@ -21,6 +21,7 @@ import * as shellMsgs from './messages/shell';
 import * as moviesMsgs from './messages/movies';
 import * as seriesMsgs from './messages/series';
 import * as guideMsgs from './messages/guide';
+import * as sportsMsgs from './messages/sports';
 
 export * from './core';
 
@@ -28,7 +29,7 @@ export * from './core';
  * Message areas. To add one: create messages/<area>.ts exporting `en`, `ptPT`, `ptBR` and `es`
  * (the translations typed `Record<keyof typeof en, Msg>`), then add it to AREAS.
  */
-const AREAS = [common, about, categories, parental, backup, live, vod, home, player, sources, organizeMsgs, remindersMsgs, pairingMsgs, tv2Msgs, licenseMsgs, catOrderMsgs, tvSearchMsgs, shellMsgs, moviesMsgs, seriesMsgs, guideMsgs] as const;
+const AREAS = [common, about, categories, parental, backup, live, vod, home, player, sources, organizeMsgs, remindersMsgs, pairingMsgs, tv2Msgs, licenseMsgs, catOrderMsgs, tvSearchMsgs, shellMsgs, moviesMsgs, seriesMsgs, guideMsgs, sportsMsgs] as const;
 
 type Union<T> = T extends readonly (infer A)[] ? A : never;
 type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never;

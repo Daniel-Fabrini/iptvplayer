@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { AppBar, Button, IconButton } from '@nexus/ui';
 import { useT, type MessageKey } from '../i18n';
 import { LicenseAboutSection } from '../layout/License';
+import { SPORT_PHOTO_CREDITS } from '../assets/sports/photos';
 
 const SECTIONS: [MessageKey, MessageKey][] = [
   ['about.what', 'about.whatBody'],
@@ -11,7 +12,10 @@ const SECTIONS: [MessageKey, MessageKey][] = [
   ['about.limits', 'about.limitsBody'],
 ];
 
-/** Transparency: what PIPO is, where data lives, ads and payments (licence status), how to tell provider from player problems. */
+/**
+ * Transparency: what PIPO is, where data lives, ads and payments (licence status), how to tell provider from player problems,
+ * and the credits of the bundled sports photographs (Module 6; CC BY ones must be credited).
+ */
 export function About() {
   const t = useT();
   const navigate = useNavigate();
@@ -27,6 +31,15 @@ export function About() {
           {title === 'about.problems' && <div><Button variant="secondary" onClick={() => navigate('/sources')}>{t('about.openSources')}</Button></div>}
         </section>
       ))}
+      <section className="settings-section">
+        <h2 className="nx-overline">{t('about.sportsPhotos')}</h2>
+        <p className="nx-body">{t('about.sportsPhotosBody')}</p>
+        <ul className="about-credits">
+          {SPORT_PHOTO_CREDITS.map((c) => (
+            <li key={c.discipline} className="nx-caption nx-muted">{t('about.photoLine', { subject: t(`about.photo.${c.discipline}` as MessageKey), author: c.author, licence: c.licence, source: c.source })}</li>
+          ))}
+        </ul>
+      </section>
       <LicenseAboutSection />
     </div>
   );

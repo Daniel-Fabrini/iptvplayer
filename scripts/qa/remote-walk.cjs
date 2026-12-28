@@ -54,6 +54,15 @@
  * on the selected programme; OK on a future programme opens its details (Back returns to it); Menu on the programme
  * on air opens its details; "Amanhã" moves the grid to tomorrow, "Agora" back to now; a channel without guide is one
  * "Sem informação" cell; OK on the programme on air plays it and Back from the player returns to it.
+ *
+ * `sports-remote` (Module 6) walks the Sports hub with the same checks after every key, plus where focus must land: the
+ * hero's primary action (Ver agora / Lembrar-me) on opening; Up to the toolbar (view switch, sport chips, Gerir
+ * favoritos), across it, Up to the header's "Desporto" tab and back down to the hero; Down into the first rail (a rail
+ * moves sideways and stops at its ends) and through every rail, Up back to the hero; Menu on a card opens the event's
+ * options (focus inside, Back returns to the card); OK on a card opens the event's page on its primary action, Down to
+ * the follow toggles and the "Onde ver" channel rows, Escape back to the card; "Calendário" opens the agenda on the event
+ * live or next, rows down and back, Up to the day chips, "Amanhã" then Down lands on tomorrow's first event; OK on a row
+ * opens its page and Escape returns to the row; "Ver agora" plays and Back from the player returns to it.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -79,7 +88,8 @@ const SCREENS = [
   { name: 'series-remote', route: '#/series', custom: walkSeries },
   { name: 'guide', route: '#/guide', downs: 10 },
   { name: 'guide-remote', route: '#/guide', custom: walkGuide },
-  { name: 'sports', route: '#/sports', downs: 4 },
+  { name: 'sports', route: '#/sports', downs: 12 },
+  { name: 'sports-remote', route: '#/sports', custom: walkSports },
   { name: 'settings', route: '#/settings', downs: 24 },
   { name: 'settings-player', route: '#/settings/player', downs: 30 },
   { name: 'settings-parental', route: '#/settings/parental', downs: 16 },
@@ -887,6 +897,153 @@ async function walkGuide(page, screen) {
   await page.goBack(); await settle(1800);
   s = await state();
   expect(s.inCell && s.label === played, 'Back from the player did not return to the programme played', s);
+  return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+}
+
+/** Sports hub paths (Module 6): where focus lands, and the probe after every key. */
+async function walkSports(page, screen) {
+  const issues = [];
+  const seen = new Set();
+  let steps = 0;
+  const state = () => page.evaluate(() => {
+    const el = document.activeElement;
+    return {
+      label: el?.getAttribute('aria-label') || (el?.textContent || '').trim().slice(0, 50),
+      hero: !!el?.closest('.sports-hero'),
+      primary: el?.hasAttribute('data-nav-primary') ?? false,
+      toolbar: !!el?.closest('.sports-toolbar'),
+      card: !!el?.matches('.sports-card'),
+      rail: el?.closest('[data-rail]')?.getAttribute('data-rail') ?? '',
+      railIndex: el?.closest('.sports-card-item') ? Array.prototype.indexOf.call(el.closest('.nx-rail').children, el.closest('.sports-card-item')) : -1,
+      row: !!el?.matches('.sports-row'),
+      rowIndex: el?.matches('.sports-row') ? Number(el.closest('[aria-posinset]')?.getAttribute('aria-posinset') ?? 0) - 1 : -1,
+      rowLive: !!el?.matches('.sports-row.is-live'),
+      day: el?.matches('.sports-day') ? el.textContent : '',
+      page: !!el?.closest('.sports-page'),
+      follow: !!el?.matches('.sports-follow__item'),
+      where: !!el?.closest('.sports-where'),
+      inTopbar: !!el?.closest('[data-nav-zone="topbar"]'),
+      current: el?.getAttribute('aria-current') === 'page',
+      dialog: el?.closest('dialog[open]')?.getAttribute('aria-label') ?? null,
+      hash: location.hash,
+    };
+  });
+  const settle = async (ms = 60) => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await sleep(ms); };
+  const press = async (key) => {
+    await page.keyboard.press(key);
+    await settle();
+    const p = await page.evaluate(probe);
+    steps++;
+    if (p.id && p.zone !== 'topbar') seen.add(p.id);
+    if (!p.ok) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
+    if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}]`);
+    return state();
+  };
+  const expect = (cond, problem, st) => { if (!cond) issues.push({ step: steps, problem, el: st?.label }); };
+  const open = async (route) => {
+    for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open]')); i++) { await page.keyboard.press('Escape'); await sleep(300); }
+    await page.goto(`${BASE}#/home`); await sleep(500);
+    await page.goto(`${BASE}${route}`); await page.reload();
+    await page.waitForSelector('.sports-hero, .sports-calendar, .guide-state', { timeout: 60000 });
+    await sleep(2200);
+  };
+
+  await open(screen.route);
+  let s = await state();
+  expect(s.hero && s.primary, 'opening Sports did not focus the hero\'s primary action', s);
+  const total = await page.evaluate(countControls, false);
+  const heroLabel = s.label;
+
+  // Toolbar, header, back down.
+  s = await press('ArrowUp');
+  expect(s.toolbar, 'Up from the hero did not reach the toolbar', s);
+  const tools = new Set([s.label]);
+  for (let i = 0; i < 9; i++) { s = await press('ArrowRight'); if (s.toolbar) tools.add(s.label); }
+  for (let i = 0; i < 9; i++) { s = await press('ArrowLeft'); if (s.toolbar) tools.add(s.label); }
+  expect(tools.size >= 4, `Left/Right reached only ${tools.size} toolbar controls`, s);
+  s = await press('ArrowUp');
+  expect(s.inTopbar && s.current, 'Up from the toolbar did not reach the header\'s "Desporto" tab', s);
+  s = await press('ArrowDown');
+  expect(s.toolbar, 'Down from the header did not return to the toolbar', s);
+  s = await press('ArrowDown');
+  expect(s.hero, 'Down from the toolbar did not enter the hero', s);
+
+  // Into the first rail, sideways, then every rail; Up back to the hero.
+  s = await press('ArrowDown');
+  expect(s.card && s.rail === 'featured' && s.railIndex === 0, 'Down from the hero did not land on the first card of "Em destaque"', s);
+  for (let i = 0; i < 3; i++) { const b = s.railIndex; s = await press('ArrowRight'); expect(s.card && s.rail === 'featured' && s.railIndex >= b, 'Right left the rail', s); }
+  for (let i = 0; i < 6; i++) s = await press('ArrowLeft');
+  expect(s.card && s.railIndex === 0, 'Left did not stop at the first card of the rail', s);
+  const rails = new Set([s.rail]);
+  for (let i = 0; i < 12; i++) { s = await press('ArrowDown'); if (s.rail) rails.add(s.rail); }
+  expect(rails.size >= 4, `Down reached only ${rails.size} rails (${[...rails].join(', ')})`, s);
+  for (let i = 0; i < 24 && !s.hero && !s.toolbar; i++) s = await press('ArrowUp');
+  expect(s.hero, 'Up through the rails did not return to the hero', s);
+
+  // Menu on a card: the event's options; Back returns to the card.
+  s = await press('ArrowDown');
+  const card = s.label;
+  await page.keyboard.press('ContextMenu'); await settle(500);
+  s = await state();
+  expect(!!s.dialog, 'Menu on a card did not open the event\'s options', s);
+  for (let i = 0; i < 4; i++) s = await press('ArrowDown');
+  expect(!!s.dialog, 'Down left the options sheet', s);
+  await page.keyboard.press('Escape'); await settle(400);
+  s = await state();
+  expect(s.card && s.label === card, 'closing the options did not return focus to the card', s);
+
+  // OK on a card: its page; follow toggles and "Onde ver"; Escape back to the card.
+  await page.keyboard.press('Enter'); await settle(1200);
+  s = await state();
+  expect(/event=/.test(s.hash) && s.page && s.primary, 'OK on a card did not open the event\'s page on its primary action', s);
+  for (let i = 0; i < 6 && !s.follow; i++) s = await press('ArrowDown');
+  expect(s.follow, 'Down from the actions did not reach the follow toggles', s);
+  for (let i = 0; i < 6 && !s.where; i++) s = await press('ArrowDown');
+  expect(s.where, 'Down did not reach the "Onde ver" channel rows', s);
+  await page.keyboard.press('Escape'); await settle(1200);
+  s = await state();
+  expect(!/event=/.test(s.hash) && s.card && s.label === card, 'Escape on the event\'s page did not return to the card that opened it', s);
+
+  // Calendar.
+  await page.evaluate(() => { const b = [...document.querySelectorAll('.sports-switch__item')].find((x) => /Calendário/.test(x.textContent)); b?.focus(); });
+  await page.keyboard.press('Enter'); await settle(900);
+  s = await state();
+  expect(/view=calendar/.test(s.hash), '"Calendário" did not open the calendar', s);
+  s = await press('ArrowDown');
+  for (let i = 0; i < 3 && !s.row; i++) s = await press('ArrowDown');
+  expect(s.row, 'Down from the calendar tools did not enter the agenda', s);
+  const first = s.rowIndex;
+  for (let i = 0; i < 5; i++) { const b = s.rowIndex; s = await press('ArrowDown'); expect(s.row && s.rowIndex >= b, 'Down did not move through the agenda', s); }
+  for (let i = 0; i < 5; i++) s = await press('ArrowUp');
+  expect(s.row && s.rowIndex === first, 'Up did not return through the agenda', s);
+  const rowLabel = s.label;
+  await page.keyboard.press('Enter'); await settle(1200);
+  s = await state();
+  expect(s.page, 'OK on an agenda row did not open the event\'s page', s);
+  await page.keyboard.press('Escape'); await settle(1200);
+  s = await state();
+  expect(s.row && s.label === rowLabel, 'Escape on the page did not return to the agenda row', s);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('.sports-day')].find((x) => /Amanhã/.test(x.textContent)); b?.focus(); });
+  if (await page.evaluate(() => !!document.activeElement?.matches('.sports-day'))) {
+    await page.keyboard.press('Enter'); await settle(500);
+    s = await press('ArrowDown');
+    const tomorrow = await page.evaluate(() => {
+      const d = new Date(); d.setHours(24, 0, 0, 0);
+      return /Amanhã/.test(document.querySelector('.sports-day.is-active')?.textContent || '') && !!document.activeElement?.matches('.sports-row');
+    });
+    expect(tomorrow, '"Amanhã" then Down did not land on tomorrow\'s agenda', s);
+  } else issues.push({ step: steps, problem: 'no "Amanhã" chip (the mock guide has sports events tomorrow)' });
+
+  // Play from the hero; Back from the player returns to it.
+  await open(screen.route);
+  s = await state();
+  if (/Ver agora/.test(s.label)) {
+    await page.keyboard.press('Enter'); await settle(1500);
+    expect(/#\/player\/live\//.test(await page.evaluate(() => location.hash)), '"Ver agora" did not open the player', s);
+    await page.goBack(); await settle(2200);
+    s = await state();
+    expect(s.hero && s.label === heroLabel, 'Back from the player did not return to "Ver agora"', s);
+  } else issues.push({ step: steps, problem: 'the hero has no live event to play (the mock guide has one on air)' });
   return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
 }
 

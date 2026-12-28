@@ -84,17 +84,16 @@ describe('app header tabs and routes', () => {
     expect(router.state.location.pathname).toBe('/settings/parental');
   });
 
-  it('Guide renders the TV guide grid full screen; Sports is an honest "coming soon"', async () => {
+  it('Guide renders the TV guide grid full screen; Sports reads the list\'s guide (demo: sports channels, no events)', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/guide');
     expect(await screen.findByRole('heading', { name: 'TV Guide' })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: /TV guide/ }, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back to now' })).toBeInTheDocument();
     await user.click(within(screen.getByRole('navigation', { name: 'TV navigation' })).getByRole('link', { name: 'Sports' }));
-    expect(await screen.findByRole('heading', { name: 'Sports is on its way' })).toBeInTheDocument();
-    expect(screen.getByText('Coming soon')).toBeInTheDocument();
-    expect(screen.getByText(/from your list’s TV guide/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open live channels' }));
+    expect(await screen.findByRole('heading', { name: 'No sports events in the guide' }, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText(/when the list’s guide names them/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open sports channels' }));
     expect(router.state.location.pathname).toBe('/live');
   });
 
@@ -193,7 +192,7 @@ describe('app header with the remote', () => {
 
   it('Left/Right walk the whole row (tabs, search, Settings, profile) and stop at its ends', async () => {
     renderApp('/sports');
-    await screen.findByRole('heading', { name: 'Sports is on its way' });
+    await screen.findByRole('heading', { name: 'No sports events in the guide' }, { timeout: 4000 });
     within(screen.getByRole('navigation', { name: 'TV navigation' })).getByRole('link', { name: 'For you' }).focus();
     const seen = [name()];
     for (let i = 0; i < 9; i++) { key('ArrowRight'); seen.push(name()); }
@@ -204,7 +203,8 @@ describe('app header with the remote', () => {
 
   it('Down enters the screen; Up from its first row lands on the current tab, and Down returns to the same control', async () => {
     renderApp('/sports');
-    const action = await screen.findByRole('button', { name: 'Open live channels' });
+    await screen.findByRole('heading', { name: 'No sports events in the guide' }, { timeout: 4000 });
+    const action = screen.getByRole('button', { name: 'Highlights' });
     action.focus();
     key('ArrowUp');
     expect(document.activeElement).toBe(within(screen.getByRole('navigation', { name: 'TV navigation' })).getByRole('link', { name: 'Sports' }));

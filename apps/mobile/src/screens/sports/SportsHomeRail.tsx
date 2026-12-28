@@ -1,0 +1,65 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Button, Rail, SectionHeader } from '@nexus/ui';
+import { useT } from '../../i18n';
+import { whenIdle } from '../../state/playbackGate';
+import { followIndex, useSportsFollows } from '../../state/sportsFollows';
+import { useSportsData } from './sportsData';
+import { HOUR, eventStatus, importance, isFollowedEvent, type SportsEvent } from './sportsModel';
+import { EventCard, eventChannels, type CardActions } from './SportsParts';
+import './sports.css';
+
+/** Home waits this long after its first paint (then for an idle moment) before the guide is read for sports. */
+const HOME_DELAY_MS = 2500;
+/** Live events and those starting within this. */
+const SOON = 3 * HOUR;
+
+/**
+ * Home's "Desporto em direto" rail (Module 6): sports events on air now (not replays) or starting in the next three
+ * hours, from the list's guide. The guide is read for sports only once Home has been painted and the app is idle (never
+ * on Home's start-up path), and the rail appears only when such events exist, after Home's own rails. Its cards are the
+ * Sports hub's; OK opens the event's page in Sports.
+ */
+export function SportsHomeRail({ ready }: { ready: boolean }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    if (!ready || enabled) return;
+    let live = true;
+    const id = setTimeout(() => { void whenIdle(3000).then(() => { if (live) setEnabled(true); }); }, HOME_DELAY_MS);
+    return () => { live = false; clearTimeout(id); };
+  }, [ready, enabled]);
+  const sports = useSportsData(enabled);
+  const follows = useSportsFollows();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(id); }, []);
+  const index = useMemo(() => followIndex(follows), [follows]);
+  const data = enabled ? sports.data : undefined;
+  const items = useMemo(() => {
+    if (!data) return [];
+    const isFollowed = (e: SportsEvent) => isFollowedEvent(e, index);
+    return data.events
+      .filter((e) => !e.replay && e.stop > now && e.start - now <= SOON)
+      .sort((a, b) => {
+        const la = eventStatus(a, now) === 'live', lb = eventStatus(b, now) === 'live';
+        if (la !== lb) return la ? -1 : 1;
+        return la ? importance(b, isFollowed(b)) - importance(a, isFollowed(a)) || a.start - b.start : a.start - b.start;
+      })
+      .slice(0, 16);
+  }, [data, now, index]);
+  const actions = useMemo<CardActions>(() => ({
+    open: (e) => navigate(`/sports?event=${encodeURIComponent(e.id)}`),
+    options: (e) => navigate(`/sports?event=${encodeURIComponent(e.id)}`),
+  }), [navigate]);
+  if (!data || !items.length) return null;
+  const title = t('sports.homeRail');
+  return (
+    <section className="vod-rail home-rail sports-home-rail" data-nav-section="" aria-label={title}>
+      <SectionHeader title={title} action={<Button variant="ghost" onClick={() => navigate('/sports')}>{t('home.seeAll')}</Button>} />
+      <Rail label={title}>
+        {items.map((e) => <EventCard key={e.id} event={e} now={now} channels={eventChannels(e, data.channels)} followed={isFollowedEvent(e, index)} restoreKey={`home-sports:${e.id}`} actions={actions} />)}
+      </Rail>
+    </section>
+  );
+}

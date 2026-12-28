@@ -85,6 +85,13 @@ class ProgrammeCollector {
     if (subtitle) p.subtitle = subtitle;
     const episode = episodeLabel(body);
     if (episode) p.episode = episode;
+    // Image and live / replay flags: only for sports-like programmes (cheap: most listings have none of the tags).
+    if ((body.includes('<icon') || body.includes('<live') || body.includes('<previously-shown')) && keepsProgrammeExtras(p.category, title)) {
+      const icon = body.match(/<icon\b[^>]*\bsrc="([^"]{1,600})"/)?.[1];
+      if (icon && /^https?:\/\//i.test(decode(icon))) p.icon = decode(icon);
+      if (/<live\s*\/?>/.test(body)) p.live = true;
+      if (/<previously-shown\b/.test(body)) p.rerun = true;
+    }
     if (Number.isNaN(stop)) {
       let pending = this.openEnded.get(channelId);
       if (!pending) this.openEnded.set(channelId, (pending = []));
@@ -111,6 +118,37 @@ class ProgrammeCollector {
 }
 
 const PROGRAMME_RE = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
+
+const foldCategory = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/**
+ * Sports in a guide's programme category, as providers write it in English, Portuguese and Spanish (and a few common
+ * sport names): "Sports", "Sport", "Sports event", "Desporto", "Deportes", "Esportes", "Futebol", "Football/Soccer",
+ * "Motorsport", "MMA"… Programme categories come from the provider's own guide (XMLTV `<category>`).
+ */
+const SPORTS_CATEGORY = /(?:^|[^a-z])(?:sports?|sporting events?|desportos?|desportivo|deportes?|deportivos?|esportes?|esportivos?|futebol|football|soccer|futbol|calcio|fussball|motor ?sports?|automobilismo|automovilismo|formula ?1|f1|motogp|mma|ufc|artes marciais|artes marciales|boxe|boxing|boxeo|wrestling|tenis|tennis|basquetebol|basquete|basketball|baloncesto|andebol|handball|balonmano|voleibol|volleyball|ciclismo|cycling|rugby|golfe?|atletismo|athletics|hockey|nfl|nba|cricket|snooker|darts|padel)(?=$|[^a-z])/;
+const categoryCache = new Map<string, boolean>();
+
+/** True when a programme category names sports (see SPORTS_CATEGORY). Cached per distinct category string. */
+export function isSportsCategory(category: string | undefined): boolean {
+  if (!category) return false;
+  let hit = categoryCache.get(category);
+  if (hit === undefined) {
+    hit = SPORTS_CATEGORY.test(foldCategory(category));
+    if (categoryCache.size < 5000) categoryCache.set(category, hit);
+  }
+  return hit;
+}
+
+/** A title shaped like a sports event: "A vs B", "A x B", a Grand Prix, a UFC card. */
+const EVENT_LIKE_TITLE = /\s(?:vs\.?|v\.?|x|×)\s|gran[d]?e? pr[eé]mio|grand prix|gran premio|\bufc\b|fight night/i;
+
+/**
+ * Whether a programme keeps its image and live / replay flags (`icon`, `live`, `rerun`): a sports category or an
+ * event-like title. Everything else drops them, so a guide with an image on every listing stays small.
+ */
+export function keepsProgrammeExtras(category: string | undefined, title: string): boolean {
+  return isSportsCategory(category) || EVENT_LIKE_TITLE.test(title);
+}
 
 /** "S1 E2" from `<episode-num system="onscreen">` or `xmltv_ns` ("0.1." → S1 E2). */
 function episodeLabel(body: string): string | undefined {

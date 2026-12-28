@@ -11,7 +11,8 @@ const cache: PhotoCache = {
   set: async (key, value) => { memory.set(key, value); await idb.set('meta', `castPhoto.v1:${key}`, value).catch(() => undefined); },
 };
 
-const getJson = (outer?: AbortSignal): JsonFetch => async (url, init) => {
+/** Keyless JSON GET (8 s timeout, no cookies, no referrer): cast photos and sports crests. */
+export const getJson = (outer?: AbortSignal): JsonFetch => async (url, init) => {
   if (outer?.aborted) throw new Error('aborted');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
