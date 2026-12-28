@@ -6,12 +6,16 @@ import { loadCastPhotos } from '../data/castPhotos';
 import type { CastPerson } from '@nexus/core';
 
 describe('CastRow', () => {
-  it('shows provider names with initials avatars and nothing focusable', async () => {
+  it('shows provider names with initials avatars; the row is one focus stop, the cards are not', async () => {
     const { container } = render(<CastRow director="Fernando Meirelles" cast="Alexandre Rodrigues, Leandro Firmino" title="Cidade de Deus" year={2002} series={false} />);
     expect(screen.getByText('Alexandre Rodrigues')).toBeTruthy();
     expect(screen.getByText('FM')).toBeTruthy();
     expect(container.querySelectorAll('.cast-card')).toHaveLength(3);
-    expect(container.querySelectorAll('button, [tabindex], a')).toHaveLength(0);
+    const stops = container.querySelectorAll('button, [tabindex], a');
+    expect(stops).toHaveLength(1);
+    expect(stops[0]!.getAttribute('role')).toBe('group');
+    expect(stops[0]!.hasAttribute('data-nav-scroll-stop')).toBe(true);
+    expect(container.querySelectorAll('.cast-card [tabindex], .cast-card button')).toHaveLength(0);
   });
   it('renders nothing without credits', () => {
     const { container } = render(<CastRow title="x" series={false} />);

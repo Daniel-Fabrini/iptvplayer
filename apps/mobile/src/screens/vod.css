@@ -171,6 +171,8 @@
 /* Cast & crew: round photo cards (not focusable — they have no action). Phone: one row that scrolls
    sideways; TV/wide: the row wraps, so every name is visible without moving focus. */
 .cast-row { display: grid; gap: 10px; min-width: 0; border-top: 1px solid var(--nx-color-semantic-border); padding-top: var(--nx-space-md); }
+.cast-row:focus { outline: none; }
+.cast-row:focus-visible { outline: 3px solid #F4F0E7; outline-offset: 6px; border-radius: 12px; }
 .cast-row__title { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--nx-color-semantic-text-secondary); }
 .cast-row__list { display: flex; gap: 14px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .cast-row__list::-webkit-scrollbar { display: none; }

@@ -8,7 +8,8 @@ import { useT } from '../i18n';
 /**
  * Director and cast as a row of round photo cards. Names are exactly the provider's; photos come from
  * TVmaze/Wikipedia/Wikidata (keyless), looked up as soon as the sheet mounts, otherwise initials. The cards have no
- * action (search does not cover cast), so they are plain figures: not focusable, skipped by the remote.
+ * action (search does not cover cast), so they are plain figures; the row itself is one focus stop
+ * (`data-nav-scroll-stop`) so a TV remote can bring it into view (Down from the actions) and scroll it with Left/Right.
  */
 export function CastRow({ director, cast, title, year, series }: { director?: string; cast?: string; title: string; year?: number; series: boolean }) {
   const t = useT();
@@ -36,7 +37,7 @@ export function CastRow({ director, cast, title, year, series }: { director?: st
   if (!people.length) return null;
   const shown = resolved ?? people;
   return (
-    <section className="cast-row" aria-label={t('detail.castTitle')}>
+    <section className="cast-row" role="group" tabIndex={0} data-nav-scroll-stop="" aria-label={t('detail.castTitle')}>
       <h4 className="cast-row__title">{t('detail.castTitle')}</h4>
       <ul ref={ref} className="cast-row__list">
         {shown.map((p) => <CastCard key={`${p.role}:${p.name}`} person={p} directorLabel={t('detail.directorRole')} />)}

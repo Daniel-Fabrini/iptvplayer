@@ -125,7 +125,7 @@ export function MovieDetail({ item, onClose }: { item: MediaItem; onClose?: () =
             <span className="nx-muted">{t('vod.timeLeft', { time: formatClock(Math.max(0, p.duration - p.position)) })}</span>
           </div>
         )}
-        <div className="vod-detail__actions">
+        <div className="vod-detail__actions" data-nav-scroll-top="">
           <Button icon="play" size="lg" data-autofocus disabled={!item.url} onClick={play}>
             {p ? t('vod.resumeAt', { time: formatClock(p.position) }) : t('vod.play')}
           </Button>
@@ -235,7 +235,7 @@ export function SeriesDetail({ item, onClose }: { item: MediaItem; onClose?: () 
   return (
     <div className="vod-detail vod-detail--series">
       <DetailHead item={item} info={info}>
-        <div className="vod-detail__actions">
+        <div className="vod-detail__actions" data-nav-scroll-top="">
           <Button ref={playRef} icon="play" size="lg" data-autofocus={focusEpisode ? undefined : true} disabled={next.kind === 'none'} onClick={() => next.kind !== 'none' && play(next.episode)}>{label}</Button>
           <FavouriteButton id={item.id} />
           {onClose && <Button variant="ghost" icon="back" onClick={onClose}>{t('detail.back')}</Button>}

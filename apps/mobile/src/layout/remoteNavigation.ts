@@ -40,6 +40,32 @@ const SECONDARY = '[data-nav-secondary]';
 const SECTION = '[data-nav-section]';
 const TOPBAR = '[data-nav-zone="topbar"], .nx-tv-topbar';
 const MARGIN = 16;
+/** A passive block made one focus stop so the remote can reach it (cast row): Left/Right scroll it. */
+const SCROLL_STOP = '[data-nav-scroll-stop]';
+
+/** Vertically scrollable ancestors of `from`, up to and including `scope`. */
+function scrollablesIn(from: HTMLElement, scope: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (let el: HTMLElement | null = from; el; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight + 1) {
+      const oy = getComputedStyle(el).overflowY;
+      if (oy === 'auto' || oy === 'scroll' || el === scope) out.push(el);
+    }
+    if (el === scope) break;
+  }
+  return out;
+}
+
+/** Scrolls the panel holding `from` by ~70% of its height when more content lies that way. */
+function scrollPanel(from: HTMLElement, scope: HTMLElement, dir: 1 | -1): boolean {
+  for (const el of scrollablesIn(from, scope)) {
+    const max = el.scrollHeight - el.clientHeight;
+    if (dir > 0 ? el.scrollTop >= max - 1 : el.scrollTop <= 0) continue;
+    el.scrollTop = Math.max(0, Math.min(max, el.scrollTop + dir * Math.round(el.clientHeight * 0.7)));
+    return true;
+  }
+  return false;
+}
 
 type Key = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
 
@@ -196,7 +222,17 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
 
     if (dialog) {
       if (nothing || !dialog.contains(active)) target = focusables(dialog)[0];
-      else target = nearestInDirection(active!, key, dialog);
+      else if (active!.matches(SCROLL_STOP) && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        // A focusable passive row (cast): Left/Right scroll it sideways, never leave it.
+        const strip = active!.querySelector<HTMLElement>('ul, ol') ?? active!;
+        const by = Math.max(120, strip.clientWidth * 0.7) * (key === 'ArrowLeft' ? -1 : 1);
+        if (typeof strip.scrollBy === 'function') strip.scrollBy({ left: by }); else strip.scrollLeft += by;
+        return;
+      } else {
+        target = nearestInDirection(active!, key, dialog);
+        // Nothing focusable that way but more content: scroll the sheet, so no content is ever unreachable.
+        if (!target && (key === 'ArrowDown' || key === 'ArrowUp')) scrollPanel(active!, dialog, key === 'ArrowDown' ? 1 : -1);
+      }
     } else if (nothing) {
       target = (lastInMain?.isConnected ? lastInMain : undefined) ?? primary(main);
     } else if (topbar) {
@@ -242,7 +278,7 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
           target = topTab(topbarSelector);
           if (!target) main.scrollTop = 0;
         } else if (!target && key === 'ArrowDown') {
-          main.scrollTop = main.scrollHeight; // reveal trailing text (disclaimers) below the last control
+          if (!scrollPanel(active!, main, 1)) main.scrollTop = main.scrollHeight; // reveal trailing text (disclaimers) below the last control
         }
       }
     } else {
@@ -435,7 +471,17 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
   }
   if (sidebar && getComputedStyle(sidebar).position === 'sticky') return; // it never scrolls away with the page
   // Dialogs / sheets (rendered inside a screen) scroll their own body: keep the control visible there.
-  if (el.closest(DIALOG)) { el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); return; }
+  const dlg = el.closest<HTMLElement>(DIALOG);
+  if (dlg) {
+    // The sheet's top controls (close button, first action row): show the whole header (poster, title, synopsis).
+    if (el.closest('[data-nav-scroll-top]') || focusables(dlg)[0] === el) {
+      for (const s of scrollablesIn(el, dlg)) s.scrollTop = 0;
+      return;
+    }
+    // A passive row (cast) aligns its top, so it and what follows it are shown as far as possible.
+    el.scrollIntoView?.({ block: el.matches(SCROLL_STOP) ? 'start' : 'nearest', inline: 'nearest' });
+    return;
+  }
   if (!main.contains(el)) return;
   // The top of a screen (Home's hero, `data-nav-scroll-top`) and its first control: show the whole top,
   // not just the control (otherwise the hero's artwork and title stay scrolled away above the button).
