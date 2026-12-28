@@ -18,11 +18,16 @@
  *
  *   --long-series 1: first series gets 3 seasons (S1: 44 episodes) with per-episode artwork field variations.
  *
+ *   --no-guide N: one channel in N (the 3rd of every N) has no guide at all (no tvg-id and no listings), like
+ *   real playlists: Live TV must show such channels intentionally (category · country, no empty bars).
+ *
  *   --art 1: cinematic generated artwork instead of plain gradients (screenshots, design reviews): SVG posters
  *   (2:3, with a title and a "PIPO mock pictures" billing line), 16:9 backdrops (get_vod_info / get_series_info
  *   `backdrop_path`), episode stills and channel wordmark logos. Scenes (mountains, skyline, sea, dunes) and
  *   palettes are seeded by id, so a title's poster and backdrop match. Implies --images 1 and keeps the same
- *   --dead-logos / --missing-logos behaviour. Still fictional and labelled: no third-party images.
+ *   --dead-logos / --missing-logos behaviour. Still fictional and labelled: no third-party images. The guide
+ *   then also carries a one-paragraph fictional synopsis, a category and (for series-like shows) an episode
+ *   number per programme, so the Live TV preview can be reviewed with realistic text.
  *
  * Everything it returns is labelled as simulated: channel names contain "Mock", programme titles
  * start with "[Mock]", and the account carries a "SIMULATED" notice. It is not a provider and
@@ -51,6 +56,8 @@ const LONG_SERIES = arg('long-series', 0) > 0;
 const DEAD_LOGOS = arg('dead-logos', 0);
 const IMG_DELAY = arg('img-delay', 0);
 const MISSING_LOGOS = arg('missing-logos', DEAD_LOGOS); // one in N logos is a 404 (default: same N)
+const NO_GUIDE = arg('no-guide', 0);
+const noGuide = (i) => NO_GUIDE > 1 && i % NO_GUIDE === 2;
 const IMG = (kind, id) => {
   if (!IMAGES) return '';
   if (kind === 'logo' && DEAD_LOGOS > 0 && id % DEAD_LOGOS === 0) return `http://127.0.0.1:${PORT}/hang/logo/${id}.png`;
@@ -83,7 +90,7 @@ const channels = Array.from({ length: COUNT }, (_, i) => {
   const name = `${code}: Mock ${WORDS[i % WORDS.length]} ${kind} ${Math.floor(i / WORDS.length) + 1}${i % 5 === 0 ? ' HD' : ''}`;
   return {
     num: i + 1, name, stream_type: 'live', stream_id: 1000 + i, stream_icon: IMG('logo', 1000 + i),
-    epg_channel_id: i % 4 === 3 ? '' : `mock${i}.${code.toLowerCase()}`, // some without ids: matched by name
+    epg_channel_id: i % 4 === 3 || noGuide(i) ? '' : `mock${i}.${code.toLowerCase()}`, // some without ids: matched by name
     category_id: cat.category_id, tv_archive: 0, url: STREAMS[i % STREAMS.length],
   };
 });
@@ -240,19 +247,35 @@ function longSeriesInfo(s) {
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const xmlTime = (t) => new Date(t).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
 const TITLES = ['Morning Edition', 'The Long Table', 'Match Night', 'Field Notes', 'Night Shift', 'Open Studio', 'Coastlines', 'Late Review'];
+/** --art: a fictional synopsis, category and (series-like shows) an episode label per title. Clearly generic. */
+const LISTINGS = {
+  'Morning Edition': ['The day starts here: headlines, weather and traffic from the studio, with reporters across the country. Fictional listing.', 'News'],
+  'The Long Table': ['Six guests, one dinner and a question nobody wants to answer first. A talk show about food, family and memory. Fictional listing.', 'Talk', true],
+  'Match Night': ['Live coverage of tonight\'s league fixture, with the build-up, every goal and the reaction from both dressing rooms. Fictional listing.', 'Sport'],
+  'Field Notes': ['A biologist spends a season on a remote island, following the birds that return there every spring. Fictional listing.', 'Documentary', true],
+  'Night Shift': ['Inside a city hospital after midnight, where a young doctor learns that every decision counts. Fictional drama.', 'Drama', true],
+  'Open Studio': ['Musicians drop by for an unplugged session and a conversation about the songs that changed their lives. Fictional listing.', 'Music'],
+  'Coastlines': ['A journey along the Atlantic coast, from fishing villages to surf towns, meeting the people who live by the sea. Fictional listing.', 'Travel', true],
+  'Late Review': ['The week in film, books and television, argued over by three critics who rarely agree. Fictional listing.', 'Arts'],
+};
 
 function guide() {
   const now = Date.now(), start = now - (now % 3600_000) - 6 * 3600_000;
   let out = '<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="nexus-mock">\n';
   channels.forEach((c, i) => {
+    if (noGuide(i)) return;
     const id = c.epg_channel_id || `byname${i}.mock`;
     out += `  <channel id="${id}"><display-name>${esc(c.name)}</display-name></channel>\n`;
   });
   channels.forEach((c, i) => {
+    if (noGuide(i)) return;
     const id = c.epg_channel_id || `byname${i}.mock`;
     for (let t = start, k = i; t < now + GUIDE_HOURS * 3600_000; k++) {
       const len = (30 + ((k * 37) % 4) * 30) * 60_000;
-      out += `  <programme start="${xmlTime(t)}" stop="${xmlTime(t + len)}" channel="${id}"><title>[Mock] ${TITLES[k % TITLES.length]}</title><desc>Fictional programme generated by the NEXUS mock provider.</desc></programme>\n`;
+      const title = TITLES[k % TITLES.length];
+      const [desc, category, series] = ART ? LISTINGS[title] : ['Fictional programme generated by the NEXUS mock provider.'];
+      const extra = ART ? `<category>${category}</category>${series ? `<episode-num system="onscreen">S${1 + (k % 3)} E${1 + (k % 12)}</episode-num>` : ''}` : '';
+      out += `  <programme start="${xmlTime(t)}" stop="${xmlTime(t + len)}" channel="${id}"><title>[Mock] ${title}</title><desc>${esc(desc)}</desc>${extra}</programme>\n`;
       t += len;
     }
   });

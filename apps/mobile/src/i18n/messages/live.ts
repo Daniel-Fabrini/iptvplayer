@@ -2,6 +2,20 @@ import type { Msg } from '../core';
 
 /** Live TV, channel list, filters and the TV guide. */
 export const en = {
+  'live.channelCount': { one: '{count} channel', other: '{count} channels' },
+  'live.myGroups': 'My groups',
+  'live.nextAt': 'Next · {time} {title}',
+  'live.later': 'Later',
+  'live.noGuideShort': 'No guide',
+  'live.isFavourite': 'favourite',
+  'live.minutesLeft': { one: '{count} min left', other: '{count} min left' },
+  'live.watchNowShort': 'Watch now',
+  'live.channelGuide': 'Channel guide',
+  'live.moreOptions': 'More options',
+  'live.reminderOn': 'reminder set',
+  'live.addToFavourites': 'Add to favourites',
+  'live.removeFromFavourites': 'Remove from favourites',
+  'live.manageSources': 'Manage sources',
   'preview.label': 'Channel preview',
   'preview.loading': 'Loading preview…',
   'preview.unmute': 'Turn sound on',
@@ -126,6 +140,20 @@ export const en = {
 type Keys = keyof typeof en;
 
 export const ptPT: Record<Keys, Msg> = {
+  'live.channelCount': { one: '{count} canal', other: '{count} canais' },
+  'live.myGroups': 'Os meus grupos',
+  'live.nextAt': 'A seguir · {time} {title}',
+  'live.later': 'Mais tarde',
+  'live.noGuideShort': 'Sem guia',
+  'live.isFavourite': 'favorito',
+  'live.minutesLeft': { one: 'Falta {count} min', other: 'Faltam {count} min' },
+  'live.watchNowShort': 'Ver agora',
+  'live.channelGuide': 'Guia do canal',
+  'live.moreOptions': 'Mais opções',
+  'live.reminderOn': 'com lembrete',
+  'live.addToFavourites': 'Adicionar aos favoritos',
+  'live.removeFromFavourites': 'Remover dos favoritos',
+  'live.manageSources': 'Gerir fontes',
   'preview.label': 'Pré-visualização do canal',
   'preview.loading': 'A carregar a pré-visualização…',
   'preview.unmute': 'Ativar som',
@@ -249,6 +277,9 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'live.myGroups': 'Meus grupos',
+  'live.watchNowShort': 'Assistir agora',
+  'live.manageSources': 'Gerenciar fontes',
   'live.providerGroups': 'Grupos do provedor',
   'preview.label': 'Prévia do canal',
   'preview.loading': 'Carregando a prévia…',
@@ -303,6 +334,20 @@ export const ptBR: Record<Keys, Msg> = {
 };
 
 export const es: Record<Keys, Msg> = {
+  'live.channelCount': { one: '{count} canal', other: '{count} canales' },
+  'live.myGroups': 'Mis grupos',
+  'live.nextAt': 'A continuación · {time} {title}',
+  'live.later': 'Más tarde',
+  'live.noGuideShort': 'Sin guía',
+  'live.isFavourite': 'favorito',
+  'live.minutesLeft': { one: 'Queda {count} min', other: 'Quedan {count} min' },
+  'live.watchNowShort': 'Ver ahora',
+  'live.channelGuide': 'Guía del canal',
+  'live.moreOptions': 'Más opciones',
+  'live.reminderOn': 'con recordatorio',
+  'live.addToFavourites': 'Añadir a favoritos',
+  'live.removeFromFavourites': 'Quitar de favoritos',
+  'live.manageSources': 'Gestionar fuentes',
   'preview.label': 'Vista previa del canal',
   'preview.loading': 'Cargando la vista previa…',
   'preview.unmute': 'Activar sonido',

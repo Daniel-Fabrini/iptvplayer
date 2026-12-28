@@ -6,7 +6,7 @@ import { join } from 'node:path';
  * app bars carry back buttons, screen actions (Live TV filters and source picker) and the
  * demo-data badge, so no stylesheet may hide them.
  */
-const css = ['app.css', 'screens/Settings.css', 'screens/vod.css', 'screens/player-settings.css', 'player/player.css', '../../../packages/ui/src/styles.css']
+const css = ['app.css', 'screens/Settings.css', 'screens/vod.css', 'screens/live/live.css', 'screens/player-settings.css', 'player/player.css', '../../../packages/ui/src/styles.css']
   .map((f) => readFileSync(join(__dirname, '..', f), 'utf8')).join('\n');
 
 function rulesFor(selector: RegExp): string[] {

@@ -14,6 +14,7 @@ export function LocalizedUi({ children }: { children: ReactNode }) {
     programmeProgress: t('ui.programmeProgress'),
     mainNavigation: t('nav.main'),
     unavailableLastTime: t('ui.unavailableLastTime'),
+    unavailable: t('ui.unavailable'),
     nowPlaying: (title) => t('ui.nowPlaying', { title }),
     upNext: (title) => t('ui.upNext', { title }),
     lock: (name) => t('ui.lock', { name }),

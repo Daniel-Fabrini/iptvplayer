@@ -17,6 +17,13 @@
  * inside the viewport, and that it shows a visible focus indicator (outline, ring or a ringed child). Down
  * pressed while focus does not move and the screen can still scroll counts as a trap. It also reports how
  * many of the screen's controls were reached. Exits 1 when any check failed.
+ *
+ * `live-remote` (Module 2) walks Live TV's own paths with the same checks after every key, plus where focus
+ * must land: the first row on opening; 30 rows down and back with the list scrolling (focus never lost);
+ * Right into the preview hero (Watch now), across its actions and down to its schedule, Left back to the same
+ * row; Up from the list to the toolbar, across the toolbar, Up to the header's "Live" tab; Left into the
+ * categories and Right back; the Menu key on a row opens the options sheet (Back returns to the row); the
+ * country chooser opens its sheet (Back returns to it).
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -35,6 +42,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SCREENS = [
   { name: 'home', route: '#/home', downs: 14 },
   { name: 'live', route: '#/live', downs: 16 },
+  { name: 'live-remote', route: '#/live', custom: walkLive },
   { name: 'cinema', route: '#/cinema', downs: 12 },
   { name: 'series', route: '#/series', downs: 12 },
   { name: 'guide', route: '#/guide', downs: 10 },
@@ -77,6 +85,8 @@ function probe() {
   // The ring may sit on the control or on a child drawn for it (card media, avatar, label pill).
   let visible = ringed(el);
   if (!visible) for (const c of el.querySelectorAll('*')) { if (ringed(c) && c.getBoundingClientRect().width > 0) { visible = true; break; } }
+  // A text field's ring is drawn by its field wrapper (`:focus-within`).
+  if (!visible) { const wrap = el.parentElement?.closest('.nx-search, .nx-field'); if (wrap && ringed(wrap)) visible = true; }
   const main = document.getElementById('main');
   const canScroll = !!main && main.scrollTop < main.scrollHeight - main.clientHeight - 4;
   const scrollTop = main ? main.scrollTop : 0;
@@ -168,9 +178,141 @@ async function walk(page, screen) {
   return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
 }
 
+/** Live TV paths (Module 2): where focus lands, and the probe after every key. */
+async function walkLive(page, screen) {
+  const issues = [];
+  const seen = new Set();
+  let steps = 0;
+  const state = () => page.evaluate(() => {
+    const el = document.activeElement;
+    const list = document.querySelector('.live-list');
+    const row = el?.closest('.vlist__row');
+    return {
+      cls: typeof el?.className === 'string' ? el.className : '',
+      label: el?.getAttribute('aria-label') || (el?.textContent || '').trim().slice(0, 40),
+      inRow: !!el?.matches('.vlist .nx-channel__main'),
+      inHero: !!el?.closest('[data-nav-zone="aside"]'),
+      inSidebar: !!el?.closest('[data-nav-zone="sidebar"]'),
+      inToolbar: !!el?.closest('.live-toolbar'),
+      inTopbar: !!el?.closest('[data-nav-zone="topbar"]'),
+      current: el?.getAttribute('aria-current') === 'page',
+      dialog: !!el?.closest('dialog[open]'),
+      rowIndex: row ? Number(row.getAttribute('aria-posinset')) : -1,
+      listScroll: list ? Math.round(list.scrollTop) : 0,
+      mainScroll: Math.round(document.getElementById('main')?.scrollTop ?? 0),
+    };
+  });
+  const press = async (key) => {
+    await page.keyboard.press(key);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await sleep(45);
+    const p = await page.evaluate(probe);
+    steps++;
+    if (p.id && p.zone !== 'topbar') seen.add(p.id);
+    if (!p.ok) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
+    if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}]`);
+    return state();
+  };
+  const expect = (cond, problem, s) => { if (!cond) issues.push({ step: steps, problem, el: s?.label }); };
+
+  // Nothing left open by an earlier screen (a sheet, the search).
+  for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')); i++) { await page.keyboard.press('Escape'); await sleep(300); }
+  await page.goto(`${BASE}#/home`); await sleep(600);
+  await page.goto(`${BASE}${screen.route}`);
+  await page.waitForSelector('.vlist .nx-channel__main', { timeout: 30000 });
+  await sleep(2000);
+  let s = await state();
+  expect(s.inRow && s.rowIndex === 1, 'opening Live did not focus the first channel row', s);
+  const total = await page.evaluate(countControls, false);
+
+  // 30 rows down and back: focus moves every time, stays visible, and the list (not the screen) scrolls.
+  for (let i = 0; i < 30; i++) {
+    const before = s.rowIndex;
+    s = await press('ArrowDown');
+    expect(s.inRow && s.rowIndex === before + 1, `Down did not move to the next row (${before} → ${s.rowIndex})`, s);
+  }
+  expect(s.listScroll > 0, 'the channel list did not scroll while going down', s);
+  expect(s.mainScroll === 0, 'the screen scrolled instead of the list', s);
+  for (let i = 0; i < 30; i++) {
+    const before = s.rowIndex;
+    s = await press('ArrowUp');
+    expect(s.inRow && s.rowIndex === before - 1, `Up did not move to the previous row (${before} → ${s.rowIndex})`, s);
+  }
+  expect(s.listScroll === 0, 'the list did not scroll back to its top', s);
+
+  // Preview hero: Right lands on Watch now; across its actions; down to the schedule; Left back to the same row.
+  // A row with a guide (the hero then has its schedule).
+  for (let i = 0; i < 12; i++) {
+    s = await press('ArrowDown');
+    if (await page.evaluate(() => !!document.activeElement?.closest('.live-row') && !document.activeElement.closest('.live-row').classList.contains('is-noguide'))) break;
+  }
+  const rowLabel = s.label, rowAt = s.rowIndex;
+  s = await press('ArrowRight');
+  expect(s.inHero && /live-hero__watch/.test(s.cls), 'Right from a row did not land on "Watch now" in the preview hero', s);
+  for (let i = 0; i < 3; i++) s = await press('ArrowRight');
+  expect(s.inHero, 'Right across the hero actions left the hero', s);
+  s = await press('ArrowDown');
+  expect(s.inHero && /live-hero__slot/.test(s.cls), 'Down from the hero actions did not reach the schedule', s);
+  s = await press('ArrowUp');
+  expect(s.inHero && !/live-hero__slot/.test(s.cls), 'Up from the schedule did not return to the actions', s);
+  for (let i = 0; i < 4 && s.inHero; i++) s = await press('ArrowLeft');
+  expect(s.inRow && s.label === rowLabel && s.rowIndex === rowAt, 'Left from the hero did not return to the row it shows', s);
+
+  // Up from the first row: the toolbar, across it, then the header's current tab; Down returns to the row.
+  for (let i = 0; i < 20 && s.inRow; i++) s = await press('ArrowUp');
+  expect(s.inToolbar, 'Up from the first row did not reach the toolbar', s);
+  const toolbarSeen = new Set([s.label]);
+  for (let i = 0; i < 6; i++) { s = await press('ArrowRight'); if (s.inToolbar) toolbarSeen.add(s.label); }
+  for (let i = 0; i < 6; i++) { s = await press('ArrowLeft'); if (s.inToolbar) toolbarSeen.add(s.label); }
+  expect(toolbarSeen.size >= 4, `Left/Right reached only ${toolbarSeen.size} toolbar controls`, s);
+  s = await press('ArrowUp');
+  expect(s.inTopbar && s.current, 'Up from the toolbar did not reach the header\'s current tab', s);
+  s = await press('ArrowDown');
+  expect(!s.inTopbar, 'Down from the header did not return to the screen', s);
+  s = await press('ArrowDown');
+  expect(s.inRow || s.inSidebar, 'Down from the toolbar did not enter the list or the categories below it', s);
+  if (s.inSidebar) s = await press('ArrowRight');
+  expect(s.inRow, 'the list was not reachable from the toolbar', s);
+
+  // Categories: Left from a row lands on the active category; walk them; Right returns to the list.
+  s = await press('ArrowLeft');
+  expect(s.inSidebar, 'Left from a row did not reach the categories', s);
+  for (let i = 0; i < 4; i++) s = await press('ArrowDown');
+  expect(s.inSidebar, 'Down in the categories left the column', s);
+  for (let i = 0; i < 4; i++) s = await press('ArrowUp');
+  s = await press('ArrowRight');
+  expect(s.inRow, 'Right from the categories did not return to the list', s);
+
+  // Options sheet (Menu key = hold OK): focus inside it, Down through its actions, Back returns to the row.
+  const optionsRow = s.label;
+  await page.keyboard.press('ContextMenu'); await sleep(500);
+  s = await state();
+  expect(s.dialog, 'the Menu key on a row did not open the options sheet', s);
+  for (let i = 0; i < 5; i++) s = await press('ArrowDown');
+  expect(s.dialog, 'Down left the options sheet', s);
+  await page.keyboard.press('Escape'); await sleep(400);
+  s = await state();
+  expect(s.inRow && s.label === optionsRow, 'closing the options sheet did not return focus to the row', s);
+
+  // Country sheet from the toolbar.
+  for (let i = 0; i < 20 && s.inRow; i++) s = await press('ArrowUp');
+  for (let i = 0; i < 6 && s.inToolbar && !/live-country__button/.test(s.cls); i++) s = await press(i < 3 ? 'ArrowLeft' : 'ArrowRight');
+  if (/live-country__button/.test(s.cls)) {
+    await page.keyboard.press('Enter'); await sleep(500);
+    s = await state();
+    expect(s.dialog, 'OK on the country chooser did not open its sheet', s);
+    for (let i = 0; i < 4; i++) s = await press('ArrowDown');
+    expect(s.dialog, 'Down left the country sheet', s);
+    await page.keyboard.press('Escape'); await sleep(400);
+    s = await state();
+    expect(/live-country__button/.test(s.cls), 'closing the country sheet did not return focus to the chooser', s);
+  } else issues.push({ step: steps, problem: 'the country chooser was not reachable in the toolbar', el: s.label });
+  return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+}
+
 (async () => {
   const only = arg('screens')?.split(',');
-  const mock = spawn('node', [path.join(ROOT, 'scripts/mock-provider.mjs'), '--port', String(MOCK_PORT), '--channels', '300', '--movies', '120', '--series', '40', '--images', '1', '--guide-hours', '6'], { env: { ...process.env, QUIET: '1' }, stdio: 'ignore' });
+  const mock = spawn('node', [path.join(ROOT, 'scripts/mock-provider.mjs'), '--port', String(MOCK_PORT), '--channels', '300', '--movies', '120', '--series', '40', '--images', '1', '--no-guide', '5', '--guide-hours', '6'], { env: { ...process.env, QUIET: '1' }, stdio: 'ignore' });
   const server = spawn('python3', ['-m', 'http.server', String(APP_PORT), '-d', DIST], { stdio: 'ignore' });
   await sleep(1500);
   const browser = await chromium.launch();
@@ -210,7 +352,7 @@ async function walk(page, screen) {
     await page.goto(`${BASE}#/home`); await page.reload(); await sleep(2500);
     for (const s of SCREENS) {
       if (only && !only.includes(s.name)) continue;
-      const r = await walk(page, s);
+      const r = s.custom ? await s.custom(page, s) : await walk(page, s);
       report.screens.push(r);
       if (r.issues.length) failed = true;
       const status = r.issues.length ? `FAIL (${r.issues.length})` : 'ok';

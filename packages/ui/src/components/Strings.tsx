@@ -14,6 +14,8 @@ export interface UiStrings {
   mainNavigation: string;
   /** ", unavailable last time" suffix of a channel row's accessible name. */
   unavailableLastTime: string;
+  /** Short "Unavailable" tag of a channel row whose stream failed the last time. */
+  unavailable: string;
   nowPlaying: (title: string) => string;
   /** "Next: {title}" line under a channel's current programme. */
   upNext: (title: string) => string;
@@ -32,6 +34,7 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   programmeProgress: 'Programme progress',
   mainNavigation: 'Main',
   unavailableLastTime: 'unavailable last time',
+  unavailable: 'Unavailable',
   nowPlaying: (title) => `now: ${title}`,
   upNext: (title) => `Next: ${title}`,
   lock: (name) => `Lock ${name}`,

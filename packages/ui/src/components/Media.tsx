@@ -68,10 +68,28 @@ export interface ArtworkProps {
   fallbackImage?: string;
 }
 
-/** "The Gilded Hour" → "GH"; up to two letters/digits, articles skipped when there are more words. */
+/** Country prefix of an IPTV name ("PT:", "PT |", "[PT]", "|PT|", "PT ▎", "PT - "): upper-case codes only ("Up: …" is a title). */
+const NAME_PREFIX = /^\s*[[(|]?\s*[A-Z]{2,3}\s*(?:[\])|:▎•]|\s[|\-–])\s*/;
+/** Country suffix ("Canal+ Sport (FR)", "RTP 1 [PT]"). */
+const NAME_SUFFIX = /\s*[([]\s*[A-Z]{2,3}\s*[)\]]\s*$/;
+/** Quality, codec and copy tags that are not part of a name ("HD", "FHD", "4K", "H265", "1080p", "VIP"…). */
+const NAME_TAG = /^(?:4k|8k|uhd|fhd|fullhd|hd|sd|hq|lq|hevc|h26[45]|x26[45]|2160p?|1080[pi]?|720p?|576[pi]?|480p?|50fps|60fps|hdr|hdr10|backup|alt|raw|vip|multi|multiaudio)$/i;
+const ARTICLE = /^(the|a|an|o|os|as|um|uma|le|la|les|el|los|las|der|die|das)$/i;
+const nameWords = (s: string) => s
+  .replace(/[¹²³⁰-⁹]+/g, ' ').replace(/\bh\.(26[45])\b/gi, 'h$1').replace(/\bfull\s+hd\b/gi, 'fullhd')
+  .replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
+
+/**
+ * "The Gilded Hour" → "GH"; up to two letters/digits, articles skipped when there are more words. IPTV names
+ * lose their country prefix / suffix and quality tags first: "PT: Mock Aurora Generalistas 1 HD" → "MA",
+ * "PT | RTP 1 FHD" → "R1", "[PT] SIC Notícias HD" → "SN". A name made only of such parts keeps them.
+ */
 export function initials(title: string): string {
-  const words = title.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
-  const main = words.length > 2 ? words.filter((w) => !/^(the|a|an|o|os|as|um|uma|le|la|les|el|los|las|der|die|das)$/i.test(w)) : words;
+  const bare = title.replace(NAME_PREFIX, '').replace(NAME_SUFFIX, '');
+  const all = nameWords(bare.trim() ? bare : title);
+  const named = all.filter((w) => !NAME_TAG.test(w));
+  const words = named.length ? named : all;
+  const main = words.length > 2 ? words.filter((w) => !ARTICLE.test(w)) : words;
   return (main.length ? main : words).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 }
 
@@ -156,7 +174,7 @@ export function PosterCard({ id, title, meta, progress, progressTone, shape = 'p
 }
 
 export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: string; size?: number }) {
-  const initials = name.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const mono = initials(name);
   // A logo URL that fails to load shows the initials, never the browser's broken-image icon. Failures are
   // remembered for the session (lazyImage), so a dead logo is not requested again on every scroll.
   // The initials are always drawn; the logo covers them only once it has loaded (no empty tile while waiting).
@@ -165,7 +183,7 @@ export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: stri
   const lazy = useLazySrc<HTMLSpanElement>(src, { small: true });
   return (
     <span ref={lazy.ref} className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      <span className="nx-logo__mono">{initials}</span>
+      <span className="nx-logo__mono">{mono}</span>
       {src && !lazy.failed && lazy.src && (
         <img key={lazy.src} className={shown === lazy.src ? 'is-loaded' : undefined} src={primaryImageSrc(lazy.src)} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer"
           onLoad={() => { lazy.done(); setShown(lazy.src); }}
@@ -203,7 +221,7 @@ export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange,
         {number !== undefined && <span className="nx-channel__num">{number}</span>}
         <ChannelLogo name={name} src={logo} />
         <span className="nx-channel__text">
-          <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
+          <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> {strings.unavailable}</span>}</span>
           {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
           {progress !== undefined && <ProgressBar value={progress} label={strings.programmeProgress} className="nx-channel__progress" tone="live" />}
           {nextTitle && <span className="nx-channel__next">{strings.upNext(nextTitle)}</span>}

@@ -14,6 +14,10 @@
  *      tabbar  (.nx-tabbar)           phone/tablet bottom bar or side rail (legacy behaviour kept).
  *      rail    (.nx-rail)             Left/Right stay inside the rail (stop at its ends); Up/Down leave it.
  *      grid    (.poster-grid, .vlist) item by item, keeping the column; Up above row 1 leaves it.
+ *      sidebar ([data-nav-zone="sidebar"]) filters beside a collection: Up/Down walk them, Right enters it.
+ *      aside   ([data-nav-zone="aside"]) a panel of actions beside a collection (Live TV preview): Right from
+ *              a row enters it (entry / primary control), Left / Right at its edge return to the row the
+ *              viewer left, Up / Down move inside it and then leave it vertically (never into the list).
  *      dialog  (dialog[open], [role=dialog], [aria-modal]) focus is trapped inside.
  *      main    everything else: nearest control in the arrow's direction. Left/Right never leave the
  *              screen for the top navigation; Up from the first row goes to the top navigation.
@@ -22,7 +26,9 @@
  *  - Text fields are never trapped: Up/Down leave them, Left/Right only with the caret at that end.
  *    Range inputs keep Left/Right (they change the value); a select keeps arrows only without a remote.
  *  - Focus moves with `preventScroll`, then the element is revealed only if it is not fully visible
- *    (nearest edge, instant, below the sticky header, with a small margin); rails scroll sideways.
+ *    (nearest edge, instant, below the sticky header, with a small margin); rails scroll sideways; a panel
+ *    that scrolls on its own inside the screen (the TV channel list) scrolls itself, keeping half a row
+ *    of what follows in view.
  *  - Active only when a remote is likely (Android shell or `pointer: none`) or once focus is already on
  *    a control of the shell (keyboard user). A phone's touch scrolling is never affected.
  */
@@ -37,6 +43,10 @@ const RAIL = '[data-nav-zone="rail"], .nx-rail';
 const COLLECTIONS = '[data-nav-zone="grid"], .vlist, .poster-grid';
 /** A vertical list of filters beside a collection (Cinema / Series genres, Live TV categories). */
 const SIDEBAR = '[data-nav-zone="sidebar"]';
+/** A panel of actions beside a collection (Live TV preview hero): entered from a row, left back to that row. */
+const ASIDE = '[data-nav-zone="aside"]';
+/** A collection entered from outside (Up / Down from a toolbar) lands on the item the viewer left, when it is in view. */
+const REMEMBER = '[data-nav-remember]';
 /** Secondary controls of a rail item (e.g. "remove from Continue watching"): never the landing point of a vertical move. */
 const SECONDARY = '[data-nav-secondary]';
 /** A block revealed as a whole when one of its controls gets focus (Home: section title + rail). */
@@ -267,14 +277,22 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
         const top = topTab(topbarSelector);
         if (top) { move(main, top); return; }
       }
+      const aside = active!.closest<HTMLElement>(ASIDE);
+      if (aside && main.contains(aside)) {
+        target = moveInAside(main, aside, active!, key, topbarSelector);
+        if (target) move(main, target);
+        return;
+      }
       if (moveInCollection(main, active!, key)) return;
       const collection = active!.closest<HTMLElement>(COLLECTIONS);
       if (collection && main.contains(collection) && (key === 'ArrowLeft' || key === 'ArrowRight')) {
         // Edge of a row: another control of the same item (a channel's star), else Left goes to the
-        // active filter of the sidebar beside it; never to another row.
+        // active filter of the sidebar beside it and Right into the panel of actions beside it (Live TV
+        // preview); never to another row.
         const item = itemOf(collection, active!);
         target = item ? nearestInDirection(active!, key, item) : undefined;
         if (!target && key === 'ArrowLeft') target = sidebarBeside(main, collection);
+        if (!target && key === 'ArrowRight') target = asideBeside(main, collection);
         if (target) move(main, target);
         return;
       }
@@ -381,21 +399,60 @@ function primaryOf(rail: HTMLElement, el: HTMLElement): HTMLElement {
   return (item && focusables(item).find((x) => !x.matches(SECONDARY))) ?? el;
 }
 
+/** Wholly visible vertically: inside `main` and inside every panel between them that scrolls on its own. */
 function inViewport(main: HTMLElement, el: HTMLElement): boolean {
-  const box = main.getBoundingClientRect();
   const r = el.getBoundingClientRect();
-  return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+  const within = (box: DOMRect) => r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+  for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
+    if (isScroller(p) && !within(p.getBoundingClientRect())) return false;
+  }
+  return within(main.getBoundingClientRect());
 }
 
 /** Right from a sidebar: the collection to its right, on the item the viewer left (else its first visible item). */
 function collectionBeside(main: HTMLElement, sidebar: HTMLElement): HTMLElement | undefined {
-  const s = sidebar.getBoundingClientRect();
-  const collection = [...main.querySelectorAll<HTMLElement>(COLLECTIONS)].find((c) => sized(c) && c.getBoundingClientRect().left >= s.right - 1);
-  if (!collection) return nearestInDirection(document.activeElement as HTMLElement, 'ArrowRight', main);
+  return collectionToward(main, sidebar, 'ArrowRight');
+}
+
+/**
+ * The collection on the `key` side of `from` (a sidebar or an aside panel), on the item the viewer left there
+ * (else its first visible item); without one, the nearest control that way.
+ */
+function collectionToward(main: HTMLElement, from: HTMLElement, key: 'ArrowLeft' | 'ArrowRight'): HTMLElement | undefined {
+  const f = from.getBoundingClientRect();
+  const beside = [...main.querySelectorAll<HTMLElement>(COLLECTIONS)].filter((c) => {
+    if (!sized(c)) return false;
+    const r = c.getBoundingClientRect();
+    return key === 'ArrowRight' ? r.left >= f.right - 1 : r.right <= f.left + 1;
+  });
+  // The closest one on that side.
+  const collection = key === 'ArrowRight' ? beside[0] : beside.at(-1);
+  if (!collection) return nearestInDirection(document.activeElement as HTMLElement, key, main);
   const remembered = collectionMemory.get(collection);
   if (remembered?.isConnected && collection.contains(remembered) && sized(remembered)) return remembered;
   const items = focusables(collection);
   return items.find((x) => inViewport(main, x)) ?? items[0];
+}
+
+/** Right from the last control of a collection's row: the panel of actions to its right (its entry / primary control). */
+function asideBeside(main: HTMLElement, collection: HTMLElement): HTMLElement | undefined {
+  const c = collection.getBoundingClientRect();
+  const aside = [...main.querySelectorAll<HTMLElement>(ASIDE)].find((x) => sized(x) && x.getBoundingClientRect().left >= c.right - 1);
+  if (!aside) return undefined;
+  const entry = aside.querySelector<HTMLElement>('[data-nav-entry-target], [data-nav-primary]');
+  return entry && entry.matches(FOCUSABLE) && sized(entry) ? entry : focusables(aside)[0];
+}
+
+/**
+ * Inside an aside panel: the nearest control of the panel that way; at its left / right edge, back to the
+ * collection beside it (the row the viewer left); at its top / bottom, the nearest control above / below the
+ * panel (a toolbar), never a row of the list beside it; Up with nothing above: the top navigation.
+ */
+function moveInAside(main: HTMLElement, aside: HTMLElement, active: HTMLElement, key: Key, topbarSelector: string): HTMLElement | undefined {
+  const inside = nearestInDirection(active, key, aside);
+  if (inside) return inside;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') return collectionToward(main, aside, key);
+  return nearestInDirection(active, key, main, aside) ?? (key === 'ArrowUp' ? topTab(topbarSelector) : undefined);
 }
 
 /** Left from the first column of a collection: the active filter of the sidebar to its left (else its first filter). */
@@ -470,6 +527,12 @@ function move(main: HTMLElement, target: HTMLElement): void {
     const remembered = railMemory.get(rail);
     target = (remembered?.isConnected && items.includes(remembered) && inView(remembered) ? remembered : items.find(inView)) ?? target;
   }
+  // Entering a collection that remembers (Live TV list) from outside: the item the viewer left, when in view.
+  const collection = target.closest<HTMLElement>(COLLECTIONS);
+  if (collection && collection.closest(REMEMBER) && !(from && collection.contains(from))) {
+    const remembered = collectionMemory.get(collection);
+    if (remembered?.isConnected && collection.contains(remembered) && sized(remembered) && inViewport(main, remembered)) target = remembered;
+  }
   target.focus({ preventScroll: true });
   reveal(main, target);
 }
@@ -523,6 +586,12 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
     return;
   }
   if (!main.contains(el)) return;
+  // A panel that scrolls on its own (the TV channel list): it scrolls to show the item (a whole row).
+  const inner = innerScroller(el, main);
+  if (inner) {
+    const coll = el.closest<HTMLElement>(COLLECTIONS);
+    revealIn(inner, (coll && inner.contains(coll) && itemOf(coll, el)) || el);
+  }
   // The top of a screen (Home's hero, `data-nav-scroll-top`) and its first control: show the whole top,
   // not just the control (otherwise the hero's artwork and title stay scrolled away above the button).
   if (el.closest('[data-nav-scroll-top]') || focusables(main)[0] === el) { main.scrollTop = 0; return; }
@@ -591,12 +660,45 @@ function moveInCollection(main: HTMLElement, active: HTMLElement, key: string): 
 
 /** Scrolls `main` so `row` is visible below the screen's sticky header (top-aligned when it is taller than the space). */
 export function revealRow(main: HTMLElement, row: HTMLElement): void {
+  // The list scrolls on its own (TV Live): only its panel moves, the screen around it stays.
+  const inner = innerScroller(row, main);
+  if (inner) { revealIn(inner, row); return; }
   const box = main.getBoundingClientRect();
   const header = main.querySelector<HTMLElement>('.sticky-top');
   const top = Math.max(box.top, header ? header.getBoundingClientRect().bottom : box.top);
   const r = row.getBoundingClientRect();
   if (r.top < top || r.height > box.bottom - top) main.scrollTop -= top - r.top;
   else if (r.bottom > box.bottom) main.scrollTop += r.bottom - box.bottom;
+}
+
+function isScroller(el: HTMLElement): boolean {
+  if (el.scrollHeight <= el.clientHeight + 1) return false;
+  const oy = getComputedStyle(el).overflowY;
+  return oy === 'auto' || oy === 'scroll';
+}
+
+/**
+ * The nearest panel between `el` and `main` that scrolls vertically on its own (the TV channel list), if any.
+ * Rails (sideways) and sidebars (revealed by their own rule) do not count.
+ */
+function innerScroller(el: HTMLElement, main: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
+    if (p.matches(RAIL) || p.matches(SIDEBAR) || p.matches(DIALOG)) return null;
+    if (isScroller(p)) return p;
+  }
+  return null;
+}
+
+/**
+ * Scrolls `scroller` by the least amount that shows `el` whole, with up to half of its height of what comes
+ * next still in view (the viewer sees there is more; the focus ring never touches the edge).
+ */
+function revealIn(scroller: HTMLElement, el: HTMLElement): void {
+  const b = scroller.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const m = Math.max(0, Math.min(r.height / 2, (b.height - r.height) / 2));
+  if (r.top - m < b.top) scroller.scrollTop -= b.top - (r.top - m);
+  else if (r.bottom + m > b.bottom) scroller.scrollTop += r.bottom + m - b.bottom;
 }
 
 const TEXT_TYPES = new Set(['text', 'search', 'url', 'email', 'password', 'number', 'tel']);

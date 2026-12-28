@@ -14,20 +14,22 @@ describe('Live TV compact rows', () => {
     expect(compactRowsFor(false, true, 0)).toBe(false);
     expect(compactRowsFor(false, false, 5)).toBe(false);
   });
-  it('header actions and the row-actions sheet do not share a class (header icons stay in one row)', () => {
+  it('toolbar tools and the row-actions sheet do not share a class (toolbar icons stay in one row)', () => {
     const src = readFileSync(resolve(__dirname, 'LiveTv.tsx'), 'utf8');
-    const css = readFileSync(resolve(__dirname, '../app.css'), 'utf8');
-    expect(src).toContain('className="row live-actions"');
+    const css = readFileSync(resolve(__dirname, 'live/live.css'), 'utf8') + readFileSync(resolve(__dirname, '../app.css'), 'utf8');
+    expect(src).toContain('className="live-toolbar__tools"');
     expect(src).toContain('className="live-row-actions"');
-    expect(css).not.toMatch(/\.live-actions\s*\{[^}]*display:\s*grid/);
+    expect(css).not.toMatch(/\.live-toolbar__tools\s*\{[^}]*display:\s*grid/);
   });
 });
 
-describe('Live TV rows: one card on phone and TV', () => {
+describe('Live TV rows: one row component on phone and TV', () => {
   const src = () => readFileSync(resolve(__dirname, 'LiveTv.tsx'), 'utf8');
-  it('renders the phone card everywhere: no inline lock / versions / add-to-list buttons on the row', () => {
-    const s = src();
-    expect(s).toContain('live-channel-with-guide is-compact');
+  const row = () => readFileSync(resolve(__dirname, 'live/LiveRow.tsx'), 'utf8');
+  it('renders LiveRow everywhere: no inline lock / versions / add-to-list buttons on the row', () => {
+    const s = src() + row();
+    expect(src()).toContain("variant={split ? 'tv' : 'card'}");
+    expect(row()).toContain('live-channel-with-guide');
     expect(s).not.toContain('onToggleLock=');
     expect(s).not.toContain('live-variants-trigger');
     expect(s).not.toContain('live-group-trigger');

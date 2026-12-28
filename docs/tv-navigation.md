@@ -261,16 +261,21 @@ Arrows are not involved, so it never conflicts with them.
 
 ### Live TV channel preview ("Pré-visualização de canais")
 
-Code: `apps/mobile/src/screens/live/preview.ts` (controller), `LivePreview.tsx`, Android `PreviewPlayer.kt` /
-`PreviewLogic.kt`. Setting: Definições → Leitor → Pré-visualização de canais (on by default; off = old behaviour).
+Code: `apps/mobile/src/screens/live/preview.ts` (controller), `LivePreview.tsx` (stage + phone preview),
+`LiveHero.tsx` (TV preview hero), Android `PreviewPlayer.kt` / `PreviewLogic.kt`. Setting: Definições → Leitor →
+Pré-visualização de canais (on by default; off = no video, the hero still shows the channel and its guide).
 
-- **TV (wide, remote):** split view — categories | channel list | preview pane (video + now / next). The pane is
-  not focusable, so the remote controller (`remoteNavigation.ts`) is unchanged: same fixed row height, same
-  sidebar zone, same Back-to-tab. Focus resting on a row for 1 s starts the preview (moving on cancels it and
-  stops any running one); **OK** opens the full-screen player at once.
-- **Phone:** the first tap on a card previews it (muted) at the top of the screen; a second tap on the same card,
-  or a tap on the video, opens full screen. Scrolling the list shrinks the preview to a thin bar. Long-press
-  still opens the card menu.
+- **TV (wide, remote), Module 2:** the screen fits under the app header and does not scroll; a toolbar (search,
+  country, TV guide, reminders, filters) over the categories and the list, and the preview hero on the right
+  from top to bottom. The list scrolls on its own (`remoteNavigation.ts` reveals a row inside its own scroller,
+  keeping half a row of what follows in view). The hero is an `aside` zone: Right from a row lands on **Watch
+  now**, Left from the hero returns to that row, Up / Down move between its actions and its schedule (Up next /
+  Later → programme details: reminder, catch-up), Up from it reaches the header. Focus resting on a row selects
+  it at once (hero) and after 1 s starts the preview (moving on cancels it and stops any running one); **OK**
+  opens the full-screen player at once; hold OK / Menu opens the row options.
+- **Phone:** the first tap on a card previews it at the top of the screen (pinned with the category chips; the
+  toolbar scrolls away above it); a second tap on the same card, or a tap on the video, opens full screen.
+  Long-press still opens the card menu.
 - The video is one native Media3 player placed over the WebView at the rect the page reports
   (`previewRect`, CSS px × devicePixelRatio, once per animation frame). It is hidden while any `<dialog>` is open
   and released before the full-screen player starts (single-connection providers), when leaving Live TV and
@@ -297,6 +302,11 @@ each screen with sideways bursts (rails, grids, channel rows, the filter column)
 Left/Right across the header and Down into the screen again. After every key press focus must be on a control
 (never `<body>`), inside the viewport and visibly ringed; Down that cannot move while the screen still scrolls,
 or Up that cannot reach the header, is reported as a trap. Exit code 1 on any finding.
+
+`live-remote` (Module 2) adds Live TV's own paths with the same checks: focus on the first row when the screen
+opens, 30 rows down and back (the list scrolls, the screen does not), Right into the preview hero and across its
+actions and schedule, Left back to the same row, Up through the toolbar to the header's tab, Left into the
+categories and back, the options sheet (Menu key) and the country sheet, each returning focus where it was.
 
 Findings and fixes of the first run:
 

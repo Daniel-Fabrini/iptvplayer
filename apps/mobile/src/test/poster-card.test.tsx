@@ -29,6 +29,22 @@ describe('PosterCard / Artwork', () => {
     expect(initials('')).toBe('');
   });
 
+  it('IPTV names: initials skip country prefixes / suffixes and quality tags', () => {
+    expect(initials('PT: Mock Aurora Generalistas 1 HD')).toBe('MA');
+    expect(initials('PT | RTP 1 FHD')).toBe('R1');
+    expect(initials('[PT] SIC Notícias HD')).toBe('SN');
+    expect(initials('|UK| BBC One H.265')).toBe('BO');
+    expect(initials('PT - Benfica TV 4K')).toBe('BT');
+    expect(initials('FR ▎ TF1 UHD')).toBe('T');
+    expect(initials('Canal+ Sport (FR)')).toBe('CS');
+    expect(initials('ESPN² FHD 1080p')).toBe('E');
+    expect(initials('Sport TV 1 Full HD')).toBe('ST');
+    // Mixed-case words before a colon are titles, not country codes; a name made only of tags keeps them.
+    expect(initials('Up: Altas Aventuras')).toBe('UA');
+    expect(initials('HD')).toBe('H');
+    expect(initials('PT:')).toBe('P');
+  });
+
   it('Hero accepts provider artwork', () => {
     const { container } = render(<Hero id="h" title="Hero" image="https://img.example/h.jpg" />);
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://img.example/h.jpg');
@@ -69,6 +85,11 @@ describe('initials fallback', () => {
     fireEvent.error(container.querySelector('img')!);
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('.nx-logo__mono')?.textContent).toBe('SP');
+  });
+
+  it('channel logo initials ignore the country prefix and quality tag ("PT: Mock Aurora … HD" → MA, not PM)', () => {
+    const { container } = render(<ChannelLogo name="PT: Mock Aurora Generalistas 1 HD" />);
+    expect(container.querySelector('.nx-logo__mono')?.textContent).toBe('MA');
   });
 
   it('an avatar keeps its initial under the picture and when the picture fails', () => {

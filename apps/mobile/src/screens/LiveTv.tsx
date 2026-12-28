@@ -1,7 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CATEGORY_ORDER, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants, collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
-import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
+import {
+  CATEGORY_ORDER, catchupAvailability, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants,
+  collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme,
+} from '@nexus/core';
+import { Button, ChannelLogo, Chip, ChipRow, Icon, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
 import { library, useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
@@ -24,57 +27,23 @@ import { useReminders } from '../state/reminders';
 import { nativeBridge } from '../native/bridge';
 import { nativePrefs, playerPrefs, usePlayerPrefs } from '../state/playerPrefs';
 import { PreviewController } from './live/preview';
-import { LivePreview, usePreview, type LivePreviewChannel } from './live/LivePreview';
+import { LivePreview, type LivePreviewChannel } from './live/LivePreview';
+import { LiveHero, type HeroActions } from './live/LiveHero';
+import { LiveRow, type RowActions } from './live/LiveRow';
+import { Selection, minutesLeft, timeRange, type LiveChannel } from './live/liveModel';
+import { runtime } from './vodModel';
+import './live/live.css';
+
+export { remoteRowKeys } from './live/LiveRow';
 
 const ALL = 'all', FAVS = 'favorites', RECENT = 'recent';
 const ANY = '';
-/** Phone card: 68px card + 6px gap. */
-const COMPACT_ROW_HEIGHT = 74;
-/** TV / wide card: the same phone card scaled for 10-foot viewing (88px card + 8px gap). */
-const CARD_ROW_HEIGHT_WIDE = 96;
-const LONG_PRESS_MS = 500;
+/** Phone card: 76px card + 6px gap (the estimate is the pitch; the card has a fixed height). */
+const CARD_PITCH = 82;
+/** TV card at the 960×540 design size (scaled with the screen, see `useTvUnit`): 70px card + 6px gap. */
+const TV_CARD = 70, TV_GAP = 6;
 
-/**
- * Remote / keyboard: a short OK plays the channel; holding OK (or the Menu / ContextMenu key) opens the
- * row options sheet — the same sheet a phone opens on long-press (guide, versions, add to list, lock).
- */
-export function remoteRowKeys(open: () => void) {
-  let timer: ReturnType<typeof setTimeout> | undefined; let fired = false; let held = false;
-  const clear = () => { if (timer) clearTimeout(timer); timer = undefined; };
-  return {
-    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
-      if (e.key === 'ContextMenu' || e.key === 'Menu' || (e.key === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey)) { e.preventDefault(); e.stopPropagation(); clear(); open(); return; }
-      if (e.key !== 'Enter' || !(e.target as HTMLElement).classList.contains('nx-channel__main')) return;
-      e.preventDefault();
-      if (e.repeat || held) return;
-      held = true; fired = false; clear();
-      timer = setTimeout(() => { fired = true; timer = undefined; open(); }, LONG_PRESS_MS);
-    },
-    onKeyUp: (e: React.KeyboardEvent<HTMLElement>) => {
-      if (e.key !== 'Enter' || !held) return;
-      held = false; clear();
-      if (!fired && (e.target as HTMLElement).classList.contains('nx-channel__main')) (e.target as HTMLElement).click();
-      fired = false;
-    },
-    onBlur: () => { held = false; clear(); },
-  };
-}
-
-/** Long-press on a phone card opens its options (contextmenu covers Android WebView; the timer covers the rest). */
-function longPress(open: () => void) {
-  let timer: ReturnType<typeof setTimeout> | undefined; let fired = false; let x = 0, y = 0;
-  const clear = () => { if (timer) clearTimeout(timer); timer = undefined; };
-  const fire = () => { clear(); if (!fired) { fired = true; open(); } };
-  return {
-    onPointerDown: (e: React.PointerEvent) => { fired = false; x = e.clientX; y = e.clientY; clear(); timer = setTimeout(fire, LONG_PRESS_MS); },
-    onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.clientX - x) > 10 || Math.abs(e.clientY - y) > 10) clear(); },
-    onPointerUp: clear, onPointerCancel: clear, onPointerLeave: clear,
-    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); fire(); },
-    onClickCapture: (e: React.MouseEvent) => { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } },
-  };
-}
-
-/** Narrow touch screens (phones in portrait): row actions collapse into one "more" button. Never on TV. */
+/** Narrow touch screens (phones in portrait). Never on TV. */
 const COMPACT_QUERY = '(max-width: 599px)';
 /** Narrow AND not a remote-only device. The Android phone app also has the native bridge, so the bridge
  *  alone never means "TV"; a touch screen (maxTouchPoints > 0) is never treated as TV even when an Android
@@ -82,7 +51,7 @@ const COMPACT_QUERY = '(max-width: 599px)';
 export const compactRowsFor = (narrow: boolean, pointerNone: boolean, touchPoints: number): boolean => narrow && (touchPoints > 0 || !pointerNone);
 const compactNow = () => typeof matchMedia === 'function' && compactRowsFor(
   matchMedia(COMPACT_QUERY).matches, matchMedia('(pointer: none)').matches, typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0);
-/** Wide landscape screens: the channel list gets a preview pane on the right (same breakpoint as the category rail). */
+/** Wide landscape screens (TV): categories | channel list | preview hero, the screen fixed and the list scrolling on its own. */
 const SPLIT_QUERY = '(min-width: 760px) and (orientation: landscape)';
 /** TV / keyboard: preview follows focus (debounced); touch screens preview on the first tap. */
 export const previewInteractionFor = (pointerNone: boolean, touchPoints: number): 'tap' | 'focus' => (pointerNone || touchPoints === 0 ? 'focus' : 'tap');
@@ -109,12 +78,42 @@ export function useCompactRows(): boolean {
   }, []);
   return compact;
 }
+
+/** The TV layout is designed at 960×540 CSS px and scales with the screen: the same unit as live.css `--u`. */
+export const tvUnit = (w: number, h: number): number => Math.min(2.4, Math.max(0.8, Math.min(w / 960, h / 540)));
+function useTvUnit(on: boolean): number {
+  const read = () => (typeof window === 'undefined' ? 1 : tvUnit(window.innerWidth || 960, window.innerHeight || 540));
+  const [u, setU] = useState(read);
+  useEffect(() => {
+    if (!on) return;
+    const update = () => setU(read());
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [on]);
+  return u;
+}
+
 const DEDUPE_KEY = 'nexus.prefs.hideDuplicates';
 
 type Filter = { kind: 'special'; value: string } | { kind: 'category'; value: CanonicalCategory } | { kind: 'group'; value: string } | { kind: 'custom'; value: string };
 
-interface LiveChannel extends Channel { cat: CanonicalCategory }
+/**
+ * Where the viewer was in the TV list (memory only): coming back from the player restores the list's scroll
+ * and puts remote focus on the channel they watched.
+ */
+const listMemory = { key: '', scroll: 0, list: '' };
 
+/**
+ * Live TV ("Em direto", Module 2).
+ * TV / wide screens: the app header, a calm toolbar (what is listed and how many · search · country · TV guide ·
+ * reminders · filters), then three columns that fill the screen: categories (fixed entries, my groups, canonical
+ * categories with counts, provider groups) · the channel list (virtualised, scrolling on its own: number, logo,
+ * name, programme on air with time and live progress, what follows) · the preview hero of the selected channel
+ * (LiveHero). Remote: Left/Right between the columns, the hero's actions on Right, OK plays, hold OK / Menu opens
+ * the row options.
+ * Phones: toolbar, country, category chips, rich channel cards; a tap previews (pinned at the top with the chips),
+ * a second tap plays; long-press opens the options.
+ */
 export function LiveTv() {
   const t = useT();
   const locale = useLocale();
@@ -134,7 +133,7 @@ export function LiveTv() {
   const [sourceId, setSourceId] = usePersistentState('nexus.live.source.v1', ANY);
   const [language, setLanguage] = usePersistentState('nexus.live.language.v1', ANY);
   const [hideDuplicates, setHideDuplicates] = useState(() => { try { return localStorage.getItem(DEDUPE_KEY) === '1'; } catch { return false; } });
-  const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
+  const [sheet, setSheet] = useState<'filters' | 'groups' | 'country' | null>(null);
   const [searching, setSearching] = useState(false);
   // Favourite feedback: a short announcement, and (in the Favourites filter) channels un-favourited
   // here stay in place until the filter changes, so the list never jumps and focus is never lost.
@@ -174,6 +173,7 @@ export function LiveTv() {
   const prefs = usePlayerPrefs();
   const split = useMatch(SPLIT_QUERY);
   const pointerNone = useMatch('(pointer: none)');
+  const unit = useTvUnit(split);
   // Phones (no split view) always preview on tap; the split view follows focus on TV / keyboard.
   const interaction = !split ? 'tap' : previewInteractionFor(pointerNone, typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0);
   // Channel preview: one controller for the screen's lifetime; it reads the latest guide / play path via refs.
@@ -203,11 +203,20 @@ export function LiveTv() {
     return () => { if (window.__nexusPreview === receive) delete window.__nexusPreview; preview.stop(); };
   }, [preview]);
   const previewOn = prefs.channelPreview;
-  const previewSnap = usePreview(preview);
-  const phonePreviewOpen = previewOn && !split && !!previewSnap.channel;
-  const splitPreview = previewOn && split;
+  // Phone only: whether something is previewed (the pinned preview opens). On TV the screen never re-renders
+  // for the preview (focus moves, the preview starting or stopping): the hero and the rows subscribe themselves.
+  const previewing = useSyncExternalStore(preview.subscribe, () => !split && !!preview.get().channel, () => false);
+  const phonePreviewOpen = previewOn && !split && previewing;
+  // The selected channel: TV — the focused row (the hero shows it); phone — the previewed one (highlighted).
+  const [selection] = useState(() => new Selection<LiveChannel>());
+  useEffect(() => {
+    if (split) return;
+    const sync = () => selection.set((preview.get().channel?.channel as LiveChannel | undefined) ?? null);
+    sync();
+    return preview.subscribe(sync);
+  }, [split, preview, selection]);
   const asPreview = (c: LiveChannel): LivePreviewChannel => ({ key: c.key, name: c.name, url: c.url, locked: par.restricted(c), channel: c });
-  const screenRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const country$ = (code: string) => regionName(code, locale, countryName(code));
   const language$ = (code: string) => languageDisplayName(code, locale, languageName(code));
@@ -232,6 +241,9 @@ export function LiveTv() {
   const catOrder = useCategoryOrder(`live:${sourceId || 'all'}`, categories);
   const groups = useMemo(() => countBy(base, (c) => c.group), [base]);
   const categoryCounts = useMemo(() => { const m = new Map<CanonicalCategory, number>(); for (const c of base) m.set(c.cat, (m.get(c.cat) ?? 0) + 1); return m; }, [base]);
+  const baseKeys = useMemo(() => new Set(base.map((c) => c.key)), [base]);
+  const favouriteCount = useMemo(() => lib.favoriteChannels.filter((k) => baseKeys.has(k)).length, [lib.favoriteChannels, baseKeys]);
+  const recentCount = useMemo(() => lib.recentChannels.filter((k) => baseKeys.has(k)).length, [lib.recentChannels, baseKeys]);
   const countries = useMemo(() => countBy(all.filter((c) => !par.hidden(c)), (c) => c.country), [all, par]);
   const filteredCountries = useMemo(() => {
     const q = countryQuery.trim().toLocaleLowerCase(locale);
@@ -274,6 +286,9 @@ export function LiveTv() {
     }
     return out;
   }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now, customGroups, variantsOf, keptInFavs]);
+  // TV: which channels are listed (the hero shows the selected one only while it is listed).
+  const visibleKeys = useMemo(() => (split ? new Set(visible.map((c) => c.key)) : new Set<string>()), [split, visible]);
+  const listId = `${filterId}|${country}|${sourceId}|${language}|${query.trim()}`;
 
   const isSel = (f: Filter) => filter.kind === f.kind && filter.value === f.value;
 
@@ -286,7 +301,9 @@ export function LiveTv() {
       : filter.value === FAVS ? t('live.favorites') : filter.value === RECENT ? t('live.recent') : '',
     query.trim() ? `“${query.trim()}”` : '',
   ].filter(Boolean).join(' · ') || t('live.allChannels');
+  const sourceName = sourceId ? enabledSources.find((s) => s.id === sourceId)?.name : undefined;
   const play = (c: Channel) => {
+    listMemory.key = c.key;
     setPlaybackList({ keys: visible.map((x) => x.key), label: listLabel });
     navigate(`/player/live/${encodeURIComponent(c.key)}`);
   };
@@ -298,25 +315,76 @@ export function LiveTv() {
     else preview.tap(asPreview(c));
   };
   const nowNextFor = (c: Channel) => epg.data?.nowNext(c.epgId, now);
-  // Mini guide in the TV preview pane: same index as the guide grid ('' epgId = no guide → empty).
-  const upcomingFor = useCallback((c: Channel): Programme[] => (c.epgId && epg.data ? epg.data.range(c.epgId, now, now + GUIDE_WINDOW_MS) : []), [epg.data, now]);
-  const filtersActive = !!country || !!sourceId || !!language;
+  const filtersActive = !!sourceId || !!language;
   const guideLoading = epg.status === 'loading';
+  const tagFor = (c: LiveChannel) => {
+    if (tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID) return t('live.demoTag');
+    const catchup = catchupInfo(c);
+    return catchup ? t('guide.catchupDays', { days: catchup.days }) : undefined;
+  };
+
+  // One stable object for the memoised rows and the hero: each call reads this render's state.
+  const [actions] = useState(() => ({}) as RowActions & HeroActions);
+  Object.assign(actions, {
+    activate: (c: LiveChannel) => selectRow(c),
+    focus: (c: LiveChannel) => { selection.set(c); if (previewOn) preview.focus(asPreview(c)); },
+    options: (c: LiveChannel) => setActionsFor(c),
+    toggleFavourite: (c: LiveChannel) => toggleFavourite(c.key),
+    guide: (c: LiveChannel) => setGuideChannel(c),
+    watch: (c: LiveChannel) => (previewOn ? preview.open(asPreview(c)) : play(c)),
+    programme: (p: Programme, c: LiveChannel, isNext: boolean) => setDetails({ programme: p, channel: c, isNext }),
+    retry: (c: LiveChannel) => preview.select(asPreview(c)),
+  } satisfies RowActions & HeroActions);
+
+  // TV: a channel no longer listed (another category) stops previewing; the hero then shows the new list's first.
+  useEffect(() => {
+    if (!split) return;
+    const p = preview.get().channel;
+    if (p && !visibleKeys.has(p.key)) preview.stop();
+  }, [split, visibleKeys, preview]);
+  // TV: the list scrolls on its own. A new list starts at its top; coming back from the player restores it.
+  // Its offset is tracked from its scroll events, so a category change never reads (or writes) layout for nothing:
+  // touching scrollTop right after the rows changed forced a synchronous layout of the whole new list.
+  const shownList = useRef('');
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!split || !el || !visible.length) return;
+    if (!shownList.current) {
+      shownList.current = listId;
+      if (listMemory.list === listId && listMemory.scroll > 0) el.scrollTop = listMemory.scroll;
+      else { listMemory.list = listId; listMemory.scroll = 0; }
+      return;
+    }
+    if (shownList.current !== listId) {
+      shownList.current = listId;
+      if (listMemory.scroll > 0) el.scrollTop = 0;
+      listMemory.list = listId; listMemory.scroll = 0;
+    }
+  }, [split, listId, visible.length]);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!split || !el) return;
+    const save = () => { listMemory.scroll = el.scrollTop; listMemory.list = shownList.current; };
+    el.addEventListener('scroll', save, { passive: true });
+    return () => el.removeEventListener('scroll', save);
+  }, [split, channels.data]);
+  // Remote focus lands on the channel watched last when it is listed, else on the first row.
+  const primaryKey = split ? (visibleKeys.has(listMemory.key) ? listMemory.key : visible[0]?.key) : undefined;
 
   const empty = () => {
-    if (query) return <StateView kind="empty" title={t('live.noMatches')} message={t('live.noMatchesFor', { query })} />;
-    if (filter.kind === 'special' && filter.value === FAVS) return <StateView kind="empty" title={t('live.noFavorites')} message={t('live.noFavoritesHint')} />;
-    if (filter.kind === 'special' && filter.value === RECENT) return <StateView kind="empty" title={t('live.noRecent')} message={t('live.noRecentHint')} />;
+    if (query) return <StateView kind="empty" icon="search" title={t('live.noMatches')} message={t('live.noMatchesFor', { query })} />;
+    if (filter.kind === 'special' && filter.value === FAVS) return <StateView kind="empty" icon="star" title={t('live.noFavorites')} message={t('live.noFavoritesHint')} />;
+    if (filter.kind === 'special' && filter.value === RECENT) return <StateView kind="empty" icon="clock" title={t('live.noRecent')} message={t('live.noRecentHint')} />;
     if (all.length === 0) {
-      return <StateView kind="empty" title={t('live.noChannels')} message={t('live.noChannelsHint')}
+      return <StateView kind="empty" icon="live" title={t('live.noChannels')} message={t('live.noChannelsHint')}
         action={<Button icon="plus" onClick={() => navigate('/sources/new')}>{t('live.addSource')}</Button>} />;
     }
-    return <StateView kind="empty" title={t('live.noChannels')} message={t('live.noChannelsFilters')} />;
+    return <StateView kind="empty" icon="filter" title={t('live.noChannels')} message={t('live.noChannelsFilters')} />;
   };
 
   // Category chips: on a phone with the preview open they stay pinned under the video (inside its sticky block).
   const chipsRow = (
-      <div className="live-mobile-categories">
+    <div className="live-mobile-categories">
       <ChipRow label={t('live.categories')}>
         <Chip selected={isSel({ kind: 'special', value: ALL })} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</Chip>
         <Chip selected={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</Chip>
@@ -328,118 +396,155 @@ export function LiveTv() {
     </div>
   );
 
-  return (
-    <div className={`screen screen--live${splitPreview ? ' has-preview' : ''}${phonePreviewOpen ? ' has-phone-preview' : ''}`} ref={screenRef}>
-      {/* Phone: the preview keeps its full size, pinned at the top; header and filters scroll away under it. */}
-      {previewOn && !split && <div className="live-preview-sticky"><LivePreview ctl={preview} layout="phone" guide={nowNextFor} guideLoading={guideLoading} />{phonePreviewOpen && chipsRow}</div>}
-      <div className="sticky-top">
+  const ready = !!channels.data && all.length > 0;
+  const summary = [listLabel, sourceName].filter(Boolean).join(' · ');
 
-        <AppBar title={<h1 className="nx-title1">{t('live.title')}</h1>} trailing={(
-          <div className="row live-actions">
+  return (
+    <div className={`screen screen--live live${split ? ' live--tv has-preview' : ' live--phone'}${phonePreviewOpen ? ' has-phone-preview' : ''}`}
+      style={split ? { ['--u' as string]: `${unit}px` } : undefined}>
+      <div className="live-toolbar">
+        <div className="live-toolbar__summary">
+          <h1 className="nx-visually-hidden">{t('live.title')}</h1>
+          <p className="live-toolbar__label">{summary}</p>
+          <p className="live-toolbar__count" aria-live="polite">
+            {channels.data ? t('live.channelCount', { count: visible.length }) : t('live.loadingChannels')}
             {demoOn && <DemoBadge />}
-            <IconButton icon="bell" label={activeReminders ? `${t('reminders.title')} (${activeReminders})` : t('reminders.title')} active={activeReminders > 0} onClick={() => navigate('/settings/reminders')} />
-            <IconButton icon="filter" label={t('live.filters')} active={filtersActive} onClick={() => setSheet('filters')} />
-            <IconButton icon="server" label={t('live.sources')} onClick={() => navigate('/sources')} />
-          </div>
-        )} />
-        {/* A button, not a text field: arrow keys never land in a field (no keyboard without OK). */}
-        <div className="pad live-search"><SearchButton query={query} onOpen={() => setSearching(true)} onClear={() => setQuery('')} /></div>
-        <div className="pad live-guide-entry"><Button variant="secondary" block icon="grid" onClick={() => setShowGuideGrid(true)}>{t('live.guideButton')}</Button></div>
-        <AddPlaylistPrompt />
-        {countries.length > 0 && (
-          <div className="live-country-filter pad">
-            <button type="button" className={`live-country-filter__button${country ? ' is-active' : ''}`}
-              onClick={() => setSheet('filters')} aria-label={country ? t('live.filterByCountry', { country: country$(country) }) : t('live.filterChannelsByCountry')}>
-              <span className="live-country-filter__icon">{country ? countryFlagEmoji(country) : '🌐'}</span>
-              <span className="live-country-filter__text">{country ? country$(country) : t('live.chooseCountry')}</span>
-              <span className="live-country-filter__hint">{country ? t('live.changeCountry') : t('live.countriesCount', { count: countries.length })}</span>
-              <span aria-hidden="true">⌄</span>
-            </button>
-            {country && <IconButton icon="close" label={t('live.showAllCountries')} size="md" onClick={() => setCountry(ANY)} />}
-          </div>
-        )}
-        {!phonePreviewOpen && chipsRow}
-        {(country || sourceId || language) && (
-          <p className="inline-note" role="status">
-            {[country && `${countryFlagEmoji(country)} ${country$(country)}`, sourceId && enabledSources.find((s) => s.id === sourceId)?.name, language && language$(language)].filter(Boolean).join(' · ')}
-            {' · '}<button type="button" onClick={() => { setCountry(ANY); setSourceId(ANY); setLanguage(ANY); }}>{t('live.clearFilters')}</button>
+          </p>
+        </div>
+        {filtersActive && (
+          <p className="live-toolbar__filters" role="status">
+            <span className="live-toolbar__filters-text">{[sourceName, language ? language$(language) : ''].filter(Boolean).join(' · ')}</span>
+            <button type="button" onClick={() => { setSourceId(ANY); setLanguage(ANY); }}>{t('live.clearFilters')}</button>
           </p>
         )}
-        {epg.status === 'error' && <p className="inline-note" role="status">{t('live.guideUnavailableRetry')} <button type="button" onClick={epg.retry}>{t('common.retryShort')}</button></p>}
-      </div>
-      <div className="live-layout">
-        {channels.data && all.length > 0 && (
-          <aside className="live-category-rail" data-nav-zone="sidebar" aria-label={t('live.categories')}>
-            <p className={`live-category-rail__eyebrow${catOrder.editing ? ' category-order-hint' : ''}`} aria-live="polite">{catOrder.editing ? t('catOrder.hint') : t('live.categories')}</p>
-            <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: ALL })} count={base.length} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</RailItem>
-            <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: FAVS })} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</RailItem>
-            <RailItem className="live-category-rail__item" active={isSel({ kind: 'special', value: RECENT })} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</RailItem>
-            {customGroups.length > 0 && <div className="live-category-rail__divider" />}
-            {customGroups.map((g) => <RailItem className="live-category-rail__item" key={g.group.id} active={isSel({ kind: 'custom', value: g.group.id })} count={g.keys.length} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</RailItem>)}
-            <div className="live-category-rail__divider" />
-            {catOrder.ordered.map((category, i) => <RailItem className="live-category-rail__item" key={category} active={isSel({ kind: 'category', value: category })} count={categoryCounts.get(category)} onClick={() => setFilter({ kind: 'category', value: category })} reorder={reorderFor(catOrder, category, i)}>{t(`category.${category}`)}</RailItem>)}
-            {groups.length > 1 && <><div className="live-category-rail__divider" /><RailItem className="live-category-rail__item" active={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</RailItem></>}
-          </aside>
+        {/* A button, not a text field: arrow keys never land in a field (no keyboard without OK). */}
+        <div className="live-toolbar__search"><SearchButton query={query} onOpen={() => setSearching(true)} onClear={() => setQuery('')} /></div>
+        {countries.length > 0 && (
+          <div className="live-toolbar__country live-country">
+            <button type="button" className={`live-country__button${country ? ' is-active' : ''}`}
+              onClick={() => setSheet('country')} aria-label={country ? t('live.filterByCountry', { country: country$(country) }) : t('live.filterChannelsByCountry')}>
+              <span className="live-country__flag" aria-hidden="true">{country ? countryFlagEmoji(country) || <Icon name="globe" size={18} /> : <Icon name="globe" size={18} />}</span>
+              <span className="live-country__text">{country ? country$(country) : t('live.chooseCountry')}</span>
+              {!country && <span className="live-country__hint">{t('live.countriesCount', { count: countries.length })}</span>}
+              <Icon name="chevronRight" size={16} className="live-country__chevron" />
+            </button>
+            {country && <IconButton icon="close" size="sm" className="live-country__clear" label={t('live.showAllCountries')} onClick={() => setCountry(ANY)} />}
+          </div>
         )}
-        <div className="live-content">
-      {channels.status === 'error' && !channels.data ? (
-        <StateView kind="error" title={t('live.loadError')} message={channels.error.message} onRetry={channels.retry} />
-      ) : !channels.data ? (
-        <div className="list-skeleton" aria-label={t('live.loadingChannels')}>
-          {Array.from({ length: 8 }, (_, i) => <div key={i} className="list-skeleton__row"><Skeleton width={44} height={44} /><div><Skeleton width="60%" height={14} /><Skeleton width="85%" height={12} /></div></div>)}
+        <div className="live-toolbar__tools">
+          <Button variant="secondary" icon="guide" className="live-tool live-tool--guide" onClick={() => setShowGuideGrid(true)}>{t('live.guideButton')}</Button>
+          <button type="button" className={`nx-icon-btn live-tool live-tool--icon${activeReminders ? ' is-active' : ''}`} onClick={() => navigate('/settings/reminders')}
+            aria-label={activeReminders ? `${t('reminders.title')} (${activeReminders})` : t('reminders.title')} title={t('reminders.title')}>
+            <Icon name="bell" size={20} />
+            {activeReminders > 0 && <span className="live-tool__badge" aria-hidden="true">{activeReminders > 99 ? '99+' : activeReminders}</span>}
+          </button>
+          <button type="button" className={`nx-icon-btn live-tool live-tool--icon${filtersActive ? ' is-active' : ''}`} onClick={() => setSheet('filters')}
+            aria-label={t('live.filters')} title={t('live.filters')} aria-pressed={filtersActive}>
+            <Icon name="filter" size={20} />
+            {filtersActive && <span className="live-tool__dot" aria-hidden="true" />}
+          </button>
         </div>
-      ) : visible.length === 0 ? empty() : (
-        <VirtualList label={t('live.channels')} items={visible} rowHeight={split ? CARD_ROW_HEIGHT_WIDE : COMPACT_ROW_HEIGHT} getKey={(c) => c.key}
-          render={(c) => {
-            const nn = epg.data?.nowNext(c.epgId, now);
-            return (
-              <div className={`live-channel-with-guide is-compact${split ? ' is-wide' : ''}${previewSnap.channel?.key === c.key ? ' is-previewing' : ''}`} {...longPress(() => setActionsFor(c))} {...remoteRowKeys(() => setActionsFor(c))}
-                onFocus={previewOn && interaction === 'focus' ? () => preview.focus(asPreview(c)) : undefined}>
-                <ChannelRow
-                  name={c.name} logo={c.logo}
-                  nowTitle={nn?.now?.title ?? (guideLoading ? t('live.loadingGuide') : t('mapping.noGuide'))}
-                  progress={nn?.now ? nn.progress : undefined}
-                  favorite={lib.favoriteChannels.includes(c.key)} active={lib.recentChannels[0] === c.key}
-                  unavailable={health.isUnavailable(c.key, healthState, now)}
-                  // Catch-up only when the provider declares it for this channel (never assumed).
-                  tag={tagDemo && (c.sourceId ?? DEMO_SOURCE_ID) === DEMO_SOURCE_ID ? t('live.demoTag') : catchupInfo(c) ? t('guide.catchupDays', { days: catchupInfo(c)!.days }) : undefined}
-                  locked={par.locked.has(c.key)}
-                  // The player asks for the PIN for locked channels (same gate for every route into playback).
-                  onSelect={() => selectRow(c)}
-                  onToggleFavorite={() => toggleFavourite(c.key)}
-                  // Lock, versions and add-to-list live in the row options sheet (long-press / hold OK / Menu key).
-                />
-                {/* Same card on phone and TV: only favourite + guide inline; versions, lists and lock are in the options sheet. */}
-                {c.epgId ? <IconButton icon="grid" size="md" className="live-guide-icon" label={t('live.guideFor', { name: c.name })} onClick={() => setGuideChannel(c)} /> : <span className="live-guide-icon live-guide-icon--empty" aria-hidden="true" />}
-              </div>
-            );
-          }}
-        />
-      )}
       </div>
-        {splitPreview && channels.data && all.length > 0 && (
-          <aside className="live-preview-pane">
-            <LivePreview ctl={preview} layout="split" guide={nowNextFor} guideLoading={guideLoading} upcoming={upcomingFor} />
+      {/* Phone: the preview keeps its full size, pinned at the top with the chips; the toolbar scrolls away above it. */}
+      {previewOn && !split && <div className="live-preview-sticky"><LivePreview ctl={preview} guide={nowNextFor} now={now} />{phonePreviewOpen && chipsRow}</div>}
+      {!split && !phonePreviewOpen && <div className="live-chips">{chipsRow}</div>}
+      <div className={`live-layout${ready && visible.length === 0 ? ' is-empty' : ''}${ready ? '' : ' is-loading'}`}>
+        {ready ? (
+          <aside className="live-category-rail" data-nav-zone="sidebar" aria-label={t('live.categories')}>
+            <RailItem className="live-category-rail__item" icon="live" active={isSel({ kind: 'special', value: ALL })} count={base.length} onClick={() => setFilter({ kind: 'special', value: ALL })}>{t('live.all')}</RailItem>
+            <RailItem className="live-category-rail__item" icon="star" active={isSel({ kind: 'special', value: FAVS })} count={favouriteCount || undefined} onClick={() => setFilter({ kind: 'special', value: FAVS })}>{t('live.favorites')}</RailItem>
+            <RailItem className="live-category-rail__item" icon="clock" active={isSel({ kind: 'special', value: RECENT })} count={recentCount || undefined} onClick={() => setFilter({ kind: 'special', value: RECENT })}>{t('live.recent')}</RailItem>
+            {customGroups.length > 0 && <p className="live-category-rail__label">{t('live.myGroups')}</p>}
+            {customGroups.map((g) => <RailItem className="live-category-rail__item" key={g.group.id} icon="folder" active={isSel({ kind: 'custom', value: g.group.id })} count={g.keys.length} onClick={() => setFilter({ kind: 'custom', value: g.group.id })}>{g.group.favorite ? '★ ' : ''}{g.group.name}</RailItem>)}
+            <p className={`live-category-rail__label${catOrder.editing ? ' category-order-hint' : ''}`} aria-live="polite">{catOrder.editing ? t('catOrder.hint') : t('live.categories')}</p>
+            {catOrder.ordered.map((category, i) => <RailItem className="live-category-rail__item" key={category} active={isSel({ kind: 'category', value: category })} count={categoryCounts.get(category)} onClick={() => setFilter({ kind: 'category', value: category })} reorder={reorderFor(catOrder, category, i)}>{t(`category.${category}`)}</RailItem>)}
+            {groups.length > 1 && <><div className="live-category-rail__divider" /><RailItem className="live-category-rail__item" icon="folder" active={filter.kind === 'group'} onClick={() => setSheet('groups')}>{filter.kind === 'group' ? filter.value : t('live.groupsCount', { count: groups.length })}</RailItem></>}
           </aside>
+        ) : split && !channels.data && channels.status !== 'error' ? (
+          <div className="live-category-rail live-category-rail--skeleton" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="live-skeleton-pill" />)}</div>
+        ) : null}
+        <div className="live-content live-list" ref={listRef} data-nav-remember="">
+          <AddPlaylistPrompt />
+          {epg.status === 'error' && <p className="live-note" role="status"><Icon name="alert" size={16} /><span>{t('live.guideUnavailableRetry')}</span> <button type="button" onClick={epg.retry}>{t('common.retryShort')}</button></p>}
+          {channels.status === 'error' && !channels.data ? (
+            <StateView kind="error" title={t('live.loadError')} message={channels.error.message} onRetry={channels.retry} />
+          ) : !channels.data ? (
+            <div className="list-skeleton live-skeleton-list" aria-label={t('live.loadingChannels')}>
+              {Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="list-skeleton__row live-skeleton-row">
+                  <Skeleton className="live-skeleton-row__logo" />
+                  <div><Skeleton width="58%" height={13} /><Skeleton width="82%" height={11} /><Skeleton width="40%" height={9} /></div>
+                </div>
+              ))}
+            </div>
+          ) : visible.length === 0 ? empty() : (
+            <VirtualList key={split ? `tv:${unit}` : 'card'} label={t('live.channels')} items={visible} getKey={(c) => c.key}
+              rowHeight={split ? Math.round((TV_CARD + TV_GAP) * unit) : CARD_PITCH}
+              render={(c) => (
+                <LiveRow channel={c} epg={epg.data} now={now} variant={split ? 'tv' : 'card'} selection={selection} actions={actions}
+                  favorite={lib.favoriteChannels.includes(c.key)} recent={lib.recentChannels[0] === c.key}
+                  unavailable={health.isUnavailable(c.key, healthState, now)} locked={par.locked.has(c.key)}
+                  // Catch-up only when the provider declares it for this channel (never assumed).
+                  tag={tagFor(c)} guideLoading={guideLoading} primary={c.key === primaryKey} />
+              )}
+            />
+          )}
+        </div>
+        {split && ready && visible.length > 0 && (
+          <div className="live-hero-pane" data-nav-zone="aside">
+            <LiveHero ctl={preview} selection={selection} visible={visible} visibleKeys={visibleKeys} epg={epg.data} now={now} guideLoading={guideLoading}
+              favourites={lib.favoriteChannels} reminderKeys={reminderKeys} tagFor={tagFor} actions={actions} />
+          </div>
+        )}
+        {split && !channels.data && channels.status !== 'error' && (
+          <div className="live-hero-pane live-hero-pane--skeleton" aria-hidden="true">
+            <Skeleton className="live-skeleton-stage" />
+            <Skeleton width="44%" height={12} /><Skeleton width="78%" height={20} /><Skeleton width="60%" height={12} />
+          </div>
         )}
       </div>
       <CategoryOrderSheet order={catOrder} label={(c) => t(`category.${c}`)} />
       <Sheet open={!!actionsFor} title={actionsFor?.name ?? ''} closeLabel={t('common.close')} onClose={() => setActionsFor(null)}>
-        {actionsFor && (
-          <div className="live-row-actions">
-            {actionsFor.epgId && <Button variant="secondary" icon="grid" data-autofocus="" onClick={() => { const c = actionsFor; setActionsFor(null); setGuideChannel(c); }}>{t('live.guide')}</Button>}
-            {variantsOf.has(actionsFor.key) && (
-              <Button variant="secondary" icon="quality" onClick={() => { const c = actionsFor; setActionsFor(null); setVariantsFor(c); }}>
-                {t('variants.count', { count: variantsOf.get(actionsFor.key)!.variants.length })}
-              </Button>
-            )}
-            <Button variant="secondary" icon="plus" onClick={() => { const c = actionsFor; setActionsFor(null); setGroupsFor(c); }}>{t('live.addToGroup')}</Button>
-            <Button variant="secondary" icon={par.locked.has(actionsFor.key) ? 'lockOpen' : 'lock'}
-              onClick={() => { const c = actionsFor; setActionsFor(null); setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}>
-              {par.locked.has(actionsFor.key) ? t('live.unlockChannel') : t('live.protectChannel')}
-            </Button>
-          </div>
-        )}
+        {actionsFor && (() => {
+          const c = actionsFor;
+          const on = epg.data?.nowNext(c.epgId, now).now;
+          const fav = lib.favoriteChannels.includes(c.key);
+          const replay = !!on && catchupAvailability(c, on, now).status === 'available';
+          const left = on ? minutesLeft(on, now) : 0;
+          return (
+            <>
+              <div className="live-options__head">
+                <ChannelLogo name={c.name} src={c.logo} size={48} />
+                <div className="live-options__text">
+                  {on ? (
+                    <>
+                      <p className="live-options__now">{on.title}</p>
+                      <p className="live-options__meta">{timeRange(on, (ms) => formatTime(ms, locale))} · {left >= 60 ? t('vod.timeLeft', { time: runtime(left * 60, t) }) : t('live.minutesLeft', { count: Math.max(1, left) })}</p>
+                    </>
+                  ) : (
+                    <p className="live-options__meta">{[t(`category.${c.cat}`), c.country ? country$(c.country) : ''].filter(Boolean).join(' · ')}</p>
+                  )}
+                </div>
+              </div>
+              <div className="live-row-actions">
+                <Button icon="play" data-autofocus="" onClick={() => { setActionsFor(null); actions.watch(c); }}>{t('live.watchNowShort')}</Button>
+                <Button variant="secondary" icon="star" onClick={() => toggleFavourite(c.key)}>{fav ? t('live.removeFromFavourites') : t('live.addToFavourites')}</Button>
+                {c.epgId && <Button variant="secondary" icon="guide" onClick={() => { setActionsFor(null); setGuideChannel(c); }}>{t('live.channelGuide')}</Button>}
+                {replay && <Button variant="secondary" icon="rewind" onClick={() => { setActionsFor(null); navigate(`/player/catchup/${encodeURIComponent(c.key)}?start=${on!.start}&stop=${on!.stop}`); }}>{t('live.watchArchive')}</Button>}
+                {variantsOf.has(c.key) && (
+                  <Button variant="secondary" icon="quality" onClick={() => { setActionsFor(null); setVariantsFor(c); }}>
+                    {t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}
+                  </Button>
+                )}
+                <Button variant="secondary" icon="plus" onClick={() => { setActionsFor(null); setGroupsFor(c); }}>{t('live.addToGroup')}</Button>
+                <Button variant="secondary" icon={par.locked.has(c.key) ? 'lockOpen' : 'lock'}
+                  onClick={() => { setActionsFor(null); setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}>
+                  {par.locked.has(c.key) ? t('live.unlockChannel') : t('live.protectChannel')}
+                </Button>
+              </div>
+            </>
+          );
+        })()}
       </Sheet>
       <Sheet open={showGuideGrid} size="full" closeLabel={t('common.close')} title={listLabel === t('live.allChannels') ? t('live.tvGuide') : t('live.tvGuideFor', { label: listLabel })} onClose={() => setShowGuideGrid(false)}>
         {showGuideGrid && (!epg.data && guideLoading ? <Spinner label={t('live.loadingProgrammeGuide')} /> : !epg.data || epg.data.size === 0 ? (
@@ -522,21 +627,20 @@ export function LiveTv() {
           options={groups.map((g) => ({ value: g.value, label: g.value, detail: formatNumber(g.count, locale) }))}
           onChange={(v) => { setFilter({ kind: 'group', value: v }); setSheet(null); }} />
       </Sheet>
+      <Sheet open={sheet === 'country'} title={t('live.country')} closeLabel={t('common.close')} onClose={() => { setSheet(null); setCountryQuery(''); }}>
+        <div className="stack-sm live-country-sheet">
+          <SearchField placeholder={t('live.searchCountries')} value={countryQuery} onChange={(event) => setCountryQuery(event.target.value)}
+            onClear={() => setCountryQuery('')} aria-label={t('live.searchCountries')} />
+          <OptionList label={t('live.country')} value={country}
+            options={[{ value: ANY, label: `🌐  ${t('live.allCountries')}` }, ...filteredCountries.map((c) => ({
+              value: c.value, label: `${countryFlagEmoji(c.value) || '🏳️'}  ${country$(c.value)}`, detail: formatNumber(c.count, locale),
+            }))]}
+            onChange={(v) => { setCountry(v); setCountryQuery(''); setSheet(null); }} />
+          {filteredCountries.length === 0 && <p className="inline-note">{t('live.noCountries')}</p>}
+        </div>
+      </Sheet>
       <Sheet open={sheet === 'filters'} title={t('live.filters')} closeLabel={t('common.close')} onClose={() => setSheet(null)}>
         <div className="settings">
-          {countries.length > 0 && (
-            <section className="stack-sm">
-              <h3 className="nx-overline">{t('live.country')}</h3>
-              <SearchField placeholder={t('live.searchCountries')} value={countryQuery} onChange={(event) => setCountryQuery(event.target.value)}
-                onClear={() => setCountryQuery('')} aria-label={t('live.searchCountries')} />
-              <OptionList label={t('live.country')} value={country}
-                options={[{ value: ANY, label: `🌐  ${t('live.allCountries')}` }, ...filteredCountries.map((c) => ({
-                  value: c.value, label: `${countryFlagEmoji(c.value) || '🏳️'}  ${country$(c.value)}`, detail: formatNumber(c.count, locale),
-                }))]}
-                onChange={(v) => { setCountry(v); setCountryQuery(''); }} />
-              {filteredCountries.length === 0 && <p className="inline-note">{t('live.noCountries')}</p>}
-            </section>
-          )}
           {languages.length > 1 && (
             <section className="stack-sm">
               <h3 className="nx-overline">{t('live.language')}</h3>
@@ -565,6 +669,7 @@ export function LiveTv() {
             </label>
           )}
           <Button variant="ghost" block icon="lock" onClick={() => { setSheet(null); navigate('/settings/parental'); }}>{t('live.parentalSettings')}</Button>
+          <Button variant="ghost" block icon="server" onClick={() => { setSheet(null); navigate('/sources'); }}>{t('live.manageSources')}</Button>
           <Button variant="secondary" block onClick={() => setSheet(null)}>{t('common.done')}</Button>
         </div>
       </Sheet>

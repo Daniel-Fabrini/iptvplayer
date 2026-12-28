@@ -99,7 +99,8 @@ describe('Sources', () => {
     await act(() => manager.sync(s.id));
     await screen.findByRole('button', { name: /^PT: SPORT TV 1 FHD/ });
 
-    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    // The country chooser opens its own sheet (search + list); choosing a country closes it.
+    await user.click(screen.getByRole('button', { name: 'Filter channels by country' }));
     const countrySearch = screen.getByRole('searchbox', { name: 'Search countries' });
     await user.type(countrySearch, 'Brazil');
     expect(screen.getByRole('radio', { name: /Brazil/ })).toBeInTheDocument();
@@ -107,7 +108,7 @@ describe('Sources', () => {
     await user.clear(countrySearch);
     expect(screen.getByRole('radio', { name: /Portugal/ })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: /Portugal/ }));
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: /Filter by Portugal/ })).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Channels' });
     expect(within(list).queryByRole('button', { name: /^BBC News/ })).not.toBeInTheDocument();
     expect(within(list).queryByRole('button', { name: /^Aurora News/ })).not.toBeInTheDocument(); // demo channels have no country

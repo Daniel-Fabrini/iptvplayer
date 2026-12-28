@@ -1,0 +1,456 @@
+/* Live TV ("Em direto"), Module 2. Design system M0 only: Obsidian / Carbon surfaces, Champagne accent and gold
+   primary, Ivory text and focus ring, red only for what is live, Inter, radii 8/12/16. TV WebView friendly: no
+   blur, no animated shadows; only opacity / transform animate. Rows have a fixed height (the list is virtualised).
+   TV: designed at 960×540 CSS px and scaled by `--u` (1px there, 2px at 1920×1080; set from JS, LiveTv.tsx). */
+
+/* ============================== phones / narrow screens (base) ============================== */
+.screen--live { position: relative; }
+.live-content { min-width: 0; }
+.live-category-rail, .live-hero-pane { display: none; }
+
+/* ---------- toolbar: search · tools / country · count ---------- */
+.live-toolbar {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "search tools" "country count";
+  align-items: center; gap: 10px 8px; padding: 6px var(--nx-space-lg) 10px;
+}
+.live-toolbar__summary { grid-area: count; display: grid; justify-items: end; min-width: 0; }
+.live-toolbar__label { display: none; }
+.live-toolbar__count {
+  display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap;
+  color: var(--nx-color-semantic-text-secondary); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+/* Language / source filters in use: said once, with the way back. */
+.live-toolbar__filters {
+  grid-column: 1 / -1; grid-row: 3; display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0;
+  color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-weight: 600;
+}
+.live-toolbar__filters-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nx-color-semantic-accent); }
+.live-toolbar__filters button {
+  flex: none; padding: 6px 10px; border: 0; border-radius: var(--nx-radius-pill); background: var(--nx-fill-subtle);
+  color: var(--nx-color-semantic-text-primary); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.live-toolbar__filters button:focus-visible { outline: none; box-shadow: var(--nx-focus-ring-gap); }
+.live-toolbar__search { grid-area: search; min-width: 0; }
+.live-toolbar__search .search-launch__button { width: 100%; min-height: 44px; }
+.live-toolbar__country { grid-area: country; min-width: 0; }
+.live-toolbar__tools { grid-area: tools; display: flex; align-items: center; gap: 4px; }
+
+/* Tools: the guide shows its label on TV; on phones it is a round icon (its accessible name stays). */
+.live-tool { position: relative; flex: 0 0 auto; }
+.live-tool--guide { width: 44px; padding: 0; }
+.live-tool--guide > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.live-tool--icon { width: 44px; height: 44px; color: var(--nx-color-semantic-text-primary); }
+.live-tool--icon.is-active { color: var(--nx-color-semantic-accent); }
+.live-tool__badge {
+  position: absolute; top: 4px; right: 3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: var(--nx-radius-pill);
+  display: grid; place-items: center; background: var(--nx-gold-gradient); color: var(--nx-color-semantic-text-on-accent);
+  font-size: 10.5px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--nx-color-semantic-background);
+}
+.live-tool__dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--nx-color-semantic-accent); box-shadow: 0 0 0 2px var(--nx-color-semantic-background); }
+
+/* ---------- country chooser (opens the country sheet) ---------- */
+.live-country { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.live-country__button {
+  display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: 40px; padding: 0 12px 0 10px;
+  border: 0; border-radius: var(--nx-radius-pill); background: var(--nx-fill-subtle); color: var(--nx-color-semantic-text-primary);
+  font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer;
+  transition: background-color var(--nx-motion-duration-fast), transform var(--nx-motion-duration-focus) var(--nx-ease);
+}
+.live-country__button:hover { background: var(--nx-fill-strong); }
+.live-country__button:focus-visible { outline: none; box-shadow: var(--nx-focus-ring-gap); transform: scale(var(--nx-focus-scale)); }
+.live-country__button.is-active { background: rgba(214,181,110,.14); box-shadow: inset 0 0 0 1px rgba(214,181,110,.45); }
+.live-country__button.is-active:focus-visible { box-shadow: var(--nx-focus-ring-gap); }
+.live-country__flag { display: inline-grid; place-items: center; width: 20px; font-size: 17px; line-height: 1; color: var(--nx-color-semantic-accent); }
+.live-country__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-country__hint { color: var(--nx-color-semantic-text-secondary); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.live-country__chevron { flex: none; transform: rotate(90deg); color: var(--nx-color-semantic-text-secondary); }
+.live-country__clear { min-width: 36px; min-height: 36px; color: var(--nx-color-semantic-text-secondary); }
+
+/* ---------- category chips (phones): pinned while the list scrolls ---------- */
+.live-chips {
+  position: sticky; top: 0; z-index: 5; padding: 6px 0 8px;
+  background: var(--nx-color-semantic-background); box-shadow: 0 1px 0 var(--nx-color-semantic-border-subtle);
+}
+
+/* ---------- notes, skeletons, states ---------- */
+.live-note {
+  display: flex; align-items: center; gap: 8px; margin: 8px var(--nx-space-md) 4px; padding: 8px 12px; border-radius: var(--nx-radius-md);
+  background: rgba(224,108,90,.08); color: var(--nx-color-semantic-text-secondary); font-size: 13px;
+}
+.live-note svg { flex: none; color: var(--nx-color-functional-danger); }
+.live-note button { margin-left: auto; padding: 4px 8px; border: 0; border-radius: var(--nx-radius-pill); background: none; color: var(--nx-color-semantic-accent); font: inherit; font-weight: 700; cursor: pointer; }
+.live-note button:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); }
+.live-content > .add-playlist { width: calc(100% - 2 * var(--nx-space-md)); margin: 8px var(--nx-space-md); }
+.live-skeleton-list { display: grid; gap: 6px; padding: 8px var(--nx-space-md); }
+.live-skeleton-row { display: flex; align-items: center; gap: 12px; height: 76px; padding: 0 12px; border-radius: var(--nx-radius-md); background: var(--nx-color-semantic-surface); }
+.live-skeleton-row > div { flex: 1; display: grid; gap: 7px; }
+.live-skeleton-row__logo { flex: none; width: 50px; height: 50px; border-radius: 10px; }
+.live-content > .nx-state { padding-block: clamp(32px, 8vh, 72px); }
+
+/* ---------- channel rows ---------- */
+.live-list > .vlist { margin: 6px var(--nx-space-md) 0; }
+.vlist .live-row { height: 76px; }
+.live-row {
+  position: relative; display: flex; align-items: stretch; min-width: 0; border: 0; border-radius: 14px;
+  background: var(--nx-color-semantic-surface); box-shadow: inset 0 0 0 1px rgba(244,240,231,.045); overflow: hidden;
+  -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+}
+.live-row__main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 4px 0 12px;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.live-row__main:focus-visible { outline: none; }
+.live-row .nx-logo { flex: none; border-radius: 10px; background: linear-gradient(145deg, #1E1E1E, #101010); box-shadow: inset 0 0 0 1px rgba(214,181,110,.16); font-size: 15px; }
+.live-row.is-recent .nx-logo { box-shadow: inset 0 0 0 1.5px rgba(214,181,110,.75); }
+.live-row__text { flex: 1; min-width: 0; display: grid; align-content: center; gap: 2px; }
+.live-row__head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.live-row__name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--nx-color-semantic-text-primary); font-size: 15px; font-weight: 650; line-height: 19px; letter-spacing: -.005em;
+}
+.live-row__tag {
+  flex: none; padding: 0 6px; border-radius: var(--nx-radius-pill); box-shadow: inset 0 0 0 1px rgba(214,181,110,.5);
+  color: var(--nx-color-semantic-accent); font-size: 9.5px; font-weight: 750; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+}
+.live-row__lock, .live-row__fav { flex: none; color: var(--nx-color-semantic-accent); }
+.live-row__lock { color: var(--nx-color-semantic-text-secondary); }
+.live-row__warn { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--nx-color-functional-danger); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.live-row__now { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; line-height: 17px; }
+.live-row__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(244,240,231,.86); font-weight: 500; }
+.live-row__time { flex: none; color: var(--nx-color-semantic-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.live-row__progress { height: 3px; margin: 3px 0 2px; }
+.live-row__next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nx-color-semantic-text-tertiary); font-size: 12px; line-height: 15px; }
+/* Without guide data: category · country, said once and quietly (no empty progress bar). */
+.live-row__meta { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--nx-color-semantic-text-secondary); font-size: 12.5px; line-height: 17px; }
+.live-row__noguide {
+  flex: none; padding: 0 7px; border-radius: var(--nx-radius-pill); background: rgba(244,240,231,.06);
+  color: var(--nx-color-semantic-text-tertiary); font-size: 10.5px; font-weight: 650; line-height: 17px;
+}
+.live-row__skeleton {
+  display: block; width: 62%; height: 10px; margin-top: 4px; border-radius: 5px;
+  background: linear-gradient(100deg, var(--nx-color-semantic-surface-raised) 30%, var(--nx-color-semantic-surface-high) 50%, var(--nx-color-semantic-surface-raised) 70%);
+  background-size: 300% 100%; animation: nx-shimmer 1600ms ease-in-out infinite;
+}
+.live-row.is-unavailable .nx-logo, .live-row.is-unavailable .live-row__now { opacity: .55; }
+/* Phone card: star and guide beside the text. */
+.live-row__star, .live-row .live-guide-icon {
+  flex: none; align-self: center; display: grid; place-items: center; width: 42px; height: 44px; min-width: 0; padding: 0;
+  border: 0; border-radius: 12px; background: none; color: var(--nx-color-semantic-text-secondary); cursor: pointer;
+}
+.live-row .live-guide-icon { margin-right: 4px; }
+.live-row__star.is-active { color: var(--nx-color-semantic-accent); }
+.live-row__star:focus-visible, .live-row .live-guide-icon:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); color: var(--nx-color-semantic-text-primary); }
+.live-guide-icon--empty { width: 42px; }
+/* Selected (previewed): a Champagne mark on the card; focused (keyboard): an Ivory ring inside it. */
+.live-row.is-selected { background: linear-gradient(90deg, rgba(214,181,110,.13), rgba(214,181,110,.035)), var(--nx-color-semantic-surface); box-shadow: inset 3px 0 0 var(--nx-color-semantic-accent), inset 0 0 0 1px rgba(214,181,110,.16); }
+.live-row:has(.live-row__main:focus-visible) { box-shadow: inset 0 0 0 2px var(--nx-color-semantic-focus-ring); background-color: #1d1c19; }
+.live-row.is-selected:has(.live-row__main:focus-visible) { box-shadow: inset 0 0 0 2px var(--nx-color-semantic-focus-ring), inset 4px 0 0 var(--nx-color-semantic-accent); }
+
+/* ---------- the 16:9 stage (phone preview and TV hero) ---------- */
+.live-stage { position: relative; }
+.live-stage__video {
+  position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; cursor: pointer; border-radius: 14px;
+  background:
+    radial-gradient(ellipse 70% 80% at 50% 38%, rgba(214,181,110,.16), rgba(214,181,110,0) 62%),
+    linear-gradient(160deg, #1f1c17 0%, #121212 46%, #0b0b0b 100%);
+  box-shadow: inset 0 0 0 1px rgba(214,181,110,.16);
+}
+.live-stage__glow { position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(115deg, rgba(244,240,231,0) 0 46px, rgba(244,240,231,.018) 46px 47px); }
+/* The channel's real logo, large; its initials (Champagne) while it loads or if it fails. */
+.live-stage__logo { position: relative; display: grid; place-items: center; width: 42%; aspect-ratio: 1; max-height: 62%; }
+.live-stage__logo .nx-logo {
+  width: 100% !important; height: 100% !important; border-radius: 18px; background: none; box-shadow: none;
+  font-size: clamp(26px, 9vw, 64px); letter-spacing: .06em;
+}
+/* No filter / blurred shadow here: the stage repaints on every focus move (TV GPUs, software raster). */
+.live-stage__logo .nx-logo img { padding: 6%; }
+.live-stage__logo .nx-logo img.is-loaded { background: none; }
+.live-stage__logo .nx-logo:has(img.is-loaded) .nx-logo__mono { visibility: hidden; }
+.live-stage__badge { position: absolute; top: 10px; left: 10px; }
+/* The stage is always on screen: a pulsing dot would make the TV draw frames forever (measured: every focus move
+   and category change waited a whole extra frame). The red LIVE badge stays, its dot still. */
+.live-stage__badge .nx-badge__dot { animation: none; }
+.live-stage__status {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 11px;
+  border-radius: 10px; background: rgba(9,9,9,.84); color: var(--nx-color-semantic-text-primary); font-size: 12.5px; line-height: 1.35;
+}
+.live-stage__status svg, .live-stage__status .nx-spinner { flex: none; color: var(--nx-color-semantic-accent); }
+.live-stage__status.is-error svg { color: var(--nx-color-functional-danger); }
+.live-stage__overlay {
+  position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 2px; padding: 30px 12px 10px; text-align: left;
+  background: linear-gradient(to top, rgba(9,9,9,.92), rgba(9,9,9,0));
+}
+.live-stage__name { overflow: hidden; color: var(--nx-color-semantic-text-primary); font-size: 14px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.live-stage__programme { display: flex; gap: 8px; min-width: 0; color: rgba(244,240,231,.8); font-size: 12.5px; }
+.live-stage__programme > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.live-stage__programme > em { flex: none; font-style: normal; color: var(--nx-color-semantic-text-secondary); font-variant-numeric: tabular-nums; }
+.live-stage__progress { height: 3px; margin-top: 4px; }
+/* A status over the stage replaces its bottom overlay (they would overlap). */
+.live-stage:has(.live-stage__status) .live-stage__overlay { visibility: hidden; }
+
+/* ---------- phone preview: pinned with the chips ---------- */
+.live-preview--phone {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "stage stage" "note bar";
+  align-items: center; column-gap: 8px; padding: var(--nx-space-sm) var(--nx-space-lg) 0;
+}
+.live-preview--phone > .live-stage { grid-area: stage; }
+/* The logo sits in the upper part of the stage, clear of the name and programme at its bottom. */
+.live-preview--phone .live-stage__logo { width: 30%; margin-top: -11%; }
+.live-preview__note { grid-area: note; display: flex; align-items: center; gap: 6px; margin: 4px 2px 0; color: var(--nx-color-semantic-text-tertiary); font-size: 11.5px; line-height: 1.35; }
+.live-preview__note svg { flex: none; color: var(--nx-color-semantic-accent); }
+.live-preview__bar { grid-area: bar; display: flex; align-items: center; gap: 2px; margin-top: 2px; }
+.live-preview__spacer { flex: 1; }
+.live-preview-sticky { position: sticky; top: 0; z-index: 6; padding-bottom: 8px; background: var(--nx-color-semantic-background); }
+.live-preview-sticky:empty { display: none; }
+.live-preview-sticky > .live-mobile-categories { margin-top: 4px; }
+.live-preview-sticky:has(> .live-mobile-categories) { box-shadow: 0 1px 0 var(--nx-color-semantic-border-subtle); }
+
+/* ---------- options sheet (hold OK / Menu / long-press) ---------- */
+.live-options__head { display: flex; align-items: center; gap: 12px; padding: 2px 0 10px; }
+.live-options__head .nx-logo { border-radius: 10px; }
+.live-options__text { min-width: 0; display: grid; gap: 2px; }
+.live-options__now { overflow: hidden; color: var(--nx-color-semantic-text-primary); font-size: 15px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+.live-options__meta { color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.live-country-sheet .nx-search { margin-bottom: 4px; }
+
+/* ============================== TV / wide landscape ============================== */
+@media (min-width: 760px) and (orientation: landscape) {
+  .shell__content > .screen--live { max-width: none; }
+  /* The screen fits the space under the app header exactly; only the category column and the list scroll. */
+  .screen--live.live--tv {
+    --g: var(--nx-gutter);
+    --cat-w: calc(170 * var(--u, 1px));
+    --hero-w: calc(320 * var(--u, 1px));
+    display: grid; grid-template-columns: var(--cat-w) minmax(0, 1fr) var(--hero-w); grid-template-rows: auto minmax(0, 1fr);
+    column-gap: calc(16 * var(--u, 1px)); row-gap: calc(10 * var(--u, 1px));
+    height: 100%; min-height: 0; overflow: hidden; padding: calc(10 * var(--u, 1px)) var(--g) calc(12 * var(--u, 1px));
+  }
+  .live--tv .live-layout { display: contents; }
+  .live--tv .live-toolbar { grid-column: 1 / 3; grid-row: 1; }
+  .live--tv .live-category-rail { grid-column: 1; grid-row: 2; }
+  .live--tv .live-list { grid-column: 2; grid-row: 2; }
+  /* Nothing in this category: the empty state spans the list and the hero; no list at all: the whole width. */
+  .live--tv .live-layout.is-empty .live-list { grid-column: 2 / 4; }
+  .live--tv .live-layout > .live-list:first-child { grid-column: 1 / 4; }
+  .live--tv .live-hero-pane { grid-column: 3; grid-row: 1 / 3; }
+
+  /* ---------- toolbar: search · country · count ··· TV guide · reminders · filters ---------- */
+  .live--tv .live-toolbar { display: flex; align-items: center; gap: calc(8 * var(--u, 1px)); min-width: 0; padding: 0; }
+  .live--tv .live-toolbar__search { order: 1; flex: none; }
+  .live--tv .live-toolbar__country { order: 2; flex: 0 1 auto; }
+  /* The count is the active category's own count in the column beside it: kept for screen readers only. */
+  .live--tv .live-toolbar__summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .live--tv .live-toolbar__tools { order: 5; gap: calc(6 * var(--u, 1px)); margin-left: auto; }
+  .live--tv .live-toolbar__count { gap: calc(8 * var(--u, 1px)); font-size: calc(12.5 * var(--u, 1px)); }
+  .live--tv .live-toolbar .nx-btn, .live--tv .live-country__button {
+    min-height: calc(36 * var(--u, 1px)); height: calc(36 * var(--u, 1px)); padding: 0 calc(14 * var(--u, 1px)); gap: calc(7 * var(--u, 1px));
+    font-size: calc(13.5 * var(--u, 1px));
+  }
+  .live--tv .live-toolbar .nx-btn svg, .live--tv .live-tool--icon svg { width: calc(18 * var(--u, 1px)); height: calc(18 * var(--u, 1px)); }
+  .live--tv .search-launch { gap: calc(4 * var(--u, 1px)); }
+  .live--tv .search-launch__button { max-width: calc(220 * var(--u, 1px)); }
+  .live--tv .search-launch .nx-icon-btn { min-width: calc(32 * var(--u, 1px)); min-height: calc(32 * var(--u, 1px)); }
+  .live--tv .live-country__button { padding: 0 calc(12 * var(--u, 1px)) 0 calc(11 * var(--u, 1px)); max-width: calc(200 * var(--u, 1px)); }
+  .live--tv .live-country__flag { width: calc(18 * var(--u, 1px)); font-size: calc(16 * var(--u, 1px)); }
+  .live--tv .live-country__flag svg, .live--tv .live-country__chevron { width: calc(16 * var(--u, 1px)); height: calc(16 * var(--u, 1px)); }
+  .live--tv .live-country__hint { display: none; }
+  .live--tv .live-country__clear { min-width: calc(30 * var(--u, 1px)); min-height: calc(30 * var(--u, 1px)); }
+  .live--tv .live-tool--guide { width: auto; padding: 0 calc(14 * var(--u, 1px)); }
+  .live--tv .live-tool--guide > span { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .live--tv .live-tool--icon { width: calc(36 * var(--u, 1px)); height: calc(36 * var(--u, 1px)); min-width: 0; min-height: 0; background: var(--nx-fill-subtle); }
+  .live--tv .live-tool--icon:hover { background: var(--nx-fill-strong); }
+  .live--tv .live-toolbar__filters { order: 4; flex: 0 1 auto; gap: calc(6 * var(--u, 1px)); font-size: calc(12.5 * var(--u, 1px)); }
+  .live--tv .live-toolbar__filters button { padding: calc(5 * var(--u, 1px)) calc(10 * var(--u, 1px)); font-size: calc(12 * var(--u, 1px)); }
+  .live--tv .live-tool__badge { top: calc(-3 * var(--u, 1px)); right: calc(-4 * var(--u, 1px)); min-width: calc(16 * var(--u, 1px)); height: calc(16 * var(--u, 1px)); font-size: calc(10 * var(--u, 1px)); }
+  .live--tv .live-tool__dot { top: calc(7 * var(--u, 1px)); right: calc(7 * var(--u, 1px)); width: calc(7 * var(--u, 1px)); height: calc(7 * var(--u, 1px)); }
+  .live--tv .nx-badge { height: calc(20 * var(--u, 1px)); padding: 0 calc(7 * var(--u, 1px)); font-size: calc(9.5 * var(--u, 1px)); border-radius: calc(5 * var(--u, 1px)); }
+
+  /* ---------- categories: fixed entries · my groups · categories · provider groups ---------- */
+  .live--tv .live-category-rail {
+    display: flex; flex-direction: column; gap: calc(4 * var(--u, 1px)); min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    margin: 0; padding: calc(2 * var(--u, 1px)) calc(4 * var(--u, 1px)) calc(8 * var(--u, 1px)); border: 0; background: none; scrollbar-width: none;
+  }
+  .live--tv .live-category-rail::-webkit-scrollbar { display: none; }
+  .live-category-rail__label {
+    flex: none; margin: calc(10 * var(--u, 1px)) 0 calc(3 * var(--u, 1px)); padding: 0 calc(10 * var(--u, 1px));
+    color: var(--nx-color-semantic-text-tertiary); font-size: calc(10.5 * var(--u, 1px)); font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  }
+  .live-category-rail__divider { flex: none; height: 1px; margin: calc(6 * var(--u, 1px)) calc(8 * var(--u, 1px)); background: rgba(214,181,110,.16); }
+  .screen--live .live-category-rail .nx-rail-item.live-category-rail__item {
+    flex: none; display: flex; align-items: center; gap: calc(9 * var(--u, 1px)); width: 100%;
+    min-height: calc(36 * var(--u, 1px)); margin: 0; padding: calc(4 * var(--u, 1px)) calc(9 * var(--u, 1px)) calc(4 * var(--u, 1px)) calc(11 * var(--u, 1px));
+    border: 0; border-radius: calc(10 * var(--u, 1px)); background: transparent; box-shadow: none;
+    color: var(--nx-color-semantic-text-secondary); font: inherit; font-size: calc(13.5 * var(--u, 1px)); font-weight: 600; text-align: left; cursor: pointer;
+    transition: background-color var(--nx-motion-duration-fast), color var(--nx-motion-duration-fast);
+  }
+  .screen--live .live-category-rail .nx-rail-item.live-category-rail__item:hover { background: var(--nx-state-hover); color: var(--nx-color-semantic-text-primary); }
+  .screen--live .live-category-rail .nx-rail-item__icon { flex: none; width: calc(16 * var(--u, 1px)); height: calc(16 * var(--u, 1px)); opacity: .9; }
+  .screen--live .live-category-rail .nx-rail-item__label { flex: 1 1 auto; line-height: 1.2; }
+  .screen--live .live-category-rail .nx-rail-item__label.is-long { font-size: calc(12.5 * var(--u, 1px)); }
+  .screen--live .live-category-rail .nx-rail-item__count {
+    flex: none; min-width: calc(24 * var(--u, 1px)); padding: calc(1 * var(--u, 1px)) calc(7 * var(--u, 1px)); border-radius: var(--nx-radius-pill);
+    background: rgba(244,240,231,.06); color: var(--nx-color-semantic-text-tertiary); font-size: calc(11 * var(--u, 1px)); font-weight: 650; text-align: center;
+  }
+  /* Selected: Champagne fill (same language as Movies / Series); focused: Ivory ring with a dark gap. */
+  .screen--live .live-category-rail .nx-rail-item.live-category-rail__item.is-active { background: var(--nx-gold-gradient); color: var(--nx-color-semantic-text-on-accent); }
+  .screen--live .live-category-rail .nx-rail-item.is-active .nx-rail-item__count { background: rgba(9,9,9,.16); color: var(--nx-color-semantic-text-on-accent); }
+  .screen--live .live-category-rail .nx-rail-item.live-category-rail__item:focus-visible {
+    outline: none; color: var(--nx-color-semantic-text-primary); background: #22201c;
+    box-shadow: inset 0 0 0 calc(2 * var(--u, 1px)) var(--nx-color-semantic-focus-ring);
+  }
+  .screen--live .live-category-rail .nx-rail-item.live-category-rail__item.is-active:focus-visible {
+    color: var(--nx-color-semantic-text-on-accent); background: var(--nx-gold-gradient);
+    box-shadow: inset 0 0 0 calc(2 * var(--u, 1px)) var(--nx-color-semantic-focus-ring), inset 0 0 0 calc(4 * var(--u, 1px)) rgba(9,9,9,.55);
+  }
+  .screen--live .live-category-rail .nx-rail-item.is-reordering,
+  .screen--live .live-category-rail .nx-rail-item.is-reordering:focus-visible {
+    color: #F4F0E7; background: #26231d; box-shadow: inset 0 0 0 calc(2 * var(--u, 1px)) #D6B56E; transform: translateX(calc(4 * var(--u, 1px)));
+  }
+  .live-category-rail--skeleton { display: flex; flex-direction: column; gap: calc(8 * var(--u, 1px)); padding-top: calc(4 * var(--u, 1px)); }
+  .live-skeleton-pill { flex: none; height: calc(32 * var(--u, 1px)); border-radius: calc(10 * var(--u, 1px)); }
+  .live--tv .live-mobile-categories, .live--tv .live-chips { display: none; }
+
+  /* ---------- channel list: scrolls on its own; one focus stop per row ---------- */
+  .live--tv .live-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: calc(14 * var(--u, 1px)); }
+  .live--tv .live-list::-webkit-scrollbar { display: none; }
+  .live--tv .live-list > .vlist { margin: 0; }
+  .live--tv .vlist .live-row { height: calc(70 * var(--u, 1px)); }
+  .live-row--tv { background: none; box-shadow: none; border-radius: calc(12 * var(--u, 1px)); }
+  .live-row--tv .live-row__main {
+    display: grid; grid-template-columns: calc(24 * var(--u, 1px)) calc(50 * var(--u, 1px)) minmax(0, 1fr); gap: calc(11 * var(--u, 1px));
+    padding: 0 calc(14 * var(--u, 1px)) 0 calc(8 * var(--u, 1px)); border-radius: inherit;
+    background: var(--nx-color-semantic-surface); box-shadow: inset 0 0 0 1px rgba(244,240,231,.045);
+    transition: background-color var(--nx-motion-duration-fast);
+  }
+  .live-row--tv .live-row__main:hover { background-color: #1a1917; }
+  .live-row__num { color: var(--nx-color-semantic-text-tertiary); font-size: calc(12.5 * var(--u, 1px)); font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+  .live-row--tv .nx-logo { width: calc(50 * var(--u, 1px)) !important; height: calc(50 * var(--u, 1px)) !important; border-radius: calc(10 * var(--u, 1px)); font-size: calc(15 * var(--u, 1px)); }
+  .live-row--tv .live-row__text { gap: calc(1 * var(--u, 1px)); }
+  .live-row--tv .live-row__head { gap: calc(6 * var(--u, 1px)); }
+  .live-row--tv .live-row__name { font-size: calc(15 * var(--u, 1px)); line-height: calc(19 * var(--u, 1px)); }
+  .live-row--tv .live-row__now { gap: calc(8 * var(--u, 1px)); font-size: calc(13 * var(--u, 1px)); line-height: calc(17 * var(--u, 1px)); }
+  .live-row--tv .live-row__time { font-size: calc(12 * var(--u, 1px)); }
+  .live-row--tv .live-row__progress { height: calc(3 * var(--u, 1px)); margin: calc(3 * var(--u, 1px)) 0 calc(2 * var(--u, 1px)); }
+  .live-row--tv .live-row__next { font-size: calc(12 * var(--u, 1px)); line-height: calc(15 * var(--u, 1px)); }
+  .live-row--tv .live-row__meta { gap: calc(8 * var(--u, 1px)); font-size: calc(12.5 * var(--u, 1px)); line-height: calc(17 * var(--u, 1px)); }
+  .live-row--tv .live-row__noguide { padding: 0 calc(7 * var(--u, 1px)); font-size: calc(10.5 * var(--u, 1px)); line-height: calc(17 * var(--u, 1px)); }
+  .live-row--tv .live-row__tag { padding: 0 calc(6 * var(--u, 1px)); font-size: calc(9.5 * var(--u, 1px)); line-height: calc(16 * var(--u, 1px)); }
+  .live-row--tv .live-row__warn { font-size: calc(11 * var(--u, 1px)); }
+  .live-row--tv .live-row__fav, .live-row--tv .live-row__lock, .live-row--tv .live-row__warn svg { width: calc(14 * var(--u, 1px)); height: calc(14 * var(--u, 1px)); }
+  .live-row--tv .live-row__skeleton { height: calc(10 * var(--u, 1px)); }
+  /* Selected (the hero shows it, focus elsewhere): Champagne mark. Focused: Ivory ring inside the card (rows clip). */
+  .live-row--tv.is-selected { background: none; box-shadow: none; }
+  .live-row--tv.is-selected .live-row__main {
+    background: linear-gradient(90deg, rgba(214,181,110,.14), rgba(214,181,110,.03)), var(--nx-color-semantic-surface);
+    box-shadow: inset calc(3 * var(--u, 1px)) 0 0 var(--nx-color-semantic-accent), inset 0 0 0 1px rgba(214,181,110,.14);
+  }
+  .live-row--tv:has(.live-row__main:focus-visible) { background: none; box-shadow: none; }
+  .live-row--tv .live-row__main:focus-visible {
+    background: #201e1a; box-shadow: inset 0 0 0 calc(2.5 * var(--u, 1px)) var(--nx-color-semantic-focus-ring);
+  }
+  .live-row--tv.is-selected .live-row__main:focus-visible {
+    box-shadow: inset 0 0 0 calc(2.5 * var(--u, 1px)) var(--nx-color-semantic-focus-ring), inset calc(5 * var(--u, 1px)) 0 0 var(--nx-color-semantic-accent);
+  }
+  .live-row--tv .live-row__main:focus-visible .live-row__name { color: #FFFFFF; }
+  .live-row--tv .live-row__main:focus-visible .live-row__num { color: var(--nx-color-semantic-accent); }
+  .live--tv .live-skeleton-list { gap: calc(6 * var(--u, 1px)); padding: 0; }
+  .live--tv .live-skeleton-row { height: calc(70 * var(--u, 1px)); gap: calc(12 * var(--u, 1px)); padding: 0 calc(14 * var(--u, 1px)); border-radius: calc(12 * var(--u, 1px)); }
+  .live--tv .live-skeleton-row__logo { width: calc(50 * var(--u, 1px)); height: calc(50 * var(--u, 1px)); }
+  .live--tv .live-note { margin: 0 0 calc(8 * var(--u, 1px)); padding: calc(8 * var(--u, 1px)) calc(12 * var(--u, 1px)); font-size: calc(13 * var(--u, 1px)); }
+  .live--tv .live-content > .add-playlist { width: 100%; margin: 0 0 calc(8 * var(--u, 1px)); min-height: calc(44 * var(--u, 1px)); }
+  .live--tv .live-content > .nx-state { padding-block: calc(40 * var(--u, 1px)); }
+
+  /* ---------- preview hero ---------- */
+  /* Clipped to its cell, with room at its sides for the focus ring and the 1.04 scale of the actions. */
+  .live-hero-pane { display: block; min-height: 0; overflow: hidden; margin: 0 calc(-8 * var(--u, 1px)); padding: 0 calc(8 * var(--u, 1px)); }
+  .live-hero { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .live-stage--hero .live-stage__video { border-radius: calc(14 * var(--u, 1px)); }
+  .live-stage--hero .live-stage__logo .nx-logo { font-size: calc(46 * var(--u, 1px)); border-radius: calc(18 * var(--u, 1px)); }
+  .live-stage--hero .live-stage__badge { top: calc(10 * var(--u, 1px)); left: calc(10 * var(--u, 1px)); }
+  .live-stage--hero .live-stage__status { left: calc(10 * var(--u, 1px)); right: calc(10 * var(--u, 1px)); bottom: calc(10 * var(--u, 1px)); gap: calc(8 * var(--u, 1px)); padding: calc(7 * var(--u, 1px)) calc(11 * var(--u, 1px)); border-radius: calc(10 * var(--u, 1px)); font-size: calc(12 * var(--u, 1px)); }
+  .live-hero__body { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: calc(12 * var(--u, 1px)) calc(2 * var(--u, 1px)) 0; }
+  .live-hero__channel {
+    display: flex; align-items: center; gap: calc(8 * var(--u, 1px)); min-width: 0; margin: 0;
+    color: var(--nx-color-semantic-text-secondary); font-size: calc(12.5 * var(--u, 1px)); font-weight: 600; line-height: calc(18 * var(--u, 1px));
+  }
+  .live-hero__number {
+    flex: none; padding: 0 calc(6 * var(--u, 1px)); border-radius: calc(5 * var(--u, 1px)); background: rgba(214,181,110,.14);
+    color: var(--nx-color-semantic-accent); font-size: calc(11.5 * var(--u, 1px)); font-weight: 750; font-variant-numeric: tabular-nums;
+  }
+  .live-hero__name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .live-hero__fav { flex: none; width: calc(13 * var(--u, 1px)); height: calc(13 * var(--u, 1px)); color: var(--nx-color-semantic-accent); }
+  .live-hero__tag {
+    flex: none; padding: 0 calc(6 * var(--u, 1px)); border-radius: var(--nx-radius-pill); box-shadow: inset 0 0 0 1px rgba(214,181,110,.5);
+    color: var(--nx-color-semantic-accent); font-size: calc(9.5 * var(--u, 1px)); font-weight: 750; line-height: calc(16 * var(--u, 1px)); letter-spacing: .06em; text-transform: uppercase;
+  }
+  .live-hero__now { display: flex; flex-direction: column; min-height: 0; }
+  .live-hero__title {
+    margin: calc(6 * var(--u, 1px)) 0 0; color: var(--nx-color-semantic-text-primary);
+    font-family: var(--nx-typography-display-family); font-size: calc(21 * var(--u, 1px)); font-weight: 700; line-height: 1.18; letter-spacing: -0.02em;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  }
+  .live-hero__episode { margin: calc(2 * var(--u, 1px)) 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: rgba(244,240,231,.78); font-size: calc(12.5 * var(--u, 1px)); }
+  .live-hero__meta {
+    display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--u, 1px)) 0; margin: calc(6 * var(--u, 1px)) 0 0;
+    color: var(--nx-color-semantic-text-secondary); font-size: calc(12.5 * var(--u, 1px)); font-weight: 500; line-height: calc(17 * var(--u, 1px)); font-variant-numeric: tabular-nums;
+  }
+  .live-hero__meta > span + span::before { content: '·'; margin: 0 .55em; color: rgba(214,181,110,.7); }
+  .live-hero__time { color: var(--nx-color-semantic-text-primary); font-weight: 650; }
+  .live-hero__meta > .live-hero__genre::before { content: none; }
+  .live-hero__genre {
+    margin-left: .8em; padding: 0 calc(6 * var(--u, 1px)); border-radius: calc(5 * var(--u, 1px)); box-shadow: inset 0 0 0 1px rgba(244,240,231,.28);
+    color: var(--nx-color-semantic-text-primary); font-size: .88em; line-height: 1.45;
+  }
+  .live-hero__progress { flex: none; height: calc(3 * var(--u, 1px)); margin-top: calc(6 * var(--u, 1px)); }
+  .live-hero__synopsis {
+    margin: calc(9 * var(--u, 1px)) 0 0; color: var(--nx-color-semantic-text-primary); opacity: .8; font-size: calc(12.5 * var(--u, 1px)); line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .live-hero__now--noguide { gap: calc(8 * var(--u, 1px)); }
+  .live-hero__noguide { display: flex; align-items: center; gap: calc(8 * var(--u, 1px)); margin: 0; color: var(--nx-color-semantic-text-tertiary); font-size: calc(12.5 * var(--u, 1px)); }
+  .live-hero__noguide svg { flex: none; width: calc(15 * var(--u, 1px)); height: calc(15 * var(--u, 1px)); }
+  .live-hero__skeleton-title { width: 82%; height: calc(20 * var(--u, 1px)); margin-top: calc(8 * var(--u, 1px)); }
+  .live-hero__skeleton-line { width: 64%; height: calc(11 * var(--u, 1px)); margin-top: calc(9 * var(--u, 1px)); }
+  .live-hero__skeleton-line.is-short { width: 40%; }
+  /* Actions: Watch now (gold) and round icon actions; a focused icon action names itself under the row. */
+  .live-hero__actions { position: relative; display: flex; align-items: center; gap: calc(8 * var(--u, 1px)); margin-top: calc(14 * var(--u, 1px)); padding-bottom: calc(18 * var(--u, 1px)); }
+  .live-hero__watch.nx-btn { min-height: calc(38 * var(--u, 1px)); padding: 0 calc(18 * var(--u, 1px)); gap: calc(8 * var(--u, 1px)); font-size: calc(14 * var(--u, 1px)); }
+  .live-hero__watch.nx-btn svg { width: calc(18 * var(--u, 1px)); height: calc(18 * var(--u, 1px)); }
+  .live-hero__action.nx-icon-btn {
+    width: calc(38 * var(--u, 1px)); height: calc(38 * var(--u, 1px)); min-width: 0; min-height: 0; background: var(--nx-fill-subtle);
+  }
+  .live-hero__action.nx-icon-btn:hover { background: var(--nx-fill-strong); }
+  .live-hero__action.nx-icon-btn svg { width: calc(19 * var(--u, 1px)); height: calc(19 * var(--u, 1px)); }
+  .live-hero__action.nx-icon-btn:focus-visible { box-shadow: var(--nx-focus-ring-gap); }
+  /* The focused button is scaled, so it is the caption's containing block: centred under it, in the row's padding. */
+  .live-hero__action:focus-visible::after {
+    content: attr(data-caption); position: absolute; top: calc(100% + 5 * var(--u, 1px)); left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+    color: var(--nx-color-semantic-text-primary); font-size: calc(11.5 * var(--u, 1px)); font-weight: 600; line-height: calc(14 * var(--u, 1px));
+  }
+  /* Schedule: Up next / Later side by side; OK opens the programme (reminder, catch-up). */
+  .live-hero__schedule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(8 * var(--u, 1px)); margin: auto 0 0; padding: 0; list-style: none; }
+  .live-hero__slot-item { min-width: 0; }
+  .live-hero__slot {
+    display: grid; gap: calc(2 * var(--u, 1px)); width: 100%; min-width: 0; padding: calc(7 * var(--u, 1px)) calc(10 * var(--u, 1px));
+    border: 0; border-radius: calc(10 * var(--u, 1px)); background: var(--nx-color-semantic-surface); box-shadow: inset 0 0 0 1px rgba(244,240,231,.05);
+    color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--nx-motion-duration-fast);
+  }
+  .live-hero__slot:hover { background: #1a1917; }
+  .live-hero__slot:focus-visible { outline: none; background: #201e1a; box-shadow: inset 0 0 0 calc(2.5 * var(--u, 1px)) var(--nx-color-semantic-focus-ring); }
+  .live-hero__slot-when { display: flex; align-items: center; gap: calc(6 * var(--u, 1px)); min-width: 0; font-size: calc(10.5 * var(--u, 1px)); line-height: calc(14 * var(--u, 1px)); }
+  .live-hero__slot-label { color: var(--nx-color-semantic-accent); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .live-hero__slot-time { color: var(--nx-color-semantic-text-secondary); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .live-hero__slot-bell { flex: none; width: calc(12 * var(--u, 1px)); height: calc(12 * var(--u, 1px)); color: var(--nx-color-semantic-accent); }
+  .live-hero__slot-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--nx-color-semantic-text-primary); font-size: calc(13 * var(--u, 1px)); font-weight: 600; line-height: calc(17 * var(--u, 1px)); }
+  .live-hero-pane--skeleton { display: flex; flex-direction: column; gap: calc(10 * var(--u, 1px)); }
+  .live-skeleton-stage { width: 100%; aspect-ratio: 16 / 9; height: auto; border-radius: calc(14 * var(--u, 1px)); }
+
+  /* Full-width actions of the options sheet: the ring alone marks focus (a 1.04 scale would cross the panel). */
+  .live-options__head { gap: 14px; }
+  .live-options__head + .live-row-actions .nx-btn:focus-visible { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-row__skeleton { animation: none; }
+  .screen--live .live-category-rail .nx-rail-item.is-reordering { transform: none; }
+}
