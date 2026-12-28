@@ -26,7 +26,7 @@
 .player .player__play:focus-visible { box-shadow: var(--nx-focus-ring-gap); }
 
 /* ---------- bottom: live banner or transport, then the actions row ---------- */
-.player .player__bottom { gap: 12px; padding-top: 56px; background: linear-gradient(180deg, transparent, rgba(9,9,9,.66) 34%, rgba(9,9,9,.95)); }
+.player .player__bottom { gap: 12px; padding-top: 56px; background: linear-gradient(180deg, transparent, rgba(9,9,9,.74) 30%, rgba(9,9,9,.96)); }
 
 /* Live banner: logo plate (initials while it loads / if it fails), number + name + DIRETO, now (title, times, minutes
    left, red progress), next. Rows without guide data are absent. */
@@ -38,7 +38,8 @@
 .player-info__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(244,240,231,.92); }
 .player-info__head .nx-badge { flex: none; }
 .player-info__head .nx-badge__dot { animation: none; }
-.player-info__now { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+/* Phones: the title gets the whole line, times and minutes left under it; TV / landscape: side by side. */
+.player-info__now { display: grid; gap: 2px; min-width: 0; }
 .player-info__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 19px; line-height: 25px; font-weight: 700; letter-spacing: -.2px; }
 .player-info__time { flex: none; color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 .player-info__progress { height: 4px; margin: 2px 0; }
@@ -61,8 +62,9 @@
 .player .seek__bar:focus-visible::-webkit-slider-thumb { transform: scale(1.45); box-shadow: 0 0 0 2px rgba(9,9,9,.9), 0 0 0 4px var(--nx-color-semantic-focus-ring); }
 .player .seek__bar:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px rgba(9,9,9,.9), 0 0 0 4px var(--nx-color-semantic-focus-ring); }
 
-.player .player__meta-row { gap: 12px; min-width: 0; }
-.player .player__tech { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
+.player .player__meta-row { flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
+.player .player__tech { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
+.player .player__tech:empty { display: none; }
 .player .player__actions { flex: none; display: flex; align-items: center; gap: 8px; }
 .player .player__actions .nx-btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
 
@@ -120,7 +122,8 @@
 .player .settings .nx-option:focus-visible { outline: none; background: #22201c; box-shadow: inset 0 0 0 var(--nx-focus-width) var(--nx-color-semantic-focus-ring); }
 .player .settings__empty { padding: 10px 14px; }
 
-.player button:focus-visible:not(.nx-btn):not(.nx-icon-btn), .player-guide button:focus-visible:not(.nx-btn):not(.nx-icon-btn) { outline: 2px solid var(--nx-color-semantic-focus-ring); outline-offset: 2px; }
+/* Focus: the components' own Ivory rings (buttons, icon buttons, options, channel rows) and the app's TV ring
+   for anything else; no player-wide override, so each keeps its intended shape. */
 
 @media (min-width: 760px) and (orientation: landscape) {
   /* TV at 960×540 CSS px (1920×1080): secondary text stays ≥ 13px (26 px on the panel), readable from the sofa. */
@@ -131,6 +134,7 @@
   .player-info { gap: 18px; }
   .player-info .nx-logo { width: 72px !important; height: 72px !important; border-radius: 14px; font-size: 20px; }
   .player-info__head { font-size: 15px; line-height: 20px; }
+  .player-info__now { display: flex; align-items: baseline; gap: 16px; }
   .player-info__title { font-size: 24px; line-height: 30px; letter-spacing: -.3px; }
   .player-info__time { font-size: 14px; }
   .player-info__next { font-size: 14px; }
@@ -138,7 +142,8 @@
   .player .seek__time { font-size: 14px; min-width: 60px; }
   .player .seek__bar::-webkit-slider-runnable-track { height: 5px; }
   .player .seek__bar::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -5.5px; }
-  .player .player__tech { font-size: 13px; }
+  .player .player__meta-row { flex-wrap: nowrap; }
+  .player .player__tech { flex: 1 1 auto; font-size: 13px; }
   .player-zap { bottom: max(150px, 22vh); padding: 12px 22px; }
   .player-zap__number { font-size: 30px; }
   .player-notice { top: max(28px, env(safe-area-inset-top)); }

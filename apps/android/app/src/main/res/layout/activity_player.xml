@@ -121,7 +121,8 @@
             android:textSize="15sp" />
         <LinearLayout
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:orientation="horizontal">
+            android:layout_marginTop="20dp"
+            android:clipChildren="false" android:clipToPadding="false" android:orientation="horizontal">
             <Button
                 android:id="@+id/retry"
                 style="@style/NexusTextButton.Primary"
@@ -242,7 +243,8 @@
             android:ellipsize="end" android:lineSpacingExtra="2dp" android:maxLines="2" android:maxWidth="360dp" />
         <LinearLayout
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="14dp" android:orientation="horizontal">
+            android:layout_marginTop="14dp"
+            android:clipChildren="false" android:clipToPadding="false" android:orientation="horizontal">
             <Button
                 android:id="@+id/nx_up_next_play"
                 style="@style/NexusTextButton.Primary"
@@ -303,7 +305,6 @@
                 android:id="@+id/channel_list"
                 android:layout_width="match_parent" android:layout_height="match_parent"
                 android:choiceMode="singleChoice"
-                android:clipToPadding="false"
                 android:divider="@null"
                 android:listSelector="@drawable/bg_nx_row"
                 android:drawSelectorOnTop="true"
@@ -359,7 +360,6 @@
                 android:id="@+id/guide_list"
                 android:layout_width="match_parent" android:layout_height="match_parent"
                 android:choiceMode="singleChoice"
-                android:clipToPadding="false"
                 android:divider="@null"
                 android:listSelector="@drawable/bg_nx_row"
                 android:drawSelectorOnTop="true"

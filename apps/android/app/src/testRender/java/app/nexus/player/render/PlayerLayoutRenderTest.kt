@@ -97,7 +97,8 @@ class PlayerLayoutRenderTest {
     @Test @Config(qualifiers = TV) fun tv_vod_controls() = render("tv-vod-controls") { vodControls(false); focus(androidx.media3.ui.R.id.exo_progress) }
     @Test @Config(qualifiers = TV) fun tv_channel_list() = render("tv-channel-list") { channelPanel(3) }
     @Test @Config(qualifiers = TV) fun tv_guide() = render("tv-guide") { guidePanel(1) }
-    @Test @Config(qualifiers = TV) fun tv_settings_sheet() = render("tv-track-sheet") { vodControls(false); settingsSheet() }
+    @Test @Config(qualifiers = TV) fun tv_settings_sheet() = render("tv-settings-sheet") { vodControls(false); settingsSheet(sub = false) }
+    @Test @Config(qualifiers = TV) fun tv_track_sheet() = render("tv-track-sheet") { vodControls(false); settingsSheet(sub = true) }
     @Test @Config(qualifiers = TV) fun tv_error() = render("tv-error") { error() }
     @Test @Config(qualifiers = TV) fun tv_loading_and_chip() = render("tv-loading") { loading() }
     @Test @Config(qualifiers = TV) fun tv_zap_number() = render("tv-zap-number") { zapAndNumber() }
@@ -159,7 +160,8 @@ class PlayerLayoutRenderTest {
         find<View>(R.id.channel_scrim).visibility = View.VISIBLE
         list.setItemChecked(current, true)
         list.requestFocus()
-        list.setSelection(focusRow)
+        // As PlayerActivity.focusPanelRow on opening: the row sits below the top with its neighbours above it.
+        list.setSelectionFromTop(focusRow, (focusRow * 72 * resources.displayMetrics.density).toInt())
     }
 
     private fun RenderActivity.guidePanel(focusRow: Int) {
@@ -190,11 +192,16 @@ class PlayerLayoutRenderTest {
         find<View>(R.id.guide_scrim).visibility = View.VISIBLE
         list.setItemChecked(current, true)
         list.requestFocus()
-        list.setSelection(focusRow)
+        list.setSelectionFromTop(focusRow, (focusRow * 120 * resources.displayMetrics.density).toInt())
     }
 
-    /** Media3's audio / speed list as the app overrides it (exo_styled_settings_list rows), placed where Media3 puts it. */
-    private fun RenderActivity.settingsSheet() {
+    /**
+     * Media3's settings popup as the app overrides it: the main list (speed, audio) or, after choosing "Audio", the
+     * options list with the check, both bottom-end above the controls where Media3 shows its popup. The rows are the
+     * app's exo_styled_* layouts; the container mirrors exo_styled_settings_list (RecyclerView is not on the test
+     * classpath).
+     */
+    private fun RenderActivity.settingsSheet(sub: Boolean) {
         val d = resources.displayMetrics.density
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -203,28 +210,28 @@ class PlayerLayoutRenderTest {
         }
         val inflater = layoutInflater
         listOf(Triple(androidx.media3.ui.R.drawable.exo_styled_controls_speed, "Velocidade", "Normal"),
-            Triple(androidx.media3.ui.R.drawable.exo_styled_controls_audiotrack, "Áudio", "Português (5.1)")).forEach { (icon, main, sub) ->
+            Triple(androidx.media3.ui.R.drawable.exo_styled_controls_audiotrack, "Áudio", "Português (5.1)")).forEach { (icon, main, detail) ->
             val row = inflater.inflate(R.layout.exo_styled_settings_list_item, panel, false)
             row.findViewById<ImageView>(R.id.exo_icon).setImageResource(icon)
             row.findViewById<TextView>(R.id.exo_main_text).text = main
-            row.findViewById<TextView>(R.id.exo_sub_text).text = sub
+            row.findViewById<TextView>(R.id.exo_sub_text).text = detail
             panel.addView(row)
         }
-        val sub = LinearLayout(this).apply {
+        val subList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_nx_card)
             setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
         }
         listOf("Português (5.1)", "English", "Español").forEachIndexed { i, label ->
-            val row = inflater.inflate(R.layout.exo_styled_sub_settings_list_item, sub, false)
+            val row = inflater.inflate(R.layout.exo_styled_sub_settings_list_item, subList, false)
             row.findViewById<TextView>(R.id.exo_text).text = label
             row.findViewById<View>(R.id.exo_check).visibility = if (i == 0) View.VISIBLE else View.INVISIBLE
-            sub.addView(row)
-            if (i == 1) { row.isFocusableInTouchMode = true; row.isFocusable = true; row.post { row.requestFocus() } }
+            subList.addView(row)
+            if (sub && i == 1) row.post { focusView(row) }
         }
         val root = find<FrameLayout>(android.R.id.content)
-        root.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (24 * d).toInt(), (110 * d).toInt()) })
-        root.addView(sub, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (300 * d).toInt(), (110 * d).toInt()) })
+        root.addView(if (sub) subList else panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (8 * d).toInt(), (80 * d).toInt()) })
+        if (!sub) panel.getChildAt(1)?.let { focusView(it) }
     }
 
     private fun RenderActivity.error() {
@@ -341,7 +348,7 @@ class PlayerLayoutRenderTest {
     }
 
     private fun RenderActivity.focus(id: Int) { find<PlayerView>(R.id.player_view).findViewById<View>(id)?.let { focusView(it) } }
-    private fun focusView(v: View) { v.isFocusableInTouchMode = true; v.requestFocus() }
+    private fun focusView(v: View) { v.isFocusable = true; v.isFocusableInTouchMode = true; v.requestFocus() }
 
     /** A stand-in channel logo (the real one is downloaded by LogoLoader): a wordmark on transparent. */
     private fun RenderActivity.showLogo(root: View, name: String) {
