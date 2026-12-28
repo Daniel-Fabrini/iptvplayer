@@ -44,6 +44,16 @@
  * the pills on the season shown; the trailer and its Back; the photos viewer (Left / Right, Back); "Add to list"
  * and its Back; OK on an episode plays it and Back from the player lands on that episode; Escape closes the page on
  * the poster that opened it.
+ *
+ * `guide-remote` (Module 5) walks the TV guide grid with the same checks after every key, plus where focus must land:
+ * the programme on air on the first row on opening; Right through the row (the grid scrolls by time, the row stays);
+ * Down / Up through 20 channels and back (the grid, not the screen, scrolls; Down then Up returns to the same
+ * programme: the time is kept); Page down; Left until the channel column, Left there goes back in time, Right back into
+ * the programmes; Up from
+ * the first row to the toolbar, across it, Up to the header's "Guide" tab, Down to the toolbar and Down into the grid
+ * on the selected programme; OK on a future programme opens its details (Back returns to it); Menu on the programme
+ * on air opens its details; "Amanhã" moves the grid to tomorrow, "Agora" back to now; a channel without guide is one
+ * "Sem informação" cell; OK on the programme on air plays it and Back from the player returns to it.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -68,6 +78,7 @@ const SCREENS = [
   { name: 'series', route: '#/series', downs: 12 },
   { name: 'series-remote', route: '#/series', custom: walkSeries },
   { name: 'guide', route: '#/guide', downs: 10 },
+  { name: 'guide-remote', route: '#/guide', custom: walkGuide },
   { name: 'sports', route: '#/sports', downs: 4 },
   { name: 'settings', route: '#/settings', downs: 24 },
   { name: 'settings-player', route: '#/settings/player', downs: 30 },
@@ -720,6 +731,162 @@ async function walkSeries(page, screen) {
   await page.keyboard.press('Escape'); await settle(900);
   s = await state();
   expect(s.inGrid && s.restore === opener, 'closing the details page did not return focus to the poster that opened it', s);
+  return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+}
+
+/** TV guide paths (Module 5): where focus lands, and the probe after every key. */
+async function walkGuide(page, screen) {
+  const issues = [];
+  const seen = new Set();
+  let steps = 0;
+  const state = () => page.evaluate(() => {
+    const el = document.activeElement;
+    const sc = document.querySelector('.guide-grid__scroll');
+    const num = (v) => (v === undefined ? -1 : Number(v));
+    return {
+      label: el?.getAttribute('aria-label') || (el?.textContent || '').trim().slice(0, 40),
+      inCell: !!el?.matches('.guide-cell'),
+      inChannel: !!el?.matches('.guide-chan'),
+      live: !!el?.matches('.guide-cell.is-live'),
+      future: !!el?.matches('.guide-cell.is-future'),
+      none: !!el?.matches('.guide-cell.is-none'),
+      row: el?.matches('.guide-cell') ? num(el.dataset.row) : el?.matches('.guide-chan') ? num(el.dataset.chan) : -1,
+      start: el?.matches('.guide-cell') ? num(el.dataset.start) : -1,
+      inToolbar: !!el?.closest('.guide-toolbar'),
+      day: el?.matches('.guide-day') ? el.textContent : '',
+      inTopbar: !!el?.closest('[data-nav-zone="topbar"]'),
+      current: el?.getAttribute('aria-current') === 'page',
+      dialog: el?.closest('dialog[open]')?.getAttribute('aria-label') ?? null,
+      scrollLeft: sc ? Math.round(sc.scrollLeft) : 0,
+      scrollTop: sc ? Math.round(sc.scrollTop) : 0,
+      mainScroll: Math.round(document.getElementById('main')?.scrollTop ?? 0),
+    };
+  });
+  const settle = async (ms = 45) => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await sleep(ms); };
+  const press = async (key) => {
+    await page.keyboard.press(key);
+    await settle();
+    const p = await page.evaluate(probe);
+    steps++;
+    if (p.id && p.zone !== 'topbar') seen.add(p.id);
+    if (!p.ok) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
+    if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}]`);
+    return state();
+  };
+  const expect = (cond, problem, s) => { if (!cond) issues.push({ step: steps, problem, el: s?.label }); };
+
+  for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')); i++) { await page.keyboard.press('Escape'); await sleep(300); }
+  await page.goto(`${BASE}#/home`); await sleep(600);
+  await page.goto(`${BASE}${screen.route}`);
+  await page.waitForSelector('.guide-grid .guide-cell', { timeout: 30000 });
+  await sleep(2000);
+  let s = await state();
+  expect(s.inCell && s.row === 0 && s.live, 'opening the guide did not focus the programme on air on the first row', s);
+  const total = await page.evaluate(countControls, false);
+
+  // Right through the row: the same row, later programmes, the grid scrolling by time.
+  const left0 = s.scrollLeft;
+  for (let i = 0; i < 6; i++) {
+    const before = s.start;
+    s = await press('ArrowRight');
+    expect(s.inCell && s.row === 0 && s.start > before, `Right did not move to the next programme of the row (${before} → ${s.start})`, s);
+  }
+  expect(s.scrollLeft > left0, 'the grid did not scroll by time while going right', s);
+  // Back to now from the toolbar later; first, channels: Down / Up through 20 rows.
+  for (let i = 0; i < 20; i++) {
+    const before = s.row;
+    s = await press('ArrowDown');
+    expect((s.inCell || s.inChannel) && s.row === before + 1, `Down did not move to the next channel (${before} → ${s.row})`, s);
+  }
+  expect(s.scrollTop > 0, 'the grid did not scroll while going down', s);
+  expect(s.mainScroll === 0, 'the screen scrolled instead of the grid', s);
+  // The time is kept: Down then Up lands on the same programme.
+  const kept = s.start;
+  s = await press('ArrowDown'); s = await press('ArrowUp');
+  expect(s.start === kept, 'Down then Up did not return to the same programme (the time was not kept)', s);
+  const beforePage = s.row;
+  s = await press('PageDown');
+  expect(s.row >= beforePage + 2, 'Page down did not move several channels', s);
+  for (let i = 0; i < 40 && s.row > 0; i++) s = await press('ArrowUp');
+  expect(s.row === 0 && s.scrollTop === 0, 'Up did not return to the first channel with the grid at its top', s);
+
+  // Left until the channel column (from the earliest programme in view), Left there goes back in time, Right back in.
+  for (let i = 0; i < 12 && s.inCell; i++) s = await press('ArrowLeft');
+  expect(s.inChannel && s.row === 0, 'Left never reached the channel column', s);
+  const timeBefore = s.scrollLeft;
+  s = await press('ArrowLeft');
+  expect(s.inChannel && s.scrollLeft < timeBefore, 'Left on the channel column did not go back in time (focus must stay on the channel)', s);
+  s = await press('ArrowRight');
+  expect(s.inCell && s.row === 0, 'Right from the channel column did not enter the programmes', s);
+
+  // Up from the first row: the toolbar; across it; Up to the header's tab; Down, Down into the grid.
+  s = await press('ArrowUp');
+  expect(s.inToolbar, 'Up from the first row did not reach the toolbar', s);
+  const toolbarSeen = new Set([s.label]);
+  for (let i = 0; i < 8; i++) { s = await press('ArrowRight'); if (s.inToolbar) toolbarSeen.add(s.label); }
+  for (let i = 0; i < 8; i++) { s = await press('ArrowLeft'); if (s.inToolbar) toolbarSeen.add(s.label); }
+  expect(toolbarSeen.size >= 4, `Left/Right reached only ${toolbarSeen.size} toolbar controls`, s);
+  s = await press('ArrowUp');
+  expect(s.inTopbar && s.current, 'Up from the toolbar did not reach the header\'s current tab', s);
+  s = await press('ArrowDown');
+  expect(s.inToolbar, 'Down from the header did not return to the toolbar', s);
+  s = await press('ArrowDown');
+  expect(s.inCell && s.row === 0, 'Down from the toolbar did not enter the grid on the selected programme', s);
+
+  // "Agora": back to the programme on air.
+  await page.evaluate(() => document.querySelector('.guide-tool--now')?.focus());
+  await page.keyboard.press('Enter'); await settle(250);
+  s = await press('ArrowDown');
+  expect(s.inCell && s.live, '"Agora" then Down did not land on the programme on air', s);
+
+  // OK on a future programme: details; Back returns to it. Menu on the programme on air: details.
+  s = await press('ArrowRight');
+  const future = s.label;
+  expect(s.future, 'Right from the programme on air did not reach a future programme', s);
+  await page.keyboard.press('Enter'); await settle(500);
+  s = await state();
+  expect(!!s.dialog, 'OK on a future programme did not open its details', s);
+  for (let i = 0; i < 3; i++) s = await press('ArrowDown');
+  expect(!!s.dialog, 'Down left the details sheet', s);
+  await page.keyboard.press('Escape'); await settle(400);
+  s = await state();
+  expect(s.inCell && s.label === future, 'closing the details did not return focus to the programme', s);
+  s = await press('ArrowLeft');
+  await page.keyboard.press('ContextMenu'); await settle(500);
+  s = await state();
+  expect(!!s.dialog, 'Menu on the programme on air did not open its details', s);
+  await page.keyboard.press('Escape'); await settle(400);
+
+  // Tomorrow, then now again.
+  await page.evaluate(() => { const b = [...document.querySelectorAll('.guide-day')].find((x) => /Amanhã/.test(x.textContent)); b?.focus(); });
+  if (await page.evaluate(() => !!document.activeElement?.matches('.guide-day'))) {
+    await page.keyboard.press('Enter'); await settle(250);
+    s = await press('ArrowDown');
+    // The ruler's corner names the day shown, and the focused programme ends tomorrow.
+    const tomorrow = await page.evaluate(() => {
+      const d = new Date(); d.setHours(24, 0, 0, 0);
+      const el = document.activeElement;
+      return /Amanhã/.test(document.querySelector('.guide-grid__corner')?.textContent || '') && !!el?.matches('.guide-cell') && Number(el.dataset.start) >= d.getTime() - 3 * 3600_000;
+    });
+    expect(s.inCell && tomorrow, '"Amanhã" did not move the grid to tomorrow', s);
+    await page.evaluate(() => document.querySelector('.guide-tool--now')?.focus());
+    await page.keyboard.press('Enter'); await settle(250);
+    s = await press('ArrowDown');
+  } else issues.push({ step: steps, problem: 'no "Amanhã" chip in the toolbar (the mock guide covers tomorrow)' });
+
+  // A channel without guide (mock --no-guide 5: the 3rd channel): one "Sem informação" cell.
+  for (let i = 0; i < 2; i++) s = await press('ArrowDown');
+  expect(s.none && s.row === 2, 'the channel without guide is not one "no information" cell', s);
+  for (let i = 0; i < 2; i++) s = await press('ArrowUp');
+
+  // OK on the programme on air plays it; Back returns to it.
+  expect(s.live, 'not on the programme on air before playing', s);
+  const played = s.label;
+  await page.keyboard.press('Enter'); await settle(1200);
+  expect(/#\/player\/live\//.test(await page.evaluate(() => location.hash)), 'OK on the programme on air did not open the player', s);
+  await page.goBack(); await settle(1800);
+  s = await state();
+  expect(s.inCell && s.label === played, 'Back from the player did not return to the programme played', s);
   return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
 }
 

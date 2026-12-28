@@ -84,12 +84,12 @@ describe('app header tabs and routes', () => {
     expect(router.state.location.pathname).toBe('/settings/parental');
   });
 
-  it('Guide renders the existing guide grid full screen; Sports is an honest "coming soon"', async () => {
+  it('Guide renders the TV guide grid full screen; Sports is an honest "coming soon"', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/guide');
     expect(await screen.findByRole('heading', { name: 'TV Guide' })).toBeInTheDocument();
-    expect(await screen.findByRole('grid', { name: /TV guide/ }, { timeout: 4000 })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Now' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: /TV guide/ }, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to now' })).toBeInTheDocument();
     await user.click(within(screen.getByRole('navigation', { name: 'TV navigation' })).getByRole('link', { name: 'Sports' }));
     expect(await screen.findByRole('heading', { name: 'Sports is on its way' })).toBeInTheDocument();
     expect(screen.getByText('Coming soon')).toBeInTheDocument();

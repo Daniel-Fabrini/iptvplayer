@@ -126,43 +126,49 @@ describe('Live TV', () => {
     expect(within(list).getAllByRole('button', { name: /, now: / }).length).toBeGreaterThan(5);
   });
 
-  it('shows a multi-channel six-hour TV guide with a time ruler', async () => {
+  it('"TV Guide" opens the guide screen on Live\'s list, at now: ruler, channels, programmes, now line', async () => {
     const user = userEvent.setup();
-    renderApp('/live');
-    await user.click(await screen.findByRole('button', { name: 'TV Guide' }));
-    const guide = await screen.findByRole('dialog', { name: 'TV Guide' });
-    expect(await within(guide).findByText('Aurora News')).toBeInTheDocument();
-    expect(within(guide).getByText('Meridian 24')).toBeInTheDocument();
-    expect(within(guide).getAllByText('World Briefing').length).toBeGreaterThan(0);
-    expect(within(guide).getByRole('grid', { name: /TV guide/ })).toBeInTheDocument();
-    // Moving the time window later and back to now.
-    const label = () => guide.querySelector('.epg__day')!.textContent;
-    const before = label();
-    await user.click(within(guide).getByRole('button', { name: 'Later' }));
-    expect(label()).not.toBe(before);
-    await user.click(within(guide).getByRole('button', { name: 'Now' }));
-    expect(label()).toBe(before);
+    const { router } = renderApp('/live');
+    await screen.findByRole('list', { name: 'Channels' }); // Live's list is loaded: it is handed to the guide
+    await user.click(screen.getByRole('button', { name: 'TV Guide' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/guide'));
+    expect(router.state.location.search).toContain('from=live');
+    const grid = await screen.findByRole('region', { name: /TV guide/ });
+    expect(within(grid).getByRole('group', { name: 'Aurora News' })).toBeInTheDocument();
+    expect(within(grid).getByRole('group', { name: 'Meridian 24' })).toBeInTheDocument();
+    expect(within(grid).getAllByText('World Briefing').length).toBeGreaterThan(0);
+    expect(within(grid).getByLabelText('Times')).toBeInTheDocument();
+    expect(grid.querySelector('.guide-grid__now-pill')?.textContent).toMatch(/12:00/);
+    // The list is Live's: its label is the filter shown; "Back to now" and the days are in the toolbar.
+    expect(screen.getByRole('button', { name: /^Channels shown: All channels/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to now' })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Days' })).getByRole('button', { name: /^Today,/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('TV guide: arrow keys move between programmes and rows; a future programme opens its details', async () => {
+  it('TV guide: arrow keys move between programmes and channels keeping the time; a future programme opens its details', async () => {
     const user = userEvent.setup();
-    renderApp('/live');
-    await user.click(await screen.findByRole('button', { name: 'TV Guide' }));
-    const guide = await screen.findByRole('dialog', { name: 'TV Guide' });
-    await within(guide).findByText('Aurora News');
-    const firstRow = guide.querySelector<HTMLElement>('[data-row="0"]')!;
-    const live = firstRow.querySelector<HTMLElement>('.epg__prog.is-live')!;
+    renderApp('/guide');
+    const grid = await screen.findByRole('region', { name: /TV guide/ });
+    await within(grid).findAllByText('World Briefing');
+    const live = grid.querySelector<HTMLElement>('.guide-cell[data-row="0"].is-live')!;
     live.focus();
     await user.keyboard('{ArrowRight}');
     const next = document.activeElement as HTMLElement;
-    expect(next.classList.contains('epg__prog')).toBe(true);
-    expect(Number(next.dataset.start)).toBeGreaterThanOrEqual(Number(live.dataset.stop));
+    expect(next.classList.contains('guide-cell')).toBe(true);
+    expect(next.dataset.row).toBe('0');
+    expect(Number(next.dataset.start)).toBeGreaterThanOrEqual(Number(live.dataset.start));
     await user.keyboard('{ArrowDown}');
-    expect((document.activeElement as HTMLElement).closest('[data-row]')?.getAttribute('data-row')).toBe('1');
-    await user.click(next);
-    const details = await screen.findByRole('dialog', { name: next.querySelector('strong')!.textContent! });
-    expect(within(details).getByText(/Up next/)).toBeInTheDocument();
-    expect(within(details).getByRole('button', { name: /Watch Aurora News now/ })).toBeInTheDocument();
+    const below = document.activeElement as HTMLElement;
+    expect(below.dataset.row).toBe('1');
+    await user.keyboard('{ArrowUp}');
+    expect((document.activeElement as HTMLElement).dataset.start).toBe(next.dataset.start); // the same programme: the time was kept
+    // OK on a future programme: its details (Remind me, Watch the channel now).
+    const title = next.getAttribute('aria-label')!.split(',')[0]!;
+    await user.keyboard('{Enter}');
+    const details = await screen.findByRole('dialog', { name: title });
+    expect(within(details).getByRole('button', { name: 'Remind me' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Watch channel now' })).toBeInTheDocument();
+    expect(within(details).getByText(/^Starts in/)).toBeInTheDocument();
   });
 
   it('opens a six-hour programme guide for a live channel', async () => {

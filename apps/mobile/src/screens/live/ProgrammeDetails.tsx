@@ -48,8 +48,11 @@ export function CancelReminder({ reminder, onDone }: { reminder: Reminder; onDon
   );
 }
 
-/** "Remind me" for a future programme: create with a lead time, change it, or cancel it. */
-export function ReminderControl({ programme: p, channel, now }: { programme: Programme; channel: Channel; now: number }) {
+/**
+ * "Remind me" for a future programme: create with a lead time, change it, or cancel it. `autoFocus`: its first
+ * action takes focus when a sheet opens (the TV guide's details sheet).
+ */
+export function ReminderControl({ programme: p, channel, now, autoFocus = false }: { programme: Programme; channel: Channel; now: number; autoFocus?: boolean }) {
   const t = useT();
   const list = useReminders();
   const existing = findReminder(list, channel.key, p.start);
@@ -76,7 +79,7 @@ export function ReminderControl({ programme: p, channel, now }: { programme: Pro
   if (!existing) {
     return (
       <div className="reminder-control">
-        <Button block variant="secondary" icon="bell" onClick={() => setPicking(true)}>{t('reminders.remindMe')}</Button>
+        <Button block variant="secondary" icon="bell" data-autofocus={autoFocus ? '' : undefined} onClick={() => setPicking(true)}>{t('reminders.remindMe')}</Button>
         <ReminderDeliveryNote status={status} />
       </div>
     );
@@ -85,7 +88,7 @@ export function ReminderControl({ programme: p, channel, now }: { programme: Pro
     <div className="reminder-control">
       <p className="reminder-control__set" role="status">{t('reminders.setFor', { lead: leadLabel(t, existing.leadMinutes) })}</p>
       <div className="row reminder-control__actions">
-        <Button variant="ghost" size="md" onClick={() => setPicking(true)}>{t('reminders.change')}</Button>
+        <Button variant="ghost" size="md" data-autofocus={autoFocus ? '' : undefined} onClick={() => setPicking(true)}>{t('reminders.change')}</Button>
         <CancelReminder reminder={existing} />
       </div>
       <ReminderDeliveryNote status={status} />

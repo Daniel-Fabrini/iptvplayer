@@ -45,21 +45,25 @@ describe('catch-up (archive replay)', () => {
     const { repo } = await setup();
     expect((await repo.epg()).programmeAt('arch.pt', pastStart + 1)?.title).toBe('Old Match');
     const { router } = renderApp('/live', repo);
-    await user.click(await screen.findByRole('button', { name: 'TV Guide' }));
-    const grid = await screen.findByRole('grid');
-    expect(within(grid).getByText('Archive 2 d')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Earlier' }));
+    await screen.findByRole('list', { name: 'Channels' });
+    await user.click(screen.getByRole('button', { name: 'TV Guide' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/guide'));
+    const grid = await screen.findByRole('region', { name: /TV guide/ });
+    // The channel with an archive says so; the guide opens at now with the past hours (kept for catch-up) just left of it.
+    expect(within(grid).getByRole('button', { name: /^Watch Archive One.*Archive 2 d/ })).toBeInTheDocument();
+    expect(within(grid).getByRole('button', { name: /^Watch Plain Two/ }).getAttribute('aria-label')).not.toMatch(/Archive/);
 
-    // Channel without archive: past programme explains why it can't be replayed.
-    await user.click(await within(grid).findByRole('button', { name: /^Old News,/ }));
+    // Channel without archive: past programme explains why it can't be replayed (only "Watch channel now").
+    await user.click(await within(grid).findByRole('button', { name: /^Old News,.*ended/ }));
     let sheet = await screen.findByRole('dialog', { name: 'Old News' });
     expect(within(sheet).getByText(/no archive from your provider/)).toBeInTheDocument();
     expect(within(sheet).queryByRole('button', { name: /archive/i })).toBeNull();
-    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(within(sheet).getByRole('button', { name: 'Watch channel now' })).toBeInTheDocument();
+    await user.click(within(sheet).getAllByRole('button', { name: 'Close' })[0]!);
 
-    await user.click(await within(grid).findByRole('button', { name: /^Old Match,/ }));
+    await user.click(await within(grid).findByRole('button', { name: /^Old Match,.*in the archive/ }));
     sheet = await screen.findByRole('dialog', { name: 'Old Match' });
-    await user.click(within(sheet).getByRole('button', { name: 'Watch from the archive' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Watch (archive)' }));
     await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
     const req = JSON.parse(play.mock.calls[0]![0]) as { live: boolean; items: { url: string; title: string }[]; index: number };
     expect(req.live).toBe(false);

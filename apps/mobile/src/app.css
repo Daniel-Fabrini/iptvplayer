@@ -540,11 +540,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .nx-chip .nx-rail-item__grip { margin-right: 6px; vertical-align: -2px; color: #D6B56E; }
 .category-order-actions__name { margin: 0; color: var(--nx-color-semantic-text-secondary); font-weight: 650; }
 
-/* ---------- Guide (header tab): the existing guide grid, full screen under the app header ---------- */
-.screen--guide { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: var(--nx-space-sm) 0 0; }
-.screen--guide > .epg { flex: 1; min-height: 0; }
-.screen--guide .epg__toolbar { padding-inline: var(--nx-gutter); }
-.screen--guide > .nx-state, .screen--guide__center { flex: 1; display: grid; place-content: center; justify-items: center; }
+/* ---------- Guide (header tab): screens/guide/guide.css (Module 5) ---------- */
 
 /* ---------- Sports (header tab): an honest "coming soon" until the sports module ---------- */
 .soon { display: grid; justify-items: center; gap: var(--nx-space-md); max-width: 600px; margin: 0 auto; padding: clamp(40px, 10vh, 120px) var(--nx-gutter); text-align: center; }

@@ -21,7 +21,7 @@ controls) and the "Filmes" rail, until focus reappears on "Ver tudo" and later o
 |---|---|---|
 | `apps/mobile/src/layout/remoteNavigation.ts` `installRemoteNavigation` | `document` keydown, arrows only | Handled: first press with nothing focused, topbar → Down, tab bar → Up/Right, poster grid / channel list item by item, text fields. **Everything else fell through to the WebView** (default scroll + engine spatial navigation). |
 | `apps/mobile/src/App.tsx` | installs the above on `<main>` | TV top navigation (`.nx-tv-topbar`) and phone `TabBar` have **no** key handlers of their own. |
-| `apps/mobile/src/screens/live/GuideGrid.tsx` | React `onKeyDown` on `.epg__scroll` | Claims arrows with `preventDefault()` inside the guide; leaves Up at row 0 / Left on the channel column unhandled. Runs before the document listener (bubbling). |
+| `apps/mobile/src/screens/live/GuideGrid.tsx` (replaced in Module 5 by `screens/guide/EpgGrid.tsx`, see "TV guide grid" below) | React `onKeyDown` on `.epg__scroll` | Claims arrows with `preventDefault()` inside the guide; leaves Up at row 0 / Left on the channel column unhandled. Runs before the document listener (bubbling). |
 | `apps/mobile/src/player/PlayerScreen.tsx` | `window` keydown | Player route is outside the shell, so it never competes with the shell controller. |
 | `packages/ui` `CheckField` | Enter toggles | Kept. `Inputs.tsx` selector scrolls selected chip with `scrollIntoView({block:'nearest'})`. |
 | `packages/ui` `Rail` | plain `div.nx-rail` (overflow-x) | No key handling; WebView scrolled it natively. |
@@ -385,3 +385,25 @@ Module 4 (Series) — `series-remote` walk and remote behaviour:
   `data-nav-snap`: on the seasons and the first episodes the "Episodes" title and the seasons are whole below the
   header; deeper, they scroll away whole (episode rows likewise); coming back up, the block above the focused one
   is shown whole (back on the first episode: the title and the seasons again). Phones (touch) are unchanged.
+
+## TV guide grid (Module 5)
+
+`screens/guide/EpgGrid.tsx` is the one place besides the controller that claims keys (React `onKeyDown` on
+`.guide-grid__scroll`, `preventDefault()` on what it handles; the document listener skips those):
+
+- Left / Right: the previous / next cell of the row (programmes, holes in the guide, the single "no information" cell
+  of a channel without guide). Past the right edge the window moves by time, by half hours, instantly. Left from the
+  earliest programme in view goes to the row's channel; Left on the channel goes back in time (an hour a press, to
+  the start of the guide: two hours ago, or the first catch-up day); Right enters the programmes at the window's time.
+- Up / Down: the cell of the next channel at the same moment (the moment focus stands for is kept, so moving through
+  channels never drifts to each programme's start). Up from the first row is not claimed: the controller moves to
+  the toolbar above, then to the header's "Guide" tab. Down from the toolbar is claimed by the toolbar and lands on
+  the selected cell (`focusSelected`). Page / Channel up and down move a screenful of channels.
+- OK on the programme on air (or a cell without listings) plays the channel; on another programme it opens the
+  details; holding OK, Menu or a long press opens the details (a channel: its options). A tap opens the details.
+- Scrolling: the offsets are computed from the model (`guideModel.ts`: time → x, row → y) and set directly; the
+  rows and the programmes drawn are the ones overlapping the window plus a margin (virtualised both ways), so a key
+  step never reads layout and renders only the new window. The selected cell carries `data-nav-primary`: the
+  controller's route focus and Down from the header land on it.
+- Back from the player returns to the same channel and programme (`guideMemory`, memory only).
+

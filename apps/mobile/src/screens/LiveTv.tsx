@@ -19,7 +19,7 @@ import { ParentalPinForm } from '../layout/ParentalPin';
 import { setPlaybackList, usePersistentState } from '../state/liveContext';
 import { formatNumber, formatTime, languageDisplayName, regionName, useLocale, useT } from '../i18n';
 import { GUIDE_WINDOW_MS } from './guideLayout';
-import { GuideGrid } from './live/GuideGrid';
+import { guidePath, setGuideScope } from './guide/guideScope';
 import { ChannelGroupsSheet, VariantsSheet } from './live/OrganizeSheets';
 import { organize, resolveCustomGroups, useOrganize } from '../state/organize';
 import { ProgrammeDetails, programmeState } from './live/ProgrammeDetails';
@@ -153,7 +153,6 @@ export function LiveTv() {
     setFavNote(t(on ? 'fav.added' : 'fav.removed'));
   };
   const [guideChannel, setGuideChannel] = useState<LiveChannel | null>(null);
-  const [showGuideGrid, setShowGuideGrid] = useState(false);
   const [details, setDetails] = useState<{ programme: Programme; channel: Channel; isNext?: boolean } | null>(null);
   // Per-channel guide sheet: how many hours before now / after the default window are shown.
   const [guideSpan, setGuideSpan] = useState({ back: 0, ahead: 0 });
@@ -315,6 +314,14 @@ export function LiveTv() {
     else preview.tap(asPreview(c));
   };
   const nowNextFor = (c: Channel) => epg.data?.nowNext(c.epgId, now);
+  // "Guia de TV" (and "Open in the TV guide"): the guide screen on this very list, at now, on `key`'s row.
+  const openGuide = (key?: string) => {
+    // Before the list has loaded there is no list to hand over: the guide then shows its own filter.
+    const handOver = !!channels.data && visible.length > 0;
+    setGuideScope(handOver ? { keys: visible.map((x) => x.key), label: listLabel } : null);
+    preview.stop();
+    navigate(guidePath(key, handOver));
+  };
   const filtersActive = !!sourceId || !!language;
   const guideLoading = epg.status === 'loading';
   const tagFor = (c: LiveChannel) => {
@@ -432,7 +439,7 @@ export function LiveTv() {
           </div>
         )}
         <div className="live-toolbar__tools">
-          <Button variant="secondary" icon="guide" className="live-tool live-tool--guide" onClick={() => setShowGuideGrid(true)}>{t('live.guideButton')}</Button>
+          <Button variant="secondary" icon="guide" className="live-tool live-tool--guide" onClick={() => openGuide(selection.get()?.key ?? primaryKey)}>{t('live.guideButton')}</Button>
           <button type="button" className={`nx-icon-btn live-tool live-tool--icon${activeReminders ? ' is-active' : ''}`} onClick={() => navigate('/settings/reminders')}
             aria-label={activeReminders ? `${t('reminders.title')} (${activeReminders})` : t('reminders.title')} title={t('reminders.title')}>
             <Icon name="bell" size={20} />
@@ -546,21 +553,11 @@ export function LiveTv() {
           );
         })()}
       </Sheet>
-      <Sheet open={showGuideGrid} size="full" closeLabel={t('common.close')} title={listLabel === t('live.allChannels') ? t('live.tvGuide') : t('live.tvGuideFor', { label: listLabel })} onClose={() => setShowGuideGrid(false)}>
-        {showGuideGrid && (!epg.data && guideLoading ? <Spinner label={t('live.loadingProgrammeGuide')} /> : !epg.data || epg.data.size === 0 ? (
-          guideLoading ? <Spinner label={t('live.guideUpdating')} /> : <StateView kind="empty" title={t('live.guideUnavailable')} message={t('live.guideUnavailableHint')} />
-        ) : (
-          <GuideGrid channels={visible} epg={epg.data} now={now}
-            earliest={now - Math.min(7, visible.reduce((m, c) => Math.max(m, catchupInfo(c)?.days ?? 0), 0)) * 86_400_000 - 2 * 3_600_000}
-            onPlay={(c) => { setShowGuideGrid(false); play(c); }}
-            onProgramme={(programme, channel) => setDetails({ programme, channel, isNext: epg.data?.nowNext(channel.epgId, now).next?.start === programme.start })} />
-        ))}
-      </Sheet>
       <Sheet open={!!details} title={details?.programme.title ?? t('live.programmeDetails')} closeLabel={t('common.close')} onClose={() => setDetails(null)}>
         {details && (
           <ProgrammeDetails programme={details.programme} channel={details.channel} now={now} isNext={details.isNext}
-            onWatch={() => { setDetails(null); setShowGuideGrid(false); setGuideChannel(null); play(details.channel); }}
-            onReplay={() => { setDetails(null); setShowGuideGrid(false); setGuideChannel(null); navigate(`/player/catchup/${encodeURIComponent(details.channel.key)}?start=${details.programme.start}&stop=${details.programme.stop}`); }} />
+            onWatch={() => { setDetails(null); setGuideChannel(null); play(details.channel); }}
+            onReplay={() => { setDetails(null); setGuideChannel(null); navigate(`/player/catchup/${encodeURIComponent(details.channel.key)}?start=${details.programme.start}&stop=${details.programme.stop}`); }} />
         )}
       </Sheet>
       <Sheet open={!!guideChannel} title={guideChannel ? t('live.guideTitleFor', { name: guideChannel.name }) : t('live.programmeGuide')} closeLabel={t('common.close')} onClose={() => { setGuideChannel(null); setGuideSpan({ back: 0, ahead: 0 }); }}>
@@ -575,6 +572,7 @@ export function LiveTv() {
               const maxBack = Math.max(24, Math.min(7, catchupInfo(guideChannel)?.days ?? 0) * 24);
               return (
                 <>
+                  <Button variant="secondary" size="md" icon="guide" className="live-guide__open" onClick={() => { const key = guideChannel.key; setGuideChannel(null); openGuide(key); }}>{t('guide.openInGuide')}</Button>
                   {guideSpan.back < maxBack && (
                     <Button variant="ghost" size="md" icon="back" onClick={() => setGuideSpan((g) => ({ ...g, back: g.back + 6 }))}>{t('guide.showEarlier')}</Button>
                   )}

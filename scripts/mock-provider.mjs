@@ -26,6 +26,13 @@
  *   --no-guide N: one channel in N (the 3rd of every N) has no guide at all (no tvg-id and no listings), like
  *   real playlists: Live TV must show such channels intentionally (category · country, no empty bars).
  *
+ *   --guide-past H (default 6; 30 with --art): hours of guide before now. --guide-hours H: hours after now (default 48;
+ *   84 with --art, so the TV guide offers today and the next three days). Earlier listings are added before the usual
+ *   ones: what is on now is the same whatever --guide-past says.
+ *
+ *   --catchup N (default 0; 6 with --art): one channel in N (the 1st, 7th… with N=6) declares a 3-day archive
+ *   (tv_archive=1, tv_archive_duration=3), like real Xtream panels; the others none.
+ *
  *   --art 1: cinematic generated artwork instead of plain gradients (screenshots, design reviews): SVG posters
  *   (2:3, with a title and a "PIPO mock pictures" billing line), 16:9 backdrops (get_vod_info / get_series_info
  *   `backdrop_path`), episode stills and channel wordmark logos. Scenes (mountains, skyline, sea, dunes) and
@@ -36,7 +43,9 @@
  *   titles leave each of them out so the fallbacks show. Implies --images 1 and keeps the same
  *   --dead-logos / --missing-logos behaviour. Still fictional and labelled: no third-party images. The guide
  *   then also carries a one-paragraph fictional synopsis, a category and (for series-like shows) an episode
- *   number per programme, so the Live TV preview can be reviewed with realistic text. Series (get_series_info) then
+ *   number per programme, so the Live TV preview can be reviewed with realistic text; and the shapes real guides
+ *   have: short bulletins (10 / 15 min) on one channel in five, 4-hour-plus marathons on one in seven, holes with no
+ *   listing on one in eight. Series (get_series_info) then
  *   carry several seasons of varied length (the 4th series has a 120-episode first season, for performance),
  *   fictional episode titles and plots (a few episodes have no title of their own), stills on most series but not
  *   all (and a few episodes without one), and, like movies, a trailer, several backdrops, an age certificate, an
@@ -55,10 +64,14 @@ const COUNT = arg('channels', 120);
 const MOVIES = arg('movies', 0);
 const SERIES = arg('series', 0);
 const INFO_DELAY = arg('info-delay', 0);
-const GUIDE_HOURS = arg('guide-hours', 48);
+// (ART is read below; the guide span defaults depend on it.)
 // --images 1: every channel / movie / series gets generated artwork (/img/<kind>/<id>.png), oversized like
 // many real providers' posters (600×900, logos 400×400), to measure image loading and decoding.
 const ART = arg('art', 0) > 0;
+const GUIDE_HOURS = arg('guide-hours', ART ? 84 : 48);
+const GUIDE_PAST = Math.max(6, arg('guide-past', ART ? 30 : 6));
+const CATCHUP = arg('catchup', ART ? 6 : 0);
+const hasArchive = (i) => CATCHUP > 1 && i % CATCHUP === 0;
 const IMAGES = arg('images', 0) > 0 || ART;
 // --long-series 1: the first series has 3 seasons (44/20/10 episodes) whose artwork field varies per episode like real
 // panels (info.movie_image, cover_big, TMDB-relative still_path, stream_icon, "null", arrays, a 404, none).
@@ -107,7 +120,7 @@ const channels = Array.from({ length: COUNT }, (_, i) => {
   return {
     num: i + 1, name, stream_type: 'live', stream_id: 1000 + i, stream_icon: IMG('logo', 1000 + i),
     epg_channel_id: i % 4 === 3 || noGuide(i) ? '' : `mock${i}.${code.toLowerCase()}`, // some without ids: matched by name
-    category_id: cat.category_id, tv_archive: 0, url: STREAMS[i % STREAMS.length],
+    category_id: cat.category_id, tv_archive: hasArchive(i) ? 1 : 0, ...(hasArchive(i) ? { tv_archive_duration: 3 } : {}), url: STREAMS[i % STREAMS.length],
   };
 });
 // One deliberately broken channel to exercise reconnect + "Unavailable".
@@ -317,7 +330,24 @@ const LISTINGS = {
   'Open Studio': ['Musicians drop by for an unplugged session and a conversation about the songs that changed their lives. Fictional listing.', 'Music'],
   'Coastlines': ['A journey along the Atlantic coast, from fishing villages to surf towns, meeting the people who live by the sea. Fictional listing.', 'Travel', true],
   'Late Review': ['The week in film, books and television, argued over by three critics who rarely agree. Fictional listing.', 'Arts'],
+  'News Flash': ['Ten minutes of headlines on the hour. Fictional listing.', 'News'],
+  'Weather': ['The forecast for the next three days, region by region. Fictional listing.', 'News'],
+  'Marathon Night': ['Four hours of back-to-back fictional feature films, introduced live from the studio. Fictional listing.', 'Movies'],
 };
+
+/**
+ * One listing of channel `i` (its `k`-th): length, title and the hole left after it. Without --art the classic
+ * 30–120 min rotation; with --art also short bulletins, 4-hour-plus marathons and holes on some channels.
+ */
+function slot(i, k) {
+  const len = (30 + ((k * 37) % 4) * 30) * 60_000;
+  const title = TITLES[k % TITLES.length];
+  if (!ART) return { len, title, gap: 0 };
+  if (i % 5 === 1 && k % 3 === 0) return k % 2 ? { len: 10 * 60_000, title: 'News Flash', gap: 0 } : { len: 15 * 60_000, title: 'Weather', gap: 0 };
+  if (i % 7 === 2 && k % 9 === 4) return { len: 255 * 60_000, title: 'Marathon Night', gap: 0 };
+  if (i % 8 === 6 && k % 5 === 2) return { len, title, gap: 45 * 60_000 };
+  return { len, title, gap: 0 };
+}
 
 function guide() {
   const now = Date.now(), start = now - (now % 3600_000) - 6 * 3600_000;
@@ -327,16 +357,24 @@ function guide() {
     const id = c.epg_channel_id || `byname${i}.mock`;
     out += `  <channel id="${id}"><display-name>${esc(c.name)}</display-name></channel>\n`;
   });
+  const listing = (id, t, len, title, k) => {
+    const [desc, category, series] = ART ? LISTINGS[title] : ['Fictional programme generated by the NEXUS mock provider.'];
+    const extra = ART ? `<category>${category}</category>${series ? `<episode-num system="onscreen">S${1 + (k % 3)} E${1 + (k % 12)}</episode-num>` : ''}` : '';
+    return `  <programme start="${xmlTime(t)}" stop="${xmlTime(t + len)}" channel="${id}"><title>[Mock] ${title}</title><desc>${esc(desc)}</desc>${extra}</programme>\n`;
+  };
   channels.forEach((c, i) => {
     if (noGuide(i)) return;
     const id = c.epg_channel_id || `byname${i}.mock`;
+    // --guide-past beyond the usual 6 hours: listings before `start`, built backwards (what is on now never changes).
+    for (let t = start, k = i + 5000; t > now - GUIDE_PAST * 3600_000; k++) {
+      const { len, title, gap } = slot(i, k);
+      out += listing(id, t - gap - len, len, title, k);
+      t -= gap + len;
+    }
     for (let t = start, k = i; t < now + GUIDE_HOURS * 3600_000; k++) {
-      const len = (30 + ((k * 37) % 4) * 30) * 60_000;
-      const title = TITLES[k % TITLES.length];
-      const [desc, category, series] = ART ? LISTINGS[title] : ['Fictional programme generated by the NEXUS mock provider.'];
-      const extra = ART ? `<category>${category}</category>${series ? `<episode-num system="onscreen">S${1 + (k % 3)} E${1 + (k % 12)}</episode-num>` : ''}` : '';
-      out += `  <programme start="${xmlTime(t)}" stop="${xmlTime(t + len)}" channel="${id}"><title>[Mock] ${title}</title><desc>${esc(desc)}</desc>${extra}</programme>\n`;
-      t += len;
+      const { len, title, gap } = slot(i, k);
+      out += listing(id, t, len, title, k);
+      t += len + gap;
     }
   });
   return out + '</tv>\n';
