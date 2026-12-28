@@ -46,19 +46,22 @@ function kindsForPath(path: string): SuggestionKind[] | undefined {
  * key) closes the keyboard and shows every result. Back / Escape / "Show results" close the sheet and focus
  * returns to the button that opened it.
  */
-export function SearchSheet({ open, onClose, value, onChange, placeholder, label, children, suggestions, onSubmit }: {
+export function SearchSheet({ open, onClose, value, onChange, placeholder, label, children, suggestions, onSubmit, scope = 'screen' }: {
   open: boolean; onClose: () => void; value: string; onChange: (v: string) => void; placeholder: string; label: string; children?: ReactNode;
-  /** Kinds to suggest while typing (default: by screen); `false` for none. */
+  /** Kinds to suggest while typing (default: by screen, or every kind for a global search); `false` for none. */
   suggestions?: readonly SuggestionKind[] | false;
   /** Enter / the keyboard's search key: the viewer wants every result. */
   onSubmit?: () => void;
+  /** 'all': the global search (app header): channels, films and series together on every screen. */
+  scope?: 'screen' | 'all';
 }) {
   const t = useT();
   const { pathname } = useLocation();
   const [submitted, setSubmitted] = useState(false);
-  const kinds = suggestions === false ? false : suggestions ?? kindsForPath(pathname);
+  const screenKinds = scope === 'all' ? undefined : kindsForPath(pathname);
+  const kinds = suggestions === false ? false : suggestions ?? screenKinds;
   // TV / remote: full-screen search with the in-app keyboard (the system keyboard never opens).
-  if (remoteLikely()) return <TvSearch open={open} onClose={onClose} kinds={kindsForPath(pathname)} title={label} />;
+  if (remoteLikely()) return <TvSearch open={open} onClose={onClose} kinds={screenKinds} title={label} />;
   return (
     <Sheet open={open} size="wide" className="nx-sheet--search" title={t('search.title')} onClose={onClose} closeLabel={t('common.close')}>
       <div className="search-sheet">

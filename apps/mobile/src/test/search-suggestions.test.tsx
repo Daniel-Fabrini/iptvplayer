@@ -19,10 +19,10 @@ const repo = (): ContentRepository => ({
 // Phone / touch: the system keyboard and live suggestions under the field (TV uses TvSearch, see tv-search.test).
 describe('search: live suggestions under the field (phone)', () => {
 
-  it('Home: typing shows up to six mixed suggestions with their type; Enter shows every result', async () => {
+  it('Home (header search): typing shows up to six mixed suggestions with their type; Enter shows every result', async () => {
     const user = userEvent.setup();
     renderApp('/home', repo());
-    await user.click(await screen.findByRole('button', { name: 'Search' }));
+    await user.click(await screen.findByRole('button', { name: 'Open search' }));
     const box = screen.getByRole('searchbox', { name: 'Search' });
     await user.click(box);
     await user.type(box, 'star');
@@ -41,10 +41,25 @@ describe('search: live suggestions under the field (phone)', () => {
   it('a suggestion plays the channel / opens the film', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/home', repo());
-    await user.click(await screen.findByRole('button', { name: 'Search' }));
+    await user.click(await screen.findByRole('button', { name: 'Open search' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'star w');
     await user.click(within(await screen.findByRole('region', { name: 'Suggestions' })).getByRole('button', { name: /Star Wars/ }));
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/cinema?item=m1'));
+  });
+
+  it('the header search on Live is global: suggestions and grouped results cover channels, films and series', async () => {
+    const user = userEvent.setup();
+    renderApp('/live', repo());
+    await user.click(await screen.findByRole('button', { name: 'Open search' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Search' });
+    const box = within(dlg).getByRole('searchbox', { name: 'Search' });
+    await user.type(box, 'star');
+    const sugg = await within(dlg).findByRole('region', { name: 'Suggestions' });
+    expect(within(sugg).getByText('Star Wars')).toBeInTheDocument();
+    expect(within(sugg).getByText('Stargate')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    const groups = await within(dlg).findAllByRole('region', { name: /^(Channels|Films|Series)$/ });
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Channels', 'Films', 'Series']);
   });
 
   it('per-screen search (Live TV) suggests that screen\'s kind only', async () => {

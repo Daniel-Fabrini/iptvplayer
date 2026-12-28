@@ -83,7 +83,7 @@ describe('parental control with a child profile (end to end)', () => {
     expect(within(cont).getAllByRole('listitem')).toHaveLength(1);
     for (const name of [...blockedTitles, ...blockedChannels]) expect(screen.queryByText(name)).toBeNull();
 
-    await user.click(screen.getAllByRole('button', { name: 'Search' })[0]!);
+    await user.click(screen.getByRole('button', { name: 'Open search' }));
     const box = await screen.findByRole('searchbox');
     for (const q of ['Noite', 'Proibido', 'Planet', 'Grouped', 'Adultos', 'Hot', 'News', 'Sport']) {
       await user.clear(box); await user.type(box, q);

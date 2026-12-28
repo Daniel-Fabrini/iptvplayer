@@ -33,7 +33,7 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
-  'tvsearch.typeToSearch': 'Digite para pesquisar',
+  'tvsearch.typeToSearch': 'Digite para buscar',
   'tvsearch.noneHint': 'Tente menos letras ou outra palavra.',
 };
 

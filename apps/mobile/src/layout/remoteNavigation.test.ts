@@ -280,3 +280,26 @@ describe('spatial navigation architecture (remote active)', () => {
     expect(press('ArrowRight').defaultPrevented).toBe(true); // remote: a closed select does not trap the D-pad
   });
 });
+
+describe('remote navigation: controls that cannot take focus', () => {
+  it('skips controls inside a disabled fieldset (no trap: Down reaches the control below them)', () => {
+    window.NexusAndroid = { play: () => true, version: () => 'test' };
+    document.body.innerHTML = `
+      <main id="m"><button id="back">Back</button>
+        <fieldset disabled><button id="opt1">Option</button><button id="opt2">Option 2</button></fieldset>
+        <button id="after">After</button>
+      </main>`;
+    const main = document.getElementById('m')!;
+    place(main, 0, 0, 300, 600);
+    place(document.getElementById('back')!, 0, 0, 100, 40);
+    place(document.getElementById('opt1')!, 0, 60, 100, 40);
+    place(document.getElementById('opt2')!, 0, 120, 100, 40);
+    place(document.getElementById('after')!, 0, 200, 100, 40);
+    const uninstall = installRemoteNavigation(main);
+    try {
+      document.getElementById('back')!.focus();
+      key('ArrowDown');
+      expect(document.activeElement?.id).toBe('after');
+    } finally { uninstall(); delete window.NexusAndroid; }
+  });
+});

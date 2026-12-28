@@ -105,7 +105,7 @@ describe('app header tabs and routes', () => {
   });
 });
 
-describe('app header search opens the search of the current screen', () => {
+describe('app header search is the global search on every screen', () => {
   const openHeaderSearch = async (path: string) => {
     const user = userEvent.setup();
     renderApp(path);
@@ -119,13 +119,20 @@ describe('app header search opens the search of the current screen', () => {
     expect(within(dlg).getByRole('searchbox', { name: 'Search' })).toBeInTheDocument();
   });
 
-  it('Live: the channel search of the list', async () => {
-    await openHeaderSearch('/live');
-    expect(await screen.findByRole('searchbox', { name: 'Search channels' })).toBeInTheDocument();
+  it('Live: the header opens the global search (channels, films and series), not the channel search of the list', async () => {
+    const user = await openHeaderSearch('/live');
+    const dlg = await screen.findByRole('dialog', { name: 'Search' });
+    expect(screen.queryByRole('searchbox', { name: 'Search channels' })).toBeNull();
+    await user.type(within(dlg).getByRole('searchbox', { name: 'Search' }), 'gilded');
+    expect((await within(dlg).findAllByRole('button', { name: /The Gilded Hour/ })).length).toBeGreaterThan(0);
   });
 
-  it('Movies: the title search', async () => {
-    await openHeaderSearch('/cinema');
+  it('Movies: the header opens the global search; the screen\'s own search button stays scoped to films', async () => {
+    const user = await openHeaderSearch('/cinema');
+    expect(await screen.findByRole('dialog', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', { name: 'Search movies' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByRole('searchbox', { name: 'Search movies' })).toBeInTheDocument();
   });
 
@@ -210,7 +217,7 @@ describe('app header with the remote', () => {
 
   it('on a sub-screen of Settings, Up reaches the Settings button (the current entry of the row)', async () => {
     renderApp('/settings');
-    const first = await screen.findByRole('radio', { name: /Device language/ });
+    const first = await screen.findByRole('radio', { name: /Automatic/ });
     first.focus();
     key('ArrowUp');
     expect(name()).toBe('Settings');

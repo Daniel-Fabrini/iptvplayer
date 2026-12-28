@@ -7,7 +7,6 @@ import { MAIN_PROFILE_ID, useParental } from '../state/parentalPin';
 import { isAdultMedia } from '../screens/vodModel';
 import { GlobalSearch } from './GlobalSearch';
 import { useNow } from './common';
-import { openShellSearch } from './shellSearch';
 
 export interface ShellTab { key: string; label: MessageKey; icon: IconName; href: string; iconOnly?: boolean }
 
@@ -67,7 +66,7 @@ export function HeaderClock() {
   );
 }
 
-/** Search over the whole library (channels, programmes, films, series) for screens without their own search. */
+/** The global search (channels, films, series and programmes), the same on every screen. */
 function LibrarySearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const channels = useChannels();
   const epg = useEpg();
@@ -98,11 +97,9 @@ export function AppHeader({ active }: { active?: string }) {
   const tabs = HEADER_TABS.map((x) => ({ ...x, label: t(x.label) }));
   const current = HEADER_TABS.find((x) => x.key === active);
   const go = (href: string) => (e: MouseEvent) => { e.preventDefault(); navigate(href.slice(1)); };
-  const search = () => {
-    if (openShellSearch()) return;
-    setSearchUsed(true);
-    setSearchOpen(true);
-  };
+  // Always the global search (channels, films and series together), whatever the screen: the search
+  // buttons inside Live, Movies and Series stay scoped to their own list.
+  const search = () => { setSearchUsed(true); setSearchOpen(true); };
   return (<>
     <header className={`nx-tv-topbar app-header${active && TOP_LEVEL.has(active) ? '' : ' app-header--sub'}`} data-nav-zone="topbar">
       <div className="app-header__start">

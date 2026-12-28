@@ -277,7 +277,9 @@ a { color: inherit; text-decoration: none; }
   background: linear-gradient(145deg, var(--nx-color-semantic-surface-high), var(--nx-color-semantic-surface));
   color: var(--nx-color-semantic-text-primary); font-weight: 700; line-height: 1; text-transform: uppercase; user-select: none;
 }
-.nx-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.nx-avatar { position: relative; }
+.nx-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.nx-avatar img.is-loaded { opacity: 1; }
 .nx-avatar--ring { box-shadow: 0 0 0 2px var(--nx-color-semantic-background), 0 0 0 4px var(--nx-color-semantic-accent); }
 
 .nx-logo {

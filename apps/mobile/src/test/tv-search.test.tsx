@@ -26,7 +26,8 @@ describe('TV search: in-app keyboard on the left, live results on the right', ()
   async function openSearch(path: string) {
     const user = userEvent.setup();
     const r = renderApp(path, repo());
-    const button = await screen.findByRole('button', { name: 'Search' });
+    // Home has no search of its own: the header's (global) search; the other screens' own search button.
+    const button = await screen.findByRole('button', { name: path === '/home' ? 'Open search' : 'Search' });
     button.focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(focusedKb()).toBe('a'));
@@ -87,6 +88,23 @@ describe('TV search: in-app keyboard on the left, live results on the right', ()
     await waitFor(() => expect(focusedKb()).toBe('a'));
     expect(screen.getByTestId('tvs-query')).not.toHaveTextContent('sport');
     expect(localStorage.getItem('nexus.search') ?? '').not.toContain('sport');
+  });
+
+  it('the header search is global on every screen: on Live it finds channels, films and series, grouped', async () => {
+    const user = userEvent.setup();
+    renderApp('/live', repo());
+    const header = await screen.findByRole('button', { name: 'Open search' });
+    header.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(focusedKb()).toBe('a'));
+    await user.keyboard('star');
+    const dlg = screen.getByRole('dialog', { name: 'Search' });
+    const groups = await within(dlg).findAllByRole('region', { name: /^(Channels|Films|Series)$/ });
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Channels', 'Films', 'Series']);
+    expect(within(groups[0]!).getByRole('button', { name: /Star Channel/ })).toBeInTheDocument();
+    expect(within(groups[1]!).getByRole('button', { name: 'Star Wars' })).toBeInTheDocument();
+    expect(within(groups[2]!).getByRole('button', { name: 'Stargate' })).toBeInTheDocument();
+    expect(within(dlg).queryByText('Star Hot')).toBeNull(); // parental rules apply
   });
 });
 

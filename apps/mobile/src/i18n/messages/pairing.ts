@@ -121,6 +121,16 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'pair.failed.rejected': 'Recusada na TV.',
+  'pair.error.invalid': 'Ocorreu um erro. Gere um novo código.',
+  'pair.error.server': 'A conexão local parou. Gere um novo código.',
+  'pair.error.burned': 'Muitas tentativas inválidas: este código foi bloqueado por segurança. Gere um novo código.',
+  'pair.unavailable.other': 'Não foi possível iniciar a configuração pelo celular. Tente novamente.',
+  'pair.unavailable.busy': 'Já há outra configuração em andamento. Tente novamente.',
+  'pair.unavailable.port': 'Não foi possível abrir uma conexão local na TV. Tente novamente.',
+  'pair.unavailable.no-ipv4': 'A TV não tem endereço IPv4 local nesta rede. Verifique a conexão Wi‑Fi ou por cabo.',
+  'pair.unavailable.no-network': 'A TV não está conectada a uma rede Wi‑Fi ou por cabo. Conecte-a e tente novamente.',
+  'pair.declareOnConfirm': 'Ao tocar em “Confirmar e adicionar”, você declara que está autorizado a usar esta fonte e o seu conteúdo. O PIPO é um player: não fornece canais nem verifica direitos de transmissão.',
   'pair.entry': 'Configurar pelo celular',
   'pair.entryPrimary': 'Adicionar pelo celular (QR Code)',
   'pair.manualEntry': 'Digitar com o controle remoto',

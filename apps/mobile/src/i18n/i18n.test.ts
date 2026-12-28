@@ -1,4 +1,4 @@
-import { CATALOG, t, detectLocale, localeStore, LOCALES } from './index';
+import { CATALOG, DEFAULT_LOCALE, t, detectLocale, localeStore, LOCALES, type MessageKey } from './index';
 
 describe('i18n catalogue', () => {
   it('every key exists in every locale and no translation is empty', () => {
@@ -20,15 +20,59 @@ describe('i18n catalogue', () => {
     }
   });
 
-  it('detects the device language', () => {
+  it('detects the device language; European Portuguese is the default', () => {
     expect(detectLocale(['pt-BR'])).toBe('pt-BR');
+    expect(detectLocale(['pt-br'])).toBe('pt-BR');
     expect(detectLocale(['pt-PT', 'en'])).toBe('pt-PT');
     expect(detectLocale(['pt'])).toBe('pt-PT');
-    expect(detectLocale(['de-DE', 'en-GB'])).toBe('en');
-    expect(detectLocale(['fr'])).toBe('en');
+    expect(detectLocale(['pt-AO'])).toBe('pt-PT'); // any other Portuguese: Portugal
+    expect(detectLocale(['de-DE', 'en-GB'])).toBe('en'); // first supported tag wins
+    expect(detectLocale(['en-US'])).toBe('en');
     expect(detectLocale(['es-ES'])).toBe('es');
     expect(detectLocale(['es-419', 'en'])).toBe('es');
-    expect(detectLocale(['it-IT'])).toBe('en'); // any other language: English
+    expect(detectLocale(['fr'])).toBe('pt-PT'); // anything else: Portuguese (Portugal)
+    expect(detectLocale(['it-IT'])).toBe('pt-PT');
+    expect(detectLocale([])).toBe('pt-PT');
+    expect(DEFAULT_LOCALE).toBe('pt-PT');
+  });
+
+  it('a missing message falls back to European Portuguese, then English', () => {
+    const key = 'nav.settings' as const;
+    const saved = CATALOG.es[key];
+    try {
+      delete CATALOG.es[key];
+      expect(t(key, undefined, 'es')).toBe('Definições');
+    } finally { CATALOG.es[key] = saved!; }
+  });
+
+  it('pt-BR and pt-PT have the same keys and differ where the two variants differ', () => {
+    expect(Object.keys(CATALOG['pt-BR']).sort()).toEqual(Object.keys(CATALOG['pt-PT']).sort());
+    const pt = (k: string) => t(k as MessageKey, undefined, 'pt-PT');
+    const br = (k: string) => t(k as MessageKey, undefined, 'pt-BR');
+    // European Portuguese wording.
+    expect(pt('shell.forYou')).toBe('Para si');
+    expect(pt('shell.live')).toBe('Em direto');
+    expect(pt('shell.sports')).toBe('Desporto');
+    expect(pt('player.fullscreen')).toBe('Ecrã inteiro');
+    expect(pt('pair.entry')).toMatch(/telemóvel/);
+    expect(pt('pair.manualEntry')).toMatch(/comando/);
+    expect(pt('nav.settings')).toBe('Definições');
+    // Brazilian wording.
+    expect(br('shell.forYou')).toBe('Para você');
+    expect(br('shell.live')).toBe('Ao vivo');
+    expect(br('shell.sports')).toBe('Esportes');
+    expect(br('player.fullscreen')).toBe('Tela cheia');
+    expect(br('pair.entry')).toMatch(/celular/);
+    expect(br('pair.manualEntry')).toMatch(/controle remoto/);
+    expect(br('diag.download')).toMatch(/^Baixar/);
+    expect(br('nav.settings')).toBe('Configurações');
+    // No European Portuguese left in the Brazilian catalogue (words and constructions only used in Portugal).
+    const european = /\b(ecrã|ecrãs|telemóve(l|is)|comando|definições|em direto|desporto|utilizador(es)?|ficheiros?|palavras?-passe|registar|partilhar|fornecedor|carregue|demasiad[oa]s?|tem de|têm de|televisão|ligação|já não)\b/i;
+    const leftovers = Object.keys(CATALOG['pt-BR']).filter((k) => european.test(JSON.stringify(CATALOG['pt-BR'][k])));
+    expect(leftovers).toEqual([]);
+    // …and no Brazilian wording in the European catalogue.
+    const brazilian = /\b(tela|celular|controle remoto|você|baixar|usuário|configurações|esportes|ao vivo|gerenciar)\b/i;
+    expect(Object.keys(CATALOG['pt-PT']).filter((k) => brazilian.test(JSON.stringify(CATALOG['pt-PT'][k])))).toEqual([]);
   });
 
   it('follows the device until a language is chosen, and again after "Device language"', () => {
@@ -47,7 +91,7 @@ describe('i18n catalogue', () => {
       expect(localeStore.get()).toBe('es'); // device language read again on start
       langs.mockReturnValue(['fr-FR']);
       localeStore.reload();
-      expect(localeStore.get()).toBe('en');
+      expect(localeStore.get()).toBe('pt-PT'); // unsupported device language: the default
     } finally { langs.mockRestore(); localeStore.set('en'); }
   });
 

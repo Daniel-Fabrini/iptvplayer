@@ -286,3 +286,25 @@ same happened from the header's search / sort controls. Not caused by `RailItem`
 `data-nav-zone="sidebar"`, and the pre-`cd4b894` build reproduces the same walk). Fix: Up from the first
 sidebar item focuses the top navigation's active tab directly; Up from a control outside a collection never
 lands on rows of a collection that follows it in the document. Tests: `src/test/tv-rail-up.test.tsx`.
+
+## Remote walk (Module 0 adjustments)
+
+Reproducible smoke test of the whole shell with arrow keys only: `npm run build && node scripts/qa/remote-walk.cjs`
+(Playwright + python3, like the perf scripts). On a 960×540 `pointer: none` Chromium it adds the mock provider,
+seeds two favourite channels and a film in progress, then walks Home, Live, Movies, Series, Guide, Sports,
+Settings and its sub-screens, Sources, a movie and a series detail sheet and the TV search: Down to the end of
+each screen with sideways bursts (rails, grids, channel rows, the filter column), Up back into the app header,
+Left/Right across the header and Down into the screen again. After every key press focus must be on a control
+(never `<body>`), inside the viewport and visibly ringed; Down that cannot move while the screen still scrolls,
+or Up that cannot reach the header, is reported as a trap. Exit code 1 on any finding.
+
+Findings and fixes of the first run:
+
+- **Player settings in a browser: Down from Back did nothing (trap).** The options sit in a `<fieldset disabled>`
+  (only the Android player honours them); its buttons matched `button:not([disabled])` and were picked as
+  targets, but cannot take focus. Candidates now use `:disabled`, so the controller skips them and Down scrolls
+  the read-only options into view instead.
+- Guide: a long programme focused near the right edge is wider than the space left; it is revealed from its
+  start (the ring continues past the edge). Counted as visible by the walk (start edge inside, a large part shown).
+- Every other screen: focus always visible and inside the viewport, Up always reaches the header's active tab,
+  Down from the header returns to the last control used.

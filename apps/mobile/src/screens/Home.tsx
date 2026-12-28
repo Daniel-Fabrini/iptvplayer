@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatClock, type Channel, type MediaItem } from '@nexus/core';
 import {
@@ -15,9 +15,6 @@ import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { useT } from '../i18n';
 import { LicenseCard } from '../layout/License';
 import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
-import { SearchButton } from '../layout/Search';
-import { GlobalSearch } from '../layout/GlobalSearch';
-import { useShellSearch } from '../layout/shellSearch';
 import { cardMeta, isAdultMedia, isDemoMedia, mediaMeta } from './vodModel';
 import './vod.css';
 
@@ -56,8 +53,6 @@ export function Home() {
   const { sources } = useSources();
   // Sources whose provider account is expired: one discreet line each, so empty lists are explained.
   const expiredSources = (sources ?? []).filter((x) => x.enabled && x.id !== DEMO_SOURCE_ID && accountView(x)?.state === 'expired');
-  const [searching, setSearching] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
 
   const ownSource = !!sources?.some((s) => s.enabled && s.id !== DEMO_SOURCE_ID)
     || !!media.data?.some((m) => !isDemoMedia(m))
@@ -114,8 +109,6 @@ export function Home() {
   const noOwnSource = !!sources && ownSources(sources).length === 0;
   const loadFailed = media.status === 'error' && !media.data;
   const welcome = noOwnSource && !!media.data && catalogue.length === 0 && !!channels.data && liveChannels.length === 0;
-  // The app header's search button opens Home's search (not while the welcome / load-error panel is shown).
-  useShellSearch(() => setSearching(true), !loadFailed && !welcome);
   if (loadFailed) {
     return (
       <div className="screen">{header}<LicenseCard />
@@ -195,11 +188,6 @@ export function Home() {
           </section>
         )}
 
-        {/* Search: an explicit button below "Continue watching" (or in its place), never a text field. */}
-        <div className="home-search">
-          <SearchButton onOpen={() => setSearching(true)} />
-        </div>
-
         <section className="vod-rail" data-nav-section>
           <SectionHeader title={t('home.favouriteChannels')} action={<Button variant="ghost" onClick={() => navigate('/live')}>{t('home.allChannels')}</Button>} />
           {channels.status === 'error' && !channels.data ? (
@@ -230,8 +218,6 @@ export function Home() {
           </footer>
         )}
       </div>
-      <GlobalSearch open={searching} onClose={() => setSearching(false)} query={searchQuery} onQuery={setSearchQuery}
-        channels={liveChannels} epg={epg.data} media={catalogue} now={now} />
     </div>
   );
 }

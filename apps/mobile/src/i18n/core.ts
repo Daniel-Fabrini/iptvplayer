@@ -4,9 +4,10 @@ import { useSyncExternalStore } from 'react';
  * PIPO localisation core. Locales: European Portuguese, Brazilian Portuguese, English, Spanish.
  * - Messages live in ./messages/<area>.ts; English is the source of truth and the other locales
  *   are typed against it, so a missing translation is a TypeScript error (and a test failure).
- * - By default the language follows the device (Android system language, read again on every start);
- *   any other language uses English. Choosing a language in Settings stores it until "Device language"
- *   is chosen again.
+ * - European Portuguese (pt-PT) is the default and fallback language. By default the language follows
+ *   the device (Android system language / browser, read again on every start): pt-BR → Brazilian
+ *   Portuguese, any other Portuguese → pt-PT, Spanish → es, English → en, anything else → pt-PT.
+ *   Choosing a language in Settings stores it until "Automatic" is chosen again.
  * - Proper names (channels, films, series) are never translated: they come from the provider.
  */
 export type Locale = 'pt-PT' | 'pt-BR' | 'en' | 'es';
@@ -20,7 +21,13 @@ export type Vars = Record<string, string | number>;
 
 export const LOCALE_KEY = 'nexus.locale.v1';
 
-/** Maps device language tags (in preference order) to a supported locale; none supported → English. Portuguese without a region → pt-PT. */
+/** The default and fallback language (also for a message missing in another catalogue). */
+export const DEFAULT_LOCALE: Locale = 'pt-PT';
+
+/**
+ * Maps device language tags (in preference order) to a supported locale: pt-BR → pt-BR, any other
+ * Portuguese (pt, pt-PT, pt-AO…) → pt-PT, es-* → es, en-* → en; none supported → pt-PT (the default).
+ */
 export function detectLocale(tags: readonly string[] = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : []): Locale {
   for (const raw of tags) {
     const tag = (raw ?? '').toLowerCase();
@@ -29,7 +36,7 @@ export function detectLocale(tags: readonly string[] = typeof navigator !== 'und
     if (tag.startsWith('en')) return 'en';
     if (tag.startsWith('es')) return 'es';
   }
-  return 'en';
+  return DEFAULT_LOCALE;
 }
 
 const isLocale = (v: unknown): v is Locale => typeof v === 'string' && (LOCALES as readonly string[]).includes(v);

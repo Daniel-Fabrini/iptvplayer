@@ -201,10 +201,10 @@ describe('search and keyboard', () => {
     }
   });
 
-  it('Home has a Search button that finds channels and titles', async () => {
+  it('the header search on Home finds channels and titles, grouped', async () => {
     const user = userEvent.setup();
     renderApp('/home', repo({ channels: async () => [{ key: 'a', name: 'Alpha News', url: 'https://x/a', group: 'G', sourceId: 'src1' } as Channel], media: async () => [movie('m1', 'Alpha Movie')] }));
-    await user.click(await screen.findByRole('button', { name: 'Search' }));
+    await user.click(await screen.findByRole('button', { name: 'Open search' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'alpha');
     const results = await screen.findByRole('region', { name: 'Channels' });
     expect(within(results).getByRole('button', { name: /Alpha News/ })).toBeInTheDocument();

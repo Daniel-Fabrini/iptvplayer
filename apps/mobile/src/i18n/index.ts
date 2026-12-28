@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { localeStore, pick, useLocale, type Locale, type Msg, type Vars } from './core';
+import { DEFAULT_LOCALE, localeStore, pick, useLocale, type Locale, type Msg, type Vars } from './core';
 import * as common from './messages/common';
 import * as about from './messages/about';
 import * as categories from './messages/categories';
@@ -39,9 +39,9 @@ export const CATALOG: Record<Locale, Record<string, Msg>> = {
   es: Object.assign({}, ...AREAS.map((a) => a.es)),
 };
 
-/** Translates outside React (uses the current locale). Falls back to English, then to the key. */
+/** Translates outside React (uses the current locale). Falls back to European Portuguese (the default), then English, then the key. */
 export function t(key: MessageKey, vars?: Vars, locale: Locale = localeStore.get()): string {
-  const msg = CATALOG[locale][key] ?? CATALOG.en[key];
+  const msg = CATALOG[locale][key] ?? CATALOG[DEFAULT_LOCALE][key] ?? CATALOG.en[key];
   return msg === undefined ? key : pick(msg, locale, vars);
 }
 

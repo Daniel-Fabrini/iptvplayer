@@ -93,6 +93,7 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'reminders.status.removed': 'Não está mais no guia: não vai avisar',
   'reminders.settingsHint': 'Programas que você pediu para ser lembrado',
   'reminders.remindMe': 'Me lembrar',
   'reminders.cancelConfirm': 'Cancelar o lembrete de “{title}”?',

@@ -249,6 +249,7 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'live.providerGroups': 'Grupos do provedor',
   'preview.label': 'Prévia do canal',
   'preview.loading': 'Carregando a prévia…',
   'preview.fullscreen': 'Assistir em tela cheia',

@@ -45,10 +45,11 @@ export function hashString(s: string): number {
   return h >>> 0;
 }
 
-// Content-art tones (not UI brand colours): restrained, cinematic, sit under gold type.
+// Placeholder tones: the design system's Carbon (elevated #1C1C1C / #242424 down to Obsidian), a touch
+// warmer or cooler per title so a rail of placeholders is not one flat block. Champagne initials sit on top.
 const TONES = [
-  ['#2B1F14', '#0B0907'], ['#1C2430', '#08090C'], ['#2A1518', '#0A0708'], ['#1B2621', '#070908'],
-  ['#272219', '#0A0908'], ['#221B2B', '#09080B'], ['#13232A', '#060A0B'], ['#2C2417', '#0B0A07'],
+  ['#242424', '#0E0E0E'], ['#22201C', '#0D0C0B'], ['#1C1C1C', '#0B0B0B'], ['#25221D', '#0F0E0C'],
+  ['#1F1F1F', '#0C0C0C'], ['#211F1B', '#0E0D0C'],
 ] as const;
 
 export interface ArtworkProps {
@@ -240,11 +241,17 @@ export interface AvatarProps {
   className?: string;
 }
 
-/** Round profile avatar: the name's initial on Carbon (decorative: the control around it carries the name). */
+/**
+ * Round profile avatar: the name's initial on Carbon (decorative: the control around it carries the name).
+ * A picture covers the initial once it has loaded; while it loads, and if it fails, the initial shows.
+ */
 export function Avatar({ name, size = 36, image, ring, className = '' }: AvatarProps) {
+  const [shown, setShown] = useState<string | undefined>();
   return (
     <span className={`nx-avatar${ring ? ' nx-avatar--ring' : ''} ${className}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.44) }} aria-hidden="true">
-      {image ? <img src={primaryImageSrc(image)} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true; }} /> : avatarInitial(name)}
+      <span className="nx-avatar__initial">{avatarInitial(name)}</span>
+      {image && <img key={image} src={primaryImageSrc(image)} alt="" referrerPolicy="no-referrer" className={shown === image ? 'is-loaded' : undefined}
+        onLoad={() => setShown(image)} onError={(e) => { e.currentTarget.hidden = true; }} />}
     </span>
   );
 }
@@ -281,7 +288,7 @@ export interface HeroProps {
 export function Hero({ id, overline, title, meta, synopsis, badge, actions, image }: HeroProps) {
   return (
     <section className="nx-hero" aria-label={title}>
-      <Artwork seed={id} title={title} shape="landscape" showTitle={false} className="nx-hero__art" image={image} />
+      <Artwork seed={id} title={title} shape="landscape" showTitle={false} monogram className="nx-hero__art" image={image} />
       <div className="nx-hero__scrim" />
       <div className="nx-hero__body">
         {badge}

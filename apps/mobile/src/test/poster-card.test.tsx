@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { Hero, PosterCard, initials } from '@nexus/ui';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { Artwork, Avatar, ChannelLogo, Hero, PosterCard, initials } from '@nexus/ui';
+import { _resetLazyImages } from '../../../../packages/ui/src/components/lazyImage';
 
 describe('PosterCard / Artwork', () => {
   it('draws the title once (under the art), with an initials placeholder instead of a fake poster', () => {
@@ -31,5 +32,50 @@ describe('PosterCard / Artwork', () => {
   it('Hero accepts provider artwork', () => {
     const { container } = render(<Hero id="h" title="Hero" image="https://img.example/h.jpg" />);
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://img.example/h.jpg');
+  });
+});
+
+/** Missing or broken artwork never leaves a broken image or an empty box: the initials placeholder shows. */
+describe('initials fallback', () => {
+  afterEach(() => _resetLazyImages());
+
+  it('a poster whose image fails shows the initials on the Carbon placeholder (no broken image)', () => {
+    const { container } = render(<PosterCard id="m9" title="Night Harbour" image="https://img.example/broken.jpg" />);
+    const img = container.querySelector('img')!;
+    fireEvent.error(img);
+    expect(container.querySelector('img:not([hidden])')).toBeNull();
+    expect(container.querySelector('.nx-art__mono')?.textContent).toBe('NH');
+    // The placeholder is the design system's Carbon gradient, not a coloured fake poster.
+    const bg = (container.querySelector('.nx-art') as HTMLElement).style.background;
+    const [r, g, b] = (bg.match(/#([0-9A-F]{6})/i)![1]!.match(/../g)!).map((h) => parseInt(h, 16));
+    expect(Math.max(r!, g!, b!)).toBeLessThanOrEqual(0x26); // Carbon: dark and neutral
+    expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!)).toBeLessThanOrEqual(8);
+  });
+
+  it('artwork with a non-http or empty URL is the initials placeholder', () => {
+    const { container } = render(<Artwork seed="x" title="Casa Azul" image="null" showTitle={false} monogram />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('.nx-art__mono')?.textContent).toBe('CA');
+  });
+
+  it('the Hero without artwork (or with broken artwork) shows the title initials', () => {
+    const { container } = render(<Hero id="h2" title="Golden Mile" image="https://img.example/broken-hero.jpg" />);
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('.nx-art__mono')?.textContent).toBe('GM');
+  });
+
+  it('a channel logo that fails shows the channel initials', () => {
+    const { container } = render(<ChannelLogo name="Sport Prime" src="https://img.example/dead-logo.png" />);
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('.nx-logo__mono')?.textContent).toBe('SP');
+  });
+
+  it('an avatar keeps its initial under the picture and when the picture fails', () => {
+    const { container } = render(<Avatar name="inês" image="https://img.example/me.jpg" />);
+    expect(container.querySelector('.nx-avatar__initial')?.textContent).toBe('I');
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('img')).toHaveAttribute('hidden');
+    expect(container.querySelector('.nx-avatar__initial')?.textContent).toBe('I');
   });
 });

@@ -345,6 +345,7 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'playerSettings.headerError.value': 'Linha {line}: o valor é longo demais ou tem caracteres inválidos.',
   'playerSettings.channelPreview': 'Prévia de canais',
   'playerSettings.channelPreviewHint': 'TV ao vivo: prévia sem som do canal selecionado, sem sair da lista. Usa dados enquanto reproduz.',
   'settings.player': 'Player',

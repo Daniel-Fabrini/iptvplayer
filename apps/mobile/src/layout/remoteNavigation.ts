@@ -27,7 +27,9 @@
  *    a control of the shell (keyboard user). A phone's touch scrolling is never affected.
  */
 
-const FOCUSABLE = 'a[href], details > summary, button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// `:disabled`, not `[disabled]`: controls inside a disabled <fieldset> (e.g. Player settings in a browser)
+// cannot take focus either; as candidates they swallowed Down and the remote seemed stuck.
+const FOCUSABLE = 'a[href], details > summary, button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const DIALOG = 'dialog[open], [role="dialog"], [aria-modal="true"]';
 const RAIL = '[data-nav-zone="rail"], .nx-rail';

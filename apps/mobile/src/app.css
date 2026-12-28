@@ -520,6 +520,9 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .search-result__text { display: grid; min-width: 0; }
 .search-result__text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-result__meta { font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
+.search-result__thumb { flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; }
+.search-result__thumb--poster { width: 36px; border-radius: 6px; box-shadow: 0 0 0 1px var(--nx-color-semantic-border-subtle); }
+.search-result__thumb--poster .nx-art__mono { font-size: 13px; }
 .home-search { padding: 0 clamp(18px, 3vw, 52px); }
 
 /* ---------- favourite feedback (Live TV) ---------- */

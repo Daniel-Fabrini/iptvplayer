@@ -123,6 +123,7 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
+  'parental.blockedGroups': 'Grupos do provedor bloqueados',
   'parental.title': 'Controle parental e perfis',
   'parental.enterToOpen': 'Digite o PIN para abrir as configurações parentais.',
   'parental.pinSetLine': 'Há um PIN definido. Ele é salvo apenas como hash irreversível com salt neste aparelho.',
