@@ -172,11 +172,12 @@ export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, 
   const primaryName = next.kind === 'none' ? primaryLabel : `${primaryLabel} · ${code(next.episode)}`;
 
   return (
-    <article ref={rootRef} className={`movie-page series-page${m.backdrop ? ' has-backdrop' : ''}`} aria-labelledby="series-page-title"
+    // data-nav-snap: on TV the top edge of the screen stops between the page's blocks, never across one (remote).
+    <article ref={rootRef} className={`movie-page series-page${m.backdrop ? ' has-backdrop' : ''}`} aria-labelledby="series-page-title" data-nav-snap=""
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement).closest('dialog')) { e.preventDefault(); onClose(); } }}>
       <MediaArt item={item} poster={m.poster} backdrop={m.backdrop} />
       <div className="movie-page__scrim" aria-hidden="true" />
-      <div className="movie-page__top">
+      <div className="movie-page__top" data-nav-snap="">
         {!remoteLikely() && (
           <button type="button" className="movie-page__back" onClick={onClose} aria-label={t('detail.back')}><Icon name="back" size={20} /></button>
         )}

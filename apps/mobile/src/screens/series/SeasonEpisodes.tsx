@@ -116,7 +116,9 @@ export function SeasonEpisodes({ item, seriesArt, episodes, seasons, season, loa
   }
 
   return (
-    <section className="series-episodes" aria-labelledby="series-episodes-title">
+    // data-nav-snap (with the page's): the title + seasons block, each episode row, "show more" and the hint are the
+    // blocks the top edge of the screen stops between.
+    <section className="series-episodes" aria-labelledby="series-episodes-title" data-nav-snap="">
       <div className="series-episodes__top" data-nav-section="">
         {/* "Mark season as watched" ends the title line: the remote reaches it from the right-hand controls (an
             episode's tick, the actions above); it is also in every episode's options. */}
@@ -144,7 +146,7 @@ export function SeasonEpisodes({ item, seriesArt, episodes, seasons, season, loa
           </div>
         )}
       </div>
-      <ol className="series-episodes__list" data-nav-zone="grid" data-nav-remember="" aria-label={season !== undefined ? t('vod.season', { n: season }) : t('series.episodes')}
+      <ol className="series-episodes__list" data-nav-zone="grid" data-nav-remember="" data-nav-snap="" aria-label={season !== undefined ? t('vod.season', { n: season }) : t('series.episodes')}
         onFocus={(ev) => {
           // D-pad: the next rows appear before focus reaches the last one rendered.
           if (remaining <= 0) return;

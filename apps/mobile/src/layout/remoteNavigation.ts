@@ -28,7 +28,8 @@
  *  - Focus moves with `preventScroll`, then the element is revealed only if it is not fully visible
  *    (nearest edge, instant, below the sticky header, with a small margin); rails scroll sideways; a panel
  *    that scrolls on its own inside the screen (the TV channel list) scrolls itself, keeping half a row
- *    of what follows in view.
+ *    of what follows in view. A screen that opts in with `data-nav-snap` (the Movies / Series details pages)
+ *    is never cut in half under the app header: the top edge stops between its blocks (see `clearTop`).
  *  - Active only when a remote is likely (Android shell or `pointer: none`) or once focus is already on
  *    a control of the shell (keyboard user). A phone's touch scrolling is never affected.
  */
@@ -61,6 +62,11 @@ const SCROLL_STOP = '[data-nav-scroll-stop]';
  * first rail lands on Play (not on an indicator); its indicator row (nested) is entered on the current one.
  */
 const ENTRY = '[data-nav-entry]';
+/**
+ * A page whose blocks the top edge of the screen must never cut in half (the details pages): its children are the
+ * blocks; a child that is itself `data-nav-snap` stands for its own children (the episode rows). See `clearTop`.
+ */
+const SNAP = '[data-nav-snap]';
 
 /** Vertically scrollable ancestors of `from`, up to and including `scope`. */
 function scrollablesIn(from: HTMLElement, scope: HTMLElement): HTMLElement[] {
@@ -604,8 +610,69 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
   const section = el.closest<HTMLElement>(SECTION);
   const block = section && main.contains(section) && section.getBoundingClientRect().height <= box.bottom - top - 2 * MARGIN ? section : el;
   const r = block.getBoundingClientRect();
-  if (r.top < top + MARGIN) main.scrollTop -= top - r.top + MARGIN;
-  else if (r.bottom > box.bottom - MARGIN) main.scrollTop += Math.min(r.bottom - box.bottom + MARGIN, r.top - top - MARGIN);
+  let next = main.scrollTop;
+  if (r.top < top + MARGIN) next -= top - r.top + MARGIN;
+  else if (r.bottom > box.bottom - MARGIN) next += Math.min(r.bottom - box.bottom + MARGIN, r.top - top - MARGIN);
+  if (next !== main.scrollTop) main.scrollTop = clearTop(main, block, top, next);
+}
+
+/** The blocks of a `data-nav-snap` page, top to bottom (out-of-flow layers such as its artwork are not blocks). */
+function snapBlocks(root: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (const child of root.children) {
+    if (!(child instanceof HTMLElement)) continue;
+    if (child.matches(SNAP)) { out.push(...snapBlocks(child)); continue; }
+    const position = getComputedStyle(child).position;
+    if (position !== 'absolute' && position !== 'fixed') out.push(child);
+  }
+  return out;
+}
+
+/**
+ * Pages that opt in with `data-nav-snap` (the Movies and Series details pages): the top edge of the screen, right
+ * under the app header, never cuts one of their blocks in half (a heading, a row of buttons, an episode, a rail).
+ * `next` is the offset the reveal chose for `block` (`up`: revealed upwards); it moves to the nearest boundary between
+ * blocks that still shows `block` whole, with no less room below it than the reveal gave:
+ *  - going up, the block just above comes into view whole too (the "Episodes" title and the seasons above the first
+ *    episode, the actions above the cast); otherwise the block cut by the edge is shown whole;
+ *  - going down (or when it does not fit), the block cut by the edge scrolls away entirely. A page too short for
+ *    that gains the missing room at its end (its last rail can come up whole).
+ * Elsewhere (no `data-nav-snap`) `next` is returned unchanged.
+ */
+function clearTop(main: HTMLElement, block: HTMLElement, top: number, next: number, up = next < main.scrollTop): number {
+  let root: HTMLElement | null = null;
+  for (let p = block.closest<HTMLElement>(SNAP); p && p !== main && main.contains(p); p = p.parentElement?.closest<HTMLElement>(SNAP) ?? null) root = p;
+  if (!root) return next;
+  const cur = main.scrollTop;
+  const max = main.scrollHeight - main.clientHeight;
+  next = Math.max(0, Math.min(max, next));
+  const bottom = main.getBoundingClientRect().bottom;
+  const f = block.getBoundingClientRect();
+  // Every rectangle below is read once, at the current offset; at offset s it is shifted up by (s - cur).
+  const room = Math.max(0, Math.min(MARGIN, bottom - (f.bottom - (next - cur))));
+  const whole = (s: number) => f.top - (s - cur) >= top - 0.5 && f.bottom - (s - cur) <= bottom - room + 0.5;
+  const blocks = snapBlocks(root).map((el) => ({ el, r: el.getBoundingClientRect() })).filter((b) => b.r.height > 0);
+  // The offset that shows block i whole with a little air above it (up to MARGIN, never into the block before it).
+  const showAt = (i: number) => {
+    const lead = i > 0 ? Math.max(0, Math.min(MARGIN, blocks[i]!.r.top - blocks[i - 1]!.r.bottom)) : MARGIN;
+    return Math.max(0, cur + blocks[i]!.r.top - lead - top);
+  };
+  if (up) {
+    let above = -1;
+    blocks.forEach((b, i) => { if (b.r.bottom <= f.top + 0.5 && !b.el.contains(block) && !block.contains(b.el)) above = i; });
+    if (above >= 0 && showAt(above) < next - 0.5 && whole(showAt(above))) return showAt(above);
+  }
+  const edge = top + (next - cur);
+  const cut = blocks.findIndex((b) => b.r.top < edge - 0.5 && b.r.bottom > edge + 0.5);
+  if (cut < 0) return next;
+  if (whole(showAt(cut))) return showAt(cut);
+  const hide = cur + blocks[cut]!.r.bottom - top;
+  if (!whole(hide)) return next;
+  if (hide > max) {
+    const pad = parseFloat(getComputedStyle(root).paddingBottom) || 0;
+    root.style.paddingBottom = `${pad + Math.ceil(hide - max)}px`;
+  }
+  return hide;
 }
 
 /**
@@ -668,8 +735,14 @@ export function revealRow(main: HTMLElement, row: HTMLElement): void {
   const header = main.querySelector<HTMLElement>('.sticky-top');
   const top = Math.max(box.top, header ? header.getBoundingClientRect().bottom : box.top);
   const r = row.getBoundingClientRect();
-  if (r.top < top || r.height > box.bottom - top) main.scrollTop -= top - r.top;
-  else if (r.bottom > box.bottom) main.scrollTop += r.bottom - box.bottom;
+  // On a `data-nav-snap` page a row within MARGIN of the top edge counts as not shown: going up, the block above it
+  // comes into view whole too (the row before it; the "Episodes" title and the seasons above the first episode).
+  const up = !!row.closest(SNAP) && r.height <= box.bottom - top - MARGIN && r.top <= top + MARGIN + 0.5;
+  let next = main.scrollTop;
+  if (up) next -= Math.max(0, top + MARGIN - r.top);
+  else if (r.top < top || r.height > box.bottom - top) next -= top - r.top;
+  else if (r.bottom > box.bottom) next += r.bottom - box.bottom;
+  if (next !== main.scrollTop || up) main.scrollTop = clearTop(main, row, top, next, up);
 }
 
 function isScroller(el: HTMLElement): boolean {

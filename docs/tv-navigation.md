@@ -67,6 +67,11 @@ are left alone.
   `role` but no native activation get `click()`.
 - **Scrolling**: focus with `preventScroll`, then reveal only if not fully visible: rails scroll
   sideways, `main` scrolls by the smallest amount below the sticky header (+16 px margin), instantly.
+  Pages marked `data-nav-snap` (the Movies / Series details pages) never have a block cut in half by the top edge,
+  right under the app header: their blocks are the children of the marked elements (a nested `data-nav-snap` stands
+  for its own children: the episode rows). Going up, the block above the focused one comes into view whole too;
+  going down, a block the edge would cut scrolls away entirely; a page too short for that gains the room at its end.
+  Every other screen keeps the smallest scroll.
 - **Route changes**: `remoteRouteChanged()` (called by the shell after each navigation, retried while
   data loads) focuses the restored control on Back (POP) or the screen's primary control
   (`data-nav-primary`, Home's Play) on a new screen — unless the viewer is in the top navigation.
@@ -375,3 +380,8 @@ Module 4 (Series) — `series-remote` walk and remote behaviour:
 - **Home** rails now scroll sideways instantly, as Movies and Series do: the smooth scroll lagged behind the
   remote's auto-repeat and the focused card went off screen for a moment (step check: 9 of 15 quick Right presses
   before, 0 after). Home's series cards and the hero's Details open the series page; Back returns to them.
+- **Header edge (details pages, Movies and Series).** The smallest scroll used to leave the "Episodes" title row,
+  the actions or a row of photos half hidden under the app header (text cut through the middle). Both pages are now
+  `data-nav-snap`: on the seasons and the first episodes the "Episodes" title and the seasons are whole below the
+  header; deeper, they scroll away whole (episode rows likewise); coming back up, the block above the focused one
+  is shown whole (back on the first episode: the title and the seasons again). Phones (touch) are unchanged.
