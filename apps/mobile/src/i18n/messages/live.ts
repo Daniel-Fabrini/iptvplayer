@@ -3,9 +3,6 @@ import type { Msg } from '../core';
 /** Live TV, channel list, filters and the TV guide. */
 export const en = {
   'preview.label': 'Channel preview',
-  'preview.tapAgain': 'Tap the channel again for full screen',
-  'preview.okFullscreen': 'OK to watch full screen',
-  'preview.holdOk': 'Hold OK (or Menu) for more options: versions, lists, lock',
   'preview.loading': 'Loading preview…',
   'preview.unmute': 'Turn sound on',
   'preview.mute': 'Turn sound off',
@@ -26,6 +23,7 @@ export const en = {
   'preview.hint': 'Rest on a channel to preview it',
   'preview.noGuide': 'No guide for this channel',
   'preview.next': 'Next',
+  'preview.now': 'Now',
 
   'live.title': 'Live TV',
   'live.filters': 'Filters',
@@ -129,9 +127,6 @@ type Keys = keyof typeof en;
 
 export const ptPT: Record<Keys, Msg> = {
   'preview.label': 'Pré-visualização do canal',
-  'preview.tapAgain': 'Toque de novo no canal para ecrã inteiro',
-  'preview.okFullscreen': 'OK para ver em ecrã inteiro',
-  'preview.holdOk': 'Mantenha OK premido (ou Menu) para mais opções: versões, listas, bloqueio',
   'preview.loading': 'A carregar a pré-visualização…',
   'preview.unmute': 'Ativar som',
   'preview.mute': 'Desativar som',
@@ -152,6 +147,7 @@ export const ptPT: Record<Keys, Msg> = {
   'preview.hint': 'Pare num canal para o pré-visualizar',
   'preview.noGuide': 'Sem guia para este canal',
   'preview.next': 'A seguir',
+  'preview.now': 'Agora',
 
   'live.title': 'TV em direto',
   'live.filters': 'Filtros',
@@ -254,9 +250,6 @@ export const ptPT: Record<Keys, Msg> = {
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
   'preview.label': 'Prévia do canal',
-  'preview.tapAgain': 'Toque de novo no canal para tela cheia',
-  'preview.okFullscreen': 'OK para assistir em tela cheia',
-  'preview.holdOk': 'Segure OK (ou Menu) para mais opções: versões, listas, bloqueio',
   'preview.loading': 'Carregando a prévia…',
   'preview.fullscreen': 'Assistir em tela cheia',
   'preview.close': 'Fechar prévia',
@@ -310,9 +303,6 @@ export const ptBR: Record<Keys, Msg> = {
 
 export const es: Record<Keys, Msg> = {
   'preview.label': 'Vista previa del canal',
-  'preview.tapAgain': 'Toca de nuevo el canal para pantalla completa',
-  'preview.okFullscreen': 'OK para ver a pantalla completa',
-  'preview.holdOk': 'Mantén OK pulsado (o Menú) para más opciones: versiones, listas, bloqueo',
   'preview.loading': 'Cargando la vista previa…',
   'preview.unmute': 'Activar sonido',
   'preview.mute': 'Silenciar',
@@ -333,6 +323,7 @@ export const es: Record<Keys, Msg> = {
   'preview.hint': 'Detente en un canal para previsualizarlo',
   'preview.noGuide': 'Sin guía para este canal',
   'preview.next': 'A continuación',
+  'preview.now': 'Ahora',
 
   'live.title': 'TV en vivo',
   'live.filters': 'Filtros',

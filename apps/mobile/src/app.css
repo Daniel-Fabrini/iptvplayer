@@ -560,6 +560,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 }
 .live-preview.is-empty .live-preview__status { position: static; background: none; color: var(--nx-color-semantic-text-secondary); }
 .live-preview__bar { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
+.live-preview__spacer { flex: 1; }
 .live-preview__text { display: grid; flex: 1; min-width: 0; color: var(--nx-color-semantic-text-secondary); font-size: 12px; }
 .live-preview__text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .live-preview__text strong { color: var(--nx-color-semantic-text-primary); font-size: 13px; }
@@ -595,15 +596,27 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   }
   .live-preview__next, .live-preview__muted { margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; }
   .live-preview__next > span { color: var(--nx-color-semantic-text-primary); font-weight: 650; }
-  .live-preview__hint {
-    margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--nx-color-semantic-border);
-    color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  /* Mini guide: time | title timeline, the current programme highlighted. */
+  .live-schedule { display: grid; margin: 4px 0 0; padding: 0; list-style: none; border-top: 1px solid rgba(214,181,110,.14); }
+  .live-schedule__item { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; padding: 11px 12px; border-bottom: 1px solid rgba(214,181,110,.08); }
+  .live-schedule__time { color: #D6B56E; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.35; opacity: .62; }
+  .live-schedule__body { display: grid; gap: 6px; min-width: 0; }
+  .live-schedule__title { overflow: hidden; color: rgba(244,240,231,.58); font-size: 15px; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
+  .live-schedule__item.is-now { border-radius: 10px; border-bottom-color: transparent; background: linear-gradient(90deg, rgba(214,181,110,.10), rgba(214,181,110,.02)), #141414; }
+  .live-schedule__item.is-now .live-schedule__time { opacity: 1; }
+  .live-schedule__item.is-now .live-schedule__title { color: #F4F0E7; font-size: 16px; font-weight: 650; white-space: normal; }
+  .live-schedule__badge {
+    display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; background: rgba(214,181,110,.16);
+    color: #D6B56E; font-size: 12px; font-weight: 650; vertical-align: 1px;
   }
+  .live-schedule__progress { margin: 0; }
 }
 @media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
   .live-preview-pane { padding-top: 14px; }
   .live-preview__guide { gap: 6px; margin-top: 10px; }
   .live-preview__description { -webkit-line-clamp: 2; }
+  .live-schedule__item { padding: 8px 12px; }
+  .live-schedule__item:nth-child(n+4) { display: none; }
 }
 /* Phone with the preview open: the category chips stay pinned right under the video and its controls. */
 .live-preview-sticky > .live-mobile-categories { margin-top: 6px; }

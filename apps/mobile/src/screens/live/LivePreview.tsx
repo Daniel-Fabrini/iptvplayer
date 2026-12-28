@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Channel, Programme } from '@nexus/core';
 import { IconButton, primaryImageSrc } from '@nexus/ui';
 import { nativeBridge } from '../../native/bridge';
@@ -70,14 +70,19 @@ const ERROR_KEYS: Record<string, 'preview.error.denied' | 'preview.error.notFoun
   server: 'preview.error.server', offline: 'preview.error.offline',
 };
 
+/** Current programme + the next few: fits the pane at 960x540 without scrolling. */
+const SCHEDULE_ITEMS = 5;
+
 export interface NowNext { now?: Programme; next?: Programme; progress: number }
 
-export function LivePreview({ ctl, layout, guide, guideLoading }: {
+export function LivePreview({ ctl, layout, guide, guideLoading, upcoming }: {
   ctl: PreviewController<LivePreviewChannel>;
   /** phone: tap interaction, controls under the video; split: TV pane with now / next. */
   layout: 'phone' | 'split';
   guide: (c: Channel) => NowNext | undefined;
   guideLoading: boolean;
+  /** The focused channel's programmes from now on (current first); split layout only. */
+  upcoming?: (c: Channel) => Programme[];
 }) {
   const t = useT();
   const locale = useLocale();
@@ -86,6 +91,8 @@ export function LivePreview({ ctl, layout, guide, guideLoading }: {
   const c = snap.channel?.channel;
   const nn = c ? guide(c) : undefined;
   const section = useRef<HTMLElement>(null);
+  // Only recomputed when the previewed channel (debounced by the controller) or the guide changes.
+  const schedule = useMemo(() => (layout === 'split' && c && upcoming ? upcoming(c).slice(0, SCHEDULE_ITEMS) : []), [layout, c, upcoming]);
   useRectReporting(box, !!snap.channel && ctl.hasNative, layout === 'split', [layout, snap.status, snap.channel?.key]);
   useKeepListPosition(section, layout === 'phone' && !!snap.channel);
 
@@ -129,9 +136,7 @@ export function LivePreview({ ctl, layout, guide, guideLoading }: {
       </div>
       {layout === 'phone' ? (
         <div className="live-preview__bar">
-          <div className="live-preview__text">
-            <span>{t('preview.tapAgain')}</span>
-          </div>
+          <span className="live-preview__spacer" />
           {canRetry && <IconButton icon="refresh" label={snap.status === 'stopped' ? t('preview.resume') : t('preview.retry')} onClick={() => ctl.select(snap.channel!)} />}
           {ctl.hasNative && <IconButton icon="audio" active={!snap.muted} label={snap.muted ? t('preview.unmute') : t('preview.mute')} onClick={() => ctl.toggleMute()} />}
           <IconButton icon="fullscreen" label={t('preview.fullscreen')} onClick={() => ctl.open()} />
@@ -140,17 +145,23 @@ export function LivePreview({ ctl, layout, guide, guideLoading }: {
       ) : (
         <div className="live-preview__guide">
           <p className="live-preview__title">{c.number !== undefined && <span className="live-preview__number">{c.number}</span>}{c.name}</p>
-          {nn?.now ? (
-            <div className="live-preview__now">
-              <span className="live-preview__time">{formatTime(nn.now.start, locale)}–{formatTime(nn.now.stop, locale)}</span>
-              <strong>{nn.now.title}</strong>
-              {progress !== undefined && <span className="live-preview__progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>}
-              {nn.now.description && <span className="live-preview__description">{nn.now.description}</span>}
-            </div>
+          {schedule.length ? (
+            <ol className="live-schedule" aria-label={t('live.guide')}>
+              {schedule.map((p, i) => {
+                const current = i === 0 && nn?.now?.start === p.start;
+                return (
+                  <li key={p.start} className={`live-schedule__item${current ? ' is-now' : ''}`}>
+                    <span className="live-schedule__time">{formatTime(p.start, locale)}</span>
+                    <div className="live-schedule__body">
+                      <span className="live-schedule__title">{current && <span className="live-schedule__badge">{t('preview.now')}</span>}{p.title}</span>
+                      {current && progress !== undefined && <span className="live-preview__progress live-schedule__progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></span>}
+                      {current && p.description && <span className="live-preview__description">{p.description}</span>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
           ) : <p className="live-preview__muted">{guideLoading ? t('live.loadingGuide') : t('preview.noGuide')}</p>}
-          {nn?.next && <p className="live-preview__next"><span>{t('preview.next')} · {formatTime(nn.next.start, locale)}</span> {nn.next.title}</p>}
-          <p className="live-preview__hint">{t('preview.okFullscreen')}</p>
-          <p className="live-preview__hint">{t('preview.holdOk')}</p>
         </div>
       )}
     </section>

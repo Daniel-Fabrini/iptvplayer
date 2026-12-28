@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CATEGORY_ORDER, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants, collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme } from '@nexus/core';
 import { AppBar, Button, Chip, ChipRow, ChannelRow, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
@@ -297,6 +297,8 @@ export function LiveTv() {
     else preview.tap(asPreview(c));
   };
   const nowNextFor = (c: Channel) => epg.data?.nowNext(c.epgId, now);
+  // Mini guide in the TV preview pane: same index as the guide grid ('' epgId = no guide → empty).
+  const upcomingFor = useCallback((c: Channel): Programme[] => (c.epgId && epg.data ? epg.data.range(c.epgId, now, now + GUIDE_WINDOW_MS) : []), [epg.data, now]);
   const filtersActive = !!country || !!sourceId || !!language;
   const guideLoading = epg.status === 'loading';
 
@@ -416,7 +418,7 @@ export function LiveTv() {
       </div>
         {splitPreview && channels.data && all.length > 0 && (
           <aside className="live-preview-pane">
-            <LivePreview ctl={preview} layout="split" guide={nowNextFor} guideLoading={guideLoading} />
+            <LivePreview ctl={preview} layout="split" guide={nowNextFor} guideLoading={guideLoading} upcoming={upcomingFor} />
           </aside>
         )}
       </div>
