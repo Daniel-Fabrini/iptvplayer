@@ -308,3 +308,14 @@ Findings and fixes of the first run:
   start (the ring continues past the edge). Counted as visible by the walk (start edge inside, a large part shown).
 - Every other screen: focus always visible and inside the viewport, Up always reaches the header's active tab,
   Down from the header returns to the last control used.
+
+Module 1 (Home redesign) walk:
+
+- **Rails: the card at the right edge stayed cut off.** `reveal()` scrolled a rail by the bare minimum, and the
+  rail's `scroll-snap-type: x mandatory` snapped it straight back to the previous item, so every card reached at the
+  right edge showed only part of itself (and of its ring). The rail now scrolls to the next snap position that shows
+  the whole card (and the previous one going left).
+- **Guide: a long programme starting in the right half** is now brought in from its start (before, only ~160 px of a
+  2-hour programme and its ring were on screen until its start reached the last 120 px).
+- Home hero: Up from any card of the first rail lands on Play (the hero is a `data-nav-entry` block; geometry alone
+  picked the nearest indicator under the right-hand cards); Right from Details lands on the current indicator.

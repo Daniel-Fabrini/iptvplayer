@@ -194,9 +194,10 @@ export function _resetLazyImages() { active = 0; waiting.length = 0; perHost.cle
  * cards never show posters wider than ~240 px, so decoding 600–2000 px images was wasted work.
  * Other URLs are returned unchanged (we never guess a provider's resizing API).
  */
-export function sizedArtwork(url: string | undefined, kind: 'poster' | 'logo' | 'backdrop' = 'poster'): string | undefined {
+export function sizedArtwork(url: string | undefined, kind: 'poster' | 'logo' | 'backdrop' | 'hero' = 'poster'): string | undefined {
   if (!url) return url;
-  const width = kind === 'poster' ? 'w342' : kind === 'logo' ? 'w185' : 'w780';
+  // 'hero': the full-width Home backdrop (1280 px is sharp on a 1080p TV; `original` can be a 4K decode).
+  const width = kind === 'poster' ? 'w342' : kind === 'logo' ? 'w185' : kind === 'hero' ? 'w1280' : 'w780';
   return url.replace(/(\/t\/p\/)(original|w\d{3,4})(\/[^/?#]+\.(?:jpe?g|png|webp)(?:[?#].*)?)$/i, (m, pre: string, size: string, rest: string) => {
     if (size.toLowerCase() === 'original') return `${pre}${width}${rest}`;
     return Number(size.slice(1)) > Number(width.slice(1)) ? `${pre}${width}${rest}` : m;

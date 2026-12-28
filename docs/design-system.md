@@ -119,5 +119,28 @@ The tokens are shared. Interaction patterns follow each platform:
 
 - **TV / landscape header:** PIPO monogram with the time and date (`12:14 · dom., 28 dez`, localized, updated on every minute boundary) · `PillNav` with For you (`/home`), Live (`/live`), Movies (`/cinema`), Series (`/series`) and the icon tabs Guide (`/guide`, the existing guide grid full screen) and Sports (`/sports`, an honest "coming soon") · search, Settings (gear) and the active profile's avatar (opens the profile / parental settings for now).
 - **Remote:** the header is one focus row (`data-nav-zone="topbar"`): Left/Right across every control, Down into the screen, Up from a screen's first row or its category column lands on the current tab (`aria-current="page"`).
-- **Search:** the header button opens the current screen's own search (Home: everything, Live: channels, Movies / Series: titles) through `layout/shellSearch.ts`; elsewhere a library-wide search. On TV that is the full-screen TV search with the in-app keyboard.
+- **Search:** the header button is always the global search (channels, films and series together, grouped; programmes on air too on phones), on every screen. The search buttons inside Live, Movies and Series stay scoped to their own list. On TV it is the full-screen TV search with the in-app keyboard.
+- **Missing artwork:** every poster, backdrop, logo, avatar, cast photo and hero falls back to the initials placeholder: a Carbon gradient with Champagne initials (never a broken image or an empty box).
 - **Phones:** a compact header (title, search, avatar) on the top-level screens and the bottom tab bar (For you, Live, Movies, Series, Settings).
+
+## 6. Home — "Para si" (Module 1)
+
+`apps/mobile/src/screens/Home.tsx`, `screens/home/HomeHero.tsx`, `screens/home/homeModel.ts`, `screens/home/home.css`.
+
+- **Hero (carousel):** up to six featured titles from the viewer's own library (artwork first, then the provider's
+  score, then the newest year; films and series interleaved). TV: full-width banner below the header, backdrop
+  (provider `backdrop_path`, fetched for the current slide only, after start-up) or, without one, the poster whole
+  as key art on the right over a dim enlargement of itself (no blur filter); left→right and bottom gradients.
+  Overline (kind · Featured), title in display type (2 lines), genre · year · rating (a score in Champagne, an
+  age certificate as an outlined tag) · duration / seasons, a 3-line synopsis, then Play / Resume (gold),
+  Favourite (toggle) and Details (the existing detail sheet, opened over Home with `?item=`). Indicators at the
+  right end of the action row. Auto-advance every 8 s only while nothing in the hero is focused or hovered and
+  the app is visible. Phones: the poster fills a tall hero, Favourite and Details are round icon buttons.
+- **Rails** (each only when it has real items): Continue watching (16:9, progress, time left, S·E; OK resumes),
+  Favourite channels (logo, what is on now, red live progress; OK plays), Featured movies, Featured series,
+  "Because you watched X" and "Recommended for you" (packages/core `recommend.ts` over the viewer's own history:
+  resume points and finished titles), recently watched channels. Nothing is labelled trending.
+- **Remote:** the hero is an entry block (`data-nav-entry`): Up from the first rail lands on Play, Right from the
+  last action lands on the current indicator (focusing an indicator shows that title), Up from the hero reaches
+  the header's current tab. Rails keep the focused card fully in view (snap-aware reveal).
+- **No list yet:** the existing welcome / add-a-list flow, framed like the hero.

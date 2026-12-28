@@ -45,6 +45,12 @@ const TOPBAR = '[data-nav-zone="topbar"], .nx-tv-topbar';
 const MARGIN = 16;
 /** A passive block made one focus stop so the remote can reach it (cast row): Left/Right scroll it. */
 const SCROLL_STOP = '[data-nav-scroll-stop]';
+/**
+ * A block entered through one control (`data-nav-entry`, its entry control `data-nav-entry-target`): moving
+ * into it from outside lands there, whatever control is geometrically nearest. Home's hero: Up from the
+ * first rail lands on Play (not on an indicator); its indicator row (nested) is entered on the current one.
+ */
+const ENTRY = '[data-nav-entry]';
 
 /** Vertically scrollable ancestors of `from`, up to and including `scope`. */
 function scrollablesIn(from: HTMLElement, scope: HTMLElement): HTMLElement[] {
@@ -439,10 +445,24 @@ function stepInRow(items: HTMLElement[], active: HTMLElement, key: Key): HTMLEle
   return undefined;
 }
 
+/** The entry control of the outermost entry block that holds `target` but not `from` (see ENTRY). */
+function entryTarget(target: HTMLElement, from: Element | null): HTMLElement | undefined {
+  let block: HTMLElement | undefined;
+  for (let el = target.closest<HTMLElement>(ENTRY); el; el = el.parentElement?.closest<HTMLElement>(ENTRY) ?? null) {
+    if (from && el.contains(from)) break;
+    block = el;
+  }
+  if (!block) return undefined;
+  const targets = [...block.querySelectorAll<HTMLElement>('[data-nav-entry-target]')];
+  const entry = targets.find((x) => x.closest(ENTRY) === block) ?? targets[0]; // its own target before a nested block's
+  return entry && entry.matches(FOCUSABLE) && sized(entry) ? entry : undefined;
+}
+
 function move(main: HTMLElement, target: HTMLElement): void {
+  const from = document.activeElement;
+  target = entryTarget(target, from) ?? target;
   // Entering a rail from outside: its remembered item, else its first fully visible item (not whatever is nearest).
   const rail = target.closest<HTMLElement>(RAIL);
-  const from = document.activeElement;
   if (rail && !(from && rail.contains(from))) {
     const b = rail.getBoundingClientRect();
     const items = focusables(rail).filter((x) => !x.matches(SECONDARY));
@@ -463,8 +483,8 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
   if (rail) {
     const b = rail.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    if (r.left < b.left) rail.scrollLeft -= b.left - r.left + MARGIN;
-    else if (r.right > b.right) rail.scrollLeft += r.right - b.right + MARGIN;
+    if (r.left < b.left) rail.scrollLeft = snapped(rail, rail.scrollLeft - (b.left - r.left + MARGIN), -1);
+    else if (r.right > b.right) rail.scrollLeft = snapped(rail, rail.scrollLeft + r.right - b.right + MARGIN, 1);
   }
   // A sidebar scrolls on its own (it stays in place while the collection beside it scrolls). What counts is
   // the part of it actually on screen: a sticky sidebar that starts below the page header (Cinema's title /
@@ -516,6 +536,23 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
   const r = block.getBoundingClientRect();
   if (r.top < top + MARGIN) main.scrollTop -= top - r.top + MARGIN;
   else if (r.bottom > box.bottom - MARGIN) main.scrollTop += Math.min(r.bottom - box.bottom + MARGIN, r.top - top - MARGIN);
+}
+
+/**
+ * A scroll offset for a rail that snaps its items (scroll-snap, for touch): the nearest snap position at or
+ * beyond `target` in the direction of travel. Setting the bare minimum offset let the browser snap straight
+ * back to the previous item, so a card at the right edge of a rail stayed cut off whatever the remote did.
+ */
+function snapped(rail: HTMLElement, target: number, dir: 1 | -1): number {
+  const max = rail.scrollWidth - rail.clientWidth;
+  const style = getComputedStyle(rail);
+  if (!style.scrollSnapType || style.scrollSnapType === 'none' || max <= 0) return target;
+  const pad = parseFloat(style.scrollPaddingLeft) || 0;
+  const left = rail.getBoundingClientRect().left;
+  const points = ([...rail.children] as HTMLElement[])
+    .map((c) => Math.min(max, Math.max(0, rail.scrollLeft + c.getBoundingClientRect().left - left - pad)));
+  if (dir > 0) return Math.min(max, ...points.filter((p) => p >= target - 0.5));
+  return Math.max(0, ...points.filter((p) => p <= target + 0.5));
 }
 
 /** True when the tab bar is laid out as a vertical rail (large screens): the content is to its right. */

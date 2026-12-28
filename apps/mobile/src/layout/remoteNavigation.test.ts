@@ -303,3 +303,59 @@ describe('remote navigation: controls that cannot take focus', () => {
     } finally { uninstall(); delete window.NexusAndroid; }
   });
 });
+
+describe('remote navigation: Home hero and rails (entry blocks)', () => {
+  let uninstall: () => void;
+  beforeEach(() => {
+    window.NexusAndroid = { play: () => true, version: () => 'test' };
+    document.body.innerHTML = `
+      <header class="nx-tv-topbar" data-nav-zone="topbar"><a href="#/home" id="tab" aria-current="page">For you</a><a href="#/live" id="tab2">Live</a></header>
+      <main id="m">
+        <section id="hero" data-nav-entry data-nav-scroll-top>
+          <button id="play" data-nav-primary data-nav-entry-target>Play</button><button id="fav">Favourite</button><button id="info">Details</button>
+          <div id="dots" data-nav-entry><button id="d0">1</button><button id="d1" data-nav-entry-target aria-current="true">2</button><button id="d2">3</button></div>
+        </section>
+        <section data-nav-section><div class="nx-rail" data-nav-zone="rail" id="rail">${Array.from({ length: 6 }, (_, i) => `<button class="nx-card" id="c${i}">${i}</button>`).join('')}</div></section>
+      </main>`;
+    const main = document.getElementById('m')!;
+    place(document.querySelector('header')!, 0, 0, 1000, 60);
+    place(document.getElementById('tab')!, 300, 10, 100, 40);
+    place(document.getElementById('tab2')!, 400, 10, 100, 40);
+    place(main, 0, 60, 1000, 480);
+    place(document.getElementById('hero')!, 0, 60, 1000, 300);
+    place(document.getElementById('play')!, 30, 290, 140, 48);
+    place(document.getElementById('fav')!, 180, 290, 140, 48);
+    place(document.getElementById('info')!, 330, 290, 140, 48);
+    place(document.getElementById('dots')!, 860, 290, 120, 48);
+    for (let i = 0; i < 3; i++) place(document.getElementById(`d${i}`)!, 860 + i * 40, 294, 36, 40);
+    place(document.getElementById('rail')!, 0, 400, 1000, 140);
+    for (let i = 0; i < 6; i++) place(document.getElementById(`c${i}`)!, 30 + i * 170, 410, 150, 120);
+    uninstall = installRemoteNavigation(main);
+  });
+  afterEach(() => { uninstall(); delete window.NexusAndroid; });
+
+  it('Up from any card of the first rail lands on Play, never on the nearest indicator', () => {
+    document.getElementById('c5')!.focus(); // right under the indicators
+    key('ArrowUp');
+    expect(document.activeElement?.id).toBe('play');
+  });
+
+  it('Down from the hero enters the rail; Up from the hero reaches the header\'s current tab', () => {
+    document.getElementById('fav')!.focus();
+    key('ArrowDown');
+    expect(document.activeElement?.closest('#rail')).not.toBeNull();
+    document.getElementById('play')!.focus();
+    key('ArrowUp');
+    expect(document.activeElement?.id).toBe('tab');
+  });
+
+  it('Left/Right on the actions never change the slide; Right from the last action lands on the current indicator', () => {
+    document.getElementById('play')!.focus();
+    key('ArrowRight'); expect(document.activeElement?.id).toBe('fav');
+    key('ArrowRight'); expect(document.activeElement?.id).toBe('info');
+    key('ArrowRight'); expect(document.activeElement?.id).toBe('d1'); // the current one, not the first
+    key('ArrowRight'); expect(document.activeElement?.id).toBe('d2');
+    key('ArrowLeft'); key('ArrowLeft'); expect(document.activeElement?.id).toBe('d0');
+    key('ArrowLeft'); expect(document.activeElement?.id).toBe('info');
+  });
+});

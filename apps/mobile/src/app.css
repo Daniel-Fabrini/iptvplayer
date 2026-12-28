@@ -36,7 +36,6 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .home-top { position: absolute; z-index: 3; left: 0; right: 0; }
 .screen--home { position: relative; }
 .brand-lockup { display: flex; align-items: center; gap: var(--nx-space-sm); }
-.hero-skeleton { height: 440px; }
 .home-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-xl); margin-top: var(--nx-space-sm); }
 .ai-search {
   margin: 0 var(--nx-space-lg); display: flex; align-items: center; gap: var(--nx-space-md); text-align: left; cursor: pointer;
@@ -307,8 +306,6 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .nx-appbar { min-height: 52px; padding-inline: var(--nx-gutter) clamp(16px, 2.5vw, 40px); }
   /* Home: the header already shows the brand; keep only the demo badge. */
   .home-top .nx-appbar__leading { visibility: hidden; }
-  .nx-hero { min-height: clamp(300px, 48vh, 500px); }
-  .hero-skeleton { height: clamp(300px, 48vh, 500px); }
   .home-empty-hero { min-height: clamp(300px, 48vh, 480px); }
   .home-sections { gap: clamp(24px, 3vh, 36px); }
   .poster-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 24px 18px; padding-inline: var(--nx-gutter); }
@@ -404,8 +401,6 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .screen--home .nx-card--poster { width: clamp(150px, 12.5vw, 202px); }
   .screen--home .nx-card--landscape { width: clamp(240px, 20vw, 330px); }
   .screen--home .home-empty-hero { margin: 0 clamp(24px, 3vw, 48px); border-radius: 0 0 18px 18px; }
-  /* Auditoria TV 3: one left edge for hero and rails (the hero's focus ring touched the screen edge). */
-  .screen--home .nx-hero__body { padding-inline: clamp(28px, 3vw, 52px); }
   /* Rails scroll sideways, which clips them vertically: room for the focused card's ring, glow and scale. */
   .screen--home .nx-rail, .nx-rail { padding-block: 10px 14px; }
 }
@@ -439,12 +434,9 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .screen--live .live-country-filter__hint { display: none; }
   .vod > .sticky-top > .vod-toolbar { grid-row: 1; grid-column: 1 / 4; padding: 0; }
 }
-/* 1080p TVs (960×540 CSS px at 2x): denser posters and a shorter Home hero, so a second row of posters and
-   the first Home rail are visible without scrolling. */
+/* 1080p TVs (960×540 CSS px at 2x): denser posters, so a second row of posters is visible without scrolling. */
 @media (min-width: 760px) and (orientation: landscape) and (max-height: 600px) {
   .vod .poster-grid[role="list"] { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 16px 14px; }
-  .screen--home .nx-hero { min-height: 250px; }
-  .screen--home .hero-skeleton { height: 250px; }
   .screen--home .home-empty-hero { min-height: 250px; }
 }
 
@@ -523,7 +515,6 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .search-result__thumb { flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; }
 .search-result__thumb--poster { width: 36px; border-radius: 6px; box-shadow: 0 0 0 1px var(--nx-color-semantic-border-subtle); }
 .search-result__thumb--poster .nx-art__mono { font-size: 13px; }
-.home-search { padding: 0 clamp(18px, 3vw, 52px); }
 
 /* ---------- favourite feedback (Live TV) ---------- */
 .nx-toast { position: fixed; z-index: 60; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 10px 18px; border-radius: 999px;

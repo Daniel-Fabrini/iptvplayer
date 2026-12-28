@@ -169,14 +169,19 @@ export function GuideGrid({ channels, epg, now, earliest = now - 2 * 3600_000, o
   );
 }
 
-/** Keeps a focused programme visible: below the sticky ruler and right of the sticky channel column. */
+/**
+ * Keeps a focused programme visible: below the sticky ruler and right of the sticky channel column. A long
+ * programme that starts in the right half and runs past the edge is brought in from its start too (only a
+ * sliver of it, and of its focus ring, was on screen).
+ */
 function reveal(scroller: HTMLElement, el: HTMLElement) {
   const box = scroller.getBoundingClientRect();
   const r = el.getBoundingClientRect();
   const col = scroller.querySelector<HTMLElement>('.epg__corner')?.getBoundingClientRect().width ?? 0;
   const head = scroller.querySelector<HTMLElement>('.epg__head')?.getBoundingClientRect().height ?? 0;
+  const pastHalf = r.right > box.right && r.left > box.left + col + (box.right - box.left - col) / 2;
   if (r.left < box.left + col) scroller.scrollLeft -= box.left + col - r.left + 8;
-  else if (r.left > box.right - 120) scroller.scrollLeft += r.left - (box.left + col) - 8;
+  else if (r.left > box.right - 120 || pastHalf) scroller.scrollLeft += r.left - (box.left + col) - 8;
   if (r.top < box.top + head) scroller.scrollTop -= box.top + head - r.top;
   else if (r.bottom > box.bottom) scroller.scrollTop += r.bottom - box.bottom;
 }

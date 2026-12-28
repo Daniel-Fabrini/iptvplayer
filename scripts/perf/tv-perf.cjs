@@ -13,7 +13,8 @@
  *     get_series_info / get_vod_info delay (a slow provider), and serves the build with python http.server;
  *  2. adds it as an Xtream source through the real form (import time);
  *  3. cold start ×3: reload at the splash, time until Home shows its first rail card (or the load-error
- *     screen), plus the app's own User Timing reads and the longest main-thread task;
+ *     screen) and its hero title (`heroAtMs`, the Home render), plus the app's own User Timing reads and the
+ *     longest main-thread task;
  *  4. opens a series from the grid with OK ×3 (two different series, then the first again): time to the
  *     panel, time to its episode list, and provider requests counted by the mock (/__stats).
  * Prints JSON. Numbers depend on the machine: compare runs made on the same one.
@@ -40,8 +41,11 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   await page.addInitScript(() => {
     const mm = window.matchMedia.bind(window);
     window.matchMedia = (q) => (q.includes('pointer: none') ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q));
-    new MutationObserver((_, obs) => { if (!window.__homeCardAt && document.querySelector('.screen--home .nx-rail .nx-card')) { window.__homeCardAt = performance.now(); obs.disconnect(); } })
-      .observe(document, { childList: true, subtree: true });
+    new MutationObserver((_, obs) => {
+      if (!window.__heroAt && document.querySelector('.screen--home h1')) window.__heroAt = performance.now();
+      if (!window.__homeCardAt && document.querySelector('.screen--home .nx-rail .nx-card')) window.__homeCardAt = performance.now();
+      if (window.__heroAt && window.__homeCardAt) obs.disconnect();
+    }).observe(document, { childList: true, subtree: true });
     window.__lt = [];
     try { new PerformanceObserver((l) => window.__lt.push(...l.getEntries().map((e) => e.duration))).observe({ type: 'longtask', buffered: true }); } catch { /* no long tasks API */ }
   });
@@ -71,6 +75,7 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
       out.coldStart.push(await page.evaluate((o) => ({
         outcome: o,
         atMs: Math.round(o === 'home' ? window.__homeCardAt : performance.now()),
+        heroAtMs: window.__heroAt ? Math.round(window.__heroAt) : null,
         reads: performance.getEntriesByType('measure').filter((m) => m.name.startsWith('nexus:')).map((m) => `${m.name.slice(6)}=${Math.round(m.duration)}`).join(' '),
         marks: performance.getEntriesByType('mark').filter((m) => m.name.startsWith('nexus:')).map((m) => `${m.name.slice(6)}@${Math.round(m.startTime)}`).join(' '),
         longestTaskMs: Math.round(Math.max(0, ...window.__lt)),
@@ -78,6 +83,8 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
     }
     const homes = out.coldStart.filter((c) => c.outcome === 'home').map((c) => c.atMs);
     out.coldStartHomeMedianMs = homes.length ? median(homes) : null;
+    const heroes = out.coldStart.map((c) => c.heroAtMs).filter((x) => x != null);
+    out.homeHeroMedianMs = heroes.length ? median(heroes) : null;
 
     out.seriesOpen = [];
     for (const n of [0, 1, 0]) {

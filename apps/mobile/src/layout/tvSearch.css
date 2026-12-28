@@ -41,6 +41,8 @@
 .tvs__card--poster { flex-direction: column; gap: 10px; }
 .tvs__card--poster .nx-art { width: 100%; aspect-ratio: 2 / 3; height: auto; border-radius: 12px; }
 .tvs__logo { flex-shrink: 0; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 12px; background: #090909; overflow: hidden; }
+/* The logo fills its tile at every size (a fixed-size logo in the smaller 1080p tile was cropped). */
+.tvs__logo .nx-logo { width: 100% !important; height: 100% !important; }
 .tvs__card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tvs__card-title { font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tvs__card--poster .tvs__card-title { font-size: 16px; color: rgba(244,240,231,.85); padding: 0 2px; }

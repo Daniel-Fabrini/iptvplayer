@@ -12,6 +12,11 @@ describe('sizedArtwork', () => {
     expect(sizedArtwork('http://provider.example/images/abc.jpg')).toBe('http://provider.example/images/abc.jpg');
     expect(sizedArtwork(undefined)).toBeUndefined();
   });
+
+  it('the Home hero backdrop asks for 1280 px (sharp on a 1080p TV, never a 4K original)', () => {
+    expect(sizedArtwork('https://image.tmdb.org/t/p/original/bd.jpg', 'hero')).toBe('https://image.tmdb.org/t/p/w1280/bd.jpg');
+    expect(sizedArtwork('https://image.tmdb.org/t/p/w780/bd.jpg', 'hero')).toBe('https://image.tmdb.org/t/p/w780/bd.jpg');
+  });
 });
 
 describe('lazy artwork loading', () => {

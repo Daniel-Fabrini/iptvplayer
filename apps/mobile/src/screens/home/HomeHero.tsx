@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { formatClock, type MediaDetails, type MediaItem } from '@nexus/core';
+import { Artwork, Button, primaryImageSrc, sizedArtwork, useLazySrc } from '@nexus/ui';
+import { useSourceManager } from '../../data/DataContext';
+import { library, useLibrary } from '../../state/library';
+import { useT } from '../../i18n';
+import { nextUp, runtime, seasonsOf } from '../vodModel';
+
+/** Auto-advance interval of the carousel (only while the hero is not focused / hovered and the app is visible). */
+export const HERO_INTERVAL_MS = 8000;
+/** The first details request waits for the start-up work to settle; later slides ask almost at once. */
+const FIRST_DETAILS_DELAY_MS = 1500;
+const DETAILS_DELAY_MS = 250;
+
+/** Provider details (backdrop, synopsis, rating, duration) per title, kept for the session. */
+const detailsCache = new Map<string, MediaDetails>();
+let detailsWarm = false;
+
+/**
+ * Extra details of the slide shown (Xtream get_vod_info / get_series_info, cached by the source manager):
+ * the backdrop and whatever the catalogue lacks. Only for the current slide, after a short delay, so the
+ * hero never adds requests to the app's start-up. Sources without details (M3U, demo) are not asked.
+ */
+function useHeroDetails(item: MediaItem | undefined): MediaDetails | undefined {
+  const sources = useSourceManager();
+  const key = item?.sourceId ? `${item.sourceId}\n${item.id}` : '';
+  const [details, setDetails] = useState<MediaDetails | undefined>(() => detailsCache.get(key));
+  useEffect(() => {
+    setDetails(detailsCache.get(key));
+    if (!item?.sourceId || !key || detailsCache.has(key) || !/^xt(vod|series):/.test(item.id) || typeof sources?.mediaDetails !== 'function') return;
+    let live = true;
+    const sourceId = item.sourceId, id = item.id;
+    const timer = setTimeout(() => {
+      detailsWarm = true;
+      sources.mediaDetails(sourceId, id).then((d) => { detailsCache.set(key, d); if (live) setDetails(d); }, () => { /* the catalogue's own fields stay */ });
+    }, detailsWarm ? DETAILS_DELAY_MS : FIRST_DETAILS_DELAY_MS);
+    return () => { live = false; clearTimeout(timer); };
+  }, [key, sources]); // eslint-disable-line react-hooks/exhaustive-deps
+  return details;
+}
+
+/** A decorative full-bleed image that fades in once loaded and disappears if it fails (the layer below stays). */
+function FadeImage({ src, className }: { src: string; className: string }) {
+  const lazy = useLazySrc<HTMLDivElement>(src);
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div ref={lazy.ref} className={className} aria-hidden="true">
+      {lazy.src && !lazy.failed && (
+        <img src={primaryImageSrc(lazy.src)} alt="" decoding="async" referrerPolicy="no-referrer" className={loaded ? 'is-loaded' : undefined}
+          onLoad={() => { lazy.done(); setLoaded(true); }} onError={(e) => { e.currentTarget.hidden = true; lazy.fail(); }} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Hero artwork. With a backdrop: full-bleed (right-anchored under the gradients). Poster only: the poster
+ * whole and sharp as key art on the right, over a dim enlargement of itself (no blur filter: cheap on TV).
+ * Neither: the Carbon placeholder with the title's initials. The backdrop fades in over the poster
+ * composition when it arrives, so nothing jumps.
+ */
+function HeroArt({ item, backdrop }: { item: MediaItem; backdrop?: string }) {
+  const poster = sizedArtwork(item.poster, 'poster'); // the key art's own size: one download for both layers
+  const back = sizedArtwork(backdrop, 'hero');
+  return (
+    <div className="home-hero__art" aria-hidden="true">
+      {poster && <FadeImage src={poster} className="home-hero__ambient" />}
+      <div className="home-hero__keyart">
+        <Artwork seed={item.id} title={item.title} image={item.poster} showTitle={false} monogram />
+      </div>
+      {back && <FadeImage key={back} src={back} className="home-hero__backdrop" />}
+    </div>
+  );
+}
+
+/** The play action of a slide: resume / continue when there is progress, episodes when they are not known yet. */
+function usePrimaryAction(item: MediaItem, onDetails: (m: MediaItem) => void) {
+  const t = useT();
+  const navigate = useNavigate();
+  const lib = useLibrary();
+  if (item.kind === 'movie') {
+    const p = lib.progress[item.id];
+    return {
+      label: p ? t('vod.resumeAt', { time: formatClock(p.position) }) : t('vod.play'), icon: 'play' as const, disabled: !item.url,
+      run: () => navigate(`/player/movie/${encodeURIComponent(item.id)}`),
+    };
+  }
+  const next = nextUp(item, lib);
+  if (next.kind === 'none') return { label: t('home.episodesAction'), icon: 'play' as const, disabled: false, run: () => onDetails(item) };
+  const e = next.episode;
+  const label = next.kind === 'resume' ? t('vod.resumeEpisode', { s: e.season, e: e.episode, time: formatClock(next.progress.position) })
+    : next.kind === 'continue' ? t('vod.continue', { s: e.season, e: e.episode })
+      : next.kind === 'again' ? t('vod.watchAgain') : t('vod.play');
+  return { label, icon: 'play' as const, disabled: false, run: () => navigate(`/player/episode/${encodeURIComponent(e.id)}`) };
+}
+
+/**
+ * Home's cinematic hero: a carousel of up to six featured titles from the viewer's own library. Backdrop
+ * (or poster key art) under left→right and bottom gradients; kind · "Featured", the title in display type,
+ * genre · year · rating · duration, a three-line synopsis, then Play / Resume (gold), Favourite (toggle) and
+ * Details (the existing detail sheet). Indicators sit at the right end of the action row: focusing one (remote)
+ * or tapping it shows that title. It advances every 8 s only while nothing in it is focused or hovered and
+ * the app is visible. Remote: the hero is one entry block (`data-nav-entry`): Up from the first rail lands on
+ * Play, Right from the actions lands on the current indicator; Up from the hero reaches the header.
+ */
+export function HomeHero({ slides, demo, onDetails }: { slides: readonly MediaItem[]; demo?: boolean; onDetails: (m: MediaItem) => void }) {
+  const t = useT();
+  const lib = useLibrary();
+  const [index, setIndex] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const rootRef = useRef<HTMLElement>(null);
+  const count = slides.length;
+  const i = count ? index % count : 0;
+  const item = slides[i]!;
+  const details = useHeroDetails(item);
+  const primary = usePrimaryAction(item, onDetails);
+
+  useEffect(() => {
+    if (count < 2 || focused || hovered) return;
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+      setIndex((n) => (n + 1) % count);
+    }, HERO_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [count, focused, hovered, i]);
+
+  // The next slide's poster is fetched ahead (once the current one had time to load), so it never pops in.
+  useEffect(() => {
+    const next = count > 1 ? slides[(i + 1) % count] : undefined;
+    const src = next ? sizedArtwork(next.poster, 'poster') : undefined;
+    if (!src || typeof Image === 'undefined') return;
+    const id = setTimeout(() => { const img = new Image(); img.decoding = 'async'; img.src = primaryImageSrc(src); }, 2500);
+    return () => clearTimeout(id);
+  }, [i, count, slides]);
+
+  const synopsis = item.synopsis?.trim() || details?.synopsis || '';
+  const genres = (item.genres.length ? item.genres : details?.genres ?? []).slice(0, 2).join(', ');
+  const year = item.year > 0 ? item.year : details?.year ?? 0;
+  const rating = item.rating ?? details?.rating;
+  const seasons = item.kind === 'series' ? seasonsOf(item.episodes).length : 0;
+  const length = item.kind === 'movie' ? runtime(item.durationSec || details?.durationSec, t) : seasons ? t('vod.seasons', { count: seasons }) : '';
+  const meta = [genres, year ? String(year) : '', length].filter(Boolean);
+  const fav = lib.favoriteMedia.includes(item.id);
+
+  return (
+    <section ref={rootRef} className="home-hero" aria-roledescription={t('home.carousel')} aria-label={t('home.slides')}
+      data-nav-scroll-top="" data-nav-entry=""
+      onFocus={() => setFocused(true)} onBlur={(e) => { if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false); }}
+      onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
+      <HeroArt key={item.id} item={item} backdrop={details?.backdrop} />
+      <div className="home-hero__scrim" aria-hidden="true" />
+      <div className="home-hero__body" key={`body:${item.id}`} role="group" aria-roledescription={t('home.slideRole')} aria-label={t('home.slide', { n: i + 1, total: count, title: item.title })}>
+        <p className="home-hero__overline">
+          {demo ? t('home.featuredDemo') : <>{item.kind === 'movie' ? t('home.kindMovie') : t('home.kindSeries')}<span aria-hidden="true"> · </span>{t('home.heroFeatured')}</>}
+        </p>
+        <h1 className="home-hero__title">{item.title}</h1>
+        {(meta.length > 0 || rating) && (
+          <p className="home-hero__meta">
+            {meta.map((m) => <span key={m}>{m}</span>)}
+            {/* A provider score ("★ 7.4") in Champagne; an age certificate ("12", "M/16") as an outlined tag. */}
+            {rating && <span className={rating.startsWith('★') ? 'home-hero__rating' : 'home-hero__cert'}>{rating}</span>}
+          </p>
+        )}
+        {synopsis && <p className="home-hero__synopsis">{synopsis}</p>}
+        <div className="home-hero__actions">
+          <Button size="lg" icon={primary.icon} data-nav-primary="" data-nav-entry-target="" disabled={primary.disabled} onClick={primary.run}>{primary.label}</Button>
+          <Button size="lg" variant="secondary" icon={fav ? 'check' : 'star'} aria-pressed={fav} aria-label={t('vod.favourite')}
+            onClick={() => library.toggleFavoriteMedia(item.id)}>{fav ? t('detail.inFavourites') : t('vod.favourite')}</Button>
+          <Button size="lg" variant="secondary" icon="info" className="home-hero__details" aria-label={t('home.details')} onClick={() => onDetails(item)}>{t('home.details')}</Button>
+        </div>
+      </div>
+      {count > 1 && (
+        <div className="home-hero__dots" role="group" aria-label={t('home.slidesPicker')} data-nav-entry="">
+          {slides.map((s, n) => (
+            <button key={s.id} type="button" className={`home-hero__dot${n === i ? ' is-active' : ''}`}
+              aria-label={t('home.slide', { n: n + 1, total: count, title: s.title })} aria-current={n === i ? 'true' : undefined}
+              data-nav-entry-target={n === i ? '' : undefined} onFocus={() => setIndex(n)} onClick={() => setIndex(n)}>
+              <span className="home-hero__dot-mark" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
