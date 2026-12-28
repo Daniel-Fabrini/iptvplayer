@@ -40,5 +40,5 @@
         android:background="@drawable/bg_nx_tag"
         android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="3dp" android:paddingBottom="3dp"
         android:text="@string/player_now_playing"
-        android:textColor="@color/champagne" android:textSize="10sp" />
+        android:textColor="@color/champagne" android:textSize="11sp" />
 </LinearLayout>
