@@ -461,13 +461,28 @@ export function reveal(main: HTMLElement, el: HTMLElement): void {
     if (r.left < b.left) rail.scrollLeft -= b.left - r.left + MARGIN;
     else if (r.right > b.right) rail.scrollLeft += r.right - b.right + MARGIN;
   }
-  // A sidebar scrolls on its own (it stays in place while the collection beside it scrolls).
+  // A sidebar scrolls on its own (it stays in place while the collection beside it scrolls). What counts is
+  // the part of it actually on screen: a sticky sidebar that starts below the page header (Cinema's title /
+  // search) reaches past the bottom of the screen until the page scrolls, so its own box is not the limit.
+  // The focused item is shown fully, with about one item of margin, in the same keypress.
   const sidebar = el.closest<HTMLElement>(SIDEBAR);
-  if (sidebar && sidebar.scrollHeight > sidebar.clientHeight + 1) {
+  if (sidebar) {
     const b = sidebar.getBoundingClientRect();
+    const box = main.getBoundingClientRect();
+    const vh = window.innerHeight || box.bottom;
+    const clipTop = Math.max(b.top, box.top, 0), clipBottom = Math.min(b.bottom, box.bottom, vh);
     const r = el.getBoundingClientRect();
-    if (r.top < b.top) sidebar.scrollTop -= b.top - r.top + MARGIN;
-    else if (r.bottom > b.bottom) sidebar.scrollTop += r.bottom - b.bottom + MARGIN;
+    const m = Math.min(r.height + MARGIN / 2, Math.max(MARGIN, (clipBottom - clipTop - r.height) / 2));
+    let need = 0;
+    if (r.bottom + m > clipBottom) need = r.bottom + m - clipBottom;
+    else if (r.top - m < clipTop) need = r.top - m - clipTop;
+    if (need) {
+      const before = sidebar.scrollTop;
+      sidebar.scrollTop = before + need;
+      const rest = need - (sidebar.scrollTop - before);
+      // The sidebar cannot scroll further (or does not overflow): scroll the page so it moves up into view.
+      if (rest > 0.5 && b.bottom > box.bottom - 1) main.scrollTop += Math.min(rest, b.top - box.top);
+    }
   }
   if (sidebar && getComputedStyle(sidebar).position === 'sticky') return; // it never scrolls away with the page
   // Dialogs / sheets (rendered inside a screen) scroll their own body: keep the control visible there.

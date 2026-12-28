@@ -51,3 +51,29 @@ describe('remote navigation in a detail sheet (cast row, scroll fallback)', () =
     key('ArrowUp'); expect($('body').scrollTop).toBe(0);
   });
 });
+
+describe('sticky sidebar that reaches below the screen', () => {
+  let uninstall: (() => void) | undefined;
+  beforeEach(() => { window.NexusAndroid = { play: () => true, version: () => 'test' }; });
+  afterEach(() => { uninstall?.(); uninstall = undefined; delete window.NexusAndroid; document.body.innerHTML = ''; });
+
+  it('Down onto an item below the visible part scrolls it fully into view in the same keypress', () => {
+    document.body.innerHTML = `<main id="m"><aside data-nav-zone="sidebar" id="side">
+      ${Array.from({ length: 12 }, (_, i) => `<button id="g${i}">G${i}</button>`).join('')}</aside></main>`;
+    const vh = window.innerHeight; // jsdom: 768
+    place($('m'), 0, 0, 1920, vh);
+    // The sidebar starts 200px down and is as tall as the screen, so its bottom 200px are off screen.
+    const side = $('side');
+    scrollBox(side, 12 * 60, vh);
+    place(side, 0, 200, 250, vh);
+    for (let i = 0; i < 12; i++) {
+      const b = $(`g${i}`);
+      b.getBoundingClientRect = () => { const y = 200 + i * 60 - side.scrollTop - $('m').scrollTop; return { x: 0, y, left: 0, top: y, width: 200, height: 50, right: 200, bottom: y + 50, toJSON: () => ({}) } as DOMRect; };
+    }
+    uninstall = installRemoteNavigation($('m'));
+    $('g8').focus(); // top 680, bottom 730: on screen
+    key('ArrowDown'); // g9: 740..790, past the screen bottom (768)
+    expect(focused()).toBe('g9');
+    expect($('g9').getBoundingClientRect().bottom).toBeLessThanOrEqual(vh - 40);
+  });
+});
