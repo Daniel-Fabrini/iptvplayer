@@ -24,6 +24,15 @@
  * row; Up from the list to the toolbar, across the toolbar, Up to the header's "Live" tab; Left into the
  * categories and Right back; the Menu key on a row opens the options sheet (Back returns to the row); the
  * country chooser opens its sheet (Back returns to it).
+ *
+ * `movies-remote` (Module 3) walks Movies with the same checks after every key, plus where focus must land: the
+ * hero's Play on opening; Up to the toolbar, across it, Up to the header's "Movies" tab and back down; Down through
+ * the rails (a rail moves sideways keeping the focused card whole) and Up back to Play; the categories, sort and
+ * filters sheets (focus inside, Back returns to their button); "See all" at the end of the all-titles rail opens
+ * the poster grid; 36 rows down (more than three revealed pages) and back; Left into the category column and back;
+ * OK on a poster opens its details page on Play; across every action; the trailer and its Back; Down to the cast,
+ * the photos (the viewer, Left / Right, Back) and the suggestions, Up back to the actions; "Add to list" with a list
+ * created through the field; Play → Back lands on Resume; Escape closes the page on the poster that opened it.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -44,6 +53,7 @@ const SCREENS = [
   { name: 'live', route: '#/live', downs: 16 },
   { name: 'live-remote', route: '#/live', custom: walkLive },
   { name: 'cinema', route: '#/cinema', downs: 12 },
+  { name: 'movies-remote', route: '#/cinema', custom: walkMovies },
   { name: 'series', route: '#/series', downs: 12 },
   { name: 'guide', route: '#/guide', downs: 10 },
   { name: 'sports', route: '#/sports', downs: 4 },
@@ -56,7 +66,7 @@ const SCREENS = [
   { name: 'settings-reminders', route: '#/settings/reminders', downs: 6 },
   { name: 'settings-updates', route: '#/settings/updates', downs: 10 },
   { name: 'sources', route: '#/sources', downs: 8 },
-  { name: 'detail-movie', route: '#/cinema?item=xtvod%3A50000', downs: 8, dialog: true },
+  { name: 'detail-movie', route: '#/cinema?item=xtvod%3A50000', downs: 8 },
   { name: 'detail-series', route: '#/series?item=xtseries%3A80000', downs: 14, dialog: true },
   { name: 'search', route: '#/home', open: 'search', downs: 8, dialog: true },
 ];
@@ -310,9 +320,207 @@ async function walkLive(page, screen) {
   return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
 }
 
+/** Movies paths (Module 3): where focus lands, and the probe after every key. */
+async function walkMovies(page, screen) {
+  const issues = [];
+  const seen = new Set();
+  let steps = 0;
+  const state = () => page.evaluate(() => {
+    const el = document.activeElement;
+    const r = el?.getBoundingClientRect();
+    const rail = el?.closest('.nx-rail');
+    const rb = rail?.getBoundingClientRect();
+    const item = el?.closest('.movies-grid > [role="listitem"]');
+    const grid = item?.parentElement;
+    return {
+      cls: typeof el?.className === 'string' ? el.className : '',
+      label: el?.getAttribute('aria-label') || (el?.textContent || '').trim().slice(0, 40),
+      inHero: !!el?.closest('.movies-hero'), primary: el?.matches('[data-nav-primary]') ?? false,
+      inToolbar: !!el?.closest('.movies-toolbar'), inTopbar: !!el?.closest('[data-nav-zone="topbar"]'),
+      current: el?.getAttribute('aria-current') === 'page', tabText: (el?.textContent || '').trim(),
+      railId: el?.closest('[data-rail]')?.getAttribute('data-rail') ?? null,
+      wholeInRail: !rail || (r.left >= rb.left - 1 && r.right <= rb.right + 1),
+      inGrid: !!item, gridIndex: item ? Array.prototype.indexOf.call(grid.children, item) : -1,
+      gridCount: grid ? grid.children.length : 0,
+      inSidebar: !!el?.closest('[data-nav-zone="sidebar"]'),
+      dialog: el?.closest('dialog[open]')?.getAttribute('aria-label') ?? null,
+      inPage: !!el?.closest('.movie-page'), inActions: !!el?.closest('.movie-page__actions'),
+      inInfo: !!el?.matches('.movie-page__info'), inPhotos: !!el?.closest('.movie-page__photos'),
+      inSimilar: !!el?.closest('.movie-page__section:not(.movie-page__photos)'),
+      restore: el?.closest('[data-restore-key]')?.getAttribute('data-restore-key') ?? null,
+      hash: location.hash,
+    };
+  });
+  const press = async (key) => {
+    await page.keyboard.press(key);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await sleep(45);
+    const p = await page.evaluate(probe);
+    steps++;
+    if (p.id && p.zone !== 'topbar') seen.add(p.id);
+    if (!p.ok) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
+    if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}]`);
+    return state();
+  };
+  const expect = (cond, problem, s) => { if (!cond) issues.push({ step: steps, problem, el: s?.label }); };
+  const settle = (ms = 350) => sleep(ms);
+
+  for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open]')); i++) { await page.keyboard.press('Escape'); await sleep(300); }
+  await page.goto(`${BASE}#/home`); await sleep(600);
+  await page.goto(`${BASE}${screen.route}`);
+  await page.waitForSelector('.movies-hero [data-nav-primary]', { timeout: 30000 });
+  await sleep(1800);
+  let s = await state();
+  expect(s.inHero && s.primary, 'opening Movies did not focus the hero\'s Play', s);
+  const total = await page.evaluate(countControls, false);
+
+  // Up: toolbar, across it, the header's Movies tab; Down back to the toolbar, then the hero's Play.
+  s = await press('ArrowUp');
+  expect(s.inToolbar, 'Up from the hero did not reach the toolbar', s);
+  const tools = new Set([s.label]);
+  for (let i = 0; i < 5; i++) { s = await press('ArrowRight'); if (s.inToolbar) tools.add(s.label); }
+  for (let i = 0; i < 5; i++) { s = await press('ArrowLeft'); if (s.inToolbar) tools.add(s.label); }
+  expect(tools.size >= 4, `Left/Right reached only ${tools.size} toolbar controls`, s);
+  s = await press('ArrowUp');
+  expect(s.inTopbar && s.current, 'Up from the toolbar did not reach the header\'s current tab', s);
+  s = await press('ArrowDown');
+  expect(s.inToolbar, 'Down from the header did not return to the toolbar', s);
+  s = await press('ArrowDown');
+  expect(s.inHero && s.primary, 'Down from the toolbar did not land on the hero\'s Play', s);
+
+  // Rails: Down into the first rail, sideways (the focused card stays whole), down the rails, Up back to Play.
+  s = await press('ArrowDown');
+  expect(!!s.railId, 'Down from the hero did not enter the first rail', s);
+  for (let i = 0; i < 6; i++) { s = await press('ArrowRight'); expect(s.wholeInRail, 'a focused card is cut off by its rail', s); }
+  const railsSeen = new Set([s.railId]);
+  for (let i = 0; i < 5; i++) { s = await press('ArrowDown'); if (s.railId) railsSeen.add(s.railId); }
+  expect(railsSeen.size >= 4, `Down went through only ${railsSeen.size} rails`, s);
+  for (let i = 0; i < 12 && !s.inHero; i++) s = await press('ArrowUp');
+  expect(s.inHero && s.primary, 'Up from the first rail did not return to the hero\'s Play', s);
+
+  // Sheets from the toolbar: categories, sort, filters (focus inside; Back returns to the button).
+  for (const [cls, name] of [['movies-tool--category', 'categories'], ['movies-tool--sort', 'sort'], ['movies-tool--filters', 'filters']]) {
+    await page.evaluate((c) => document.querySelector(`.${c}`)?.focus(), cls);
+    await page.keyboard.press('Enter'); await settle(500);
+    s = await state();
+    expect(!!s.dialog, `OK on ${name} did not open its sheet`, s);
+    for (let i = 0; i < 3; i++) s = await press('ArrowDown');
+    expect(!!s.dialog, `Down left the ${name} sheet`, s);
+    await page.keyboard.press('Escape'); await settle(400);
+    s = await state();
+    expect(s.cls.includes(cls), `closing the ${name} sheet did not return focus to its button`, s);
+  }
+
+  // "See all" at the end of the all-titles rail → the poster grid, focus on its first poster.
+  await page.evaluate(() => document.querySelector('[data-rail="all"] .nx-card')?.focus());
+  s = await state();
+  for (let i = 0; i < 24 && !s.restore?.startsWith('more:'); i++) s = await press('ArrowRight');
+  expect(s.restore === 'more:all', 'Right along the all-titles rail did not reach its "See all" tile', s);
+  await page.keyboard.press('Enter'); await settle(700);
+  s = await state();
+  expect(s.inGrid && s.gridIndex === 0, '"See all" did not open the grid on its first poster', s);
+
+  // More than three pages down (PAGE_SIZE 48) and back up: focus moves a row every time and stays visible.
+  const cols = await page.evaluate(() => { const items = [...document.querySelectorAll('.movies-grid > [role="listitem"]')]; const top = items[0].getBoundingClientRect().top; return items.filter((x) => Math.abs(x.getBoundingClientRect().top - top) < 2).length; });
+  for (let i = 0; i < 36; i++) {
+    const before = s.gridIndex;
+    s = await press('ArrowDown');
+    expect(s.inGrid && s.gridIndex === before + cols, `Down did not move one row in the grid (${before} → ${s.gridIndex})`, s);
+  }
+  expect(s.gridCount > 48 * 3, `only ${s.gridCount} posters were revealed going down`, s);
+  for (let i = 0; i < 36; i++) s = await press('ArrowUp');
+  expect(s.inGrid && s.gridIndex === 0, 'Up did not return to the first row of the grid', s);
+  s = await press('ArrowLeft');
+  expect(s.inSidebar, 'Left from the first column did not reach the category column', s);
+  s = await press('ArrowRight');
+  expect(s.inGrid, 'Right from the category column did not return to the grid', s);
+
+  // Details page: OK on a poster; Play focused; across the actions; the trailer and its Back.
+  for (let i = 0; i < 2; i++) s = await press('ArrowRight');
+  const opener = s.restore;
+  await page.keyboard.press('Enter'); await settle(900);
+  s = await state();
+  expect(s.inPage && s.primary, 'OK on a poster did not open its details page on Play', s);
+  const actions = new Set([s.label]);
+  for (let i = 0; i < 6; i++) { s = await press('ArrowRight'); if (s.inActions) actions.add(s.label); }
+  expect(actions.size >= 4, `Right reached only ${actions.size} actions`, s);
+  for (let i = 0; i < 6; i++) s = await press('ArrowLeft');
+  expect(s.primary, 'Left did not return to Play', s);
+  const hasTrailer = await page.evaluate(() => !!document.querySelector('[data-md-trailer]'));
+  if (hasTrailer) {
+    await page.evaluate(() => document.querySelector('[data-md-trailer]').focus());
+    await page.keyboard.press('Enter'); await settle(600);
+    s = await state();
+    expect(/^Trailer/.test(s.dialog ?? ''), 'OK on Trailer did not open the trailer', s);
+    for (let i = 0; i < 3; i++) s = await press('ArrowRight');
+    expect(/^Trailer/.test(s.dialog ?? ''), 'arrows left the trailer layer', s);
+    await page.keyboard.press('Escape'); await settle(400);
+    s = await state();
+    expect(s.cls.includes('nx-btn') && /Trailer/.test(s.label), 'closing the trailer did not return focus to its button', s);
+    await page.evaluate(() => document.querySelector('[data-md-play]').focus());
+  } else issues.push({ step: steps, problem: 'the walked title has no trailer (mock --art should give most movies one)' });
+
+  // Down: cast (one stop) → photos (viewer) → suggestions; Up back to the actions.
+  s = await press('ArrowDown');
+  expect(s.inInfo, 'Down from the actions did not reach the synopsis and cast', s);
+  s = await press('ArrowDown');
+  if (s.inPhotos) {
+    await page.keyboard.press('Enter'); await settle(500);
+    s = await state();
+    expect(/^(Fotografias|Photos)/.test(s.dialog ?? ''), 'OK on a photo did not open the viewer', s);
+    const count = () => page.evaluate(() => document.querySelector('dialog[open] .md-photos__count')?.textContent);
+    const first = await count();
+    s = await press('ArrowRight');
+    expect((await count()) !== first, 'Right in the photo viewer did not show the next photo', s);
+    s = await press('ArrowLeft');
+    await page.keyboard.press('Escape'); await settle(400);
+    s = await state();
+    expect(s.inPhotos, 'closing the photo viewer did not return focus to the photo', s);
+    s = await press('ArrowDown');
+  } else issues.push({ step: steps, problem: 'no photos on the walked title (mock --art gives most movies extra backdrops)' });
+  expect(s.inSimilar, 'Down did not reach "You might also like"', s);
+  for (let i = 0; i < 4 && !s.inActions; i++) s = await press('ArrowUp');
+  expect(s.inActions, 'Up did not return to the actions', s);
+
+  // Add to list: the sheet; a list created through the field (OK opens the keyboard, Enter submits); Back returns.
+  await page.evaluate(() => document.querySelector('[data-md-lists]').focus());
+  await page.keyboard.press('Enter'); await settle(500);
+  s = await state();
+  expect(!!s.dialog, 'OK on "Add to list" did not open its sheet', s);
+  const inText = () => page.evaluate(() => !!document.activeElement?.matches('dialog[open] input:not([type="checkbox"])'));
+  for (let i = 0; i < 8 && !(await inText()); i++) s = await press('ArrowDown');
+  for (let i = 0; i < 3 && !(await inText()); i++) s = await press('ArrowLeft');
+  const inField = await inText();
+  expect(inField, 'the new list field was not reachable in the sheet', s);
+  if (inField) { await page.keyboard.press('Enter'); await sleep(150); await page.keyboard.type('Walk list'); await page.keyboard.press('Enter'); await settle(500); }
+  const created = await page.evaluate(() => JSON.parse(localStorage.getItem('nexus.mediaLists.v1') || '{"lists":[]}').lists.map((l) => l.name));
+  expect(created.includes('Walk list'), 'the list typed in the field was not created', s);
+  await page.keyboard.press('Escape'); await settle(400);
+  s = await state();
+  expect(s.cls.includes('nx-btn') && !s.dialog, 'closing the lists sheet did not return focus to its button', s);
+
+  // Play → Back: the page again, focus on Play / Resume.
+  if (!(await page.evaluate(() => !!document.querySelector('[data-md-play]')))) {
+    issues.push({ step: steps, problem: 'the details page was left unexpectedly', el: await page.evaluate(() => location.hash) });
+    return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+  }
+  await page.evaluate(() => document.querySelector('[data-md-play]').focus());
+  await page.keyboard.press('Enter'); await settle(1200);
+  expect(/#\/player\/movie\//.test(await page.evaluate(() => location.hash)), 'Play did not open the player', s);
+  await page.goBack(); await settle(1500);
+  s = await state();
+  expect(s.inPage && s.primary, 'Back from the player did not land on Play / Resume', s);
+
+  // Escape: the page closes on the poster that opened it.
+  await page.keyboard.press('Escape'); await settle(800);
+  s = await state();
+  expect(s.inGrid && s.restore === opener, 'closing the details page did not return focus to the poster that opened it', s);
+  return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+}
+
 (async () => {
   const only = arg('screens')?.split(',');
-  const mock = spawn('node', [path.join(ROOT, 'scripts/mock-provider.mjs'), '--port', String(MOCK_PORT), '--channels', '300', '--movies', '120', '--series', '40', '--images', '1', '--no-guide', '5', '--guide-hours', '6'], { env: { ...process.env, QUIET: '1' }, stdio: 'ignore' });
+  const mock = spawn('node', [path.join(ROOT, 'scripts/mock-provider.mjs'), '--port', String(MOCK_PORT), '--channels', '300', '--movies', '1200', '--series', '40', '--art', '1', '--no-guide', '5', '--guide-hours', '6'], { env: { ...process.env, QUIET: '1' }, stdio: 'ignore' });
   const server = spawn('python3', ['-m', 'http.server', String(APP_PORT), '-d', DIST], { stdio: 'ignore' });
   await sleep(1500);
   const browser = await chromium.launch();
@@ -357,7 +565,7 @@ async function walkLive(page, screen) {
       if (r.issues.length) failed = true;
       const status = r.issues.length ? `FAIL (${r.issues.length})` : 'ok';
       console.log(`${s.name.padEnd(20)} ${status.padEnd(10)} steps ${String(r.steps).padStart(3)} · reached ${r.reached}/${r.controls} controls`);
-      for (const i of r.issues.slice(0, 8)) console.log(`    #${i.step} ${i.key ?? ''} ${i.problem}${i.el ? ` — ${i.el}` : ''}${i.rect ? ` [${i.rect.join(',')}]` : ''}`);
+      for (const i of r.issues.slice(0, process.env.ALL_ISSUES ? 100 : 8)) console.log(`    #${i.step} ${i.key ?? ''} ${i.problem}${i.el ? ` — ${i.el}` : ''}${i.rect ? ` [${i.rect.join(',')}]` : ''}`);
     }
   } catch (e) { report.error = String(e); failed = true; console.error(e); }
   const out = arg('json');

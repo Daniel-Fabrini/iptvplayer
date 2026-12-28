@@ -5,6 +5,7 @@ import { renderApp } from './renderApp';
 import type { ContentRepository } from '../data/repository';
 import type { SourceManager } from '../sources/SourceManager';
 import { library } from '../state/library';
+import { mediaLists } from '../state/mediaLists';
 import { PAGE_SIZE, resetVodViewMemory } from '../screens/VodLibrary';
 import { resetSeriesMemory } from '../screens/MediaDetail';
 import { localeStore } from '../i18n';
@@ -31,14 +32,25 @@ const ids = (list: HTMLElement) => within(list).getAllByRole('listitem').map((li
 beforeEach(() => { resetVodViewMemory(); resetSeriesMemory(); });
 
 describe('Movies (Cinema)', () => {
-  it('keeps the DOM bounded for 5 000 movies and reveals more on demand', async () => {
+  /** The all-titles poster grid: "See all" of the "All movies" rail. */
+  async function openAllGrid(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(within(await screen.findByRole('region', { name: 'All movies' })).getByRole('button', { name: 'See all' }));
+    return screen.findByRole('list', { name: 'Movies' });
+  }
+
+  it('keeps the DOM bounded for 5 000 movies: bounded rails first, then a grid that reveals more on demand', async () => {
     const many = Array.from({ length: 5000 }, (_, i) => movie(`m${i}`, `Movie ${i}`, { year: 1990 + (i % 30), genres: [`G${i % 7}`], poster: `https://img.example/${i}.jpg` }));
     const user = userEvent.setup();
     renderApp('/cinema', repoOf(many).repo);
-    const grid = await screen.findByRole('list', { name: 'Movies' });
+    expect(await screen.findByRole('region', { name: 'All movies' })).toBeInTheDocument();
+    // Every rail holds at most 20 posters (+ a "See all" tile), whatever the size of the catalogue.
+    const rails = document.querySelectorAll('.movies-rail').length;
+    expect(rails).toBeLessThanOrEqual(3 + 7);
+    expect(document.querySelectorAll('.movies-rails .nx-card').length).toBeLessThanOrEqual(rails * 20);
+    const grid = await openAllGrid(user);
     expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE);
-    expect(screen.getByText('5,000 titles')).toBeInTheDocument();
-    expect(document.querySelectorAll('.nx-card').length).toBeLessThanOrEqual(PAGE_SIZE);
+    expect(screen.getAllByText('5,000 titles').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.movies-grid .nx-card').length).toBeLessThanOrEqual(PAGE_SIZE);
     await user.click(screen.getByRole('button', { name: `Show ${PAGE_SIZE} more` }));
     expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 2);
     // D-pad: focusing one of the last cards reveals the next page before "Show more" is reached.
@@ -48,22 +60,48 @@ describe('Movies (Cinema)', () => {
     expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 3);
   });
 
-  it('provides an accessible TV category rail for All, Favourites and genres', async () => {
+  it('opens on a hero and real rails only: favourites, lists, top rated, recent releases, all movies, genres', async () => {
+    library.toggleFavoriteMedia('b');
+    mediaLists.create('Weekend', 'c');
+    mediaLists.create('Empty list');
+    renderApp('/cinema', repoOf([
+      movie('a', 'Zulu Night', { year: 2001, genres: ['Drama'], rating: '★ 6.1', poster: 'https://img/a.jpg' }),
+      movie('b', 'Alpha Run', { year: 2020, genres: ['Action'], rating: '★ 8.4', poster: 'https://img/b.jpg' }),
+      movie('c', 'Midway', { year: 2010, genres: ['Drama'], rating: '★ 7.0' }),
+      movie('d', 'Delta', { year: 2015, genres: ['Drama'] }),
+    ]).repo);
+    expect(await screen.findByRole('heading', { name: 'Alpha Run', level: 1 })).toBeInTheDocument(); // artwork + best score first
+    const rails = await screen.findByRole('region', { name: 'Movie collections' });
+    await waitFor(() => expect(within(rails).getByRole('region', { name: 'Drama' })).toBeInTheDocument());
+    const titles = [...rails.querySelectorAll('.movies-rail')].map((r) => r.getAttribute('aria-label'));
+    expect(titles).toEqual(['Favourites', 'Weekend', 'Top rated', 'Recent releases', 'All movies', 'Drama']); // no empty list, no 1-title genre
+    const top = within(within(rails).getByRole('region', { name: 'Top rated' })).getAllByRole('listitem').map((li) => li.getAttribute('data-id'));
+    expect(top).toEqual(['b', 'c', 'a']); // real provider scores only
+  });
+
+  it('provides an accessible TV category column for All, Favourites, lists and genres beside the grid', async () => {
     const user = userEvent.setup();
+    mediaLists.create('Weekend', 'b');
     renderApp('/cinema', repoOf([
       movie('a', 'Zulu Night', { genres: ['Drama'] }),
       movie('b', 'Alpha Run', { genres: ['Action'] }),
     ]).repo);
+    await openAllGrid(user);
     const rail = await screen.findByRole('complementary', { name: 'Cinema categories' });
     expect(within(rail).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(rail).getByRole('button', { name: 'Drama' }));
     expect(within(rail).getByRole('button', { name: 'Drama' })).toHaveAttribute('aria-pressed', 'true');
     expect(ids(await screen.findByRole('list', { name: 'Movies' }))).toEqual(['a']);
+    await user.click(within(rail).getByRole('button', { name: 'Weekend' }));
+    expect(ids(await screen.findByRole('list', { name: 'Movies' }))).toEqual(['b']);
     await user.click(within(rail).getByRole('button', { name: 'Favourites' }));
     expect(within(rail).getByRole('button', { name: 'Favourites' })).toHaveAttribute('aria-pressed', 'true');
+    // "All" again: back to the hero and the rails.
+    await user.click(within(rail).getByRole('button', { name: 'All' }));
+    expect(await screen.findByRole('region', { name: 'All movies' })).toBeInTheDocument();
   });
 
-  it('sorts, filters by genre and favourites, and searches with a debounce', async () => {
+  it('sorts (persisted), filters by year, genre and favourites, and searches with a debounce', async () => {
     const user = userEvent.setup();
     library.toggleFavoriteMedia('b');
     renderApp('/cinema', repoOf([
@@ -71,31 +109,31 @@ describe('Movies (Cinema)', () => {
       movie('b', 'Alpha Run', { year: 2020, genres: ['Action'] }),
       movie('c', 'Midway', { year: 2010, genres: ['Drama'] }),
     ]).repo);
-    const grid = await screen.findByRole('list', { name: 'Movies' });
-    expect(ids(grid)).toEqual(['a', 'b', 'c']);
-    const sort = screen.getByRole('combobox', { name: 'Sort' });
-    expect(within(sort).getAllByRole('option').map((o) => o.textContent)).toEqual(['Recently added', 'A–Z', 'Year', 'Rating']);
-    expect(screen.queryByRole('combobox', { name: 'Year' })).toBeNull();
-    // No star ratings in this catalogue → sorting by rating offers no rating dropdown.
-    await user.selectOptions(sort, 'rating');
-    expect(screen.queryByRole('combobox', { name: 'Rating' })).toBeNull();
-    await user.selectOptions(sort, 'az');
-    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
+    await screen.findByRole('region', { name: 'All movies' });
+    // Sort: a sheet with the four orders; choosing one from the rails shows every title in that order.
+    await user.click(screen.getByRole('button', { name: 'Sort: Recently added' }));
+    const sortSheet = await screen.findByRole('dialog', { name: 'Sort' });
+    expect(within(sortSheet).getAllByRole('radio').map((o) => o.textContent)).toEqual(['Recently added', 'A–Z', 'Year', 'Rating']);
+    await user.click(within(sortSheet).getByRole('radio', { name: 'A–Z' }));
+    expect(ids(await screen.findByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
     expect(JSON.parse(localStorage.getItem('nexus.vod.sort.v1')!)).toEqual({ movie: 'az' });
-    // Year: newest first; a second dropdown keeps one year (years present, newest first, with counts).
-    await user.selectOptions(sort, 'year');
+    await user.click(screen.getByRole('button', { name: 'Sort: A–Z' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sort' })).getByRole('radio', { name: 'Year' }));
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
-    const years = screen.getByRole('combobox', { name: 'Year' });
-    expect(within(years).getAllByRole('option').map((o) => o.textContent)).toEqual(['All years', '2020 (1)', '2010 (1)', '2001 (1)']);
-    await user.selectOptions(years, '2010');
+    // Filters: the years present, newest first, with counts; a year keeps that year only and shows as a removable chip.
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    const filters = await screen.findByRole('dialog', { name: 'Filters' });
+    const years = within(filters).getByRole('radiogroup', { name: 'Year' });
+    expect(within(years).getAllByRole('radio').map((o) => o.textContent)).toEqual(['All years', '20201', '20101', '20011']);
+    expect(within(filters).queryByRole('radiogroup', { name: 'Rating' })).toBeNull(); // no star ratings in this catalogue
+    await user.click(within(years).getByRole('radio', { name: /^2010/ }));
+    await user.click(within(filters).getByRole('button', { name: 'Done' }));
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
-    // Back to A–Z: the year dropdown goes away and its filter is cleared.
-    await user.selectOptions(sort, 'az');
-    expect(screen.queryByRole('combobox', { name: 'Year' })).toBeNull();
-    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b', 'c', 'a']);
-    await user.selectOptions(sort, 'year');
-    expect((screen.getByRole('combobox', { name: 'Year' }) as HTMLSelectElement).value).toBe('0');
-    await user.selectOptions(sort, 'az');
+    expect(screen.getByRole('button', { name: 'Filters (1 active)' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove filter: 2010' }));
+    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: 'Sort: Year' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sort' })).getByRole('radio', { name: 'A–Z' }));
 
     const genres = screen.getByRole('group', { name: 'Genres' });
     await user.click(within(genres).getByRole('button', { name: 'Drama' }));
@@ -103,52 +141,55 @@ describe('Movies (Cinema)', () => {
     await user.click(within(genres).getByRole('button', { name: 'Favourites' }));
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['b']);
     await user.click(within(genres).getByRole('button', { name: 'All' }));
+    expect(await screen.findByRole('region', { name: 'All movies' })).toBeInTheDocument();
 
     // Search opens only from its button (no text field in the toolbar), and the field lives in a sheet.
     expect(screen.queryByRole('searchbox')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Search' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search movies' }), 'midw');
-    // Still the full list right after typing (debounced), then filtered.
-    expect(within(screen.getByRole('list', { name: 'Movies' })).getAllByRole('listitem')).toHaveLength(3);
     await waitFor(() => expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']));
     await user.clear(screen.getByRole('searchbox', { name: 'Search movies' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search movies' }), 'zzz');
     await user.click(screen.getByRole('button', { name: 'Show results' }));
     expect(screen.getByRole('button', { name: 'Search: “zzz”' })).toBeInTheDocument();
     expect(await screen.findByText('No titles found')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(within(await screen.findByRole('list', { name: 'Movies' })).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByText('No movie matches these filters.')).toBeInTheDocument();
+    await user.click(within(document.querySelector<HTMLElement>('.movies-empty')!).getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByRole('region', { name: 'All movies' })).toBeInTheDocument();
   });
 
-  it('sorts by rating and filters by a rating band from the second dropdown', async () => {
+  it('filters by a rating band with real counts (scores only), together with the sort', async () => {
     const user = userEvent.setup();
     renderApp('/cinema', repoOf([
       movie('c', 'C'), movie('b', 'B', { rating: '★ 7.2', year: 2010 }), movie('a', 'A', { rating: '★ 9.1', year: 2020 }),
     ]).repo);
-    await screen.findByRole('list', { name: 'Movies' });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'rating');
-    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['a', 'b', 'c']);
-    const list = screen.getByRole('combobox', { name: 'Rating' });
-    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(
-      ['All ratings', '★ 9 or more (1)', '★ 8 or more (1)', '★ 7 or more (2)', '★ 6 or more (2)', '★ 5 or more (2)', 'No rating (1)']);
-    await user.selectOptions(list, '7');
+    await screen.findByRole('region', { name: 'All movies' });
+    await user.click(screen.getByRole('button', { name: 'Sort: Recently added' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sort' })).getByRole('radio', { name: 'Rating' }));
+    expect(ids(await screen.findByRole('list', { name: 'Movies' }))).toEqual(['a', 'b', 'c']);
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    const list = within(await screen.findByRole('dialog', { name: 'Filters' })).getByRole('radiogroup', { name: 'Rating' });
+    expect(within(list).getAllByRole('radio').map((o) => o.textContent)).toEqual(
+      ['All ratings', '★ 9 or more1', '★ 8 or more1', '★ 7 or more2', '★ 6 or more2', '★ 5 or more2', 'No rating1']);
+    await user.click(within(list).getByRole('radio', { name: /^★ 7 or more/ }));
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['a', 'b']);
-    await user.selectOptions(list, 'none');
+    await user.click(within(list).getByRole('radio', { name: /^No rating/ }));
     expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c']);
     expect(JSON.parse(localStorage.getItem('nexus.vod.sort.v1')!)).toEqual({ movie: 'rating' });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'added');
-    expect(screen.queryByRole('combobox', { name: 'Rating' })).toBeNull();
-    expect(ids(screen.getByRole('list', { name: 'Movies' }))).toEqual(['c', 'b', 'a']);
   });
 
-  it('returns focus to the card after the detail closes and restores filters, revealed cards and scroll after leaving', async () => {
+  it('returns focus to the card after the details page closes and restores filters, revealed cards and scroll after leaving', async () => {
     const many = Array.from({ length: 200 }, (_, i) => movie(`m${i}`, `Movie ${i}`));
     const user = userEvent.setup();
     const { router } = renderApp('/cinema', repoOf(many).repo);
-    let grid = await screen.findByRole('list', { name: 'Movies' });
+    let grid = await openAllGrid(user);
     await user.click(screen.getByRole('button', { name: `Show ${PAGE_SIZE} more` }));
     await user.click(within(grid).getByRole('button', { name: 'Movie 60' }));
-    await user.click(within(await screen.findByRole('dialog', { name: 'Movie 60' })).getByRole('button', { name: 'Close' }));
+    const page = await screen.findByRole('article', { name: 'Movie 60' });
+    expect(router.state.location.search).toBe('?item=m60');
+    await user.click(within(page).getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    grid = await screen.findByRole('list', { name: 'Movies' });
     await waitFor(() => expect(document.activeElement).toBe(within(grid).getByRole('button', { name: 'Movie 60' })));
 
     const main = document.getElementById('main')!;
@@ -161,60 +202,83 @@ describe('Movies (Cinema)', () => {
     expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 2);
     expect(document.getElementById('main')!.scrollTop).toBe(1234);
     await act(() => router.navigate('/home'));
-    await act(() => router.navigate('/cinema')); // a tab switch is not a Back: top of the screen, filters kept
+    await act(() => router.navigate('/cinema')); // a tab switch is not a Back: top of the screen, view kept
     grid = await screen.findByRole('list', { name: 'Movies' });
     expect(within(grid).getAllByRole('listitem')).toHaveLength(PAGE_SIZE * 2);
     expect(document.getElementById('main')!.scrollTop).toBe(0);
   });
 
-  it('shows an empty favourites state', async () => {
+  it('empty states: favourites, an empty list (create from the categories), no results', async () => {
     const user = userEvent.setup();
-    renderApp('/cinema', repoOf([movie('a', 'A')]).repo);
+    renderApp('/cinema', repoOf([movie('a', 'A', { genres: ['Drama'] })]).repo);
     await user.click(within(await screen.findByRole('group', { name: 'Genres' })).getByRole('button', { name: 'Favourites' }));
     expect(screen.getByText('No favourites yet')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('complementary', { name: 'Cinema categories' })).getByRole('button', { name: 'New list' }));
+    const sheet = await screen.findByRole('dialog', { name: 'New list' });
+    await user.click(within(sheet).getByRole('button', { name: 'Create list' }));
+    expect(within(sheet).getByText('Enter a name.')).toBeInTheDocument();
+    await user.type(within(sheet).getByRole('textbox', { name: 'New list name' }), 'Sunday');
+    await user.click(within(sheet).getByRole('button', { name: 'Create list' }));
+    expect(await screen.findByText('This list is empty')).toBeInTheDocument();
+    expect(mediaLists.get().lists.map((l) => l.name)).toEqual(['Sunday']);
+    expect(within(screen.getByRole('complementary', { name: 'Cinema categories' })).getByRole('button', { name: 'Sunday' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('shows metadata only when known, offers Resume/Restart, favourite and watched toggles', async () => {
+  it('the details page shows only known metadata and offers Resume / Watch from the start, favourite, lists and watched toggles', async () => {
     const user = userEvent.setup();
     library.saveProgress('known', 754, 6000);
+    mediaLists.create('Weekend');
     const { router } = renderApp('/cinema', repoOf([
       movie('bare', 'Bare Title'),
       movie('known', 'Known Title', { year: 2019, genres: ['Drama'], durationSec: 6000, synopsis: 'A synopsis.', rating: '★ 7.5', credits: 'Ann, Bob' }),
     ]).repo);
-    const grid = await screen.findByRole('list', { name: 'Movies' });
-    expect(within(grid).getByRole('button', { name: 'Bare Title' })).toBeInTheDocument();
-    expect(within(grid).getByRole('progressbar', { name: 'Viewing progress' })).toBeInTheDocument();
+    const all = await screen.findByRole('region', { name: 'All movies' });
+    expect(within(all).getByRole('button', { name: 'Bare Title' })).toBeInTheDocument();
 
-    await user.click(within(grid).getByRole('button', { name: 'Bare Title' }));
-    let sheet = await screen.findByRole('dialog', { name: 'Bare Title' });
-    expect(sheet.textContent).not.toMatch(/undefined|NaN|\b0\b/);
-    expect(within(sheet).getByRole('button', { name: 'Play' })).toBeEnabled();
-    expect(within(sheet).queryByRole('button', { name: 'Restart' })).toBeNull();
-    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+    await user.click(within(all).getByRole('button', { name: 'Bare Title' }));
+    let page = await screen.findByRole('article', { name: 'Bare Title' });
+    expect(page.textContent).not.toMatch(/undefined|NaN|\b0\b/);
+    expect(within(page).getByRole('button', { name: 'Play' })).toBeEnabled();
+    expect(document.activeElement).toBe(within(page).getByRole('button', { name: 'Play' }));
+    expect(within(page).queryByRole('button', { name: 'Watch from the start' })).toBeNull();
+    expect(within(page).queryByRole('button', { name: 'Trailer' })).toBeNull();
+    expect(within(page).getByText('The provider did not send a synopsis for this title.')).toBeInTheDocument();
+    await user.click(within(page).getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(router.state.location.search).toBe(''));
 
-    await user.click(within(grid).getByRole('button', { name: /^Known Title/ }));
-    sheet = await screen.findByRole('dialog', { name: 'Known Title' });
-    expect(sheet.querySelector('.vod-detail__facts')!.textContent).toBe('2019Drama1h 40m★ 7.5');
-    expect(within(sheet).getByText('A synopsis.')).toBeInTheDocument();
-    expect(within(sheet).getByText('Ann')).toBeInTheDocument(); expect(within(sheet).getByText('Bob')).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: 'Resume 12:34' })).toBeInTheDocument();
+    await user.click(within(await screen.findByRole('region', { name: 'All movies' })).getByRole('button', { name: /^Known Title/ }));
+    page = await screen.findByRole('article', { name: 'Known Title' });
+    expect([...page.querySelectorAll('.movie-page__meta > span')].map((x) => x.textContent)).toEqual(['Drama', '2019', '1h 40m', '★ 7.5']);
+    expect(within(page).getByText('A synopsis.')).toBeInTheDocument();
+    expect(within(page).getByText('Ann')).toBeInTheDocument(); expect(within(page).getByText('Bob')).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Resume 12:34' })).toBeInTheDocument();
+    expect(within(page).getByText('1h 27m left')).toBeInTheDocument();
 
-    const fav = within(sheet).getByRole('button', { name: 'Favourite' });
+    const fav = within(page).getByRole('button', { name: 'Favourite' });
     expect(fav).toHaveAttribute('aria-pressed', 'false');
     await user.click(fav);
     expect(fav).toHaveAttribute('aria-pressed', 'true');
     expect(library.get().favoriteMedia).toEqual(['known']);
 
-    await user.click(within(sheet).getByRole('button', { name: 'Mark as watched' }));
+    // Add to list: tick an existing list, create another one with it.
+    await user.click(within(page).getByRole('button', { name: 'Add to list' }));
+    const lists = await screen.findByRole('dialog', { name: 'Add to list' });
+    await user.click(within(lists).getByRole('checkbox', { name: /Weekend/ }));
+    await user.type(within(lists).getByRole('textbox', { name: 'New list name' }), 'Dramas');
+    await user.click(within(lists).getByRole('button', { name: 'Create and add' }));
+    expect(mediaLists.get().lists.map((l) => [l.name, l.items])).toEqual([['Weekend', ['known']], ['Dramas', ['known']]]);
+    await user.click(within(lists).getByRole('button', { name: 'Done' }));
+    expect(within(page).getByRole('button', { name: 'Add to list' })).toHaveTextContent('In your lists');
+
+    await user.click(within(page).getByRole('button', { name: 'Mark as watched' }));
     expect(library.get().watched.known).toBeDefined();
     expect(library.get().progress.known).toBeUndefined();
-    expect(within(sheet).getByRole('button', { name: 'Play' })).toBeInTheDocument();
-    await user.click(within(sheet).getByRole('button', { name: 'Mark as unwatched' }));
+    expect(within(page).getByRole('button', { name: 'Watch again' })).toBeInTheDocument(); // finished: watch again
+    await user.click(within(page).getByRole('button', { name: 'Mark as unwatched' }));
     expect(library.get().watched.known).toBeUndefined();
 
     library.saveProgress('known', 754, 6000);
-    await user.click(await within(sheet).findByRole('button', { name: 'Restart' }));
+    await user.click(await within(page).findByRole('button', { name: 'Watch from the start' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/movie/known'));
     expect(library.get().progress.known).toBeUndefined();
   });
@@ -330,8 +394,10 @@ describe('VOD translations', () => {
   it('uses Brazilian Portuguese wording', async () => {
     localeStore.set('pt-BR');
     renderApp('/cinema?item=mv-obsidian-coast');
-    const sheet = await screen.findByRole('dialog', { name: 'Obsidian Coast' });
-    expect(within(sheet).getByRole('button', { name: 'Marcar como assistido' })).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: 'Favorito' })).toBeInTheDocument();
+    const page = await screen.findByRole('article', { name: 'Obsidian Coast' });
+    expect(within(page).getByRole('button', { name: 'Marcar como assistido' })).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Favorito' })).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Adicionar à lista' })).toBeInTheDocument();
+    expect(within(page).getByText('Sinopse')).toBeInTheDocument();
   });
 });

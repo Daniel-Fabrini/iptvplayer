@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { renderApp } from './renderApp';
 import { resetVodViewMemory } from '../screens/VodLibrary';
+import { moviesView } from '../screens/movies/moviesView';
 
 /**
  * Regression (LG TV, 1920×1080): on Live TV, Cinema and Series, after scrolling far down the list, Left into
@@ -81,12 +82,13 @@ describe('TV: Up from the category column reaches the top tabs (list scrolled fa
 
   const cases = [
     { name: 'Live TV', path: '/live', tab: 'Live', row: '.vlist .nx-channel__main' },
-    { name: 'Cinema', path: '/cinema', tab: 'Movies', row: '.poster-grid .nx-card' },
+    { name: 'Cinema', path: '/cinema', tab: 'Movies', row: '.poster-grid .nx-card', grid: true },
     { name: 'Series', path: '/series', tab: 'Series', row: '.poster-grid .nx-card' },
   ];
 
   for (const c of cases) {
     it(`${c.name}: deep in the list → Left → Up from the first category → active top tab`, async () => {
+      if (c.grid) moviesView.set({ browseAll: true }); // Movies: the column is beside the poster grid
       renderApp(c.path);
       await waitFor(() => expect(document.querySelectorAll(c.row).length).toBeGreaterThan(2), { timeout: 4000 });
       await screen.findByRole('complementary');
@@ -103,6 +105,7 @@ describe('TV: Up from the category column reaches the top tabs (list scrolled fa
     });
 
     it(`${c.name}: category column scrolled, Up walks the filters then leaves to the top tab`, async () => {
+      if (c.grid) moviesView.set({ browseAll: true });
       renderApp(c.path);
       await waitFor(() => expect(document.querySelectorAll(c.row).length).toBeGreaterThan(2), { timeout: 4000 });
       railOffset = 120; // the first two filters are scrolled out above the column
@@ -119,6 +122,7 @@ describe('TV: Up from the category column reaches the top tabs (list scrolled fa
     });
 
     it(`${c.name}: the header above the scrolled list is no trap (Up goes to the top tab, not back into the list)`, async () => {
+      if (c.grid) moviesView.set({ browseAll: true });
       renderApp(c.path);
       await waitFor(() => expect(document.querySelectorAll(c.row).length).toBeGreaterThan(2), { timeout: 4000 });
       const search = screen.getAllByRole('button', { name: /search/i }).find((b) => !b.closest('.nx-tv-topbar'))!;

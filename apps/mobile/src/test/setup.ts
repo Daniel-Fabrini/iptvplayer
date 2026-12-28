@@ -12,6 +12,7 @@ import { resetParentalSession } from '../state/parentalPin';
 import { organize } from '../state/organize';
 import { channelPrefs } from '../state/channelPrefs';
 import { reminders } from '../state/reminders';
+import { mediaLists } from '../state/mediaLists';
 
 afterEach(() => {
   cleanup();
@@ -24,6 +25,7 @@ afterEach(() => {
   organize.reload();
   channelPrefs.reload();
   reminders.replace([]);
+  mediaLists.reload();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();

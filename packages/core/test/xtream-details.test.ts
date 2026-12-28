@@ -13,7 +13,54 @@ describe('Xtream details (get_vod_info / get_series_info)', () => {
     expect(d).toEqual({
       synopsis: 'A plot.', originalTitle: 'The Film', genres: ['Drama', 'Crime'], releaseDate: '2019-05-02', year: 2019,
       rating: '★ 7.3', durationSec: 5400, cast: 'A, B', director: 'C', poster: 'http://img/p.jpg', backdrop: 'https://img/b.jpg', quality: '1080p · H.264',
+      backdrops: ['https://img/b.jpg'],
     });
+  });
+
+  it('keeps every backdrop (first one stays `backdrop`), the trailer id, the age certificate and the TMDB id', () => {
+    const d = xtreamDetails({
+      name: 'Filme', plot: 'P', tmdb_id: 603, youtube_trailer: 'https://www.youtube.com/watch?v=m8e-FF8MsqU&t=10s', mpaa_rating: ' PG-13 ',
+      backdrop_path: ['https://img/b1.jpg', '', 'null', '/rel.jpg', 'https://img/b1.jpg', 'javascript:alert(1)', 'https://img/b2.jpg'],
+    });
+    expect(d.backdrop).toBe('https://img/b1.jpg');
+    expect(d.backdrops).toEqual(['https://img/b1.jpg', 'https://image.tmdb.org/t/p/w780/rel.jpg', 'https://img/b2.jpg']);
+    expect(d.trailer).toBe('m8e-FF8MsqU');
+    expect(d.certification).toBe('PG-13');
+    expect(d.tmdbId).toBe('603');
+    // A single string backdrop (many panels) is a one-image list.
+    expect(xtreamDetails({ backdrop_path: 'https://img/only.jpg' })).toEqual({ backdrop: 'https://img/only.jpg', backdrops: ['https://img/only.jpg'] });
+  });
+
+  it('reads trailers from bare ids and every usual YouTube URL form, and rejects anything else', () => {
+    const id = 'aqz-KE-bpKQ';
+    for (const v of [id, ` ${id} `, `https://youtu.be/${id}`, `https://youtu.be/${id}?si=abc`, `http://youtube.com/watch?feature=share&v=${id}`,
+      `https://m.youtube.com/watch?v=${id}`, `//www.youtube.com/embed/${id}?autoplay=1`, `https://www.youtube-nocookie.com/embed/${id}`,
+      `www.youtube.com/v/${id}`, `https://www.youtube.com/shorts/${id}`]) {
+      expect(xtreamDetails({ youtube_trailer: v }).trailer, v).toBe(id);
+    }
+    for (const v of ['', 'null', '0', 'abc', 'https://vimeo.com/123456789', `https://evil.example/watch?v=${id}`, `https://www.youtube.com/watch?v=${id}x`, 42, ['x'], null]) {
+      expect(xtreamDetails({ youtube_trailer: v as unknown as string }).trailer, String(v)).toBeUndefined();
+    }
+    // Some panels name it `trailer`.
+    expect(xtreamDetails({ trailer: `https://youtu.be/${id}` }).trailer).toBe(id);
+  });
+
+  it('age certificates: certification, then mpaa_rating, then age; empty, 0, N/A and free text are ignored', () => {
+    expect(xtreamDetails({ certification: 'M/12', mpaa_rating: 'PG', age: '16+' }).certification).toBe('M/12');
+    expect(xtreamDetails({ mpaa_rating: 'R' }).certification).toBe('R');
+    expect(xtreamDetails({ age: 16 }).certification).toBe('16');
+    expect(xtreamDetails({ age: '  16+ ' }).certification).toBe('16+');
+    for (const v of ['', ' ', '0', 'N/A', 'n/a', 'null', '-', 'Not Rated', 'This film is suitable for most audiences']) {
+      expect(xtreamDetails({ age: v, mpaa_rating: v, certification: v }).certification, v).toBeUndefined();
+    }
+    expect(xtreamDetails({ age: 0 }).certification).toBeUndefined();
+  });
+
+  it('panels without the new fields (and M3U-like empty blocks) are unchanged; junk TMDB ids are dropped', () => {
+    const plain = xtreamDetails({ name: 'X', plot: 'P', movie_image: 'http://img/p.jpg' });
+    expect(plain).toEqual({ synopsis: 'P', poster: 'http://img/p.jpg' });
+    for (const v of ['', '0', 'abc', '12a', -5, '99999999999']) expect(xtreamDetails({ tmdb_id: v as string }).tmdbId, String(v)).toBeUndefined();
+    expect(xtreamDetails({ tmdb_id: ' 27205 ' }).tmdbId).toBe('27205');
   });
 
   it('returns nothing for empty / odd blocks', () => {

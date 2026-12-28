@@ -13,10 +13,28 @@ import { useT } from '../i18n';
  */
 export function CastRow({ director, cast, title, year, series }: { director?: string; cast?: string; title: string; year?: number; series: boolean }) {
   const t = useT();
+  const shown = useCastPeople(director, cast, title, year, series);
+  const ref = useRef<HTMLUListElement>(null);
+  if (!shown.length) return null;
+  return (
+    <section className="cast-row" role="group" tabIndex={0} data-nav-scroll-stop="" aria-label={t('detail.castTitle')}>
+      <h4 className="cast-row__title">{t('detail.castTitle')}</h4>
+      <ul ref={ref} className="cast-row__list">
+        {shown.map((p) => <CastCard key={`${p.role}:${p.name}`} person={p} directorLabel={t('detail.directorRole')} />)}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The people of a title (director first, then the cast, exactly as the provider wrote them) with the photos
+ * found so far: the list is returned at once (initials), each photo appears as soon as it is known. The lookup
+ * starts after the first paint and is aborted on unmount.
+ */
+export function useCastPeople(director: string | undefined, cast: string | undefined, title: string, year: number | undefined, series: boolean): CastPerson[] {
   const locale = useLocale();
   const people = useMemo(() => creditPeople(director, cast), [director, cast]);
   const [resolved, setResolved] = useState<CastPerson[] | undefined>();
-  const ref = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     setResolved(undefined);
@@ -34,36 +52,34 @@ export function CastRow({ director, cast, title, year, series }: { director?: st
     return () => { live = false; if (raf !== undefined) cancelAnimationFrame(raf); clearTimeout(timer); ctrl.abort(); };
   }, [people, title, year, series, locale]);
 
-  if (!people.length) return null;
-  const shown = resolved ?? people;
-  return (
-    <section className="cast-row" role="group" tabIndex={0} data-nav-scroll-stop="" aria-label={t('detail.castTitle')}>
-      <h4 className="cast-row__title">{t('detail.castTitle')}</h4>
-      <ul ref={ref} className="cast-row__list">
-        {shown.map((p) => <CastCard key={`${p.role}:${p.name}`} person={p} directorLabel={t('detail.directorRole')} />)}
-      </ul>
-    </section>
-  );
+  return resolved ?? people;
 }
 
 function CastCard({ person, directorLabel }: { person: CastPerson; directorLabel: string }) {
-  const lazy = useLazySrc<HTMLSpanElement>(person.image, { small: true });
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [person.image]);
   const sub = person.role === 'director' ? directorLabel : person.character;
   return (
     <li className="cast-card">
-      <span ref={lazy.ref} className="cast-card__photo" aria-hidden="true">
-        <span className="cast-card__initials">{initials(person.name)}</span>
-        {lazy.src && !failed && (
-          <img src={primaryImageSrc(lazy.src)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-            onLoad={(e) => { e.currentTarget.classList.add('is-loaded'); lazy.done(); }}
-            onError={() => { setFailed(true); lazy.fail(); }} />
-        )}
-      </span>
+      <CastPhoto person={person} className="cast-card__photo" />
       <span className="cast-card__name">{person.name}</span>
       {sub && <span className="cast-card__role">{sub}</span>}
     </li>
+  );
+}
+
+/** A person's round photo (lazy, never refetched once failed) over their initials. */
+export function CastPhoto({ person, className }: { person: CastPerson; className: string }) {
+  const lazy = useLazySrc<HTMLSpanElement>(person.image, { small: true });
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [person.image]);
+  return (
+    <span ref={lazy.ref} className={className} aria-hidden="true">
+      <span className="cast-card__initials">{initials(person.name)}</span>
+      {lazy.src && !failed && (
+        <img src={primaryImageSrc(lazy.src)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+          onLoad={(e) => { e.currentTarget.classList.add('is-loaded'); lazy.done(); }}
+          onError={() => { setFailed(true); lazy.fail(); }} />
+      )}
+    </span>
   );
 }
 

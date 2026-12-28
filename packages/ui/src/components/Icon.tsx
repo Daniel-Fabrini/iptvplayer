@@ -50,6 +50,16 @@ const PATHS = {
   folder: 'M3 6.5h6.5l2 2H21V19H3z',
   /** Sports (ball). */
   sports: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7.6l3.4 2.5-1.3 4h-4.2l-1.3-4zM12 3v4.6M15.4 10.1l4.9-1.7M14.1 14.1l3 4.1M9.9 14.1l-3 4.1M8.6 10.1 3.7 8.4',
+  /** Sort order (arrows up / down). */
+  sort: 'M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4',
+  /** Rename (pencil). */
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  /** A list of titles (lines with a plus). */
+  listAdd: 'M4 6h11M4 11h11M4 16h7M18 13v8M14 17h8',
+  /** Trailer (film frame with play). */
+  trailer: 'M3 5h18v14H3zM10 9v6l5-3z',
+  /** Photos (picture). */
+  image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 8.5h.01',
 } as const;
 
 export type IconName = keyof typeof PATHS;

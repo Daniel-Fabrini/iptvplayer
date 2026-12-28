@@ -96,6 +96,14 @@ export interface MediaDetails {
   backdrop?: string;
   /** e.g. "1080p · H.264" from the stream's video info. */
   quality?: string;
+  /** YouTube video id of the trailer (normalised from a bare id, watch / youtu.be / embed URL). */
+  trailer?: string;
+  /** Every backdrop image the provider sent (deduplicated); `backdrop` stays the first one. */
+  backdrops?: string[];
+  /** Age certificate as the provider wrote it ("16+", "PG-13", "M/12"). */
+  certification?: string;
+  /** The Movie Database id, when the panel sends it. */
+  tmdbId?: string;
 }
 
 export interface MediaItem {

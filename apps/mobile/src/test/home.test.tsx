@@ -81,12 +81,13 @@ describe('Home', () => {
     await user.click(fav);
     expect(library.get().favoriteMedia).toContain('xtvod:1');
     expect(within(hero()).getByRole('button', { name: 'Favourite' })).toHaveAttribute('aria-pressed', 'true');
-    // Details: the existing detail sheet, over Home.
+    // Details: a film opens its details page in Movies (Module 3); Back returns to Home.
     await user.click(within(hero()).getByRole('button', { name: 'Details' }));
-    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/home?item=xtvod%3A1'));
-    const sheet = await screen.findByRole('dialog', { name: 'Night Harbour' });
-    sheet.dispatchEvent(new Event('cancel', { cancelable: true })); // Back / Escape
-    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/cinema?item=xtvod%3A1'));
+    expect(await screen.findByRole('article', { name: 'Night Harbour' })).toBeInTheDocument();
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    await screen.findByRole('heading', { name: 'Night Harbour', level: 1 });
     // Play (the remote's primary control on Home) starts the film; with progress it resumes.
     const play = within(hero()).getByRole('button', { name: 'Play' });
     expect(play).toHaveAttribute('data-nav-primary');

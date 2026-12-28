@@ -387,6 +387,12 @@ export interface XtreamDetailInfo {
   cover?: string;
   backdrop_path?: string | string[];
   video?: { width?: number | string; height?: number | string; codec_name?: string };
+  youtube_trailer?: string;
+  trailer?: string;
+  age?: string | number;
+  mpaa_rating?: string;
+  certification?: string;
+  tmdb_id?: string | number;
 }
 
 export interface XtreamVodInfo {
@@ -589,5 +595,44 @@ export function xtreamDetails(raw: XtreamDetailInfo | unknown[] | undefined): Me
   const res = h >= 2000 ? '4K' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : h > 0 ? `${h}p` : '';
   const quality = [res, codec].filter(Boolean).join(' · ');
   if (quality) out.quality = quality;
+  const trailer = youtubeId(i.youtube_trailer) ?? youtubeId(i.trailer);
+  if (trailer) out.trailer = trailer;
+  const backdrops = imageUrls(i.backdrop_path, 'https://image.tmdb.org/t/p/w780');
+  if (backdrops.length) out.backdrops = backdrops;
+  const certification = certificate(i.certification) ?? certificate(i.mpaa_rating) ?? certificate(i.age);
+  if (certification) out.certification = certification;
+  const tmdb = text(typeof i.tmdb_id === 'number' ? String(i.tmdb_id) : i.tmdb_id);
+  if (/^\d{1,10}$/.test(tmdb) && Number(tmdb) > 0) out.tmdbId = tmdb;
   return out;
+}
+
+/** Every image candidate of a field (a string or an array of strings), resolved like `imageUrl` and deduplicated. */
+export function imageUrls(v: unknown, tmdbBase = TMDB_STILL): string[] {
+  const out: string[] = [];
+  for (const x of Array.isArray(v) ? v : [v]) {
+    const u = imageUrl(x, tmdbBase);
+    if (u && !out.includes(u)) out.push(u);
+  }
+  return out;
+}
+
+const YOUTUBE_ID = /^[\w-]{11}$/;
+/**
+ * A YouTube video id from what panels put in `youtube_trailer`: a bare id ("dQw4w9WgXcQ"), a watch URL
+ * (youtube.com/watch?v=…), a youtu.be link, an embed / shorts / v/ URL (with or without scheme, www or m.).
+ * Anything else (empty, "null", other sites, wrong length) is undefined.
+ */
+export function youtubeId(v: unknown): string | undefined {
+  const s = text(v);
+  if (!s) return undefined;
+  if (YOUTUBE_ID.test(s)) return s;
+  const m = s.match(/^(?:https?:)?(?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|v\/|live\/)|youtu\.be\/)([\w-]{11})(?:[?&#/].*)?$/i);
+  return m ? m[1] : undefined;
+}
+
+/** An age certificate as written by the provider; empty, "0", "N/A" and long free text are ignored. */
+function certificate(v: unknown): string | undefined {
+  const s = (typeof v === 'number' && Number.isFinite(v) ? String(v) : text(v)).replace(/\s+/g, ' ');
+  if (!s || s.length > 16 || /^(0|n\/?a|null|undefined|none|nr|not rated|unrated|-+)$/i.test(s)) return undefined;
+  return s;
 }

@@ -329,3 +329,24 @@ Module 1 (Home redesign) walk:
   2-hour programme and its ring were on screen until its start reached the last 120 px).
 - Home hero: Up from any card of the first rail lands on Play (the hero is a `data-nav-entry` block; geometry alone
   picked the nearest indicator under the right-hand cards); Right from Details lands on the current indicator.
+
+Module 3 (Movies) — `movies-remote` walk and remote behaviour:
+
+- **Catalogue (rails).** Opening Movies focuses the hero's Play (Home's hero, `data-nav-entry`). Up: the toolbar
+  (search · categories · sort · filters, `data-nav-scroll-top`), Up again: the header's "Movies" tab; Down returns.
+  Down from the hero enters the first rail; every rail is a `data-nav-section` (title + posters revealed together)
+  whose posters move sideways keeping the focused card whole. Rails mount four at a time as focus reaches the last
+  ones (IntersectionObserver for touch scrolling). Movies rails scroll sideways instantly: with the remote's
+  auto-repeat a smooth scroll lagged behind and the focused card went off screen while Right was held.
+- **Grid.** "See all" (a rail's header or its last tile), a category, a sort or a filter shows the poster grid
+  (`data-nav-zone="grid"`, PAGE_SIZE 48, the next page revealed REVEAL_AHEAD cards before the end) with the category
+  column (`data-nav-zone="sidebar"`) on its left: Left from the first column lands on the active category, Right
+  returns to the poster left. A focused poster's ring is no longer clipped by the grid's `content-visibility`.
+- **Sheets** (categories, sort, filters, add to list, manage list): focus inside (the first choice; with no lists,
+  the name field, which opens the keyboard only on OK); Back / Escape return focus to the button that opened them.
+- **Details page** (full page, `?item=`): Play / Resume focused on open; Right across the actions; Down: synopsis +
+  cast (one focus stop, only when there is a cast and no notice with its own buttons) → photos (OK opens a
+  full-screen viewer: Left / Right, Back returns to the photo) → "You might also like"; Up back. Trailer: a
+  full-screen layer with YouTube's privacy-enhanced player, focus stays on its close button (keys never go into the
+  embedded page), Back / Escape close it and return to the Trailer button. Back from the player lands on Resume;
+  Back (or Escape) from the page returns to the catalogue on the card that opened it, at the same scroll position.

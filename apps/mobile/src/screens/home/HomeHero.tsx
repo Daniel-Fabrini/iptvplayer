@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatClock, type MediaDetails, type MediaItem } from '@nexus/core';
 import { Artwork, Button, primaryImageSrc, sizedArtwork, useLazySrc } from '@nexus/ui';
@@ -41,7 +41,7 @@ function useHeroDetails(item: MediaItem | undefined): MediaDetails | undefined {
 }
 
 /** A decorative full-bleed image that fades in once loaded and disappears if it fails (the layer below stays). */
-function FadeImage({ src, className }: { src: string; className: string }) {
+export function FadeImage({ src, className }: { src: string; className: string }) {
   const lazy = useLazySrc<HTMLDivElement>(src);
   const [loaded, setLoaded] = useState(false);
   return (
@@ -104,7 +104,11 @@ function usePrimaryAction(item: MediaItem, onDetails: (m: MediaItem) => void) {
  * the app is visible. Remote: the hero is one entry block (`data-nav-entry`): Up from the first rail lands on
  * Play, Right from the actions lands on the current indicator; Up from the hero reaches the header.
  */
-export function HomeHero({ slides, demo, onDetails }: { slides: readonly MediaItem[]; demo?: boolean; onDetails: (m: MediaItem) => void }) {
+export function HomeHero({ slides, demo, onDetails, extraActions }: {
+  slides: readonly MediaItem[]; demo?: boolean; onDetails: (m: MediaItem) => void;
+  /** More actions after Details for the current slide (Movies: "Add to list"); Home has none. */
+  extraActions?: (item: MediaItem) => ReactNode;
+}) {
   const t = useT();
   const lib = useLibrary();
   const [index, setIndex] = useState(0);
@@ -169,6 +173,7 @@ export function HomeHero({ slides, demo, onDetails }: { slides: readonly MediaIt
           <Button size="lg" variant="secondary" icon={fav ? 'check' : 'star'} aria-pressed={fav} aria-label={t('vod.favourite')}
             onClick={() => library.toggleFavoriteMedia(item.id)}>{fav ? t('detail.inFavourites') : t('vod.favourite')}</Button>
           <Button size="lg" variant="secondary" icon="info" className="home-hero__details" aria-label={t('home.details')} onClick={() => onDetails(item)}>{t('home.details')}</Button>
+          {extraActions?.(item)}
         </div>
       </div>
       {count > 1 && (

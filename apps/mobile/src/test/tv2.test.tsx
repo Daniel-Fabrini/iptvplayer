@@ -67,47 +67,64 @@ describe('library states: empty is never a failure', () => {
   });
 });
 
-describe('movie detail panel', () => {
+describe('movie details page', () => {
   it('shows the provider synopsis and details, Play focused on open, favourite toggles, Back closes and restores the card', async () => {
-    const details = vi.fn(async () => ({ synopsis: 'A detective returns home.', originalTitle: 'The Return', director: 'Ana Lima', durationSec: 6000, quality: '1080p · H.264' }));
+    const details = vi.fn(async () => ({ synopsis: 'A detective returns home.', originalTitle: 'The Return', director: 'Ana Lima', durationSec: 6000, quality: '1080p · H.264', certification: 'M/12' }));
     const user = userEvent.setup();
     const { router } = renderApp('/cinema', repo({ media: async () => [movie('xtvod:1', 'O Regresso', { year: 2021, genres: ['Drama'] })], details }));
-    const grid = await screen.findByRole('list', { name: 'Movies' });
-    await user.click(within(grid).getByRole('button', { name: /^O Regresso/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'O Regresso' });
-    expect(await within(sheet).findByText('A detective returns home.')).toBeInTheDocument();
+    const rail = await screen.findByRole('region', { name: 'All movies' });
+    await user.click(within(rail).getByRole('button', { name: /^O Regresso/ }));
+    const page = await screen.findByRole('article', { name: 'O Regresso' });
+    expect(await within(page).findByText('A detective returns home.')).toBeInTheDocument();
     expect(details).toHaveBeenCalledWith('src1', 'xtvod:1');
-    expect(within(sheet).getByText('Original title: The Return')).toBeInTheDocument();
-    expect(within(sheet).getByText('Ana Lima')).toBeInTheDocument();
-    expect(within(sheet).getByText('1h 40m')).toBeInTheDocument();
-    expect(within(sheet).getByText('1080p · H.264')).toBeInTheDocument();
-    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Play' }));
-    const fav = within(sheet).getByRole('button', { name: 'Favourite' });
+    expect(within(page).getByText('Original title: The Return')).toBeInTheDocument();
+    expect(within(page).getByText('Ana Lima')).toBeInTheDocument();
+    expect(within(page).getByText('Director')).toBeInTheDocument();
+    expect(within(page).getByText('1h 40m')).toBeInTheDocument();
+    expect(within(page).getByText('1080p · H.264')).toBeInTheDocument();
+    expect(within(page).getByLabelText('Age rating M/12')).toHaveTextContent('M/12');
+    expect(document.activeElement).toBe(within(page).getByRole('button', { name: 'Play' }));
+    const fav = within(page).getByRole('button', { name: 'Favourite' });
     await user.click(fav);
     expect(fav).toHaveAttribute('aria-pressed', 'true');
     expect(fav).toHaveTextContent('In favourites');
     expect(library.get().favoriteMedia).toContain('xtvod:1');
-    await user.click(within(sheet).getByRole('button', { name: 'Back' }));
+    await user.click(within(page).getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(router.state.location.search).toBe(''));
-    await waitFor(() => expect(document.activeElement).toBe(within(grid).getByRole('button', { name: /^O Regresso/ })));
+    await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole('region', { name: 'All movies' })).getByRole('button', { name: /^O Regresso/ })));
   });
 
-  it('incomplete data: no invented text, a factual note, and a failed details call never hides what is known', async () => {
+  it('incomplete data: no invented text, a factual note with Retry, and a failed details call never hides what is known', async () => {
     const user = userEvent.setup();
-    renderApp('/cinema', repo({ media: async () => [movie('xtvod:2', 'Sem Dados')], details: async () => { throw new Error('down'); } }));
-    await user.click(within(await screen.findByRole('list', { name: 'Movies' })).getByRole('button', { name: /^Sem Dados/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Sem Dados' });
-    expect(await within(sheet).findByText(/Could not get more details/)).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: 'Play' })).toBeEnabled();
-    expect(sheet.textContent).not.toMatch(/undefined|NaN/);
+    let fail = true;
+    renderApp('/cinema', repo({ media: async () => [movie('xtvod:2', 'Sem Dados')], details: async () => { if (fail) throw new Error('down'); return { synopsis: 'Agora sim.' }; } }));
+    await user.click(within(await screen.findByRole('region', { name: 'All movies' })).getByRole('button', { name: /^Sem Dados/ }));
+    const page = await screen.findByRole('article', { name: 'Sem Dados' });
+    expect(await within(page).findByText(/Could not get more details/)).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Play' })).toBeEnabled();
+    expect(page.textContent).not.toMatch(/undefined|NaN/);
+    fail = false;
+    await user.click(within(page).getByRole('button', { name: 'Try again' }));
+    expect(await within(page).findByText('Agora sim.')).toBeInTheDocument();
+    expect(within(page).queryByText(/Could not get more details/)).toBeNull();
+  });
+
+  it('an expired account is named, with Manage sources', async () => {
+    const user = userEvent.setup();
+    const expired = new SourceError('expired', 'Account expired', undefined, { code: 'expired', reason: 'account-expired' });
+    const { router } = renderApp('/cinema?item=xtvod%3A3', repo({ media: async () => [movie('xtvod:3', 'Vencido')], details: async () => { throw expired; } }));
+    const page = await screen.findByRole('article', { name: 'Vencido' });
+    expect(await within(page).findByText(/account has expired/)).toBeInTheDocument();
+    await user.click(within(page).getByRole('button', { name: 'Manage sources' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sources/src1'));
   });
 
   it('without provider details (M3U / demo) says the synopsis is missing instead of leaving a gap', async () => {
     const user = userEvent.setup();
     renderApp('/cinema', repo({ media: async () => [movie('m3u:9', 'Lista Simples')] }));
-    await user.click(within(await screen.findByRole('list', { name: 'Movies' })).getByRole('button', { name: /^Lista Simples/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Lista Simples' });
-    expect(within(sheet).getByText('The provider did not send a synopsis for this title.')).toBeInTheDocument();
+    await user.click(within(await screen.findByRole('region', { name: 'All movies' })).getByRole('button', { name: /^Lista Simples/ }));
+    const page = await screen.findByRole('article', { name: 'Lista Simples' });
+    expect(within(page).getByText('The provider did not send a synopsis for this title.')).toBeInTheDocument();
   });
 });
 

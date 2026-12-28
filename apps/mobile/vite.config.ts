@@ -15,6 +15,8 @@ export const CSP = [
   "media-src * data: blob:",
   "connect-src *",
   "font-src 'self' data:", // Vite inlines small font files as data: URIs
+  // Movie trailers (Module 3): only YouTube's privacy-enhanced player, only when the viewer chooses "Trailer".
+  "frame-src https://www.youtube-nocookie.com",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

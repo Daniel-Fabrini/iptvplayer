@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import type { Channel, MediaItem } from '@nexus/core';
 import { AppBar, Badge, Button, IconButton, PosterCard, Rail, SectionHeader, Sheet, Skeleton, StateView } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
@@ -13,6 +13,7 @@ import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { useT } from '../i18n';
 import { LicenseCard } from '../layout/License';
 import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
+import { reveal } from '../layout/remoteNavigation';
 import { cardMeta, isAdultMedia, isDemoMedia, runtime } from './vodModel';
 import { MovieDetail, SeriesDetail } from './MediaDetail';
 import { HomeHero } from './home/HomeHero';
@@ -23,6 +24,26 @@ import './vod.css';
 import './home/home.css';
 
 const RAIL_SIZE = 16;
+
+/**
+ * The control that opened a film's details page (which lives in Movies): Back to Home puts focus on it again.
+ * A rail card is named by its rail's label and position (the hero's Details button by its class).
+ */
+type HomeReturn = { rail: string; index: number } | { details: true };
+let homeReturn: HomeReturn | undefined;
+function openerOf(el: Element | null): HomeReturn | undefined {
+  if (!el) return undefined;
+  if (el.closest('.home-hero__details')) return { details: true };
+  const rail = el.closest<HTMLElement>('.nx-rail[aria-label]');
+  const item = el.closest('[role="listitem"]');
+  if (!rail || !item) return undefined;
+  return { rail: rail.getAttribute('aria-label')!, index: Array.prototype.indexOf.call(rail.children, item) };
+}
+function findOpener(r: HomeReturn): HTMLElement | null {
+  if ('details' in r) return document.querySelector<HTMLElement>('#main .home-hero__details');
+  const rail = [...document.querySelectorAll<HTMLElement>('#main .nx-rail[aria-label]')].find((x) => x.getAttribute('aria-label') === r.rail);
+  return rail?.children[r.index]?.querySelector<HTMLElement>('button') ?? null;
+}
 
 const isDemoChannel = (c: Channel) => !c.sourceId || c.sourceId === DEMO_SOURCE_ID;
 
@@ -45,7 +66,7 @@ function useAfterFirstPaint(): boolean {
  * Favourite channels, Featured movies and series, and recommendations from the viewer's own history
  * ("Because you watched …", "Recommended for you", recently watched channels). Once they have a source
  * of their own, the fictional demo catalogue is never shown. Adult and PIN-locked content stays out.
- * Titles open the existing detail sheet over Home (`?item=`).
+ * Films open their details page in Movies (`/cinema?item=`); series open the existing detail sheet over Home (`?item=`).
  */
 export function Home() {
   const t = useT();
@@ -94,10 +115,29 @@ export function Home() {
   // The detail sheet of a title, over Home (Back / Escape closes it and focus returns to the card).
   const selectedId = params.get('item');
   const selected = selectedId ? catalogue.find((m) => m.id === selectedId) : undefined;
-  const openDetails = (m: MediaItem) => { const next = new URLSearchParams(params); next.set('item', m.id); setParams(next); };
+  // Films open their full details page (Movies, Module 3; Back returns here, focus on the card or button that
+  // opened it); series keep the sheet over Home.
+  const openDetails = (m: MediaItem) => {
+    if (m.kind === 'movie') { homeReturn = openerOf(document.activeElement); navigate(`/cinema?item=${encodeURIComponent(m.id)}`); return; }
+    const next = new URLSearchParams(params); next.set('item', m.id); setParams(next);
+  };
   const closeDetails = () => { const next = new URLSearchParams(params); next.delete('item'); setParams(next, { replace: true }); };
 
   const playChannel = (c: Channel) => { setPlaybackList(null); navigate(`/player/live/${encodeURIComponent(c.key)}`); };
+
+  // Back from a film's details page: focus returns to what opened it (the rails below the fold come a frame later).
+  const navType = useNavigationType();
+  useLayoutEffect(() => {
+    const r = homeReturn;
+    if (!r || navType !== 'POP' || !media.data) return;
+    const el = findOpener(r);
+    if (!el && !ready) return;
+    homeReturn = undefined;
+    const main = document.getElementById('main');
+    if (!el || !main) return;
+    el.focus({ preventScroll: true });
+    reveal(main, el);
+  }, [ready, media.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const header = demoShown ? <div className="home-top"><AppBar trailing={<DemoBadge />} /></div> : null;
 

@@ -9,16 +9,13 @@ import { useParental } from '../state/parentalPin';
 import { DemoBadge, RailItem } from '../layout/common';
 import { CategoryOrderSheet, ReorderChip, reorderFor, useCategoryOrder } from '../layout/categoryOrder';
 import { useLocale, useT, type MessageKey } from '../i18n';
-import { ALL, FAVOURITES, cardMeta, filterMedia, genreCountsOf, genresOf, isAdultMedia, isDemoMedia, ratingOptions, sortMedia, yearOptions, type RatingFilter, type SortKey } from './vodModel';
+import { ALL, FAVOURITES, PAGE_SIZE, REVEAL_AHEAD, SORT_KEYS, cardMeta, filterMedia, genreCountsOf, genresOf, isAdultMedia, isDemoMedia, ratingOptions, readSort, sortMedia, writeSort, yearOptions, type RatingFilter, type SortKey } from './vodModel';
 import { MovieDetail, SeriesDetail } from './MediaDetail';
+import { resetMoviesView } from './movies/moviesView';
 import './vod.css';
 
-/** Cards rendered per step: the DOM stays small even for catalogues of thousands of titles. */
-export const PAGE_SIZE = 48;
+export { PAGE_SIZE };
 const SEARCH_DEBOUNCE_MS = 250;
-/** Focusing a card within this many of the last revealed one reveals the next page (about two TV rows). */
-const REVEAL_AHEAD = 14;
-const SORT_KEY = 'nexus.vod.sort.v1';
 
 /**
  * What the screen looks like when the viewer comes back (from the player or another tab): filters,
@@ -27,24 +24,10 @@ const SORT_KEY = 'nexus.vod.sort.v1';
 interface ViewMemory { genre: string; query: string; limit: number; year: number; rating: RatingFilter }
 const memory = new Map<MediaKind, ViewMemory>();
 const fresh = (): ViewMemory => ({ genre: ALL, query: '', limit: PAGE_SIZE, year: 0, rating: '' });
-/** Forgets remembered filters/scroll (tests). */
-export function resetVodViewMemory() { memory.clear(); }
-
-function readSort(kind: MediaKind): SortKey {
-  try {
-    const v = (JSON.parse(localStorage.getItem(SORT_KEY) ?? '{}') as Record<string, unknown>)[kind];
-    return v === 'az' || v === 'year' || v === 'rating' ? v : 'added';
-  } catch { return 'added'; }
-}
-function writeSort(kind: MediaKind, sort: SortKey) {
-  try {
-    const all = JSON.parse(localStorage.getItem(SORT_KEY) ?? '{}') as Record<string, unknown>;
-    localStorage.setItem(SORT_KEY, JSON.stringify({ ...all, [kind]: sort }));
-  } catch { /* storage unavailable: the choice lasts for this screen only */ }
-}
+/** Forgets remembered filters/scroll of Movies and Series (tests). */
+export function resetVodViewMemory() { memory.clear(); resetMoviesView(); }
 
 const SORT_LABELS: Record<SortKey, MessageKey> = { added: 'vod.sortAdded', az: 'vod.sortAz', year: 'vod.sortYear', rating: 'vod.sortRating' };
-const SORT_KEYS: SortKey[] = ['added', 'az', 'year', 'rating'];
 
 /** Movies (Cinema tab) or Series (Series tab): search, sort, genre/favourite filters, grid and detail sheet. */
 export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) {

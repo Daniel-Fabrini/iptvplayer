@@ -16,13 +16,13 @@ function episodeErrorText(s: EpisodeState, t: ReturnType<typeof useT>): string {
 }
 import { episodeDescription, nextUp, ordered, runtime, seasonsOf } from './vodModel';
 
-type DetailsState = { status: 'idle' | 'loading' | 'done' | 'error'; details: MediaDetails };
+export type DetailsState = { status: 'idle' | 'loading' | 'done' | 'error'; details: MediaDetails; error?: unknown };
 
 /**
  * Extra details from the provider (Xtream get_vod_info / get_series_info), fetched when the panel
  * opens and cached by the source manager. Titles without a source (demo) or from M3U lists have none.
  */
-function useDetails(item: MediaItem): DetailsState & { retry: () => void } {
+export function useDetails(item: MediaItem): DetailsState & { retry: () => void } {
   const sources = useSourceManager();
   const can = typeof sources?.mediaDetails === 'function' && !!item.sourceId && /^xt(vod|series):/.test(item.id);
   const [state, setState] = useState<DetailsState>({ status: can ? 'loading' : 'idle', details: {} });
@@ -33,7 +33,7 @@ function useDetails(item: MediaItem): DetailsState & { retry: () => void } {
     setState((s) => ({ ...s, status: 'loading' }));
     sources.mediaDetails(item.sourceId, item.id).then(
       (details) => { if (live) setState({ status: 'done', details }); },
-      () => { if (live) setState((s) => ({ ...s, status: 'error' })); },
+      (error: unknown) => { if (live) setState((s) => ({ ...s, status: 'error', error })); },
     );
     return () => { live = false; };
   }, [can, sources, item.sourceId, item.id, attempt]);
@@ -41,7 +41,7 @@ function useDetails(item: MediaItem): DetailsState & { retry: () => void } {
 }
 
 /** What the catalogue has, completed (never replaced by guesses) with what the provider's details add. */
-function merged(item: MediaItem, d: MediaDetails) {
+export function merged(item: MediaItem, d: MediaDetails) {
   return {
     synopsis: item.synopsis?.trim() || d.synopsis || '',
     genres: item.genres.length ? item.genres : d.genres ?? [],
@@ -54,6 +54,9 @@ function merged(item: MediaItem, d: MediaDetails) {
     poster: item.poster ?? d.poster,
     backdrop: d.backdrop,
     quality: d.quality,
+    backdrops: d.backdrops ?? [],
+    trailer: d.trailer,
+    certification: d.certification,
   };
 }
 

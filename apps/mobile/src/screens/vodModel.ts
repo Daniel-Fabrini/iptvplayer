@@ -9,6 +9,26 @@ import type { LibraryState, ProgressEntry } from '../state/library';
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 export type SortKey = 'added' | 'az' | 'year' | 'rating';
+export const SORT_KEYS: readonly SortKey[] = ['added', 'az', 'year', 'rating'];
+/** Cards rendered per step: the DOM stays small even for catalogues of thousands of titles. */
+export const PAGE_SIZE = 48;
+/** Focusing a card within this many of the last revealed one reveals the next page (about two TV rows). */
+export const REVEAL_AHEAD = 14;
+/** The chosen sort per kind ({ movie: 'az', series: 'added' }), kept across sessions. */
+export const SORT_STORAGE_KEY = 'nexus.vod.sort.v1';
+
+export function readSort(kind: string): SortKey {
+  try {
+    const v = (JSON.parse(localStorage.getItem(SORT_STORAGE_KEY) ?? '{}') as Record<string, unknown>)[kind];
+    return v === 'az' || v === 'year' || v === 'rating' ? v : 'added';
+  } catch { return 'added'; }
+}
+export function writeSort(kind: string, sort: SortKey) {
+  try {
+    const all = JSON.parse(localStorage.getItem(SORT_STORAGE_KEY) ?? '{}') as Record<string, unknown>;
+    localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify({ ...all, [kind]: sort }));
+  } catch { /* storage unavailable: the choice lasts for this screen only */ }
+}
 /** Minimum star score ('9' = ★ 9 or more), titles without a score ('none'), or no rating filter (''). */
 export type RatingFilter = '' | '9' | '8' | '7' | '6' | '5' | 'none';
 export const RATING_THRESHOLDS = ['9', '8', '7', '6', '5'] as const;

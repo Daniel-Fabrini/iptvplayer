@@ -206,13 +206,13 @@ describe('Live TV', () => {
 });
 
 describe('Cinema → Player', () => {
-  it('filters by tab, opens a detail sheet and starts playback', async () => {
+  it('opens a movie\'s details page from the catalogue and starts playback', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/cinema');
-    const grid = await screen.findByRole('list', { name: 'Movies' });
-    await user.click(within(grid).getByRole('button', { name: /^Obsidian Coast/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Obsidian Coast' });
-    await user.click(within(sheet).getByRole('button', { name: 'Play' }));
+    const rail = await screen.findByRole('region', { name: 'All movies' });
+    await user.click(within(rail).getByRole('button', { name: /^Obsidian Coast/ }));
+    const page = await screen.findByRole('article', { name: 'Obsidian Coast' });
+    await user.click(within(page).getByRole('button', { name: 'Play' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/movie/mv-obsidian-coast'));
     expect(await screen.findByText('Obsidian Coast')).toBeInTheDocument();
 

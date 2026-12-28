@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderApp } from './renderApp';
 import { resetVodViewMemory } from '../screens/VodLibrary';
+import { moviesView } from '../screens/movies/moviesView';
 import { applyCategoryOrder, HOLD_MS, readCategoryOrder } from '../layout/categoryOrder';
 import { handleSystemBack } from '../native/bridge';
 
@@ -13,6 +14,8 @@ describe('applyCategoryOrder', () => {
 
 const railItems = (rail: HTMLElement) => [...rail.querySelectorAll<HTMLElement>('.nx-rail-item')];
 const labels = (rail: HTMLElement) => railItems(rail).map((b) => b.querySelector('.nx-rail-item__label')!.textContent);
+/** Movies: the genres follow All, Favourites, the viewer's lists and "New list". */
+const genreLabels = (rail: HTMLElement) => labels(rail).slice(labels(rail).indexOf('New list') + 1);
 const press = (el: Element, key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(el, { key, ...init });
 
 describe('Category order (TV rail)', () => {
@@ -63,6 +66,7 @@ describe('Category order (TV rail)', () => {
   });
 
   it('Cinema: options sheet moves a genre to the top, survives a remount, and "Restore" brings back the original order', async () => {
+    moviesView.set({ browseAll: true }); // the category column is beside the poster grid
     const { unmount } = renderApp('/cinema');
     const rail = await screen.findByRole('complementary');
     await waitFor(() => expect(railItems(rail).length).toBeGreaterThan(4));
@@ -72,17 +76,17 @@ describe('Category order (TV rail)', () => {
     target.focus(); press(target, 'ContextMenu');
     const dialog = await screen.findByRole('dialog', { name: 'Organise categories' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Move to top' }));
-    expect(labels(rail)[2]).toBe(name); // after All, Favourites
+    expect(genreLabels(rail)[0]).toBe(name); // first genre, after All, Favourites and the lists
     // Phone chips follow the same order.
-    const chips = [...document.querySelectorAll('.vod-mobile-genres .nx-chip')].map((c) => c.textContent);
+    const chips = [...document.querySelectorAll('.movies-chips .nx-chip')].map((c) => c.textContent);
     expect(chips[2]).toBe(name);
     unmount();
     renderApp('/cinema');
     const rail2 = await screen.findByRole('complementary');
-    await waitFor(() => expect(labels(rail2)[2]).toBe(name));
+    await waitFor(() => expect(genreLabels(rail2)[0]).toBe(name));
     // Series keeps its own order.
     expect(readCategoryOrder('series:all')).toEqual([]);
-    const moved = railItems(rail2)[2]!;
+    const moved = railItems(rail2)[labels(rail2).indexOf(name)]!;
     moved.focus(); press(moved, 'ContextMenu');
     const dialog2 = await screen.findByRole('dialog', { name: 'Organise categories' });
     fireEvent.click(within(dialog2).getByRole('button', { name: 'Restore original order' }));
