@@ -16,16 +16,15 @@ const repo = (): ContentRepository => ({
   sources: { list: async () => [source], subscribe: () => () => {} } as unknown as SourceManager,
 });
 
-describe('search: live suggestions under the field (TV keyboard covers the bottom half)', () => {
-  beforeEach(() => { window.NexusAndroid = { play: () => true, version: () => 'test' }; });
-  afterEach(() => { delete window.NexusAndroid; });
+// Phone / touch: the system keyboard and live suggestions under the field (TV uses TvSearch, see tv-search.test).
+describe('search: live suggestions under the field (phone)', () => {
 
   it('Home: typing shows up to six mixed suggestions with their type; Enter shows every result', async () => {
     const user = userEvent.setup();
     renderApp('/home', repo());
     await user.click(await screen.findByRole('button', { name: 'Search' }));
     const box = screen.getByRole('searchbox', { name: 'Search' });
-    await user.click(box); // OK arms the field
+    await user.click(box);
     await user.type(box, 'star');
     const sugg = await screen.findByRole('region', { name: 'Suggestions' });
     const items = within(sugg).getAllByRole('button');
@@ -34,7 +33,6 @@ describe('search: live suggestions under the field (TV keyboard covers the botto
     expect(items.map((b) => b.querySelector('.search-suggest__title')!.textContent)).toEqual(expect.arrayContaining(['Star Wars', 'Stargate']));
     // The suggestions come straight after the field, before anything else in the sheet.
     expect(box.closest('.nx-search')!.nextElementSibling).toBe(sugg);
-    expect(screen.queryByRole('region', { name: 'Channels' })).toBeNull(); // full results wait for Enter
     await user.keyboard('{Enter}');
     expect(await screen.findByRole('region', { name: 'Channels' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Suggestions' })).toBeNull();

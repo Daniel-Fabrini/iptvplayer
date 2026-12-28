@@ -7,6 +7,7 @@ import { setPlaybackList } from '../state/liveContext';
 import { useParental } from '../state/parentalPin';
 import { remoteLikely } from './remoteNavigation';
 import { suggest, type Suggestion, type SuggestionKind } from './searchSuggestions';
+import { TvSearch } from './TvSearch';
 import './search.css';
 
 /**
@@ -56,6 +57,8 @@ export function SearchSheet({ open, onClose, value, onChange, placeholder, label
   const { pathname } = useLocation();
   const [submitted, setSubmitted] = useState(false);
   const kinds = suggestions === false ? false : suggestions ?? kindsForPath(pathname);
+  // TV / remote: full-screen search with the in-app keyboard (the system keyboard never opens).
+  if (remoteLikely()) return <TvSearch open={open} onClose={onClose} kinds={kindsForPath(pathname)} title={label} />;
   return (
     <Sheet open={open} size="wide" className="nx-sheet--search" title={t('search.title')} onClose={onClose} closeLabel={t('common.close')}>
       <div className="search-sheet">
