@@ -5,7 +5,7 @@ import { renderApp } from './renderApp';
 import type { ContentRepository } from '../data/repository';
 import type { SourceManager } from '../sources/SourceManager';
 import { library } from '../state/library';
-import { resetVodViewMemory } from '../screens/VodLibrary';
+import { resetVodViewMemory } from '../screens/movies/moviesView';
 import { trailerEmbedUrl } from '../screens/movies/MovieOverlays';
 
 /** Movies (Module 3): the catalogue's rails and remote zones, the details page and its states, trailer, photos. */

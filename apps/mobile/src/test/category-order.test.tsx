@@ -1,7 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderApp } from './renderApp';
-import { resetVodViewMemory } from '../screens/VodLibrary';
-import { moviesView } from '../screens/movies/moviesView';
+import { moviesView, resetVodViewMemory } from '../screens/movies/moviesView';
 import { applyCategoryOrder, HOLD_MS, readCategoryOrder } from '../layout/categoryOrder';
 import { handleSystemBack } from '../native/bridge';
 
@@ -95,12 +94,12 @@ describe('Category order (TV rail)', () => {
 
   it('Phone: long-press on a chip opens the sheet (no selection)', async () => {
     renderApp('/series');
-    await waitFor(() => expect(document.querySelectorAll('.vod-mobile-genres .nx-chip').length).toBeGreaterThan(3));
-    const chip = document.querySelectorAll<HTMLElement>('.vod-mobile-genres .nx-chip')[3]!;
+    await waitFor(() => expect(document.querySelectorAll('.movies-chips .nx-chip').length).toBeGreaterThan(3));
+    const chip = document.querySelectorAll<HTMLElement>('.movies-chips .nx-chip')[3]!;
     fireEvent.contextMenu(chip);
     const dialog = await screen.findByRole('dialog', { name: 'Organise categories' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Move up' }));
-    expect(document.querySelectorAll('.vod-mobile-genres .nx-chip')[2]!.textContent).toBe(chip.textContent);
+    expect(document.querySelectorAll('.movies-chips .nx-chip')[2]!.textContent).toBe(chip.textContent);
     expect(chip.getAttribute('aria-pressed')).toBe('false');
   });
 });

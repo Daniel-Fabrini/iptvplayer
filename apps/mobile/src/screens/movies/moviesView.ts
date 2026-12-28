@@ -22,16 +22,26 @@ export interface MoviesView {
 export const FIRST_RAILS = 5;
 export const freshMoviesView = (): MoviesView => ({ category: ALL, query: '', year: 0, rating: '', limit: PAGE_SIZE, browseAll: false, railCount: FIRST_RAILS });
 
-let view: MoviesView = freshMoviesView();
-export const moviesView = {
-  get: (): MoviesView => view,
-  set(patch: Partial<MoviesView>) { view = { ...view, ...patch }; },
-};
+/** The remembered view of one catalogue (Movies and Series each keep their own). */
+export interface CatalogueView { get(): MoviesView; set(patch: Partial<MoviesView>): void; reset(): void }
+function catalogueView(): CatalogueView {
+  let view: MoviesView = freshMoviesView();
+  return {
+    get: () => view,
+    set(patch) { view = { ...view, ...patch }; },
+    reset() { view = freshMoviesView(); },
+  };
+}
+export const moviesView = catalogueView();
+/** Series ("Séries", Module 4): the same catalogue view, remembered separately. */
+export const seriesView = catalogueView();
 
 /** Where to put focus and the scroll back when a view (the catalogue, or one title's page) is shown again. */
 export interface FocusMemory { scrollTop: number; restore?: string }
 const focusMemory = new Map<string, FocusMemory>();
 export const CATALOGUE = 'catalogue';
+/** Where the Series catalogue was left (series and movie ids never collide, the catalogues do). */
+export const SERIES_CATALOGUE = 'series:catalogue';
 export const detailContext = (id: string) => `detail:${id}`;
 export const rememberFocus = (context: string, memory: FocusMemory) => { focusMemory.set(context, memory); };
 export const recallFocus = (context: string) => focusMemory.get(context);
@@ -48,4 +58,6 @@ export function findRestoreTarget(root: ParentNode | null | undefined, selector:
 }
 
 /** Forgets everything (tests). */
-export function resetMoviesView() { view = freshMoviesView(); focusMemory.clear(); }
+export function resetMoviesView() { moviesView.reset(); seriesView.reset(); focusMemory.clear(); }
+/** Forgets the remembered views of Movies and Series (tests). */
+export const resetVodViewMemory = resetMoviesView;

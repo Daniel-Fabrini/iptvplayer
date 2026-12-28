@@ -3,7 +3,7 @@ import { EpgIndex, SourceError, type Channel, type Episode, type MediaItem, type
 import { within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { resetSeriesMemory } from '../screens/MediaDetail';
-import { resetVodViewMemory } from '../screens/VodLibrary';
+import { resetVodViewMemory } from '../screens/movies/moviesView';
 import { renderApp } from './renderApp';
 import type { ContentRepository } from '../data/repository';
 import type { SourceManager } from '../sources/SourceManager';
@@ -63,22 +63,22 @@ describe('series detail (#5)', () => {
   it('opens at once with the list data while a slow source loads; "loading" is never shown as "no episodes"', async () => {
     let release!: (e: Episode[]) => void;
     renderApp('/series?item=xtseries%3A1', seriesRepo(() => new Promise((r) => { release = r; })));
-    const sheet = await screen.findByRole('dialog', { name: 'A Garota da Moto' });
-    expect(within(sheet).getByText('Uma série.')).toBeInTheDocument(); // list data, immediately
-    expect(within(sheet).getByText('Loading episodes…')).toBeInTheDocument();
-    expect(within(sheet).queryByText('The provider lists no episodes for this series.')).toBeNull();
+    const page = await screen.findByRole('article', { name: 'A Garota da Moto' });
+    expect(within(page).getByText('Uma série.')).toBeInTheDocument(); // list data, immediately
+    expect(within(page).getByText('Loading episodes…')).toBeInTheDocument();
+    expect(within(page).queryByText('The provider lists no episodes for this series.')).toBeNull();
     await act(async () => release([ep('e1', 1, 1, 'Piloto'), ep('e2', 2, 1, 'Regresso')]));
-    expect(await within(sheet).findByText('Piloto')).toBeInTheDocument();
-    expect(within(sheet).getByRole('tab', { name: 'Season 2' })).toBeInTheDocument();
+    expect(await within(page).findByText('E1 · Piloto')).toBeInTheDocument();
+    expect(within(page).getByRole('tab', { name: /^Season 2,/ })).toBeInTheDocument();
     // Play was disabled while loading; once usable it takes focus (the viewer had not moved).
-    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Play S1 E1' }));
+    expect(document.activeElement).toBe(within(page).getByRole('button', { name: 'Play · S1 E1' }));
   });
 
   it('a series the provider has no episodes for says so (truly empty), only after the answer', async () => {
     renderApp('/series?item=xtseries%3A1', seriesRepo(async () => []));
-    const sheet = await screen.findByRole('dialog', { name: 'A Garota da Moto' });
-    expect(await within(sheet).findByText('The provider lists no episodes for this series.')).toBeInTheDocument();
-    expect(within(sheet).queryByText('Loading episodes…')).toBeNull();
+    const page = await screen.findByRole('article', { name: 'A Garota da Moto' });
+    expect(await within(page).findByText('The provider lists no episodes for this series.')).toBeInTheDocument();
+    expect(within(page).queryByText('Loading episodes…')).toBeNull();
   });
 
   it('source failure and invalid response are told apart, both with Retry', async () => {
@@ -89,21 +89,30 @@ describe('series detail (#5)', () => {
       if (n === 2) throw new TypeError('Failed to fetch');
       return [ep('e1', 1, 1, 'Piloto')];
     }));
-    const sheet = await screen.findByRole('dialog', { name: 'A Garota da Moto' });
-    expect(await within(sheet).findByText(/not with a list of episodes/)).toBeInTheDocument();
+    const page = await screen.findByRole('article', { name: 'A Garota da Moto' });
+    expect(await within(page).findByText(/not with a list of episodes/)).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(within(sheet).getByRole('button', { name: 'Try again' }));
-    expect(await within(sheet).findByText("Couldn't load the episodes from the provider.")).toBeInTheDocument();
-    await user.click(within(sheet).getByRole('button', { name: 'Try again' }));
-    expect(await within(sheet).findByText('Piloto')).toBeInTheDocument();
+    await user.click(within(page).getByRole('button', { name: 'Try again' }));
+    expect(await within(page).findByText("Couldn't load the episodes from the provider.")).toBeInTheDocument();
+    await user.click(within(page).getByRole('button', { name: 'Try again' }));
+    expect(await within(page).findByText('E1 · Piloto')).toBeInTheDocument();
   });
 
-  it('a long season (120 episodes) is listed whole, with counts on the season tabs', async () => {
+  it('a long season (120 episodes) is revealed in steps as focus moves down, with counts on the season tabs', async () => {
     const many = Array.from({ length: 120 }, (_, i) => ep(`e${i}`, 1, i + 1, `Capítulo ${i + 1}`)).concat([ep('s2', 2, 1, 'Outro')]);
     renderApp('/series?item=xtseries%3A1', seriesRepo(async () => many));
-    const sheet = await screen.findByRole('dialog', { name: 'A Garota da Moto' });
-    expect(await within(sheet).findByText('Capítulo 120')).toBeInTheDocument();
-    expect(within(sheet).getAllByRole('listitem')).toHaveLength(120);
-    expect(within(sheet).getByRole('tab', { name: 'Season 1' }).textContent).toContain('120');
+    const page = await screen.findByRole('article', { name: 'A Garota da Moto' });
+    expect(await within(page).findByText('E1 · Capítulo 1')).toBeInTheDocument();
+    const list = within(page).getByRole('list', { name: 'Season 1' });
+    const rows = () => within(list).getAllByRole('listitem');
+    expect(rows()).toHaveLength(24);
+    // D-pad: focusing one of the last rows rendered reveals the next step before the end is reached.
+    for (let step = 0; step < 6 && rows().length < 120; step++) {
+      const last = rows().at(-3)!.querySelector<HTMLElement>('.series-ep')!;
+      act(() => last.focus());
+    }
+    expect(rows()).toHaveLength(120);
+    expect(within(page).getByText('E120 · Capítulo 120')).toBeInTheDocument();
+    expect(within(page).getByRole('tab', { name: 'Season 1, 120 episodes' }).textContent).toContain('120');
   });
 });

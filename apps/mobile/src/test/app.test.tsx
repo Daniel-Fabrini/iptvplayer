@@ -227,11 +227,11 @@ describe('Cinema → Player', () => {
   it('lists series episodes by season', async () => {
     const user = userEvent.setup();
     renderApp('/cinema?tab=series&item=sr-meridian-house');
-    const sheet = await screen.findByRole('dialog', { name: 'Meridian House' });
-    expect(within(sheet).getAllByRole('listitem')).toHaveLength(6);
-    await user.click(within(sheet).getByRole('tab', { name: 'Season 2' }));
-    expect(within(sheet).getByRole('tab', { name: 'Season 2' })).toHaveAttribute('aria-selected', 'true');
-    expect(within(sheet).getByText('Chapter 7')).toBeInTheDocument();
+    const page = await screen.findByRole('article', { name: 'Meridian House' });
+    expect(within(within(page).getByRole('list', { name: 'Season 1' })).getAllByRole('listitem')).toHaveLength(6);
+    await user.click(within(page).getByRole('tab', { name: /^Season 2,/ }));
+    expect(within(page).getByRole('tab', { name: /^Season 2,/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(page).getByText('E1 · Chapter 7')).toBeInTheDocument();
   });
 
   it('shows "Not available" for unknown items', async () => {

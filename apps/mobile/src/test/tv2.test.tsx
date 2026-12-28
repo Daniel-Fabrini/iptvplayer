@@ -7,7 +7,7 @@ import type { SourceManager } from '../sources/SourceManager';
 import { failureCause, ownSources } from '../layout/LibraryStates';
 import { library } from '../state/library';
 import { resetSeriesMemory } from '../screens/MediaDetail';
-import { resetVodViewMemory } from '../screens/VodLibrary';
+import { resetVodViewMemory } from '../screens/movies/moviesView';
 import { VirtualList } from '../layout/VirtualList';
 import { installRemoteNavigation } from '../layout/remoteNavigation';
 
@@ -137,18 +137,18 @@ describe('series: detail → seasons → episodes → playback → Back', () => 
   it('season tabs switch the episode list; an episode plays; Back returns to the same season with that episode focused', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/series?item=xtseries%3A7', repo({ media: async () => [show] }));
-    let sheet = await screen.findByRole('dialog', { name: 'A Casa' });
-    expect(within(sheet).getByText('Uma família.')).toBeInTheDocument();
-    expect(within(sheet).getByText('O começo.')).toBeInTheDocument();
-    await user.click(within(sheet).getByRole('tab', { name: 'Season 2' }));
-    expect(within(sheet).getByRole('tab', { name: 'Season 2' })).toHaveAttribute('aria-selected', 'true');
-    expect(within(sheet).queryByText('Início')).toBeNull();
-    await user.click(within(sheet).getByRole('button', { name: /^1\. Volta/ }));
+    let page = await screen.findByRole('article', { name: 'A Casa' });
+    expect(within(page).getByText('Uma família.')).toBeInTheDocument();
+    expect(within(page).getByText('O começo.')).toBeInTheDocument();
+    await user.click(within(page).getByRole('tab', { name: /^Season 2,/ }));
+    expect(within(page).getByRole('tab', { name: /^Season 2,/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(page).queryByText('E1 · Início')).toBeNull();
+    await user.click(within(page).getByRole('button', { name: /^S2 E1 · Volta/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/episode/e21'));
     await act(() => router.navigate(-1));
-    sheet = await screen.findByRole('dialog', { name: 'A Casa' });
-    expect(within(sheet).getByRole('tab', { name: 'Season 2' })).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: /^1\. Volta/ })));
+    page = await screen.findByRole('article', { name: 'A Casa' });
+    expect(within(page).getByRole('tab', { name: /^Season 2,/ })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(document.activeElement).toBe(within(page).getByRole('button', { name: /^S2 E1 · Volta/ })));
   });
 
   it('handles a series without episodes and an episode load error with retry', async () => {
@@ -157,11 +157,11 @@ describe('series: detail → seasons → episodes → playback → Back', () => 
     (base.sources as unknown as { loadEpisodes: () => Promise<Episode[]> }).loadEpisodes = async () => { if (!ok) throw new Error('x'); return []; };
     const user = userEvent.setup();
     renderApp('/series?item=xtseries%3A8', base);
-    const sheet = await screen.findByRole('dialog', { name: 'Vazia' });
-    expect(await within(sheet).findByText(/Couldn't load the episodes|episodes/i)).toBeInTheDocument();
+    const page = await screen.findByRole('article', { name: 'Vazia' });
+    expect(await within(page).findByText("Couldn't load the episodes from the provider.")).toBeInTheDocument();
     ok = true;
-    await user.click(within(sheet).getByRole('button', { name: 'Try again' }));
-    expect(await within(sheet).findByText(/No episodes/i)).toBeInTheDocument();
+    await user.click(within(page).getByRole('button', { name: 'Try again' }));
+    expect(await within(page).findByText('No episodes available')).toBeInTheDocument();
   });
 });
 

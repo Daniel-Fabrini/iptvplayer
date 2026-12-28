@@ -74,8 +74,11 @@ function HeroArt({ item, backdrop }: { item: MediaItem; backdrop?: string }) {
   );
 }
 
-/** The play action of a slide: resume / continue when there is progress, episodes when they are not known yet. */
-function usePrimaryAction(item: MediaItem, onDetails: (m: MediaItem) => void) {
+/**
+ * The play action of a slide: resume / continue when there is progress, episodes when they are not known yet (or,
+ * with `onStart`, Play: the screen loads them and plays the first).
+ */
+function usePrimaryAction(item: MediaItem, onDetails: (m: MediaItem) => void, onStart?: (m: MediaItem) => void) {
   const t = useT();
   const navigate = useNavigate();
   const lib = useLibrary();
@@ -87,7 +90,10 @@ function usePrimaryAction(item: MediaItem, onDetails: (m: MediaItem) => void) {
     };
   }
   const next = nextUp(item, lib);
-  if (next.kind === 'none') return { label: t('home.episodesAction'), icon: 'play' as const, disabled: false, run: () => onDetails(item) };
+  if (next.kind === 'none') {
+    return onStart ? { label: t('vod.play'), icon: 'play' as const, disabled: false, run: () => onStart(item) }
+      : { label: t('home.episodesAction'), icon: 'play' as const, disabled: false, run: () => onDetails(item) };
+  }
   const e = next.episode;
   const label = next.kind === 'resume' ? t('vod.resumeEpisode', { s: e.season, e: e.episode, time: formatClock(next.progress.position) })
     : next.kind === 'continue' ? t('vod.continue', { s: e.season, e: e.episode })
@@ -104,10 +110,12 @@ function usePrimaryAction(item: MediaItem, onDetails: (m: MediaItem) => void) {
  * the app is visible. Remote: the hero is one entry block (`data-nav-entry`): Up from the first rail lands on
  * Play, Right from the actions lands on the current indicator; Up from the hero reaches the header.
  */
-export function HomeHero({ slides, demo, onDetails, extraActions }: {
+export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries }: {
   slides: readonly MediaItem[]; demo?: boolean; onDetails: (m: MediaItem) => void;
   /** More actions after Details for the current slide (Movies: "Add to list"); Home has none. */
   extraActions?: (item: MediaItem) => ReactNode;
+  /** A series whose episodes are not known yet: Play asks the screen to load them and play (Series); Home has none. */
+  onStartSeries?: (item: MediaItem) => void;
 }) {
   const t = useT();
   const lib = useLibrary();
@@ -119,7 +127,7 @@ export function HomeHero({ slides, demo, onDetails, extraActions }: {
   const i = count ? index % count : 0;
   const item = slides[i]!;
   const details = useHeroDetails(item);
-  const primary = usePrimaryAction(item, onDetails);
+  const primary = usePrimaryAction(item, onDetails, onStartSeries);
 
   useEffect(() => {
     if (count < 2 || focused || hovered) return;

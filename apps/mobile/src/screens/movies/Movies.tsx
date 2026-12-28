@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { MediaItem } from '@nexus/core';
 import { Button, Chip, ChipRow, Icon, IconButton, PosterCard, Rail, SectionHeader, Skeleton, StateView } from '@nexus/ui';
-import { useMedia } from '../../data/DataContext';
+import { useMedia, useSourceManager } from '../../data/DataContext';
 import { library, progressRatio, useLibrary } from '../../state/library';
 import { useMediaLists } from '../../state/mediaLists';
 import { useParental } from '../../state/parentalPin';
@@ -10,23 +10,26 @@ import { AddPlaylistPrompt, DemoBadge } from '../../layout/common';
 import { SearchButton, SearchSheet } from '../../layout/Search';
 import { CategoryOrderSheet, ReorderChip, reorderFor, useCategoryOrder } from '../../layout/categoryOrder';
 import { reveal } from '../../layout/remoteNavigation';
-import { useLocale, useT } from '../../i18n';
+import { useLocale, useT, type MessageKey } from '../../i18n';
 import { HomeHero } from '../home/HomeHero';
 import type { ContinueEntry } from '../home/homeModel';
 import {
-  ALL, FAVOURITES, PAGE_SIZE, REVEAL_AHEAD, filterMedia, genreCountsOf, genresOf, isAdultMedia, isDemoMedia, ratingOptions, readSort, runtime,
+  ALL, FAVOURITES, PAGE_SIZE, REVEAL_AHEAD, filterMedia, genreCountsOf, genresOf, isAdultMedia, isDemoMedia, nextUp, ratingOptions, readSort, runtime,
   sortMedia, writeSort, yearOptions, type RatingFilter, type SortKey,
 } from '../vodModel';
 import {
   activeFilterCount, continuingMovies, gridItems, heroMovies, listCategory, listIdOf, movieRails, showsRails, type MovieRail,
 } from './moviesModel';
-import { CATALOGUE, findRestoreTarget, moviesView, recallFocus, rememberFocus, restoreSelector } from './moviesView';
+import { CATALOGUE, SERIES_CATALOGUE, findRestoreTarget, moviesView, recallFocus, rememberFocus, restoreSelector, seriesView, type CatalogueView } from './moviesView';
 import { MovieCard } from './MovieCard';
 import { MovieDetailsPage } from './MovieDetailsPage';
+import { SeriesDetailsPage } from '../series/SeriesDetailsPage';
+import { continuingSeries } from '../series/seriesModel';
 import { CategoriesSheet, CategoryItems, FiltersSheet, ListsSheet, ManageListSheet, SORT_LABELS, SortSheet, type CategoryCounts } from './MovieSheets';
 import '../vod.css';
 import '../home/home.css';
 import './movies.css';
+import '../series/series.css';
 
 const SEARCH_DEBOUNCE_MS = 250;
 /** Rails mounted per step as the viewer moves down (each holds up to 20 posters, loaded lazily): small steps, ahead of focus. */
@@ -52,6 +55,36 @@ function currentRestore(): string | undefined {
   return undefined;
 }
 
+/** What differs between the Movies and the Series catalogues (everything else is one implementation). */
+export interface CatalogueConfig {
+  kind: 'movie' | 'series';
+  /** Remembered view (category, filters, revealed cards) and the focus-memory context of the catalogue. */
+  view: CatalogueView;
+  context: string;
+  heading: MessageKey;
+  toolbar: MessageKey;
+  rails: MessageKey;
+  grid: MessageKey;
+  search: MessageKey;
+  empty: MessageKey;
+  allTitle: MessageKey;
+  topTitle: MessageKey;
+  noResultsHint: MessageKey;
+  emptyListHint: MessageKey;
+  deleteListConfirm: MessageKey;
+}
+
+const MOVIES: CatalogueConfig = {
+  kind: 'movie', view: moviesView, context: CATALOGUE, heading: 'nav.cinema', toolbar: 'movies.toolbar', rails: 'movies.rails', grid: 'vod.movies',
+  search: 'vod.searchMovies', empty: 'vod.emptyMovies', allTitle: 'movies.allMovies', topTitle: 'movies.topRated', noResultsHint: 'movies.noResultsHint',
+  emptyListHint: 'movies.emptyListHint', deleteListConfirm: 'movies.deleteListConfirm',
+};
+const SERIES: CatalogueConfig = {
+  kind: 'series', view: seriesView, context: SERIES_CATALOGUE, heading: 'nav.series', toolbar: 'series.toolbar', rails: 'series.rails', grid: 'vod.series',
+  search: 'vod.searchSeries', empty: 'vod.emptySeries', allTitle: 'series.allSeries', topTitle: 'series.topRated', noResultsHint: 'series.noResultsHint',
+  emptyListHint: 'series.emptyListHint', deleteListConfirm: 'series.deleteListConfirm',
+};
+
 /**
  * Movies ("Filmes", Module 3). The catalogue opens on a cinematic hero of featured films and rails (Continue
  * watching, Favourites, the viewer's lists, Top rated, Recent releases, All movies, one per genre); a genre, a list,
@@ -60,6 +93,19 @@ function currentRestore(): string | undefined {
  * that opened it). Adult titles stay hidden until the parental PIN unlocks them.
  */
 export function Movies() {
+  return <Catalogue cfg={MOVIES} />;
+}
+
+/**
+ * Series ("Séries", Module 4): the same catalogue for series. Continue watching holds one card per series (its
+ * episode in progress, "S2 E5 · 12 min left"); the hero's Play continues the next episode (a series whose episodes
+ * are not known yet loads them first); a series opens its full details page with seasons and episodes.
+ */
+export function SeriesCatalogue() {
+  return <Catalogue cfg={SERIES} />;
+}
+
+function Catalogue({ cfg }: { cfg: CatalogueConfig }) {
   const t = useT();
   const locale = useLocale();
   const navigate = useNavigate();
@@ -71,7 +117,8 @@ export function Movies() {
   const selectedId = params.get('item');
   const ready = useAfterFirstPaint();
 
-  const remembered = moviesView.get();
+  const remembered = cfg.view.get();
+  const isSeries = cfg.kind === 'series';
   const [category, setCategoryState] = useState(remembered.category);
   const [input, setInput] = useState(remembered.query);
   const [query, setQuery] = useState(remembered.query);
@@ -80,13 +127,13 @@ export function Movies() {
   const [limit, setLimit] = useState(remembered.limit);
   const [browseAll, setBrowseAll] = useState(remembered.browseAll);
   const [railCount, setRailCount] = useState(remembered.railCount);
-  const [sort, setSortState] = useState<SortKey>(() => readSort('movie'));
+  const [sort, setSortState] = useState<SortKey>(() => readSort(cfg.kind));
   const [sheet, setSheet] = useState<null | 'categories' | 'sort' | 'filters' | 'newList'>(null);
   const [listFor, setListFor] = useState<MediaItem | null>(null);
   const [managing, setManaging] = useState(false);
   const [searching, setSearching] = useState(false);
   const [note, setNote] = useState('');
-  useEffect(() => { moviesView.set({ category, query, year, rating, limit, browseAll, railCount }); }, [category, query, year, rating, limit, browseAll, railCount]);
+  useEffect(() => { cfg.view.set({ category, query, year, rating, limit, browseAll, railCount }); }, [cfg.view, category, query, year, rating, limit, browseAll, railCount]);
   useEffect(() => { if (!note) return; const id = setTimeout(() => setNote(''), 2600); return () => clearTimeout(id); }, [note]);
 
   // Debounced search: filtering thousands of titles on every keystroke would stutter on TV boxes.
@@ -96,12 +143,12 @@ export function Movies() {
     return () => clearTimeout(id);
   }, [input, query]);
 
-  const movies = useMemo(() => (media.data ?? []).filter((m) => m.kind === 'movie' && (par.adultUnlocked || !isAdultMedia(m))), [media.data, par.adultUnlocked]);
+  const movies = useMemo(() => (media.data ?? []).filter((m) => m.kind === cfg.kind && (par.adultUnlocked || !isAdultMedia(m))), [media.data, cfg.kind, par.adultUnlocked]);
   const hasDemo = useMemo(() => movies.some(isDemoMedia), [movies]);
   const mixed = useMemo(() => hasDemo && movies.some((m) => !isDemoMedia(m)), [movies, hasDemo]);
   const byId = useMemo(() => new Map(movies.map((m) => [m.id, m])), [movies]);
   const genres = useMemo(() => genresOf(movies), [movies]);
-  const catOrder = useCategoryOrder('movie:all', genres);
+  const catOrder = useCategoryOrder(`${cfg.kind}:all`, genres);
   const genreCounts = useMemo(() => genreCountsOf(movies), [movies]);
   const counts: CategoryCounts = useMemo(() => ({
     all: movies.length,
@@ -129,7 +176,7 @@ export function Movies() {
 
   // ---- rails (the default view) ----
   const slides = useMemo(() => (railsView ? heroMovies(movies, lib) : []), [railsView, movies, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
-  const continuing = useMemo(() => (railsView ? continuingMovies(movies, lib) : []), [railsView, movies, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
+  const continuing = useMemo(() => (railsView ? (isSeries ? continuingSeries : continuingMovies)(movies, lib) : []), [railsView, isSeries, movies, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
   const rails = useMemo(() => (railsView ? movieRails({ movies, lib, lists, genres: ready ? catOrder.ordered : [], genreCounts, byId }) : []),
     [railsView, movies, lib.favoriteMedia, lib.watched, lists, ready, catOrder.ordered, genreCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -159,7 +206,7 @@ export function Movies() {
 
   const setCategory = (c: string) => { setCategoryState(c); setBrowseAll(false); };
   const pick = (c: string) => { setCategory(c); pendingFocus.current = showsRails({ category: c, query, year, rating, browseAll: false }) ? 'rails' : 'grid'; };
-  const setSort = (s: SortKey) => { setSortState(s); writeSort('movie', s); if (railsView) setBrowseAll(true); pendingFocus.current = 'grid'; };
+  const setSort = (s: SortKey) => { setSortState(s); writeSort(cfg.kind, s); if (railsView) setBrowseAll(true); pendingFocus.current = 'grid'; };
   const clearFilters = () => { setInput(''); setQuery(''); setYear(0); setRating(''); };
   const showMore = useCallback(() => setLimit((n) => n + PAGE_SIZE), []);
 
@@ -188,7 +235,7 @@ export function Movies() {
 
   // ---- details page ----
   const openDetails = (m: MediaItem, restore?: string) => {
-    rememberFocus(CATALOGUE, { scrollTop: mainEl()?.scrollTop ?? 0, restore: restore ?? currentRestore() });
+    rememberFocus(cfg.context, { scrollTop: mainEl()?.scrollTop ?? 0, restore: restore ?? currentRestore() });
     const next = new URLSearchParams(params); next.set('item', m.id); setParams(next);
   };
   // Stable for the memoised cards: a new page or a re-render of the screen never re-renders the cards already there.
@@ -215,12 +262,35 @@ export function Movies() {
     lastSelected.current = showDetails ? selectedId : null;
     if (!prev || showDetails) return;
     const main = mainEl();
-    const memory = recallFocus(CATALOGUE);
+    const memory = recallFocus(cfg.context);
     if (pendingFocus.current) return; // "See all" from the page: the new grid takes focus
     if (main && memory) main.scrollTop = memory.scrollTop;
     const target = findRestoreTarget(main, memory?.restore);
     if (target && main) { target.focus({ preventScroll: true }); reveal(main, target); }
   }, [showDetails, selectedId]);
+
+  // Series hero, a series whose episodes are not known yet: Play loads them (one get_series_info), then plays the
+  // episode "Continue" points to once the catalogue holds them (the player finds episodes there). No episodes or a
+  // failure: its details page, which says why.
+  const sources = useSourceManager();
+  const [starting, setStarting] = useState<string | null>(null);
+  const startSeries = (m: MediaItem) => {
+    if (!m.sourceId || typeof sources?.loadEpisodes !== 'function') { openDetails(m, '.movies-hero [data-nav-primary]'); return; }
+    setStarting(m.id);
+    sources.loadEpisodes(m.sourceId, m.id).then(
+      (eps) => { if (!eps.length) { setStarting(null); openDetails(m, '.movies-hero [data-nav-primary]'); } },
+      () => { setStarting(null); openDetails(m, '.movies-hero [data-nav-primary]'); },
+    );
+  };
+  useEffect(() => {
+    if (!starting) return;
+    const s = byId.get(starting);
+    if (!s?.episodes?.length) return;
+    setStarting(null);
+    const next = nextUp(s, library.get());
+    if (next.kind !== 'none' && next.episode.url) navigate(`/player/episode/${encodeURIComponent(next.episode.id)}`);
+    else openDetails(s, '.movies-hero [data-nav-primary]');
+  }, [starting, byId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openLists = (m: MediaItem) => setListFor(m);
   const sheets = (
@@ -232,10 +302,12 @@ export function Movies() {
 
   if (showDetails) {
     return (
-      <div className="screen screen--movies is-detail">
-        {selected ? (
+      <div className={`screen screen--movies${isSeries ? ' screen--series' : ''} is-detail`}>
+        {!selected ? <DetailsSkeleton /> : isSeries ? (
+          <SeriesDetailsPage key={selected.id} item={selected} catalogue={movies} onClose={closeDetails} onOpen={openOther} onSeeAll={seeGenre} onAddToList={openLists} />
+        ) : (
           <MovieDetailsPage key={selected.id} item={selected} catalogue={movies} onClose={closeDetails} onOpen={openOther} onSeeAll={seeGenre} onAddToList={openLists} />
-        ) : <DetailsSkeleton />}
+        )}
         {sheets}
         <div className="nx-toast" aria-live="polite" aria-atomic="true">{note}</div>
       </div>
@@ -246,9 +318,9 @@ export function Movies() {
   const filters = activeFilterCount({ year, rating });
   const categoryName = activeCategory === ALL ? t('vod.all') : activeCategory === FAVOURITES ? t('vod.favourites') : activeList ? activeList.name : activeCategory;
   const ratingLabel = (r: RatingFilter) => (r === 'none' ? t('vod.noRating') : t('vod.ratingAtLeast', { value: r }));
-  const railTitle = (r: MovieRail) => (r.kind === 'favourites' ? t('vod.favourites') : r.kind === 'top' ? t('movies.topRated') : r.kind === 'recent' ? t('movies.recentReleases') : r.kind === 'all' ? t('movies.allMovies') : r.name ?? '');
+  const railTitle = (r: MovieRail) => (r.kind === 'favourites' ? t('vod.favourites') : r.kind === 'top' ? t(cfg.topTitle) : r.kind === 'recent' ? t('movies.recentReleases') : r.kind === 'all' ? t(cfg.allTitle) : r.name ?? '');
   const seeAll = (r: MovieRail) => {
-    if (r.sort) { setSortState(r.sort); writeSort('movie', r.sort); }
+    if (r.sort) { setSortState(r.sort); writeSort(cfg.kind, r.sort); }
     if (r.category === ALL) { setCategoryState(ALL); setBrowseAll(true); } else setCategory(r.category);
     pendingFocus.current = 'grid';
   };
@@ -257,7 +329,7 @@ export function Movies() {
   const empty = loaded && movies.length === 0;
 
   const toolbar = (
-    <div className="movies-toolbar" data-nav-scroll-top="" aria-label={t('movies.toolbar')} role="group">
+    <div className="movies-toolbar" data-nav-scroll-top="" aria-label={t(cfg.toolbar)} role="group">
       <SearchButton query={query} onOpen={() => setSearching(true)} onClear={() => { setInput(''); setQuery(''); }} className="movies-toolbar__search" />
       {railsView ? (
         <button type="button" className="movies-tool movies-tool--category" onClick={() => setSheet('categories')} aria-label={t('movies.categoryOf', { name: categoryName })} disabled={!loaded || empty}>
@@ -311,14 +383,14 @@ export function Movies() {
 
   const emptyGrid = () => {
     if (activeCategory === FAVOURITES && !query && !year && !rating) return <StateView kind="empty" icon="star" title={t('vod.noFavourites')} message={t('vod.noFavouritesHint')} />;
-    if (activeList && !query && !year && !rating) return <StateView kind="empty" icon="folder" title={t('movies.emptyList')} message={t('movies.emptyListHint')} />;
-    return <StateView kind="empty" icon="search" title={t('vod.noResults')} message={t('movies.noResultsHint')}
+    if (activeList && !query && !year && !rating) return <StateView kind="empty" icon="folder" title={t('movies.emptyList')} message={t(cfg.emptyListHint)} />;
+    return <StateView kind="empty" icon="search" title={t('vod.noResults')} message={t(cfg.noResultsHint)}
       action={query || year || rating ? <Button variant="secondary" onClick={clearFilters}>{t('vod.clearFilters')}</Button> : undefined} />;
   };
 
   return (
-    <div className={`screen screen--movies${railsView ? ' is-rails' : ' is-grid'}`}>
-      <h1 className="nx-visually-hidden">{t('nav.cinema')}</h1>
+    <div className={`screen screen--movies${isSeries ? ' screen--series' : ''}${railsView ? ' is-rails' : ' is-grid'}`}>
+      <h1 className="nx-visually-hidden">{t(cfg.heading)}</h1>
       {toolbar}
       {chips}
       <AddPlaylistPrompt />
@@ -332,12 +404,12 @@ export function Movies() {
           </section>
         </div>
       ) : empty ? (
-        <StateView kind="empty" title={t('vod.emptyMovies')} message={t('vod.emptyHint')} action={<Button icon="server" onClick={() => navigate('/sources')}>{t('vod.manageSources')}</Button>} />
+        <StateView kind="empty" title={t(cfg.empty)} message={t('vod.emptyHint')} action={<Button icon="server" onClick={() => navigate('/sources')}>{t('vod.manageSources')}</Button>} />
       ) : railsView ? (
         <>
           {slides.length > 0 && (
             <div className="movies-hero">
-              <HomeHero slides={slides} demo={slides.some(isDemoMedia)} onDetails={(m) => openDetails(m, '.home-hero__details')}
+              <HomeHero slides={slides} demo={slides.some(isDemoMedia)} onDetails={(m) => openDetails(m, '.home-hero__details')} onStartSeries={isSeries ? startSeries : undefined}
                 extraActions={(m) => {
                   const inList = lists.some((l) => l.items.includes(m.id));
                   return (
@@ -348,7 +420,7 @@ export function Movies() {
                 }} />
             </div>
           )}
-          <div className="movies-rails" role="region" aria-label={t('movies.rails')}>
+          <div className="movies-rails" role="region" aria-label={t(cfg.rails)}>
             {continuing.length > 0 && <ContinueRail entries={continuing} onFocusRail={() => railFocused(0)} />}
             {rails.slice(0, shownRails).map((r, i) => (
               <MoviesRail key={r.id} rail={r} title={railTitle(r)} mixed={mixed} onOpen={openCard} onSeeAll={() => seeAll(r)} onFocusRail={() => railFocused(i)} />
@@ -360,7 +432,7 @@ export function Movies() {
         <>
           {activeRow}
           <div className="vod-layout movies-layout">
-            <aside className="vod-category-rail movies-category-rail" data-nav-zone="sidebar" aria-label={t('vod.categoriesOf', { title: t('nav.cinema') })}>
+            <aside className="vod-category-rail movies-category-rail" data-nav-zone="sidebar" aria-label={t('vod.categoriesOf', { title: t(cfg.heading) })}>
               <CategoryItems value={activeCategory} onPick={(c) => setCategory(c)} counts={counts} lists={lists} order={catOrder}
                 itemClass="vod-category-rail__item" labelClass="vod-category-rail__eyebrow" onNewList={() => setSheet('newList')} />
             </aside>
@@ -368,7 +440,7 @@ export function Movies() {
               <p className="vod-count" aria-hidden="true">{t('vod.titles', { count: visible.length })}</p>
               {visible.length === 0 ? <div className="movies-empty">{emptyGrid()}</div> : (
                 <>
-                  <div className="poster-grid movies-grid" data-nav-zone="grid" role="list" aria-label={t('vod.movies')}
+                  <div className="poster-grid movies-grid" data-nav-zone="grid" role="list" aria-label={t(cfg.grid)}
                     onFocus={(e) => {
                       // D-pad: reveal the next page before focus reaches the last rows.
                       if (remaining <= 0) return;
@@ -397,10 +469,10 @@ export function Movies() {
       <FiltersSheet open={sheet === 'filters'} years={years} ratings={ratings} year={year} rating={rating}
         onYear={(y) => { setYear(y); pendingFocus.current = 'grid'; }} onRating={(r) => { setRating(r); pendingFocus.current = 'grid'; }}
         onClear={() => { setYear(0); setRating(''); }} onClose={() => setSheet(null)} />
-      <ManageListSheet list={managing ? activeList ?? null : null} onClose={() => setManaging(false)} onDeleted={(name) => { setNote(t('movies.listDeleted', { name })); pick(ALL); }} />
+      <ManageListSheet list={managing ? activeList ?? null : null} onClose={() => setManaging(false)} onDeleted={(name) => { setNote(t('movies.listDeleted', { name })); pick(ALL); }} confirmKey={cfg.deleteListConfirm} />
       {sheets}
       <SearchSheet open={searching} onClose={() => { setQuery(input); setSearching(false); }} value={input} onChange={setInput}
-        placeholder={t('vod.searchMovies')} label={t('vod.searchMovies')}>
+        placeholder={t(cfg.search)} label={t(cfg.search)}>
         {query.trim() && <p className="search-sheet__count" aria-live="polite">{t('vod.titles', { count: visible.length })}</p>}
       </SearchSheet>
       <div className="nx-toast" aria-live="polite" aria-atomic="true">{note}</div>
@@ -438,7 +510,10 @@ function MoviesRail({ rail, title, mixed, onOpen, onSeeAll, onFocusRail }: { rai
   );
 }
 
-/** Continue watching (films): landscape cards with progress and time left; OK resumes in the player. */
+/**
+ * Continue watching: landscape cards with progress and time left (an episode also with its code, "S2 E5", and its
+ * own still when the provider has one); OK resumes in the player.
+ */
 function ContinueRail({ entries, onFocusRail }: { entries: readonly ContinueEntry[]; onFocusRail: () => void }) {
   const t = useT();
   const navigate = useNavigate();
@@ -446,14 +521,18 @@ function ContinueRail({ entries, onFocusRail }: { entries: readonly ContinueEntr
     <section className="vod-rail movies-rail movies-rail--continue" data-nav-section="" data-rail="continue" aria-label={t('home.continue')} onFocus={onFocusRail}>
       <SectionHeader title={t('home.continue')} />
       <Rail label={t('home.continue')}>
-        {entries.map((x) => (
+        {entries.map((x) => {
+          const left = t('vod.timeLeft', { time: runtime(Math.max(60, x.remaining), t) });
+          return (
           <div role="listitem" key={x.key} className="vod-rail-item" data-restore-key={`continue:${x.item.id}`}>
-            <PosterCard id={x.item.id} shape="landscape" title={x.item.title} meta={t('vod.timeLeft', { time: runtime(Math.max(60, x.remaining), t) })} image={x.item.poster}
+            <PosterCard id={x.item.id} shape="landscape" title={x.item.title} meta={x.episode ? `${t('series.code', { s: x.episode.season, e: x.episode.episode })} · ${left}` : left}
+              image={x.episode?.thumbnail || x.item.poster}
               progress={progressRatio(x.progress)} progressLabel={t('vod.progress')} onSelect={() => navigate(x.route)} />
             <IconButton icon="close" size="sm" className="vod-rail-remove" data-nav-secondary="" label={t('home.removeContinue', { title: x.item.title })}
               onClick={() => library.removeFromContinue(x.progressId)} />
           </div>
-        ))}
+          );
+        })}
       </Rail>
     </section>
   );

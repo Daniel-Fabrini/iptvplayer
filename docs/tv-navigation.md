@@ -350,3 +350,28 @@ Module 3 (Movies) — `movies-remote` walk and remote behaviour:
   full-screen layer with YouTube's privacy-enhanced player, focus stays on its close button (keys never go into the
   embedded page), Back / Escape close it and return to the Trailer button. Back from the player lands on Resume;
   Back (or Escape) from the page returns to the catalogue on the card that opened it, at the same scroll position.
+
+Module 4 (Series) — `series-remote` walk and remote behaviour:
+
+- **Catalogue.** The Movies catalogue, for series (same hero, toolbar, rails, grid with the category column, sheets,
+  view memory; the Series grid no longer clips the focused poster's ring: `content-visibility` is off there too).
+  Continue watching holds one card per series (its episode in progress, "T2 E5 · Faltam 12 min"); OK resumes it in
+  the player. The hero's Play continues the next episode; a series whose episodes are not known yet loads them
+  first (one `get_series_info`) and plays the first once the catalogue holds them (its page when there are none).
+- **Details page** (full page, `?item=`, replaces the old sheet): Continue / Play focused on open (or the first
+  action until the episodes are known, then Continue takes focus if the viewer has not moved); Right across the
+  actions. Down: the **season pills** (`data-nav-zone="rail"` and `data-nav-entry`: entered on the season shown,
+  whichever pill is nearest; moving onto a pill shows that season) → the **episodes** (`data-nav-zone="grid"`, one
+  per row, `data-nav-remember`; Down / Up move row by row and reveal the next 24 rows 6 before the end; Right: the
+  episode's watched tick, Left back) → the director and cast block → photos → "You might also like". Up from the
+  first episode returns to the season shown. "Mark season as watched" ends the title line of the episodes (reached
+  Up from an episode's tick or Down from the right-hand actions) and is in every episode's options.
+- **Episode options**: hold OK, the Menu key or a long-press on an episode opens a sheet (Play / Resume, Watch from
+  the start, Mark as watched, Mark earlier episodes as watched, Mark season as watched); focus starts on Play, Back
+  returns to the episode.
+- **Player continuity**: OK on an episode (or Continue) opens `/player/episode/:id`; Back lands on the page with
+  focus on that episode (on its season), or on the episode watched last when the player went on to the next ones by
+  itself; after Continue, on Continue. Back (or Escape) from the page returns to the card that opened it.
+- **Home** rails now scroll sideways instantly, as Movies and Series do: the smooth scroll lagged behind the
+  remote's auto-repeat and the focused card went off screen for a moment (step check: 9 of 15 quick Right presses
+  before, 0 after). Home's series cards and the hero's Details open the series page; Back returns to them.

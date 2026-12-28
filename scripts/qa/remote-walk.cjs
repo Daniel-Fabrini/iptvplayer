@@ -33,6 +33,17 @@
  * OK on a poster opens its details page on Play; across every action; the trailer and its Back; Down to the cast,
  * the photos (the viewer, Left / Right, Back) and the suggestions, Up back to the actions; "Add to list" with a list
  * created through the field; Play → Back lands on Resume; Escape closes the page on the poster that opened it.
+ *
+ * `series-remote` (Module 4) walks Series with the same checks after every key, plus where focus must land: the
+ * hero's Play on opening; Up to the toolbar and the header's "Series" tab and back; Down through the rails and Up
+ * back to Play; the categories sheet (Back returns to its button); "See all" of the all-titles rail opens the grid
+ * (rows down and back, Left into the category column and back); OK on a poster opens its details page on Continue /
+ * Play (once the episodes are known); across the actions; Down onto the season pills, entered on the season shown;
+ * Right shows the next season; Down into its episodes, row by row; Right to an episode's tick and Left back; the
+ * Menu key opens the episode's options (focus inside, Back returns to the row); Up from the first row returns to
+ * the pills on the season shown; the trailer and its Back; the photos viewer (Left / Right, Back); "Add to list"
+ * and its Back; OK on an episode plays it and Back from the player lands on that episode; Escape closes the page on
+ * the poster that opened it.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -55,6 +66,7 @@ const SCREENS = [
   { name: 'cinema', route: '#/cinema', downs: 12 },
   { name: 'movies-remote', route: '#/cinema', custom: walkMovies },
   { name: 'series', route: '#/series', downs: 12 },
+  { name: 'series-remote', route: '#/series', custom: walkSeries },
   { name: 'guide', route: '#/guide', downs: 10 },
   { name: 'sports', route: '#/sports', downs: 4 },
   { name: 'settings', route: '#/settings', downs: 24 },
@@ -67,7 +79,7 @@ const SCREENS = [
   { name: 'settings-updates', route: '#/settings/updates', downs: 10 },
   { name: 'sources', route: '#/sources', downs: 8 },
   { name: 'detail-movie', route: '#/cinema?item=xtvod%3A50000', downs: 8 },
-  { name: 'detail-series', route: '#/series?item=xtseries%3A80000', downs: 14, dialog: true },
+  { name: 'detail-series', route: '#/series?item=xtseries%3A80000', downs: 14 },
   { name: 'search', route: '#/home', open: 'search', downs: 8, dialog: true },
 ];
 
@@ -513,6 +525,199 @@ async function walkMovies(page, screen) {
 
   // Escape: the page closes on the poster that opened it.
   await page.keyboard.press('Escape'); await settle(800);
+  s = await state();
+  expect(s.inGrid && s.restore === opener, 'closing the details page did not return focus to the poster that opened it', s);
+  return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+}
+
+/** Series paths (Module 4): where focus lands, and the probe after every key. */
+async function walkSeries(page, screen) {
+  const issues = [];
+  const seen = new Set();
+  let steps = 0;
+  const state = () => page.evaluate(() => {
+    const el = document.activeElement;
+    const r = el?.getBoundingClientRect();
+    const rail = el?.closest('.nx-rail');
+    const rb = rail?.getBoundingClientRect();
+    const item = el?.closest('.movies-grid > [role="listitem"]');
+    const grid = item?.parentElement;
+    const row = el?.closest('.series-episodes__list > li');
+    return {
+      cls: typeof el?.className === 'string' ? el.className : '',
+      label: el?.getAttribute('aria-label') || (el?.textContent || '').trim().slice(0, 40),
+      inHero: !!el?.closest('.movies-hero'), primary: el?.matches('[data-nav-primary]') ?? false,
+      inToolbar: !!el?.closest('.movies-toolbar'), inTopbar: !!el?.closest('[data-nav-zone="topbar"]'),
+      current: el?.getAttribute('aria-current') === 'page',
+      railId: el?.closest('[data-rail]')?.getAttribute('data-rail') ?? null,
+      wholeInRail: !rail || (r.left >= rb.left - 1 && r.right <= rb.right + 1),
+      inGrid: !!item, gridIndex: item ? Array.prototype.indexOf.call(grid.children, item) : -1,
+      inSidebar: !!el?.closest('[data-nav-zone="sidebar"]'),
+      dialog: el?.closest('dialog[open]')?.getAttribute('aria-label') ?? null,
+      inPage: !!el?.closest('.series-page'), inActions: !!el?.closest('.movie-page__actions'),
+      season: el?.matches('.series-season') ? el.getAttribute('aria-label') : null, seasonSelected: el?.getAttribute('aria-selected') === 'true',
+      seasonShown: document.querySelector('.series-season.is-active')?.getAttribute('aria-label') ?? null,
+      inRow: !!el?.matches('.series-ep'), onTick: !!el?.matches('.series-ep__tick'),
+      rowIndex: row ? Array.prototype.indexOf.call(row.parentElement.children, row) : -1,
+      inPhotos: !!el?.closest('.movie-page__photos'),
+      restore: el?.closest('[data-restore-key]')?.getAttribute('data-restore-key') ?? null,
+    };
+  });
+  const press = async (key) => {
+    await page.keyboard.press(key);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await sleep(45);
+    const p = await page.evaluate(probe);
+    steps++;
+    if (p.id && p.zone !== 'topbar') seen.add(p.id);
+    if (!p.ok) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
+    if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}]`);
+    return state();
+  };
+  const expect = (cond, problem, s) => { if (!cond) issues.push({ step: steps, problem, el: s?.label }); };
+  const settle = (ms = 350) => sleep(ms);
+
+  for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open]')); i++) { await page.keyboard.press('Escape'); await sleep(300); }
+  await page.goto(`${BASE}#/home`); await sleep(600);
+  await page.goto(`${BASE}${screen.route}`);
+  await page.waitForSelector('.movies-hero [data-nav-primary]', { timeout: 30000 });
+  await sleep(1800);
+  let s = await state();
+  expect(s.inHero && s.primary, 'opening Series did not focus the hero\'s Play', s);
+  const total = await page.evaluate(countControls, false);
+
+  // Up: toolbar, the header's Series tab; Down back to the toolbar and the hero's Play.
+  s = await press('ArrowUp');
+  expect(s.inToolbar, 'Up from the hero did not reach the toolbar', s);
+  s = await press('ArrowUp');
+  expect(s.inTopbar && s.current, 'Up from the toolbar did not reach the header\'s current tab', s);
+  s = await press('ArrowDown');
+  expect(s.inToolbar, 'Down from the header did not return to the toolbar', s);
+  s = await press('ArrowDown');
+  expect(s.inHero && s.primary, 'Down from the toolbar did not land on the hero\'s Play', s);
+
+  // Rails: Down into the first rail, sideways (cards stay whole), down the rails, Up back to Play.
+  s = await press('ArrowDown');
+  expect(!!s.railId, 'Down from the hero did not enter the first rail', s);
+  for (let i = 0; i < 4; i++) { s = await press('ArrowRight'); expect(s.wholeInRail, 'a focused card is cut off by its rail', s); }
+  const railsSeen = new Set([s.railId]);
+  for (let i = 0; i < 4; i++) { s = await press('ArrowDown'); if (s.railId) railsSeen.add(s.railId); }
+  expect(railsSeen.size >= 3, `Down went through only ${railsSeen.size} rails`, s);
+  for (let i = 0; i < 10 && !s.inHero; i++) s = await press('ArrowUp');
+  expect(s.inHero && s.primary, 'Up from the first rail did not return to the hero\'s Play', s);
+
+  // Categories sheet: focus inside; Back returns to its button.
+  await page.evaluate(() => document.querySelector('.movies-tool--category')?.focus());
+  await page.keyboard.press('Enter'); await settle(500);
+  s = await state();
+  expect(!!s.dialog, 'OK on categories did not open its sheet', s);
+  for (let i = 0; i < 3; i++) s = await press('ArrowDown');
+  expect(!!s.dialog, 'Down left the categories sheet', s);
+  await page.keyboard.press('Escape'); await settle(400);
+  s = await state();
+  expect(s.cls.includes('movies-tool--category'), 'closing the categories sheet did not return focus to its button', s);
+
+  // "See all" of the all-titles rail → the grid; rows down and back; the category column and back.
+  await page.evaluate(() => document.querySelector('[data-see-all="all"]')?.click());
+  await settle(800);
+  s = await state();
+  expect(s.inGrid && s.gridIndex === 0, '"See all" did not open the grid on its first poster', s);
+  for (let i = 0; i < 4; i++) s = await press('ArrowDown');
+  for (let i = 0; i < 4; i++) s = await press('ArrowUp');
+  expect(s.inGrid && s.gridIndex === 0, 'Up did not return to the first row of the grid', s);
+  s = await press('ArrowLeft');
+  expect(s.inSidebar, 'Left from the first column did not reach the category column', s);
+  s = await press('ArrowRight');
+  expect(s.inGrid, 'Right from the category column did not return to the grid', s);
+
+  // Details page: OK on a poster (the third: a series with several seasons in the mock); Continue / Play focused.
+  for (let i = 0; i < 2; i++) s = await press('ArrowRight');
+  const opener = s.restore;
+  await page.keyboard.press('Enter'); await settle(2000);
+  s = await state();
+  expect(s.inPage && s.primary, 'OK on a poster did not open its details page on Play (once the episodes are known)', s);
+  const actions = new Set([s.label]);
+  for (let i = 0; i < 6; i++) { s = await press('ArrowRight'); if (s.inActions) actions.add(s.label); }
+  expect(actions.size >= 4, `Right reached only ${actions.size} actions`, s);
+  for (let i = 0; i < 6; i++) s = await press('ArrowLeft');
+  expect(s.primary, 'Left did not return to Play', s);
+
+  // Seasons: Down lands on the season shown; Right shows the next one; Down into its episodes.
+  s = await press('ArrowDown');
+  expect(!!s.season && s.seasonSelected, 'Down from the actions did not land on the season shown', s);
+  const firstSeason = s.season;
+  s = await press('ArrowRight');
+  expect(!!s.season && s.season !== firstSeason && s.seasonShown === s.season, 'Right on the seasons did not show the next season', s);
+  s = await press('ArrowDown');
+  expect(s.inRow && s.rowIndex === 0, 'Down from the seasons did not reach the first episode', s);
+  for (let i = 0; i < 4; i++) {
+    const before = s.rowIndex;
+    s = await press('ArrowDown');
+    expect(s.inRow && s.rowIndex === before + 1, `Down did not move to the next episode (${before} → ${s.rowIndex})`, s);
+  }
+  s = await press('ArrowRight');
+  expect(s.onTick, 'Right from an episode did not reach its watched tick', s);
+  s = await press('ArrowLeft');
+  expect(s.inRow, 'Left from the tick did not return to the episode', s);
+  const optionsRow = s.label;
+  await page.keyboard.press('ContextMenu'); await settle(500);
+  s = await state();
+  expect(!!s.dialog, 'the Menu key on an episode did not open its options', s);
+  for (let i = 0; i < 3; i++) s = await press('ArrowDown');
+  expect(!!s.dialog, 'Down left the episode options', s);
+  await page.keyboard.press('Escape'); await settle(400);
+  s = await state();
+  expect(s.inRow && s.label === optionsRow, 'closing the episode options did not return focus to the episode', s);
+  for (let i = 0; i < 8 && s.inRow; i++) s = await press('ArrowUp');
+  expect(!!s.season && s.seasonSelected, 'Up from the first episode did not return to the season shown', s);
+
+  // Trailer (most mock series have one) and its Back.
+  if (await page.evaluate(() => !!document.querySelector('[data-md-trailer]'))) {
+    await page.evaluate(() => document.querySelector('[data-md-trailer]').focus());
+    await page.keyboard.press('Enter'); await settle(600);
+    s = await state();
+    expect(/^Trailer/.test(s.dialog ?? ''), 'OK on Trailer did not open the trailer', s);
+    await page.keyboard.press('Escape'); await settle(400);
+    s = await state();
+    expect(/Trailer/.test(s.label), 'closing the trailer did not return focus to its button', s);
+  } else issues.push({ step: steps, problem: 'the walked series has no trailer (mock --art gives most series one)' });
+
+  // Photos viewer.
+  if (await page.evaluate(() => !!document.querySelector('.movie-page__photos .movie-photo'))) {
+    await page.evaluate(() => { const b = document.querySelector('.movie-page__photos .movie-photo'); b.focus(); b.scrollIntoView({ block: 'center' }); });
+    await page.keyboard.press('Enter'); await settle(500);
+    s = await state();
+    expect(/^(Fotografias|Photos)/.test(s.dialog ?? ''), 'OK on a photo did not open the viewer', s);
+    const count = () => page.evaluate(() => document.querySelector('dialog[open] .md-photos__count')?.textContent);
+    const first = await count();
+    s = await press('ArrowRight');
+    expect((await count()) !== first, 'Right in the photo viewer did not show the next photo', s);
+    await page.keyboard.press('Escape'); await settle(400);
+    s = await state();
+    expect(s.inPhotos, 'closing the photo viewer did not return focus to the photo', s);
+  } else issues.push({ step: steps, problem: 'no photos on the walked series (mock --art gives most series extra backdrops)' });
+
+  // Add to list: the sheet and its Back.
+  await page.evaluate(() => { document.getElementById('main').scrollTop = 0; document.querySelector('[data-md-lists]').focus(); });
+  await page.keyboard.press('Enter'); await settle(500);
+  s = await state();
+  expect(!!s.dialog, 'OK on "Add to list" did not open its sheet', s);
+  await page.keyboard.press('Escape'); await settle(400);
+  s = await state();
+  expect(s.cls.includes('nx-btn') && !s.dialog, 'closing the lists sheet did not return focus to its button', s);
+
+  // OK on an episode plays it; Back from the player lands on that episode.
+  await page.evaluate(() => { const b = document.querySelectorAll('.series-episodes__list > li .series-ep')[1]; b.focus(); b.scrollIntoView({ block: 'center' }); });
+  s = await state();
+  const played = s.restore;
+  await page.keyboard.press('Enter'); await settle(1200);
+  expect(/#\/player\/episode\//.test(await page.evaluate(() => location.hash)), 'OK on an episode did not open the player', s);
+  await page.goBack(); await settle(1800);
+  s = await state();
+  expect(s.inRow && s.restore === played, 'Back from the player did not land on the episode just played', s);
+
+  // Escape: the page closes on the poster that opened it.
+  await page.keyboard.press('Escape'); await settle(900);
   s = await state();
   expect(s.inGrid && s.restore === opener, 'closing the details page did not return focus to the poster that opened it', s);
   return { screen: screen.name, steps, reached: seen.size, controls: total, issues };

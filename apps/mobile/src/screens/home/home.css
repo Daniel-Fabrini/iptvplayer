@@ -150,10 +150,8 @@
   .screen--home .vod-rail-remove:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); transform: scale(var(--nx-focus-scale)); }
   .screen--home .nx-section-header .nx-title2 { font-size: clamp(18px, 1.45vw, 28px); line-height: 1.25; }
   .home-skeleton-poster { width: clamp(150px, 12.5vw, 202px); }
-  /* The remote moves a rail to the next snap position: animated by the compositor (the rail is its own layer). */
-  .screen--home .nx-rail { scroll-behavior: smooth; }
-}
-@media (prefers-reduced-motion: reduce) {
+  /* Instant sideways scroll (as in Movies and Series): with the remote's auto-repeat a smooth scroll lagged behind
+     the focus and the focused card went off screen for a moment while Right was pressed quickly. */
   .screen--home .nx-rail { scroll-behavior: auto; }
 }
 

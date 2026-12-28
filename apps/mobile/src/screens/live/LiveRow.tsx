@@ -11,13 +11,13 @@ export const LONG_PRESS_MS = 500;
  * Remote / keyboard: a short OK plays the channel; holding OK (or the Menu / ContextMenu key) opens the
  * row options sheet — the same sheet a phone opens on long-press (guide, versions, add to list, lock).
  */
-export function remoteRowKeys(open: () => void) {
+export function remoteRowKeys(open: () => void, rowClass = 'nx-channel__main') {
   let timer: ReturnType<typeof setTimeout> | undefined; let fired = false; let held = false;
   const clear = () => { if (timer) clearTimeout(timer); timer = undefined; };
   return {
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
       if (e.key === 'ContextMenu' || e.key === 'Menu' || (e.key === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey)) { e.preventDefault(); e.stopPropagation(); clear(); open(); return; }
-      if (e.key !== 'Enter' || !(e.target as HTMLElement).classList.contains('nx-channel__main')) return;
+      if (e.key !== 'Enter' || !(e.target as HTMLElement).classList.contains(rowClass)) return;
       e.preventDefault();
       if (e.repeat || held) return;
       held = true; fired = false; clear();
@@ -26,7 +26,7 @@ export function remoteRowKeys(open: () => void) {
     onKeyUp: (e: KeyboardEvent<HTMLElement>) => {
       if (e.key !== 'Enter' || !held) return;
       held = false; clear();
-      if (!fired && (e.target as HTMLElement).classList.contains('nx-channel__main')) (e.target as HTMLElement).click();
+      if (!fired && (e.target as HTMLElement).classList.contains(rowClass)) (e.target as HTMLElement).click();
       fired = false;
     },
     onBlur: () => { held = false; clear(); },

@@ -6,7 +6,8 @@ import type { ContentRepository } from '../data/repository';
 import type { SourceManager } from '../sources/SourceManager';
 import { library } from '../state/library';
 import { mediaLists } from '../state/mediaLists';
-import { PAGE_SIZE, resetVodViewMemory } from '../screens/VodLibrary';
+import { resetVodViewMemory } from '../screens/movies/moviesView';
+import { PAGE_SIZE } from '../screens/vodModel';
 import { resetSeriesMemory } from '../screens/MediaDetail';
 import { localeStore } from '../i18n';
 
@@ -295,7 +296,7 @@ describe('Movies (Cinema)', () => {
     const { router } = renderApp('/cinema?tab=series&item=sr-meridian-house');
     await waitFor(() => expect(router.state.location.pathname).toBe('/series'));
     expect(router.state.location.search).toBe('?item=sr-meridian-house');
-    expect(await screen.findByRole('dialog', { name: 'Meridian House' })).toBeInTheDocument();
+    expect(await screen.findByRole('article', { name: 'Meridian House' })).toBeInTheDocument();
   });
 });
 
@@ -306,26 +307,26 @@ describe('Series', () => {
     await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Series' }));
     expect(router.state.location.pathname).toBe('/series');
     expect(await screen.findByRole('heading', { name: 'Series' })).toBeInTheDocument();
-    expect(within(await screen.findByRole('list', { name: 'Series' })).getByRole('button', { name: /^Meridian House/ })).toBeInTheDocument();
+    expect(within(await screen.findByRole('region', { name: 'All series' })).getByRole('button', { name: /^Meridian House/ })).toBeInTheDocument();
   });
 
   it('marks episodes and seasons watched and continues with the next unwatched episode', async () => {
     const user = userEvent.setup();
     renderApp('/series?item=sr-meridian-house');
-    const sheet = await screen.findByRole('dialog', { name: 'Meridian House' });
-    expect(within(sheet).getByRole('button', { name: 'Play S1 E1' })).toBeInTheDocument();
+    const page = await screen.findByRole('article', { name: 'Meridian House' });
+    expect(within(page).getByRole('button', { name: 'Play · S1 E1' })).toBeInTheDocument();
 
-    await user.click(within(sheet).getByRole('button', { name: 'Mark episode 1 as watched' }));
+    await user.click(within(page).getByRole('button', { name: 'Mark S1 E1 as watched' }));
     expect(library.get().watched['sr-meridian-house-s1e1']).toBeDefined();
-    expect(within(sheet).getByRole('button', { name: 'Continue S1 E2' })).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: /^1\. Chapter 1, .*Watched$/ })).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Continue · S1 E2' })).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: /^S1 E1 · Chapter 1, .*Watched$/ })).toBeInTheDocument();
 
-    await user.click(within(sheet).getByRole('button', { name: 'Mark season as watched' }));
+    await user.click(within(page).getByRole('button', { name: 'Mark season as watched' }));
     expect(Object.keys(library.get().watched)).toHaveLength(6);
-    expect(within(sheet).getByRole('button', { name: 'Continue S2 E1' })).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Continue · S2 E1' })).toBeInTheDocument();
     // "Continue" now points into season 2, but the view stays on the season the viewer was marking.
-    expect(within(sheet).getByRole('tab', { name: 'Season 1' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(within(sheet).getByRole('button', { name: 'Mark season as unwatched' }));
+    expect(within(page).getByRole('tab', { name: /^Season 1,/ })).toHaveAttribute('aria-selected', 'true');
+    await user.click(within(page).getByRole('button', { name: 'Mark season as unwatched' }));
     expect(Object.keys(library.get().watched)).toHaveLength(0);
   });
 
@@ -333,11 +334,12 @@ describe('Series', () => {
     library.saveProgress('sr-meridian-house-s2e2', 600, 2700);
     const user = userEvent.setup();
     const { router } = renderApp('/series?item=sr-meridian-house');
-    const sheet = await screen.findByRole('dialog', { name: 'Meridian House' });
+    const page = await screen.findByRole('article', { name: 'Meridian House' });
     // Opens on the season of the episode to resume.
-    expect(within(sheet).getByRole('tab', { name: 'Season 2' })).toHaveAttribute('aria-selected', 'true');
-    expect(within(sheet).getByRole('progressbar', { name: 'Viewing progress' })).toBeInTheDocument();
-    await user.click(within(sheet).getByRole('button', { name: 'Resume S2 E2 · 10:00' }));
+    expect(within(page).getByRole('tab', { name: /^Season 2,/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(page).getAllByRole('progressbar', { name: 'Viewing progress' }).length).toBeGreaterThan(0);
+    expect(within(page).getByText('Continue S2 E2 · 35m left')).toBeInTheDocument();
+    await user.click(within(page).getByRole('button', { name: 'Continue · S2 E2' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/episode/sr-meridian-house-s2e2'));
   });
 
@@ -355,27 +357,27 @@ describe('Series', () => {
     let current = base;
     const data = repoOf(base, loadEpisodes);
     const { router } = renderApp('/series?item=xtseries%3AA', data.repo);
-    expect(await within(await screen.findByRole('dialog', { name: 'Show A' })).findByText('Loading episodes…')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('article', { name: 'Show A' })).findByText('Loading episodes…')).toBeInTheDocument();
 
     await act(() => router.navigate('/series?item=xtseries%3AB'));
-    const sheetB = await screen.findByRole('dialog', { name: 'Show B' });
-    expect(await within(sheetB).findByText('Pilot')).toBeInTheDocument();
+    const pageB = await screen.findByRole('article', { name: 'Show B' });
+    expect((await within(pageB).findAllByText(/Pilot/)).length).toBeGreaterThan(0);
     await act(async () => releaseA());
-    expect(within(sheetB).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(sheetB).queryByText('Return')).toBeNull();
-    expect(within(sheetB).queryByRole('tablist', { name: 'Seasons' })).toBeNull();
+    expect(within(within(pageB).getByRole('list', { name: 'Season 1' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(pageB).queryByText(/Return/)).toBeNull();
+    expect(within(pageB).queryByRole('tablist', { name: 'Seasons' })).toBeNull();
     expect(loadEpisodes.mock.calls.map((c) => c[1])).toEqual(['xtseries:A', 'xtseries:B']);
 
     // Back to A: its own two seasons, season 2 chosen, then B again starts on its own season 1.
     const user = userEvent.setup();
     await act(() => router.navigate('/series?item=xtseries%3AA'));
-    const sheetA = await screen.findByRole('dialog', { name: 'Show A' });
-    await user.click(within(sheetA).getByRole('tab', { name: 'Season 2' }));
-    expect(within(sheetA).getByText('Return')).toBeInTheDocument();
+    const pageA = await screen.findByRole('article', { name: 'Show A' });
+    await user.click(within(pageA).getByRole('tab', { name: /^Season 2,/ }));
+    expect(within(pageA).getByText(/Return/)).toBeInTheDocument();
     await act(() => router.navigate('/series?item=xtseries%3AB'));
-    const again = await screen.findByRole('dialog', { name: 'Show B' });
-    expect(within(again).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(again).getByText('Pilot')).toBeInTheDocument();
+    const again = await screen.findByRole('article', { name: 'Show B' });
+    expect(within(within(again).getByRole('list', { name: 'Season 1' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(again).getAllByText(/Pilot/).length).toBeGreaterThan(0);
   });
 });
 
@@ -383,11 +385,13 @@ describe('VOD translations', () => {
   it('shows Movies, Series and their controls in European Portuguese, keeping provider titles', async () => {
     localeStore.set('pt-PT');
     renderApp('/series?item=sr-meridian-house');
-    const sheet = await screen.findByRole('dialog', { name: 'Meridian House' });
-    expect(within(sheet).getByRole('button', { name: 'Reproduzir T1 E1' })).toBeInTheDocument();
-    expect(within(sheet).getByRole('tab', { name: 'Temporada 2' })).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: 'Marcar temporada como vista' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Ordenar' })).toBeInTheDocument();
+    const page = await screen.findByRole('article', { name: 'Meridian House' });
+    expect(within(page).getByRole('button', { name: 'Reproduzir · T1 E1' })).toBeInTheDocument();
+    expect(within(page).getByText('Começar T1 E1 · Chapter 1')).toBeInTheDocument();
+    expect(within(page).getByRole('tab', { name: /^Temporada 2,/ })).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Marcar temporada como vista' })).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Marcar como vista' })).toBeInTheDocument();
+    expect(within(page).getByRole('heading', { name: 'Episódios' })).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Séries' })).toBeInTheDocument();
   });
 

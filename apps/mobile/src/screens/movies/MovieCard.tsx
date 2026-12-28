@@ -4,10 +4,12 @@ import { Badge, PosterCard } from '@nexus/ui';
 import { progressRatio, useLibrary } from '../../state/library';
 import { useT } from '../../i18n';
 import { cardMeta } from '../vodModel';
+import { seriesCardState } from '../series/seriesModel';
 
 /**
- * A movie poster card (rails, grid, suggestions): real artwork first, the title's initials when there is none or it
- * fails; year · genre; viewing progress; a tick once finished; "Demo" when fictional titles sit next to real ones.
+ * A movie / series poster card (rails, grid, suggestions): real artwork first, the title's initials when there is
+ * none or it fails; year · genre; viewing progress; a tick once finished; "Demo" when fictional titles sit next to
+ * real ones. A series shows the share of its episodes watched, and the tick once every episode is.
  * `restoreKey` lets the screen put focus back on this very card (Back from the details page or the player).
  * Memoised (pass a stable `onOpen`): revealing the next page of a grid renders only the new cards.
  */
@@ -15,12 +17,14 @@ export const MovieCard = memo(function MovieCard({ item, restoreKey, onOpen, dem
   const t = useT();
   const lib = useLibrary();
   const p = lib.progress[item.id];
-  const watched = !!lib.watched[item.id] && !p;
+  const series = item.kind === 'series' ? seriesCardState(item, lib) : undefined;
+  const watched = series ? series.watched : !!lib.watched[item.id] && !p;
+  const progress = series ? series.progress : p ? progressRatio(p) : undefined;
   const meta = cardMeta(item);
   return (
     <div role="listitem" data-id={item.id} data-restore-key={restoreKey}>
       <PosterCard id={item.id} title={item.title} image={item.poster} meta={meta || undefined}
-        progress={p ? progressRatio(p) : undefined} progressLabel={t('vod.progress')}
+        progress={progress} progressLabel={t('vod.progress')}
         watched={watched} watchedLabel={t('vod.watched')}
         ariaLabel={[item.title, meta, watched ? t('vod.watched') : ''].filter(Boolean).join(', ')}
         badge={demoTag ? <Badge tone="demo">{t('vod.demoTag')}</Badge> : undefined}

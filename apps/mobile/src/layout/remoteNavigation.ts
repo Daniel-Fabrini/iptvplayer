@@ -519,8 +519,9 @@ function move(main: HTMLElement, target: HTMLElement): void {
   const from = document.activeElement;
   target = entryTarget(target, from) ?? target;
   // Entering a rail from outside: its remembered item, else its first fully visible item (not whatever is nearest).
+  // A rail that is itself an entry block (Series' season pills: the season shown) is entered on its entry control.
   const rail = target.closest<HTMLElement>(RAIL);
-  if (rail && !(from && rail.contains(from))) {
+  if (rail && !(from && rail.contains(from)) && !(rail.matches(ENTRY) && target.matches('[data-nav-entry-target]') && rail.contains(target))) {
     const b = rail.getBoundingClientRect();
     const items = focusables(rail).filter((x) => !x.matches(SECONDARY));
     const inView = (x: HTMLElement) => { const r = x.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; };

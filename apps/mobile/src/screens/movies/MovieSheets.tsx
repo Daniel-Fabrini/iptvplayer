@@ -148,7 +148,7 @@ export function ListsSheet({ open, item, onClose, onCreated }: { open: boolean; 
 }
 
 /** One list: rename it, or delete it (after a confirmation; the titles themselves are never deleted). */
-export function ManageListSheet({ list, onClose, onDeleted }: { list: MediaList | null; onClose: () => void; onDeleted: (name: string) => void }) {
+export function ManageListSheet({ list, onClose, onDeleted, confirmKey = 'movies.deleteListConfirm' }: { list: MediaList | null; onClose: () => void; onDeleted: (name: string) => void; confirmKey?: MessageKey }) {
   const t = useT();
   const [name, setName] = useState(list?.name ?? '');
   const [confirming, setConfirming] = useState(false);
@@ -171,7 +171,7 @@ export function ManageListSheet({ list, onClose, onDeleted }: { list: MediaList 
           </form>
           {confirming ? (
             <div className="movies-confirm" role="alertdialog" aria-label={t('movies.deleteList')}>
-              <p>{t('movies.deleteListConfirm', { name: list.name })}</p>
+              <p>{t(confirmKey, { name: list.name })}</p>
               <div className="row movies-sheet__buttons">
                 <Button variant="secondary" data-autofocus="" onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
                 <Button icon="trash" className="movies-danger" onClick={() => { const n = list.name; mediaLists.remove(list.id); onDeleted(n); onClose(); }}>{t('movies.deleteList')}</Button>

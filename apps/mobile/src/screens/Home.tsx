@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import type { Channel, MediaItem } from '@nexus/core';
-import { AppBar, Badge, Button, IconButton, PosterCard, Rail, SectionHeader, Sheet, Skeleton, StateView } from '@nexus/ui';
+import { AppBar, Badge, Button, IconButton, PosterCard, Rail, SectionHeader, Skeleton, StateView } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, progressRatio, useLibrary } from '../state/library';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
@@ -15,7 +15,6 @@ import { LicenseCard } from '../layout/License';
 import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
 import { reveal } from '../layout/remoteNavigation';
 import { cardMeta, isAdultMedia, isDemoMedia, runtime } from './vodModel';
-import { MovieDetail, SeriesDetail } from './MediaDetail';
 import { HomeHero } from './home/HomeHero';
 import {
   becauseYouWatched, channelsByKeys, continueWatching, heroSlides, recommendedForYou, topFeatured, viewHistory, type ContinueEntry,
@@ -26,7 +25,7 @@ import './home/home.css';
 const RAIL_SIZE = 16;
 
 /**
- * The control that opened a film's details page (which lives in Movies): Back to Home puts focus on it again.
+ * The control that opened a title's details page (which lives in Movies / Series): Back to Home puts focus on it again.
  * A rail card is named by its rail's label and position (the hero's Details button by its class).
  */
 type HomeReturn = { rail: string; index: number } | { details: true };
@@ -66,7 +65,7 @@ function useAfterFirstPaint(): boolean {
  * Favourite channels, Featured movies and series, and recommendations from the viewer's own history
  * ("Because you watched …", "Recommended for you", recently watched channels). Once they have a source
  * of their own, the fictional demo catalogue is never shown. Adult and PIN-locked content stays out.
- * Films open their details page in Movies (`/cinema?item=`); series open the existing detail sheet over Home (`?item=`).
+ * Films open their details page in Movies (`/cinema?item=`), series theirs in Series (`/series?item=`).
  */
 export function Home() {
   const t = useT();
@@ -78,7 +77,7 @@ export function Home() {
   const now = useNow();
   const par = useParental();
   const ready = useAfterFirstPaint();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const { sources } = useSources();
   // Sources whose provider account is expired: one discreet line each, so empty lists are explained.
   const expiredSources = (sources ?? []).filter((x) => x.enabled && x.id !== DEMO_SOURCE_ID && accountView(x)?.state === 'expired');
@@ -112,20 +111,16 @@ export function Home() {
   const forYou = useMemo(() => (history.length ? recommendedForYou(history, catalogue, { now, limit: RAIL_SIZE, skip: new Set(because?.items.map((m) => m.id)) }) : []), [history, catalogue, because]); // eslint-disable-line react-hooks/exhaustive-deps
   const recentChannels = useMemo(() => (ready ? channelsByKeys(liveChannels, lib.recentChannels).slice(0, RAIL_SIZE) : []), [ready, liveChannels, lib.recentChannels]);
 
-  // The detail sheet of a title, over Home (Back / Escape closes it and focus returns to the card).
+  // A title opens its full details page (films in Movies, Module 3; series in Series, Module 4). Back returns here,
+  // focus on the card or button that opened it. An old `/home?item=` link goes to that page.
   const selectedId = params.get('item');
   const selected = selectedId ? catalogue.find((m) => m.id === selectedId) : undefined;
-  // Films open their full details page (Movies, Module 3; Back returns here, focus on the card or button that
-  // opened it); series keep the sheet over Home.
-  const openDetails = (m: MediaItem) => {
-    if (m.kind === 'movie') { homeReturn = openerOf(document.activeElement); navigate(`/cinema?item=${encodeURIComponent(m.id)}`); return; }
-    const next = new URLSearchParams(params); next.set('item', m.id); setParams(next);
-  };
-  const closeDetails = () => { const next = new URLSearchParams(params); next.delete('item'); setParams(next, { replace: true }); };
+  const detailsRoute = (m: MediaItem) => `${m.kind === 'movie' ? '/cinema' : '/series'}?item=${encodeURIComponent(m.id)}`;
+  const openDetails = (m: MediaItem) => { homeReturn = openerOf(document.activeElement); navigate(detailsRoute(m)); };
 
   const playChannel = (c: Channel) => { setPlaybackList(null); navigate(`/player/live/${encodeURIComponent(c.key)}`); };
 
-  // Back from a film's details page: focus returns to what opened it (the rails below the fold come a frame later).
+  // Back from a title's details page: focus returns to what opened it (the rails below the fold come a frame later).
   const navType = useNavigationType();
   useLayoutEffect(() => {
     const r = homeReturn;
@@ -156,6 +151,7 @@ export function Home() {
   if (welcome) {
     return <div className="screen screen--home home-state"><LicenseCard /><div className="home-welcome"><WelcomePanel /></div></div>;
   }
+  if (selected) return <Navigate to={detailsRoute(selected)} replace />;
 
   return (
     <div className="screen screen--home">
@@ -221,11 +217,6 @@ export function Home() {
         )}
       </div>
 
-      <Sheet open={!!selected} size="wide" title={selected?.title ?? ''} onClose={closeDetails} closeLabel={t('common.close')}>
-        {selected && (selected.kind === 'movie'
-          ? <MovieDetail key={selected.id} item={selected} onClose={closeDetails} />
-          : <SeriesDetail key={selected.id} item={selected} onClose={closeDetails} />)}
-      </Sheet>
     </div>
   );
 }
@@ -281,7 +272,7 @@ function ChannelRail({ title, channels, now, onPlay, removable, action }: { titl
   );
 }
 
-/** Posters (films / series): OK opens the title's detail sheet over Home. */
+/** Posters (films / series): OK opens the title's details page. */
 function MediaRail({ title, items, onSelect, seeAll }: { title: string; items: readonly MediaItem[]; onSelect: (m: MediaItem) => void; seeAll?: () => void }) {
   const t = useT();
   const lib = useLibrary();
