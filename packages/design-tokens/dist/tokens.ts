@@ -14,25 +14,31 @@ export const tokens = {
       "background": "#090909",
       "surface": "#141414",
       "surfaceRaised": "#1C1C1C",
+      "surfaceHigh": "#242424",
       "border": "#262626",
+      "borderSubtle": "#F4F0E714",
       "textPrimary": "#F4F0E7",
-      "textSecondary": "#898989",
+      "textSecondary": "#A9A39A",
+      "textTertiary": "#898989",
       "textOnAccent": "#090909",
       "accent": "#D6B56E",
       "accentPressed": "#927442",
-      "focusRing": "#D6B56E",
+      "selected": "#F4F0E7",
+      "textOnSelected": "#090909",
+      "focusRing": "#F4F0E7",
       "scrim": "#090909CC"
     },
     "functional": {
-      "live": "#C8503C",
+      "live": "#E5484D",
       "danger": "#E06C5A",
       "success": "#7FA77A"
     }
   },
   "font": {
     "family": {
-      "heading": "Manrope",
-      "body": "Inter"
+      "heading": "Inter",
+      "body": "Inter",
+      "brand": "Manrope"
     },
     "weight": {
       "regular": 400,
@@ -44,32 +50,32 @@ export const tokens = {
   },
   "typography": {
     "display": {
-      "fontFamily": "Manrope",
+      "fontFamily": "Inter",
       "fontWeight": 700,
       "fontSize": 32,
       "lineHeight": 38,
-      "letterSpacing": -0.4
+      "letterSpacing": -0.6
     },
     "title1": {
-      "fontFamily": "Manrope",
+      "fontFamily": "Inter",
       "fontWeight": 700,
       "fontSize": 24,
       "lineHeight": 30,
-      "letterSpacing": -0.2
+      "letterSpacing": -0.4
     },
     "title2": {
-      "fontFamily": "Manrope",
+      "fontFamily": "Inter",
       "fontWeight": 600,
-      "fontSize": 19,
-      "lineHeight": 24,
-      "letterSpacing": 0
+      "fontSize": 20,
+      "lineHeight": 26,
+      "letterSpacing": -0.2
     },
     "title3": {
-      "fontFamily": "Manrope",
+      "fontFamily": "Inter",
       "fontWeight": 600,
       "fontSize": 16,
       "lineHeight": 22,
-      "letterSpacing": 0
+      "letterSpacing": -0.1
     },
     "body": {
       "fontFamily": "Inter",
@@ -85,19 +91,26 @@ export const tokens = {
       "lineHeight": 22,
       "letterSpacing": 0
     },
+    "label": {
+      "fontFamily": "Inter",
+      "fontWeight": 600,
+      "fontSize": 14,
+      "lineHeight": 18,
+      "letterSpacing": 0
+    },
     "caption": {
       "fontFamily": "Inter",
       "fontWeight": 500,
       "fontSize": 12,
       "lineHeight": 16,
-      "letterSpacing": 0.2
+      "letterSpacing": 0.1
     },
     "overline": {
-      "fontFamily": "Manrope",
+      "fontFamily": "Inter",
       "fontWeight": 700,
       "fontSize": 11,
       "lineHeight": 14,
-      "letterSpacing": 1.6
+      "letterSpacing": 1.4
     }
   },
   "space": {
@@ -108,29 +121,39 @@ export const tokens = {
     "lg": 16,
     "xl": 24,
     "xxl": 32,
-    "xxxl": 48
+    "xxxl": 48,
+    "xxxxl": 64
   },
   "radius": {
-    "sm": 6,
-    "md": 10,
+    "sm": 8,
+    "md": 12,
     "lg": 16,
+    "xl": 24,
     "pill": 999
   },
   "size": {
     "touchTarget": 44,
     "tabBar": 64,
     "posterWidth": 128,
-    "channelLogo": 44
+    "channelLogo": 44,
+    "avatar": 36
   },
   "border": {
     "hairline": 1,
-    "focus": 2
+    "focus": 2,
+    "focusTv": 3
+  },
+  "shadow": {
+    "sm": "0 1px 2px #00000066",
+    "md": "0 8px 24px #00000059",
+    "lg": "0 24px 64px #0000008C"
   },
   "motion": {
     "duration": {
       "fast": 120,
-      "base": 220,
-      "slow": 420,
+      "focus": 160,
+      "base": 200,
+      "slow": 360,
       "splash": 1600
     },
     "easing": {
@@ -154,9 +177,14 @@ export const tokens = {
       ]
     }
   },
+  "scale": {
+    "focus": 1.04,
+    "pressed": 0.97
+  },
   "opacity": {
     "disabled": 0.38,
-    "pressed": 0.12
+    "pressed": 0.12,
+    "hover": 0.06
   }
 } as const;
 

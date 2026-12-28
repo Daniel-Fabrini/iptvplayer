@@ -8,9 +8,11 @@ export interface TabItem {
   label: string;
   icon: IconName;
   href: string;
+  /** PillNav: show only the icon (the label stays the accessible name and tooltip). */
+  iconOnly?: boolean;
 }
 
-/** Bottom tab bar. Uses plain links so it works with any router (hash URLs in the prototype). */
+/** Bottom tab bar (phones). Uses plain links so it works with any router (hash URLs in the prototype). */
 export function TabBar({ items, activeKey, onNavigate, label }: { items: readonly TabItem[]; activeKey?: string; onNavigate?: (item: TabItem) => void; label?: string }) {
   const strings = useUiStrings();
   return (
@@ -20,8 +22,30 @@ export function TabBar({ items, activeKey, onNavigate, label }: { items: readonl
         return (
           <a key={it.key} href={it.href} className={`nx-tabbar__item${active ? ' is-active' : ''}`} aria-current={active ? 'page' : undefined}
             onClick={onNavigate ? (e) => { e.preventDefault(); onNavigate(it); } : undefined}>
-            <Icon name={it.icon} size={24} />
+            <span className="nx-tabbar__icon" aria-hidden="true"><Icon name={it.icon} size={22} /></span>
             <span>{it.label}</span>
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+/**
+ * Pill-shaped segmented navigation (the app header on TV / wide screens): one row of links, the current one
+ * filled (Ivory, dark text) and marked `aria-current="page"` (remote navigation lands there on Up).
+ * Icon-only items keep their label as accessible name and tooltip.
+ */
+export function PillNav({ items, activeKey, onNavigate, label, className = '' }: { items: readonly TabItem[]; activeKey?: string; onNavigate?: (item: TabItem) => void; label: string; className?: string }) {
+  return (
+    <nav className={`nx-pillnav ${className}`} aria-label={label}>
+      {items.map((it) => {
+        const active = it.key === activeKey;
+        return (
+          <a key={it.key} href={it.href} className={`nx-pillnav__item${it.iconOnly ? ' nx-pillnav__item--icon' : ''}${active ? ' is-active' : ''}`}
+            aria-current={active ? 'page' : undefined} aria-label={it.iconOnly ? it.label : undefined} title={it.iconOnly ? it.label : undefined}
+            onClick={onNavigate ? (e) => { e.preventDefault(); onNavigate(it); } : undefined}>
+            {it.iconOnly ? <Icon name={it.icon} size={20} /> : <span>{it.label}</span>}
           </a>
         );
       })}

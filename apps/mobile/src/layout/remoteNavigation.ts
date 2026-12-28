@@ -9,7 +9,8 @@
  * or moves focus on its own) and pick the target ourselves:
  *
  *  - Zones (`data-nav-zone`, or the built-in class equivalents):
- *      topbar  (.nx-tv-topbar)        Left/Right move between tabs; Down enters the screen; Up does nothing.
+ *      topbar  (.nx-tv-topbar)        the app header: Left/Right move across every control (tabs, search,
+ *                                     Settings, profile); Down enters the screen; Up does nothing.
  *      tabbar  (.nx-tabbar)           phone/tablet bottom bar or side rail (legacy behaviour kept).
  *      rail    (.nx-rail)             Left/Right stay inside the rail (stop at its ends); Up/Down leave it.
  *      grid    (.poster-grid, .vlist) item by item, keeping the column; Up above row 1 leaves it.
@@ -355,7 +356,9 @@ function enterMain(main: HTMLElement): HTMLElement | undefined {
 function topTab(topbarSelector: string): HTMLElement | undefined {
   const top = document.querySelector<HTMLElement>(topbarSelector);
   if (!top || !sized(top)) return undefined;
-  return top.querySelector<HTMLElement>('[aria-current="page"], .is-active') ?? focusables(top)[0];
+  // The current tab when it is laid out (the compact phone header hides the tabs but shows search / profile).
+  const current = top.querySelector<HTMLElement>('[aria-current="page"], .is-active');
+  return current && sized(current) ? current : focusables(top)[0];
 }
 
 /** The item (direct child) of a collection that holds `el`. */

@@ -42,9 +42,11 @@ are left alone.
 
 - **Always `preventDefault()`** on arrows it owns, so the WebView never scrolls or moves focus itself.
 - **Zones** (`data-nav-zone` or class equivalents):
-  - `topbar` (`.nx-tv-topbar`): Left/Right between tabs (no wrap); Down enters the screen (last
-    focused control of this screen, else its saved position, else `[data-nav-primary]`, else the first
-    visible control); Up does nothing.
+  - `topbar` (`.nx-tv-topbar`, the Module 0 app header): Left/Right across every control of the row
+    (For you, Live, Movies, Series, Guide, Sports, search, Settings, profile; no wrap); Down enters the
+    screen (last focused control of this screen, else its saved position, else `[data-nav-primary]`,
+    else the first visible control); Up does nothing. "Up to the top" lands on the current entry
+    (`aria-current="page"`: a tab, or the Settings button on Settings / Sources screens) when it is laid out.
   - `main`: nearest control in the direction (axis gap + 2 × sideways offset). Left/Right consider
     only controls on the same line and **never** leave for the top navigation. Up with nothing above
     → the active top tab. Down with nothing below → scroll to the end (trailing text).

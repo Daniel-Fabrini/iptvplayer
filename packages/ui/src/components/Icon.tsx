@@ -40,6 +40,10 @@ const PATHS = {
   lockOpen: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 7.5-2',
   more: 'M5 11a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM12 11a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM19 11a1 1 0 1 1 0 2 1 1 0 0 1 0-2z',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
+  /** TV guide (EPG grid: channels down, time across). */
+  guide: 'M3 5h18v14H3zM3 10h18M8 10v9M8 14.5h13',
+  /** Sports (ball). */
+  sports: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7.6l3.4 2.5-1.3 4h-4.2l-1.3-4zM12 3v4.6M15.4 10.1l4.9-1.7M14.1 14.1l3 4.1M9.9 14.1l-3 4.1M8.6 10.1 3.7 8.4',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -54,7 +54,7 @@ const TONES = [
 export interface ArtworkProps {
   seed: string;
   title: string;
-  shape?: 'poster' | 'landscape' | 'square';
+  shape?: 'poster' | 'landscape' | 'square' | 'round';
   showTitle?: boolean;
   className?: string;
   /** Provider artwork; the generated PIPO artwork stays underneath as placeholder and fallback. */
@@ -116,7 +116,10 @@ export interface PosterCardProps {
   title: string;
   meta?: string;
   progress?: number;
-  shape?: 'poster' | 'landscape';
+  /** 'live': the progress is a programme on air now (discreet red); default Champagne (watch progress). */
+  progressTone?: 'default' | 'live';
+  /** poster 2:3 · landscape 16:9 · round (people, profiles). */
+  shape?: 'poster' | 'landscape' | 'round';
   badge?: ReactNode;
   onSelect?: () => void;
   /** `image` is a channel logo (see Artwork). */
@@ -135,7 +138,7 @@ export interface PosterCardProps {
  * Poster / landscape card. The title is drawn once, under the artwork; the placeholder behind
  * missing or failed provider artwork shows the title's initials, never a fake poster.
  */
-export function PosterCard({ id, title, meta, progress, shape = 'poster', badge, onSelect, image, logo, progressLabel, watched, watchedLabel, ariaLabel }: PosterCardProps) {
+export function PosterCard({ id, title, meta, progress, progressTone, shape = 'poster', badge, onSelect, image, logo, progressLabel, watched, watchedLabel, ariaLabel }: PosterCardProps) {
   const strings = useUiStrings();
   return (
     <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={ariaLabel ?? (meta ? `${title}, ${meta}` : title)}>
@@ -143,7 +146,7 @@ export function PosterCard({ id, title, meta, progress, shape = 'poster', badge,
         <Artwork seed={id} title={title} shape={shape} image={image} logo={logo} showTitle={false} monogram />
         {badge && <span className="nx-card__badge">{badge}</span>}
         {watched && <span className="nx-card__watched" role="img" aria-label={watchedLabel ?? strings.watched}><Icon name="check" size={14} /></span>}
-        {progress !== undefined && progress > 0 && <ProgressBar value={progress} label={progressLabel ?? strings.watched} className="nx-card__progress" />}
+        {progress !== undefined && progress > 0 && <ProgressBar value={progress} label={progressLabel ?? strings.watched} className="nx-card__progress" tone={progressTone} />}
       </span>
       <span className="nx-card__title">{title}</span>
       {meta && <span className="nx-card__meta">{meta}</span>}
@@ -201,7 +204,7 @@ export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange,
         <span className="nx-channel__text">
           <span className="nx-channel__name">{name}{tag && <span className="nx-channel__tag">{tag}</span>}{unavailable && <span className="nx-channel__warn"><Icon name="signalOff" size={14} /> Unavailable</span>}</span>
           {nowTitle && <span className="nx-channel__now">{nowTitle}{timeRange && <em> · {timeRange}</em>}</span>}
-          {progress !== undefined && <ProgressBar value={progress} label={strings.programmeProgress} className="nx-channel__progress" />}
+          {progress !== undefined && <ProgressBar value={progress} label={strings.programmeProgress} className="nx-channel__progress" tone="live" />}
           {nextTitle && <span className="nx-channel__next">{strings.upNext(nextTitle)}</span>}
         </span>
       </button>
@@ -218,6 +221,31 @@ export function ChannelRow({ number, name, logo, nowTitle, nextTitle, timeRange,
         </button>
       )}
     </div>
+  );
+}
+
+/** First letter (or digit) of a name, upper-cased in the given locale; '?' when there is none. */
+export function avatarInitial(name: string, locale?: string): string {
+  const m = name.match(/[\p{L}\p{N}]/u);
+  return m ? m[0].toLocaleUpperCase(locale) : '?';
+}
+
+export interface AvatarProps {
+  name: string;
+  size?: number;
+  /** Optional picture; the initial shows underneath until it loads (and if it fails). */
+  image?: string;
+  /** Champagne ring: the active profile. */
+  ring?: boolean;
+  className?: string;
+}
+
+/** Round profile avatar: the name's initial on Carbon (decorative: the control around it carries the name). */
+export function Avatar({ name, size = 36, image, ring, className = '' }: AvatarProps) {
+  return (
+    <span className={`nx-avatar${ring ? ' nx-avatar--ring' : ''} ${className}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.44) }} aria-hidden="true">
+      {image ? <img src={primaryImageSrc(image)} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true; }} /> : avatarInitial(name)}
+    </span>
   );
 }
 

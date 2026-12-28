@@ -1,0 +1,68 @@
+/* Design-system sheet (#/components, development builds only). Not part of the shipped app. */
+.ds { height: 100%; overflow-y: auto; padding: 32px clamp(16px, 3vw, 48px) 64px; background: var(--nx-color-semantic-background); }
+.ds-head { display: flex; align-items: center; gap: 24px; margin-bottom: 28px; }
+.ds-head__brand { display: flex; align-items: center; gap: 12px; padding-right: 24px; border-right: 1px solid var(--nx-color-semantic-border); }
+.ds-head__back { margin-left: auto; }
+.ds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 20px; }
+.ds-card { display: grid; align-content: start; gap: 6px; padding: 24px; border-radius: var(--nx-radius-lg); background: var(--nx-color-semantic-surface); }
+.ds-card--wide { grid-column: 1 / -1; }
+.ds-card__body { display: grid; gap: 16px; margin-top: 14px; }
+.ds-row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.ds-col { display: grid; gap: 10px; align-content: start; }
+
+/* colours */
+.ds-swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 20px; }
+.ds-swatch-group { display: grid; gap: 10px; align-content: start; }
+.ds-swatch { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto auto; column-gap: 12px; align-items: center; font-size: 13px; }
+.ds-swatch > span { grid-row: 1 / 4; width: 44px; height: 44px; border-radius: var(--nx-radius-md); box-shadow: inset 0 0 0 1px var(--nx-color-semantic-border-subtle); }
+.ds-swatch code { color: var(--nx-color-semantic-text-secondary); font-size: 12px; }
+.ds-swatch small { color: var(--nx-color-semantic-text-tertiary); font-size: 11px; }
+.ds-swatch__ring { background: var(--nx-color-semantic-surface-raised); box-shadow: 0 0 0 2px var(--nx-color-semantic-surface), 0 0 0 5px var(--nx-color-semantic-focus-ring) !important; transform: scale(.82); }
+
+/* type */
+.ds-type { display: grid; gap: 10px; }
+.ds-type__row { display: grid; grid-template-columns: 84px 1fr; align-items: baseline; gap: 16px; }
+
+/* radii / space / shadows */
+.ds-radii { display: flex; flex-wrap: wrap; gap: 16px; }
+.ds-radius { display: grid; justify-items: center; gap: 6px; }
+.ds-radius span { width: 72px; height: 48px; background: var(--nx-color-semantic-surface-high); }
+.ds-space { display: grid; gap: 4px; }
+.ds-space__row { display: grid; grid-template-columns: 48px auto 1fr; align-items: center; gap: 10px; }
+.ds-space__row span { height: 8px; border-radius: 4px; background: var(--nx-color-semantic-accent); opacity: .8; }
+.ds-shadows { display: flex; gap: 20px; padding: 8px 0 12px; }
+.ds-shadows > div { display: grid; place-items: center; width: 96px; height: 64px; border-radius: var(--nx-radius-md); background: var(--nx-color-semantic-surface-raised); }
+
+/* buttons table */
+.ds-states { display: grid; grid-template-columns: 84px repeat(4, max-content); align-items: center; gap: 16px 20px; }
+
+/* static focus demos: the same ring and scale as a focused control on TV */
+.ds { --nx-focus-width: var(--nx-border-focus-tv); }
+.ds .is-demo-focus.nx-btn { box-shadow: 0 0 0 2px var(--nx-color-semantic-surface), 0 0 0 5px var(--nx-color-semantic-focus-ring); transform: scale(var(--nx-scale-focus)); }
+.ds .is-demo-focus.nx-icon-btn { box-shadow: 0 0 0 3px var(--nx-color-semantic-focus-ring); transform: scale(var(--nx-scale-focus)); }
+.ds .is-demo-focus-wrap .nx-card__media { box-shadow: 0 0 0 3px var(--nx-color-semantic-focus-ring), var(--nx-shadow-md); transform: scale(var(--nx-scale-focus)); }
+.ds .ds-pill-focus .nx-pillnav__item:nth-child(3) { color: var(--nx-color-semantic-text-primary); transform: scale(var(--nx-scale-focus)); box-shadow: 0 0 0 2px var(--nx-color-semantic-surface), 0 0 0 5px var(--nx-color-semantic-focus-ring); }
+.ds .ds-avatar-focus .nx-avatar { box-shadow: 0 0 0 2px var(--nx-color-semantic-surface), 0 0 0 4px var(--nx-color-semantic-accent), 0 0 0 6px var(--nx-color-semantic-surface), 0 0 0 9px var(--nx-color-semantic-focus-ring); transform: scale(var(--nx-scale-focus)); }
+.ds .nx-avatar--ring { box-shadow: 0 0 0 2px var(--nx-color-semantic-surface), 0 0 0 4px var(--nx-color-semantic-accent); }
+
+/* app shell samples */
+.ds-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; padding: 14px 20px; border-radius: var(--nx-radius-lg); background: var(--nx-color-semantic-background); }
+.ds-header .nx-pillnav, .ds-pill-focus { background: var(--nx-color-semantic-surface); }
+.ds-card .ds-pill-focus { background: var(--nx-color-semantic-background); }
+.ds-header__start { display: flex; align-items: center; gap: 12px; }
+.ds-clock { display: inline-flex; gap: 8px; color: var(--nx-color-semantic-text-secondary); font-size: 14px; white-space: nowrap; }
+.ds-clock b { color: var(--nx-color-semantic-text-primary); font-weight: 600; font-size: 15px; }
+.ds-clock i { font-style: normal; color: var(--nx-color-semantic-text-tertiary); }
+.ds-header__end { justify-self: end; display: flex; align-items: center; gap: 10px; }
+.ds-header .nx-avatar--ring { box-shadow: 0 0 0 2px var(--nx-color-semantic-background), 0 0 0 4px var(--nx-color-semantic-accent); }
+.ds-action { display: grid; place-items: center; width: 40px; height: 40px; color: var(--nx-color-semantic-text-secondary); }
+.ds-tabbar { display: grid; grid-template-columns: repeat(5, 72px); height: 68px; border-radius: var(--nx-radius-lg); background: var(--nx-color-semantic-background); }
+.ds-tabbar .nx-tabbar__icon { width: 52px; }
+
+/* cards */
+.ds-cards { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.ds-cards .nx-card--poster { width: 132px; }
+.ds-cards .nx-card--landscape { width: 236px; }
+.ds-progress { display: grid; gap: 8px; }
+.ds-skeletons { min-width: 320px; }
+.ds .icon-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }

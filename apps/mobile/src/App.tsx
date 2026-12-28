@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Navigate, useLocation, useNavigate, useNavigationType, type RouteObject } from 'react-router-dom';
-import { Icon, Monogram, Spinner, TabBar, Wordmark, type TabItem } from '@nexus/ui';
+import { Spinner, TabBar } from '@nexus/ui';
 import { Splash } from './screens/Splash';
 import { Home } from './screens/Home';
 import { Welcome } from './screens/Welcome';
 import { LiveTv } from './screens/LiveTv';
 import { Cinema } from './screens/Cinema';
 import { Series } from './screens/Series';
+import { Guide } from './screens/Guide';
+import { Sports } from './screens/Sports';
 import { Sources } from './screens/Sources';
 import { AddSource } from './screens/AddSource';
 import { PairPhone } from './screens/PairPhone';
@@ -27,17 +29,10 @@ import { GroupRules } from './screens/GroupRules';
 import { Cleanup } from './screens/Cleanup';
 import { Reminders } from './screens/Reminders';
 import { ReminderAgent } from './layout/ReminderAgent';
-import { useT, type MessageKey } from './i18n';
+import { useT } from './i18n';
 import { LicenseGate } from './layout/License';
 import { installRemoteNavigation, remoteRouteChanged } from './layout/remoteNavigation';
-
-export const TABS: readonly (Omit<TabItem, 'label'> & { label: MessageKey })[] = [
-  { key: 'home', label: 'nav.home', icon: 'home', href: '#/home' },
-  { key: 'live', label: 'nav.live', icon: 'live', href: '#/live' },
-  { key: 'cinema', label: 'nav.cinema', icon: 'cinema', href: '#/cinema' },
-  { key: 'series', label: 'nav.series', icon: 'grid', href: '#/series' },
-  { key: 'settings', label: 'nav.settings', icon: 'settings', href: '#/settings' },
-];
+import { AppHeader, BOTTOM_TABS, sectionOf } from './layout/AppHeader';
 
 /** Scroll offset of `<main>` per history entry (survives the player, which is outside the shell). */
 const scrollMemory = new Map<string, number>();
@@ -47,8 +42,8 @@ function AppShell() {
   const t = useT();
   const location = useLocation();
   const { pathname } = location;
-  const active = TABS.find((x) => pathname.startsWith(`/${x.key}`))?.key ?? (pathname.startsWith('/sources') ? 'settings' : undefined);
-  const tabs = TABS.map((x) => ({ ...x, label: t(x.label) }));
+  const active = sectionOf(pathname);
+  const tabs = BOTTOM_TABS.map((x) => ({ ...x, label: t(x.label) }));
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => (mainRef.current ? installRemoteNavigation(mainRef.current) : undefined), []);
   const navType = useNavigationType();
@@ -89,20 +84,7 @@ function AppShell() {
   }, [pathname, navType]);
   return (
     <div className="shell">
-      <header className="nx-tv-topbar" data-nav-zone="topbar">
-        <a className="nx-tv-brand" href="#/home" aria-label={t('nav.brandHome')} onClick={(e) => { e.preventDefault(); navigate('/home'); }}>
-          <Monogram size={34} /><Wordmark size={16} />
-        </a>
-        <nav className="nx-tv-nav" aria-label={t('nav.tv')}>
-          {tabs.map((item) => (
-            <a key={item.key} href={item.href} className={`nx-tv-nav__item${active === item.key ? ' is-active' : ''}`}
-              aria-current={active === item.key ? 'page' : undefined}
-              onClick={(e) => { e.preventDefault(); navigate(item.href.slice(1)); }}>
-              <Icon name={item.icon} size={19} /><span>{item.label}</span>
-            </a>
-          ))}
-        </nav>
-      </header>
+      <AppHeader active={active} />
       <main className="shell__content" id="main" ref={mainRef} data-nav-zone="main">
         <LicenseGate />
       </main>
@@ -122,6 +104,8 @@ export const routes: RouteObject[] = [
       { path: '/live', element: <LiveTv /> },
       { path: '/cinema', element: <Cinema /> },
       { path: '/series', element: <Series /> },
+      { path: '/guide', element: <Guide /> },
+      { path: '/sports', element: <Sports /> },
       { path: '/settings', element: <Settings /> },
       { path: '/settings/about', element: <About /> },
       { path: '/settings/parental', element: <ParentalSettings /> },

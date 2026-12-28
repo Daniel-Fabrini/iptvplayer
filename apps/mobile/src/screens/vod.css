@@ -67,7 +67,7 @@
   .vod-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; min-height: 100%; }
   .vod-category-rail {
     position: sticky; top: 0; display: flex; flex-direction: column; gap: 6px;
-    max-height: calc(100vh - 76px); overflow-y: auto; padding: 28px 16px 32px 24px;
+    max-height: calc(100vh - var(--app-header-h, 76px)); overflow-y: auto; padding: 28px 16px 32px 24px;
     border-right: 1px solid rgba(214,181,110,.16);
     background: linear-gradient(90deg, rgba(20,19,17,.72), rgba(13,13,13,.28));
   }
@@ -100,7 +100,7 @@
   .vod .poster-grid[role="list"] { padding-inline: clamp(24px, 3vw, 48px); }
 }
 @media (min-width: 760px) and (orientation: landscape) and (max-height: 560px) {
-  .vod-category-rail { max-height: calc(100vh - 62px); padding-top: 18px; }
+  .vod-category-rail { max-height: calc(100vh - var(--app-header-h, 62px)); padding-top: 18px; }
   .vod-category-rail__item { min-height: 38px; }
 }
 

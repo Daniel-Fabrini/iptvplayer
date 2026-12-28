@@ -30,18 +30,35 @@ Generated files are committed so native teams can consume them without Node. CI 
 | `color.brand.ivory` | `#F4F0E7` | Ivory: primary text |
 | `color.brand.muted` | `#898989` | Muted Grey: secondary text |
 
-**Typefaces:** Manrope (headings) and Inter (body). The web build self-hosts both via `@fontsource` (no third-party font requests at runtime). Native apps bundle the same families.
+**Typefaces (Module 0):** one clean sans for the whole UI, Inter (400/500/600/700), self-hosted via `@fontsource` (no third-party font requests at runtime). Manrope 800 is kept only for the PIPO wordmark (`font.family.brand`). Times, counts and clocks use tabular numerals (`.nx-tabular`).
 
-### Semantic and functional tokens
+### Semantic and functional tokens (Module 0, premium redesign)
 
 Components never reference brand hex values directly. They use semantic aliases (`semantic.background`, `semantic.textPrimary`, `semantic.accent` …), so a brand adjustment cascades everywhere.
 
-*Provisional* values awaiting design review:
-- `surfaceRaised` `#1C1C1C`
-- `border` `#262626`
-- `functional.live` `#C8503C`
-- `functional.danger` `#E06C5A`
-- `functional.success` `#7FA77A`
+| Token | Value | Role |
+|---|---|---|
+| `semantic.background` | Obsidian `#090909` | App background |
+| `semantic.surface` | Carbon `#141414` | Rails, pills, cards at rest |
+| `semantic.surfaceRaised` | `#1C1C1C` | Sheets, popovers, fields |
+| `semantic.surfaceHigh` | `#242424` | Highest elevation, pressed surfaces |
+| `semantic.textSecondary` | `#A9A39A` | Metadata, inactive tabs |
+| `semantic.textTertiary` | Muted `#898989` | Disabled, past items |
+| `semantic.selected` / `textOnSelected` | Ivory / Obsidian | Selected tab, chip, segment: Ivory fill, dark text |
+| `semantic.focusRing` | Ivory | Remote / keyboard focus |
+| `functional.live` | `#E5484D` | The only red: LIVE badges and progress of what is on air now |
+
+Primary actions use the Champagne gold gradient (`--nx-gold-gradient`); secondary actions are an Ivory 8% fill (no border).
+
+**Scales:** radii `sm 8 · md 12 · lg 16 · xl 24 · pill`; spacing `2 · 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64`; shadows `sm · md · lg` (static, never animated on TV); motion `fast 120 · focus 160 · base 200 · slow 360 ms` with the standard easing; `scale.focus 1.04`, `scale.pressed 0.97`.
+
+**States:** hover = Ivory 6% overlay; focus = Ivory ring (TV / landscape: 3px plus `scale(1.04)`, transform only; phones: a subtle 2px ring, no movement); pressed = `scale(.97)`; disabled = 38% opacity; loading = skeleton sheen or spinner; empty / error = `StateView` (icon in a soft disc, title, one line, the way out).
+
+**Cards:** poster 2:3, landscape 16:9 and round (people, profiles: `PosterCard shape="round"`, `Avatar`). Progress is Champagne for watch progress and red (`ProgressBar tone="live"`) for a programme on air.
+
+**Performance (TV):** no `backdrop-filter` on TV layouts (sheets, glass buttons and banners fall back to solid scrims); focus animates `transform` only.
+
+The DEV-only sheet at `#/components` shows all of it on one page (colours, type scale, buttons and their states, header and tab bar, cards, badges, progress, states, icons).
 
 ### Accessibility guardrails (tested)
 
@@ -66,7 +83,9 @@ React components shared by the mobile prototype and the future Web Player. A liv
 | `SearchField`, `Chip`, `ChipRow`, `SegmentedControl` | Inputs and filters |
 | `Artwork`, `PosterCard`, `Hero`, `Rail`, `SectionHeader` | Content presentation. `Artwork` generates placeholder art, so the demo ships no third-party images. |
 | `ChannelLogo`, `ChannelRow` | Live TV rows with now/next and favourite toggle |
-| `TabBar`, `AppBar` | Navigation chrome |
+| `TabBar`, `AppBar` | Navigation chrome (phone bottom bar: selected icon in an Ivory pill) |
+| `PillNav` | Pill-shaped segmented navigation of the TV app header (text and icon-only items, `aria-current="page"`) |
+| `Avatar` | Round profile initial; `ring` marks the active profile (Champagne) |
 | `Sheet`, `OptionList` | Modal bottom sheet (native `<dialog>`: focus-trapped, Esc closes); single-choice lists for player settings |
 
 Conventions:
@@ -83,7 +102,7 @@ The tokens are shared. Interaction patterns follow each platform:
 |---|---|---|---|
 | Navigation | Material 3 Navigation Bar; TV: Compose for TV side nav with D-pad focus | `TabView`; tvOS: top tab bar with the focus engine | Bottom tab bar (mobile), side rail (desktop) |
 | Sheets | `ModalBottomSheet` | `.sheet` with detents | `<dialog>` sheet |
-| Focus (TV) | Gold `focusRing` plus a 1.05 scale on focused cards | tvOS parallax and focus, gold ring | `:focus-visible` gold outline |
+| Focus (TV) | Ivory `focusRing` (3px) plus a 1.04 scale on focused cards and controls | tvOS parallax and focus, Ivory ring | `:focus-visible` Ivory outline |
 | Touch target | 48 dp | 44 pt | 44 px |
 
 ## 4. Open design questions (for design review)
@@ -93,3 +112,12 @@ The tokens are shared. Interaction patterns follow each platform:
 3. Values for the provisional semantic/functional colours above.
 4. Artwork treatment when sources provide none.
 5. Motion spec for the splash (currently: a 1.1 s stroke-draw with a soft gold glow).
+
+## 5. App shell (Module 0)
+
+`apps/mobile/src/layout/AppHeader.tsx`.
+
+- **TV / landscape header:** PIPO monogram with the time and date (`12:14 · dom., 28 dez`, localized, updated on every minute boundary) · `PillNav` with For you (`/home`), Live (`/live`), Movies (`/cinema`), Series (`/series`) and the icon tabs Guide (`/guide`, the existing guide grid full screen) and Sports (`/sports`, an honest "coming soon") · search, Settings (gear) and the active profile's avatar (opens the profile / parental settings for now).
+- **Remote:** the header is one focus row (`data-nav-zone="topbar"`): Left/Right across every control, Down into the screen, Up from a screen's first row or its category column lands on the current tab (`aria-current="page"`).
+- **Search:** the header button opens the current screen's own search (Home: everything, Live: channels, Movies / Series: titles) through `layout/shellSearch.ts`; elsewhere a library-wide search. On TV that is the full-screen TV search with the in-app keyboard.
+- **Phones:** a compact header (title, search, avatar) on the top-level screens and the bottom tab bar (For you, Live, Movies, Series, Settings).

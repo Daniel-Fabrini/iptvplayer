@@ -9,6 +9,7 @@ import { AddPlaylistPrompt, DemoBadge, RailItem, useNow } from '../layout/common
 import { CategoryOrderSheet, ReorderChip, reorderFor, useCategoryOrder } from '../layout/categoryOrder';
 import { VirtualList } from '../layout/VirtualList';
 import { SearchButton, SearchSheet } from '../layout/Search';
+import { useShellSearch } from '../layout/shellSearch';
 import { useSources } from '../sources/useSources';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { setChannelLocked, unlockAdult, useParental } from '../state/parentalPin';
@@ -136,6 +137,7 @@ export function LiveTv() {
   const [hideDuplicates, setHideDuplicates] = useState(() => { try { return localStorage.getItem(DEDUPE_KEY) === '1'; } catch { return false; } });
   const [sheet, setSheet] = useState<'filters' | 'groups' | null>(null);
   const [searching, setSearching] = useState(false);
+  useShellSearch(() => setSearching(true)); // the app header's search button opens the channel search
   // Favourite feedback: a short announcement, and (in the Favourites filter) channels un-favourited
   // here stay in place until the filter changes, so the list never jumps and focus is never lost.
   const [favNote, setFavNote] = useState('');

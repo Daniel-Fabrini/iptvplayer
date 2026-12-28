@@ -1,12 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
-import '@fontsource/manrope/600.css';
-import '@fontsource/manrope/700.css';
+// One sans for the whole UI (Inter, self-hosted); Manrope 800 only for the PIPO wordmark.
 import '@fontsource/manrope/800.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
 import '@nexus/ui/styles.css';
 import './app.css';
 import { routes } from './App';

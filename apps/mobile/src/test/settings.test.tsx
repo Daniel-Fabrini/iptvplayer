@@ -9,11 +9,18 @@ describe('Settings and language', () => {
     await user.click(await screen.findByRole('radio', { name: 'Português (Portugal)' }));
     const nav = screen.getByRole('navigation', { name: 'Principal' });
     expect(within(nav).getByText('Definições')).toBeInTheDocument();
-    expect(within(nav).getByText('TV em direto')).toBeInTheDocument();
+    expect(within(nav).getByText('Em direto')).toBeInTheDocument();
+    expect(within(nav).getByText('Para si')).toBeInTheDocument();
+    // The app header (TV) follows too: tabs, icon tabs (accessible names) and its actions.
+    const header = screen.getByRole('navigation', { name: 'Navegação para TV' });
+    for (const name of ['Para si', 'Em direto', 'Filmes', 'Séries', 'Guia', 'Desporto']) expect(within(header).getByRole('link', { name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir pesquisa' })).toBeInTheDocument();
     expect(localStorage.getItem('nexus.locale.v1')).toBe('pt-PT');
     await user.click(screen.getByRole('radio', { name: 'Português (Brasil)' }));
     expect(within(nav).getByText('Configurações')).toBeInTheDocument();
-    expect(within(nav).getByText('TV ao vivo')).toBeInTheDocument();
+    expect(within(nav).getByText('Ao vivo')).toBeInTheDocument();
+    for (const name of ['Para você', 'Ao vivo', 'Filmes', 'Séries', 'Guia', 'Esportes']) expect(within(header).getByRole('link', { name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir busca' })).toBeInTheDocument();
   });
 
   it('about page states no ads, the one-time purchase and local-only data', async () => {

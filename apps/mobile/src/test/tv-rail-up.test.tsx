@@ -80,8 +80,8 @@ describe('TV: Up from the category column reaches the top tabs (list scrolled fa
   });
 
   const cases = [
-    { name: 'Live TV', path: '/live', tab: 'Live TV', row: '.vlist .nx-channel__main' },
-    { name: 'Cinema', path: '/cinema', tab: 'Cinema', row: '.poster-grid .nx-card' },
+    { name: 'Live TV', path: '/live', tab: 'Live', row: '.vlist .nx-channel__main' },
+    { name: 'Cinema', path: '/cinema', tab: 'Movies', row: '.poster-grid .nx-card' },
     { name: 'Series', path: '/series', tab: 'Series', row: '.poster-grid .nx-card' },
   ];
 

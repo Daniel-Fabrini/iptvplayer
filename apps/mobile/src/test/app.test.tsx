@@ -46,24 +46,24 @@ describe('navigation', () => {
     const user = userEvent.setup();
     const { router } = renderApp('/home');
     const nav = screen.getByRole('navigation', { name: 'TV navigation' });
-    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
-    await user.click(within(nav).getByRole('link', { name: 'Live TV' }));
+    expect(within(nav).getByRole('link', { name: 'For you' })).toHaveAttribute('aria-current', 'page');
+    await user.click(within(nav).getByRole('link', { name: 'Live' }));
     expect(router.state.location.pathname).toBe('/live');
-    expect(within(nav).getByRole('link', { name: 'Live TV' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('switches between Home, Live TV and Cinema with the tab bar', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/home');
     const tabs = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(tabs).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabs).getByRole('link', { name: 'For you' })).toHaveAttribute('aria-current', 'page');
 
-    await user.click(within(tabs).getByRole('link', { name: 'Live TV' }));
+    await user.click(within(tabs).getByRole('link', { name: 'Live' }));
     expect(router.state.location.pathname).toBe('/live');
     expect(await screen.findByRole('heading', { name: 'Live TV' })).toBeInTheDocument();
-    expect(within(tabs).getByRole('link', { name: 'Live TV' })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabs).getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page');
 
-    await user.click(within(tabs).getByRole('link', { name: 'Cinema' }));
+    await user.click(within(tabs).getByRole('link', { name: 'Movies' }));
     expect(router.state.location.pathname).toBe('/cinema');
     expect(await screen.findByRole('heading', { name: 'Cinema' })).toBeInTheDocument();
   });

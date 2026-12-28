@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { MediaKind } from '@nexus/core';
 import { AppBar, Badge, Button, Chip, ChipRow, PosterCard, Sheet, Skeleton, StateView } from '@nexus/ui';
 import { SearchButton, SearchSheet } from '../layout/Search';
+import { useShellSearch } from '../layout/shellSearch';
 import { useMedia } from '../data/DataContext';
 import { useLibrary, progressRatio } from '../state/library';
 import { useParental } from '../state/parentalPin';
@@ -66,6 +67,7 @@ export function VodLibrary({ kind, title }: { kind: MediaKind; title: string }) 
   const [year, setYear] = useState(remembered.year);
   const [rating, setRating] = useState<RatingFilter>(remembered.rating);
   const [searching, setSearching] = useState(false);
+  useShellSearch(() => setSearching(true)); // the app header's search button opens the title search
   const view = useRef<ViewMemory>(remembered);
   useEffect(() => { view.current = { ...view.current, genre, query, limit, year, rating }; memory.set(kind, view.current); }, [kind, genre, query, limit, year, rating]);
 

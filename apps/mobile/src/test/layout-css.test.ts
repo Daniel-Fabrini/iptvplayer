@@ -6,7 +6,7 @@ import { join } from 'node:path';
  * app bars carry back buttons, screen actions (Live TV filters and source picker) and the
  * demo-data badge, so no stylesheet may hide them.
  */
-const css = ['app.css', 'screens/Settings.css', 'screens/vod.css', 'screens/player-settings.css', 'player/player.css']
+const css = ['app.css', 'screens/Settings.css', 'screens/vod.css', 'screens/player-settings.css', 'player/player.css', '../../../packages/ui/src/styles.css']
   .map((f) => readFileSync(join(__dirname, '..', f), 'utf8')).join('\n');
 
 function rulesFor(selector: RegExp): string[] {
@@ -42,7 +42,7 @@ describe('wide-screen layout guard', () => {
   });
 
   it('every custom focus style on TV controls keeps a visible indicator', () => {
-    for (const cls of ['nx-tv-nav__item', 'live-category-rail__item', 'vod-category-rail__item', 'settings-link']) {
+    for (const cls of ['nx-pillnav__item', 'app-header__action', 'nx-btn', 'nx-icon-btn', 'live-category-rail__item', 'vod-category-rail__item', 'settings-link']) {
       const focus = rulesFor(new RegExp(`\\.${cls}:focus-visible$`));
       expect(focus.length, cls).toBeGreaterThan(0);
       expect(focus.some((b) => /box-shadow|outline\s*:\s*(?!none)\S/.test(b)), `${cls} needs a ring`).toBe(true);

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Button } from './Button';
 import { useUiStrings } from './Strings';
 
@@ -13,11 +13,12 @@ export function Skeleton({ width, height, radius, className = '' }: { width?: nu
   return <span className={`nx-skeleton ${className}`} aria-hidden="true" style={{ width, height, borderRadius: radius }} />;
 }
 
-export function ProgressBar({ value, label, className = '' }: { value: number; label?: string; className?: string }) {
+/** `tone="live"`: discreet red, only for something on air now (a programme's progress); default Champagne. */
+export function ProgressBar({ value, label, className = '', tone = 'default' }: { value: number; label?: string; className?: string; tone?: 'default' | 'live' }) {
   const strings = useUiStrings();
   const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
   return (
-    <span className={`nx-progress ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label ?? strings.progress}>
+    <span className={`nx-progress${tone === 'live' ? ' nx-progress--live' : ''} ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label ?? strings.progress}>
       <span className="nx-progress__fill" style={{ width: `${pct}%` }} />
     </span>
   );
@@ -35,14 +36,16 @@ export interface StateViewProps {
   onRetry?: () => void;
   action?: ReactNode;
   compact?: boolean;
+  /** Icon of an empty / error state (default: grid / alert). */
+  icon?: IconName;
 }
 
 /** Shared loading / error / empty state. */
-export function StateView({ kind, title, message, onRetry, action, compact }: StateViewProps) {
+export function StateView({ kind, title, message, onRetry, action, compact, icon }: StateViewProps) {
   const strings = useUiStrings();
   return (
     <div className={`nx-state${compact ? ' nx-state--compact' : ''}`} role={kind === 'error' ? 'alert' : 'status'}>
-      {kind === 'loading' ? <Spinner size={32} /> : <Icon name={kind === 'error' ? 'alert' : 'grid'} size={32} className="nx-state__icon" />}
+      {kind === 'loading' ? <Spinner size={32} /> : <Icon name={icon ?? (kind === 'error' ? 'alert' : 'grid')} size={32} className="nx-state__icon" />}
       {title && <p className="nx-title3">{title}</p>}
       {message && <p className="nx-state__msg">{message}</p>}
       {onRetry && <Button variant="secondary" icon="refresh" onClick={onRetry}>{strings.retry}</Button>}

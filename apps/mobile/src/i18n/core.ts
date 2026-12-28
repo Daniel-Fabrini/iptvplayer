@@ -107,6 +107,19 @@ export const formatDate = (ms: number, locale: Locale = current, opts: Intl.Date
 export const formatDateTime = (ms: number, locale: Locale = current) => dateFormat(locale, DATE_TIME).format(ms);
 export const formatWeekday = (ms: number, locale: Locale = current) => dateFormat(locale, WEEKDAY).format(ms);
 
+/**
+ * Compact date for the app header: "dom., 28 dez" (pt-PT / pt-BR), "dom, 28 dic" (es), "Sun, Dec 28" (en).
+ * Built from parts because ICU builds differ (some spell the whole pt-PT weekday, "domingo", in `short`).
+ */
+export function formatShortDate(ms: number, locale: Locale = current): string {
+  if (locale === 'en') return dateFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(ms);
+  let weekday = dateFormat(locale, { weekday: 'short' }).format(ms);
+  if (locale.startsWith('pt') && !weekday.endsWith('.')) weekday = `${weekday.slice(0, 3)}.`;
+  const month = dateFormat(locale, { month: 'short' }).format(ms).replace(/\.$/, '');
+  const day = dateFormat(locale, { day: 'numeric' }).format(ms);
+  return `${weekday}, ${day} ${month}`;
+}
+
 export function useLocale(): Locale {
   return useSyncExternalStore(localeStore.subscribe, localeStore.get, localeStore.get);
 }

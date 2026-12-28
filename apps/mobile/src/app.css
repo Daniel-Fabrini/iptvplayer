@@ -224,64 +224,107 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .profile-row { flex-wrap: wrap; }
 .settings-fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 
-/* ---------- premium TV / landscape experience ----------
-   A wide cinematic canvas and a horizontal navigation bar, inspired by the supplied TV reference.
-   Phones keep the compact bottom navigation and their full-bleed layout. */
-.nx-tv-topbar { display: none; }
+/* ---------- app header (Module 0: design system + app shell) ----------
+   Phones: a compact bar (title · search · profile) on the top-level screens; the bottom tab bar navigates.
+   TV / landscape: monogram + time and date · pill navigation (selected = Ivory fill, focus = Ivory ring + 1.04)
+   · search, Settings, profile. One remote focus row (data-nav-zone="topbar"). No blur, no animated shadows. */
+.app-header {
+  position: relative; z-index: 20; display: flex; align-items: center; gap: var(--nx-space-sm); flex: 0 0 auto;
+  min-height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--nx-space-xs) 0 var(--nx-space-lg);
+  background: var(--nx-color-semantic-background);
+}
+.app-header--sub { display: none; }
+.app-header__start { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.app-header__start .nx-monogram { width: 26px; height: 26px; }
+.app-header__title {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--nx-typography-title1-family); font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.4px;
+}
+.app-clock, .app-header__nav, .app-header .app-header__settings { display: none; }
+.app-header__end { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.app-header__action {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; min-width: 0; min-height: 0; border-radius: 50%;
+  color: var(--nx-color-semantic-text-primary); transition: background-color var(--nx-motion-duration-fast), transform var(--nx-motion-duration-focus) var(--nx-ease);
+}
+.app-header__action:hover { background: var(--nx-state-hover); }
+.app-header__action:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); transform: scale(var(--nx-focus-scale)); }
+.app-header__settings[aria-current="page"] { background: var(--nx-color-semantic-selected); color: var(--nx-color-semantic-text-on-selected); }
+.app-header__settings[aria-current="page"]:focus-visible { box-shadow: var(--nx-focus-ring-gap); }
+.app-header__profile { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; transition: transform var(--nx-motion-duration-focus) var(--nx-ease); }
+.app-header__profile:focus-visible { outline: none; transform: scale(var(--nx-focus-scale)); }
+.app-header__profile:focus-visible .nx-avatar {
+  box-shadow: 0 0 0 2px var(--nx-color-semantic-background), 0 0 0 4px var(--nx-color-semantic-accent),
+    0 0 0 6px var(--nx-color-semantic-background), 0 0 0 calc(6px + var(--nx-focus-width)) var(--nx-color-semantic-focus-ring);
+}
+.app-clock { align-items: baseline; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-clock__time { color: var(--nx-color-semantic-text-primary); font-weight: 600; letter-spacing: -0.01em; }
+.app-clock__sep { color: var(--nx-color-semantic-text-tertiary); }
+.app-clock__date { color: var(--nx-color-semantic-text-secondary); font-weight: 500; }
+/* Phones: the screen's own title row would repeat the header title; it stays for screen readers. The Home brand
+   lockup over the hero likewise (the header carries the monogram). */
+@media not all and (min-width: 760px) and (orientation: landscape) {
+  .screen--live > .sticky-top > .nx-appbar > .nx-appbar__title, .vod > .sticky-top > .nx-appbar > .nx-appbar__title {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .screen--live > .sticky-top > .nx-appbar, .vod > .sticky-top > .nx-appbar { grid-template-columns: auto 1fr auto; min-height: 48px; padding-top: 0; }
+  .screen--live > .sticky-top > .nx-appbar > .nx-appbar__trailing, .vod > .sticky-top > .nx-appbar > .nx-appbar__trailing { grid-column: 3; }
+  .vod > .sticky-top > .nx-appbar:has(> .nx-appbar__trailing:empty) { min-height: 0; padding: 0; }
+  .home-top .nx-appbar__leading { visibility: hidden; }
+  .home-top .nx-appbar { padding-top: 0; }
+}
 
+/* ---------- premium TV / landscape experience ----------
+   A wide cinematic canvas and the horizontal app header. Phones keep the compact header and bottom navigation. */
 @media (min-width: 760px) and (orientation: landscape) {
   .app-frame { max-width: none; width: 100%; height: 100%; top: auto; transform: none; border-radius: 0; box-shadow: none; }
-  .shell { flex-direction: column; }
-  .nx-tv-topbar {
-    position: relative; z-index: 20; display: flex; align-items: center; gap: clamp(20px, 4vw, 64px);
-    flex: 0 0 76px; min-height: 76px; padding: 0 clamp(24px, 4vw, 64px);
-    background: linear-gradient(180deg, rgba(20,19,17,.98), rgba(12,12,12,.94));
-    border-bottom: 1px solid rgba(214,181,110,.22);
-    box-shadow: 0 12px 36px rgba(0,0,0,.2);
+  .shell { flex-direction: column; --app-header-h: clamp(60px, 4.6vw, 88px); }
+  .app-header, .app-header--sub {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: clamp(16px, 2vw, 40px);
+    min-height: var(--app-header-h); padding: 0 var(--nx-gutter);
+    background: linear-gradient(180deg, #0E0E0E 0%, var(--nx-color-semantic-background) 100%);
   }
-  .nx-tv-brand { display: inline-flex; align-items: center; gap: 12px; flex: 0 0 auto; text-decoration: none; color: var(--nx-color-semantic-text-primary); }
-  .nx-tv-nav { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 1.8vw, 28px); flex: 1; min-width: 0; }
-  .nx-tv-nav__item {
-    position: relative; display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 12px;
-    color: var(--nx-color-semantic-text-secondary); text-decoration: none; font-size: clamp(14px, 1.25vw, 18px); font-weight: 650;
-    border-radius: 10px; transition: color 160ms ease, background 160ms ease;
-  }
-  .nx-tv-nav__item:hover, .nx-tv-nav__item:focus-visible { color: var(--nx-color-semantic-text-primary); background: rgba(244,240,231,.06); outline: none; }
-  /* UI guide: active = gold-filled pill (current screen); focus (remote) = ivory ring, so the two never look alike. */
-  .nx-tv-nav__item:focus-visible { box-shadow: 0 0 0 2px rgba(244,240,231,.92); }
-  .nx-tv-nav__item.is-active { color: var(--nx-color-semantic-text-primary); background: linear-gradient(180deg, rgba(214,181,110,.32), rgba(146,116,66,.2)); box-shadow: inset 0 0 0 1px rgba(214,181,110,.5); }
-  .nx-tv-nav__item.is-active .nx-icon, .nx-tv-nav__item.is-active svg { color: var(--nx-color-semantic-accent); }
-  .nx-tv-nav__item.is-active:focus-visible { box-shadow: inset 0 0 0 1px rgba(214,181,110,.5), 0 0 0 2px rgba(244,240,231,.92); }
-  .nx-tv-nav__item.is-active::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: -15px; height: 2px; border-radius: 2px; background: var(--nx-gold-gradient); box-shadow: 0 0 14px rgba(214,181,110,.4); }
+  .app-header__start { justify-self: start; gap: clamp(10px, 1vw, 18px); }
+  .app-header__start .nx-monogram { width: clamp(28px, 2.1vw, 40px); height: clamp(28px, 2.1vw, 40px); }
+  .app-header__title { display: none; }
+  .app-clock { display: inline-flex; }
+  .app-clock__time { font-size: clamp(15px, 1.15vw, 22px); }
+  .app-clock__date { font-size: clamp(13px, 0.98vw, 19px); }
+  .app-header__nav { display: inline-flex; justify-self: center; padding: clamp(3px, 0.26vw, 5px); }
+  .app-header__nav .nx-pillnav__item { min-height: clamp(36px, 2.55vw, 50px); padding: 0 clamp(14px, 1.15vw, 24px); font-size: clamp(14px, 1.02vw, 19px); }
+  .app-header__nav .nx-pillnav__item--icon { width: clamp(36px, 2.55vw, 50px); padding: 0; }
+  .app-header__nav .nx-pillnav__item--icon svg { width: clamp(19px, 1.25vw, 24px); height: clamp(19px, 1.25vw, 24px); }
+  .app-header__end { justify-self: end; gap: clamp(4px, 0.55vw, 12px); }
+  .app-header .app-header__settings { display: inline-grid; }
+  .app-header__action, .app-header__profile { width: clamp(40px, 2.6vw, 52px); height: clamp(40px, 2.6vw, 52px); color: var(--nx-color-semantic-text-secondary); }
+  .app-header__action:hover, .app-header__action:focus-visible { color: var(--nx-color-semantic-text-primary); }
+  .app-header__action svg { width: clamp(22px, 1.35vw, 28px); height: clamp(22px, 1.35vw, 28px); }
+  .app-header__settings[aria-current="page"] { color: var(--nx-color-semantic-text-on-selected); }
+  .app-header__profile .nx-avatar { width: clamp(32px, 2.1vw, 42px) !important; height: clamp(32px, 2.1vw, 42px) !important; font-size: clamp(14px, 0.95vw, 18px) !important; }
   .shell > .nx-tabbar { display: none; }
   .shell__content { width: 100%; }
   .shell__content > * { max-width: 1680px; margin-inline: auto; }
   /* App bars stay: they carry back buttons, screen actions (Live TV filters, source picker) and the demo badge. */
-  .nx-appbar { min-height: 52px; padding-inline: clamp(24px, 3vw, 48px) clamp(16px, 2.5vw, 40px); }
-  /* Home: the top bar already shows the brand; keep only the demo badge. */
+  .nx-appbar { min-height: 52px; padding-inline: var(--nx-gutter) clamp(16px, 2.5vw, 40px); }
+  /* Home: the header already shows the brand; keep only the demo badge. */
   .home-top .nx-appbar__leading { visibility: hidden; }
   .nx-hero { min-height: clamp(300px, 48vh, 500px); }
   .hero-skeleton { height: clamp(300px, 48vh, 500px); }
   .home-empty-hero { min-height: clamp(300px, 48vh, 480px); }
   .home-sections { gap: clamp(24px, 3vh, 36px); }
-  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 24px 18px; padding-inline: clamp(24px, 3vw, 48px); }
-  .nx-rail { gap: 20px; padding-inline: clamp(24px, 3vw, 48px); }
-  .nx-section-header { padding-inline: clamp(24px, 3vw, 48px); }
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 24px 18px; padding-inline: var(--nx-gutter); }
+  .nx-rail { gap: 20px; padding-inline: var(--nx-gutter); }
+  .nx-section-header { padding-inline: var(--nx-gutter); }
   .nx-card--landscape { width: clamp(210px, 19vw, 300px); }
   .nx-card--poster { width: clamp(132px, 12vw, 190px); }
-  .sticky-top { padding-inline: clamp(24px, 3vw, 48px); }
+  .sticky-top { padding-inline: var(--nx-gutter); }
   .nx-sheet { margin: auto; max-width: 760px; }
+  /* Remote focus everywhere on TV: the Ivory ring (3px). Components with their own ring override it. */
   :where(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
-    outline: 3px solid var(--nx-color-semantic-focus-ring); outline-offset: 4px;
+    outline: var(--nx-focus-width) solid var(--nx-color-semantic-focus-ring); outline-offset: 4px;
   }
+  /* TV GPUs: no blur over moving content. */
+  .reminder-banner { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(9,9,9,.96); }
 }
-
-@media (min-width: 760px) and (orientation: landscape) and (max-height: 560px) {
-  .nx-tv-topbar { flex-basis: 62px; min-height: 62px; }
-  .nx-tv-nav__item { min-height: 40px; font-size: 14px; }
-  .nx-tv-nav__item.is-active::after { bottom: -11px; }
-}
-
 
 /* ---------- Live TV category rail for wide-screen browsing ---------- */
 .live-category-rail { display: none; }
@@ -290,7 +333,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .live-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; min-height: 100%; }
   .live-category-rail {
     position: sticky; top: 0; display: flex; flex-direction: column; gap: 6px;
-    max-height: calc(100vh - 76px); overflow-y: auto; padding: 28px 16px 32px 24px;
+    max-height: calc(100vh - var(--app-header-h, 76px)); overflow-y: auto; padding: 28px 16px 32px 24px;
     border-right: 1px solid rgba(214,181,110,.16);
     background: linear-gradient(90deg, rgba(20,19,17,.72), rgba(13,13,13,.28));
   }
@@ -321,7 +364,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .live-content > .state-view { margin-inline: clamp(20px, 2.5vw, 40px); }
 }
 @media (min-width: 760px) and (orientation: landscape) and (max-height: 560px) {
-  .live-category-rail { max-height: calc(100vh - 62px); padding-top: 18px; }
+  .live-category-rail { max-height: calc(100vh - var(--app-header-h, 62px)); padding-top: 18px; }
   .live-category-rail__item { min-height: 38px; }
 }
 
@@ -405,14 +448,14 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
   .screen--home .home-empty-hero { min-height: 250px; }
 }
 
-/* UI guide, cards and fields on wide screens: a focused card gets a gold border with a glow and grows a
-   little; focused search boxes and form fields get a 2px ring (a 1px border is too faint from a sofa). */
+/* Cards and fields on wide screens (Module 0): a focused card gets the Ivory 3px ring and grows to 1.04 (only the
+   transform animates); focused search boxes and form fields get the same ring (a 1px border is too faint from a sofa). */
 @media (min-width: 760px) and (orientation: landscape) {
   /* Only the transform animates (compositor); animating the 28px glow repainted every frame on TV GPUs. */
-  .nx-card .nx-card__media { transition: transform 160ms ease; }
-  .nx-card:focus-visible .nx-card__media { box-shadow: 0 0 0 3px var(--nx-color-semantic-accent), 0 0 28px rgba(214,181,110,.45); transform: scale(1.04); }
-  .nx-search:focus-within { box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
-  .nx-field__input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--nx-color-semantic-accent); }
+  .nx-card .nx-card__media { transition: transform var(--nx-motion-duration-focus) var(--nx-ease); }
+  .nx-card:focus-visible .nx-card__media { box-shadow: 0 0 0 var(--nx-focus-width) var(--nx-color-semantic-focus-ring), var(--nx-shadow-md); transform: scale(var(--nx-scale-focus)); }
+  .nx-search:focus-within { box-shadow: var(--nx-focus-ring); }
+  .nx-field__input:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); }
 }
 @media (prefers-reduced-motion: reduce) {
   .nx-card:focus-visible .nx-card__media { transform: none; }
@@ -690,3 +733,15 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .nx-chip.is-reordering { border-color: #D6B56E; box-shadow: 0 0 0 2px #D6B56E; }
 .nx-chip .nx-rail-item__grip { margin-right: 6px; vertical-align: -2px; color: #D6B56E; }
 .category-order-actions__name { margin: 0; color: var(--nx-color-semantic-text-secondary); font-weight: 650; }
+
+/* ---------- Guide (header tab): the existing guide grid, full screen under the app header ---------- */
+.screen--guide { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: var(--nx-space-sm) 0 0; }
+.screen--guide > .epg { flex: 1; min-height: 0; }
+.screen--guide .epg__toolbar { padding-inline: var(--nx-gutter); }
+.screen--guide > .nx-state, .screen--guide__center { flex: 1; display: grid; place-content: center; justify-items: center; }
+
+/* ---------- Sports (header tab): an honest "coming soon" until the sports module ---------- */
+.soon { display: grid; justify-items: center; gap: var(--nx-space-md); max-width: 600px; margin: 0 auto; padding: clamp(40px, 10vh, 120px) var(--nx-gutter); text-align: center; }
+.soon__icon { display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: var(--nx-space-sm); border-radius: 50%; background: var(--nx-color-semantic-surface); color: var(--nx-color-semantic-accent); }
+.soon__text { max-width: 46ch; color: var(--nx-color-semantic-text-secondary); line-height: 1.55; }
+.soon .nx-btn { margin-top: var(--nx-space-sm); }

@@ -17,6 +17,7 @@ import { LicenseCard } from '../layout/License';
 import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
 import { SearchButton } from '../layout/Search';
 import { GlobalSearch } from '../layout/GlobalSearch';
+import { useShellSearch } from '../layout/shellSearch';
 import { cardMeta, isAdultMedia, isDemoMedia, mediaMeta } from './vodModel';
 import './vod.css';
 
@@ -94,7 +95,7 @@ export function Home() {
     return (
       <div role="listitem" key={c.key} className="vod-rail-item">
         <PosterCard id={c.key} shape="landscape" title={c.name} image={c.logo} logo meta={nn?.now?.title ?? (c.group || undefined)}
-          progress={nn?.progress} progressLabel={t('common.progress')} badge={<Badge tone="live">{t('home.live')}</Badge>} onSelect={() => playChannel(c)} />
+          progress={nn?.progress} progressTone="live" progressLabel={t('common.progress')} badge={<Badge tone="live">{t('home.live')}</Badge>} onSelect={() => playChannel(c)} />
         <IconButton icon="close" size="sm" className="vod-rail-remove" data-nav-secondary label={t('home.removeFavouriteChannel', { title: c.name })}
           onClick={() => library.toggleFavoriteChannel(c.key)} />
       </div>
@@ -111,14 +112,18 @@ export function Home() {
   // An empty library is not a failure: without a source of their own the viewer is welcomed; a
   // source that exists but failed to load gets the cause and the ways out (nothing was deleted).
   const noOwnSource = !!sources && ownSources(sources).length === 0;
-  if (media.status === 'error' && !media.data) {
+  const loadFailed = media.status === 'error' && !media.data;
+  const welcome = noOwnSource && !!media.data && catalogue.length === 0 && !!channels.data && liveChannels.length === 0;
+  // The app header's search button opens Home's search (not while the welcome / load-error panel is shown).
+  useShellSearch(() => setSearching(true), !loadFailed && !welcome);
+  if (loadFailed) {
     return (
       <div className="screen">{header}<LicenseCard />
         {noOwnSource ? <WelcomePanel /> : <LoadErrorPanel cause={failureCause(media.error, sources)} onRetry={() => { media.retry(); channels.retry(); epg.retry(); }} />}
       </div>
     );
   }
-  if (noOwnSource && media.data && catalogue.length === 0 && channels.data && liveChannels.length === 0) {
+  if (welcome) {
     return <div className="screen">{header}<LicenseCard /><WelcomePanel /></div>;
   }
 
