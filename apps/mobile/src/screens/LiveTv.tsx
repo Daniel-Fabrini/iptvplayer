@@ -127,7 +127,8 @@ export function LiveTv() {
   const now = useNow();
   // Filters survive opening a channel and coming back (and app restarts); the search only this session.
   const [filter, setFilter] = usePersistentState<Filter>('nexus.live.filter.v1', { kind: 'special', value: ALL });
-  const [query, setQuery] = usePersistentState('nexus.live.query.v1', '', 'session');
+  // The search is a moment, not a setting: leaving the screen (or reopening the app) starts clean.
+  const [query, setQuery] = useState('');
   const [country, setCountry] = usePersistentState('nexus.live.country.v1', ANY);
   const [countryQuery, setCountryQuery] = useState('');
   const [sourceId, setSourceId] = usePersistentState('nexus.live.source.v1', ANY);
