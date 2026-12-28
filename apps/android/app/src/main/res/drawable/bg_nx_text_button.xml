@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Text buttons: champagne ring when focused (D-pad / remote), subtle fill when pressed. -->
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40F4F0E7">
+<!-- Secondary text button: a neutral Ivory-tinted pill; focused: the Ivory ring with a dark gap (design system
+     "focus-ring-gap"), so the ring never merges with the fill. The 5dp inset leaves room for the ring. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33F4F0E7">
     <item>
         <selector>
             <item android:state_focused="true">
-                <shape>
-                    <solid android:color="#33D6B56E" />
-                    <corners android:radius="24dp" />
-                    <stroke android:width="2dp" android:color="@color/champagne" />
-                </shape>
+                <layer-list>
+                    <item><shape><corners android:radius="999dp" /><solid android:color="@color/ivory" /></shape></item>
+                    <item android:bottom="3dp" android:left="3dp" android:right="3dp" android:top="3dp"><shape><corners android:radius="999dp" /><solid android:color="@color/obsidian" /></shape></item>
+                    <item android:bottom="5dp" android:left="5dp" android:right="5dp" android:top="5dp"><shape><corners android:radius="999dp" /><solid android:color="#3DF4F0E7" /></shape></item>
+                </layer-list>
+            </item>
+            <item android:state_enabled="false">
+                <inset android:inset="5dp"><shape><corners android:radius="999dp" /><solid android:color="#0FF4F0E7" /></shape></inset>
             </item>
             <item>
-                <shape>
-                    <solid android:color="#1AF4F0E7" />
-                    <corners android:radius="24dp" />
-                </shape>
+                <inset android:inset="5dp"><shape><corners android:radius="999dp" /><solid android:color="#24F4F0E7" /></shape></inset>
             </item>
         </selector>
     </item>

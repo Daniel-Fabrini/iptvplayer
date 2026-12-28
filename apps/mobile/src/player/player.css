@@ -1,58 +1,170 @@
-/* Web player overlays: zapping, notices, up next, mini-guide (PIPO colours). */
-.player-logo { width: 40px; height: 40px; flex: none; object-fit: contain; border-radius: 8px; background: rgba(244,240,231,.08); }
+/* Web player overlays — Module 8 "Leitor" (browser / dev path; on Android the native player takes over).
+   Same spec as the native player (apps/android res/layout): black and Carbon surfaces, Champagne for the
+   accent (channel number, VOD progress, the main control), Ivory text and focus ring (TV: 3px + scale 1.04),
+   secondary text #A9A39A, red only for what is live (DIRETO, a live programme's progress), Inter.
+   The base player rules (.player, .player__chrome, .seek …) live in app.css; this file refines them.
+   TV / landscape = (min-width: 760px) and (orientation: landscape), as everywhere in the app. */
+
 .player-number { margin-right: 8px; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
 
-.player-zap { position: absolute; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; display: flex; align-items: baseline; gap: var(--nx-space-sm); max-width: calc(100% - 32px); padding: var(--nx-space-sm) var(--nx-space-lg); border-radius: var(--nx-radius-md); background: rgba(9,9,9,.82); border: 1px solid rgba(214,181,110,.4); pointer-events: none; }
-.player-zap__number { font-family: var(--nx-font-family-heading); font-weight: 800; font-size: 24px; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
-.player-zap__name { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The chrome keeps its three rows even while the centre controls are absent (first frame, errors): the banner
+   stays at the bottom and never drifts up over the centred loader. */
+.player__chrome > .player__top { grid-row: 1; }
+.player__chrome > .player__center { grid-row: 2; }
+.player__chrome > .player__bottom { grid-row: 3; }
 
-.player-notice { position: absolute; top: calc(var(--nx-space-xl) + 56px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 7; max-width: calc(100% - 32px); padding: var(--nx-space-sm) var(--nx-space-lg); border-radius: var(--nx-radius-md); background: rgba(9,9,9,.85); border: 1px solid rgba(214,181,110,.4); font-size: 14px; text-align: center; }
+/* ---------- top bar: Back (persistent), VOD title, settings ---------- */
+.player .player__top { gap: 12px; padding-bottom: 40px; background: linear-gradient(180deg, rgba(9,9,9,.9), rgba(9,9,9,.55) 55%, transparent); }
+.player__top-spacer { flex: 1; }
+.player__top .nx-logo { flex: none; border-radius: 10px; background: linear-gradient(145deg, #1E1E1E, #101010); box-shadow: inset 0 0 0 1px rgba(214,181,110,.16); }
+.player .player__title { font-weight: 600; font-size: 17px; line-height: 22px; letter-spacing: -.1px; }
+.player .player__subtitle { margin-top: 2px; font-size: 13px; line-height: 17px; color: var(--nx-color-semantic-text-secondary); }
 
-.player-upnext { position: absolute; right: var(--nx-space-lg); bottom: calc(var(--nx-space-xxl) + 72px + env(safe-area-inset-bottom)); z-index: 6; width: min(360px, calc(100% - 32px)); display: grid; gap: var(--nx-space-xs); padding: var(--nx-space-md) var(--nx-space-lg); border-radius: 16px; background: rgba(9,9,9,.9); border: 1px solid rgba(214,181,110,.4); }
-.player-upnext__label { font-size: 12px; color: var(--nx-color-semantic-accent); }
-.player-upnext__title { font-weight: 650; }
+/* ---------- centre: play / pause (Champagne), ±10 s or ±channel ---------- */
+.player .player__center { gap: 36px; }
+.player .player__play { min-width: 76px; min-height: 76px; color: var(--nx-color-semantic-accent); background: rgba(9,9,9,.58); box-shadow: inset 0 0 0 1.5px rgba(214,181,110,.55); }
+.player .player__play:focus-visible { box-shadow: var(--nx-focus-ring-gap); }
+
+/* ---------- bottom: live banner or transport, then the actions row ---------- */
+.player .player__bottom { gap: 12px; padding-top: 56px; background: linear-gradient(180deg, transparent, rgba(9,9,9,.66) 34%, rgba(9,9,9,.95)); }
+
+/* Live banner: logo plate (initials while it loads / if it fails), number + name + DIRETO, now (title, times, minutes
+   left, red progress), next. Rows without guide data are absent. */
+.player-info { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.player-info .nx-logo { flex: none; border-radius: 12px; background: linear-gradient(145deg, #1E1E1E, #101010); box-shadow: inset 0 0 0 1px rgba(214,181,110,.16); font-size: 16px; }
+.player-info__text { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.player-info__head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; line-height: 18px; font-weight: 600; }
+.player-info__number { flex: none; color: var(--nx-color-semantic-accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.player-info__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(244,240,231,.92); }
+.player-info__head .nx-badge { flex: none; }
+.player-info__head .nx-badge__dot { animation: none; }
+.player-info__now { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.player-info__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 19px; line-height: 25px; font-weight: 700; letter-spacing: -.2px; }
+.player-info__time { flex: none; color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.player-info__progress { height: 4px; margin: 2px 0; }
+.player-info__meta { color: var(--nx-color-semantic-text-secondary); font-size: 13px; }
+.player-info__next { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; line-height: 18px; }
+.player-info__next-label { flex: none; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.player-info__next-time { flex: none; color: rgba(244,240,231,.86); font-weight: 600; font-variant-numeric: tabular-nums; }
+.player-info__next-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* VOD transport: Champagne played part, lighter buffered part, Ivory playhead (bigger + ring when focused). */
+.player .seek { gap: 14px; }
+.player .seek__time { min-width: 52px; font-size: 13px; font-weight: 600; color: rgba(244,240,231,.94); }
+.player .seek__time--left { color: var(--nx-color-semantic-text-secondary); font-weight: 500; }
+.player .seek__bar { height: 32px; }
+.player .seek__bar:focus-visible { outline: none; }
+.player .seek__bar::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(90deg, var(--nx-color-semantic-accent) var(--pct), rgba(244,240,231,.34) var(--pct), rgba(244,240,231,.34) var(--buf), rgba(244,240,231,.14) var(--buf)); }
+.player .seek__bar::-moz-range-track { height: 4px; border-radius: 999px; background: linear-gradient(90deg, var(--nx-color-semantic-accent) var(--pct), rgba(244,240,231,.34) var(--pct), rgba(244,240,231,.34) var(--buf), rgba(244,240,231,.14) var(--buf)); }
+.player .seek__bar::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; background: var(--nx-color-brand-ivory); box-shadow: 0 1px 6px rgba(0,0,0,.55); transition: transform var(--nx-motion-duration-focus) var(--nx-ease); }
+.player .seek__bar::-moz-range-thumb { width: 14px; height: 14px; background: var(--nx-color-brand-ivory); box-shadow: 0 1px 6px rgba(0,0,0,.55); }
+.player .seek__bar:focus-visible::-webkit-slider-thumb { transform: scale(1.45); box-shadow: 0 0 0 2px rgba(9,9,9,.9), 0 0 0 4px var(--nx-color-semantic-focus-ring); }
+.player .seek__bar:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px rgba(9,9,9,.9), 0 0 0 4px var(--nx-color-semantic-focus-ring); }
+
+.player .player__meta-row { gap: 12px; min-width: 0; }
+.player .player__tech { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nx-color-semantic-text-secondary); }
+.player .player__actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.player .player__actions .nx-btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
+
+/* ---------- cards over the video: zapping, notices, number entry, up next, status chip ---------- */
+.player-zap, .player-notice, .player-upnext, .player .player__digits {
+  background: rgba(20,20,20,.94); border: 1px solid rgba(244,240,231,.08); box-shadow: var(--nx-shadow-md);
+}
+.player-zap { position: absolute; left: 50%; bottom: calc(112px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; display: flex; align-items: baseline; gap: 10px; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: var(--nx-radius-lg); pointer-events: none; }
+.player-zap__number { font-weight: 700; font-size: 24px; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
+.player-zap__name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-notice { position: absolute; top: calc(var(--nx-space-xl) + 56px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 7; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: var(--nx-radius-lg); font-size: 14px; text-align: center; }
+.player .player__digits { border-radius: var(--nx-radius-lg); font-family: var(--nx-font-family-heading); font-weight: 700; }
+.player-upnext { position: absolute; right: var(--nx-space-lg); bottom: calc(var(--nx-space-xxl) + 88px + env(safe-area-inset-bottom)); z-index: 6; width: min(380px, calc(100% - 32px)); display: grid; gap: 6px; padding: 16px 18px; border-radius: var(--nx-radius-lg); }
+.player-upnext__label { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--nx-color-semantic-accent); }
+.player-upnext__title { font-weight: 600; }
 .player-upnext__actions { gap: var(--nx-space-sm); margin-top: var(--nx-space-xs); }
 
-.player-guide { display: grid; gap: var(--nx-space-md); }
-.player-guide__channel { display: flex; align-items: center; gap: var(--nx-space-sm); }
-.player-guide__name { flex: 1; min-width: 0; font-family: var(--nx-font-family-heading); font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.player-guide__empty { padding: var(--nx-space-lg) 0; color: var(--nx-color-semantic-text-secondary); text-align: center; }
-.player-guide__list { list-style: none; margin: 0; padding: 0; display: grid; }
-.player-guide__item { display: grid; gap: 4px; padding: var(--nx-space-sm) 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
-.player-guide__item.is-now .player-guide__title { color: var(--nx-color-semantic-accent); }
-.player-guide__when { font-size: 12px; color: var(--nx-color-semantic-text-secondary); font-variant-numeric: tabular-nums; }
-.player-guide__title { font-weight: 650; }
-
-.player button:focus-visible, .player-guide button:focus-visible { outline: 2px solid var(--nx-color-brand-champagne); outline-offset: 2px; }
-
-/* Premium playback overlays; preserve the underlying video and native hand-off behaviour. */
-.player-zap, .player-notice, .player-upnext {
-  backdrop-filter: blur(18px) saturate(1.15);
-  box-shadow: 0 14px 42px rgba(0,0,0,.38), inset 0 1px 0 rgba(244,240,231,.06);
-}
-.player-zap { border-color: rgba(214,181,110,.5); }
-.player-zap__number { text-shadow: 0 0 22px rgba(214,181,110,.28); }
-.player-notice { border-color: rgba(214,181,110,.42); }
-.player-upnext { border-color: rgba(214,181,110,.46); }
-.player-upnext__label { font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.player-guide__item { padding: 12px 0; }
-.player-guide__item.is-now { padding-inline: 10px; border-left: 2px solid var(--nx-color-semantic-accent); background: linear-gradient(90deg, rgba(214,181,110,.09), transparent 75%); }
-@media (min-width: 760px) and (orientation: landscape) {
-  .player-zap { bottom: max(112px, 14vh); padding: 12px 22px; }
-  .player-zap__number { font-size: 30px; }
-  .player-notice { top: max(28px, env(safe-area-inset-top)); }
-  .player-upnext { right: 28px; bottom: max(116px, 14vh); width: min(420px, 34vw); }
-  .player-guide__name { font-size: 19px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .player-zap, .player-notice, .player-upnext { transition: none !important; }
-}
-
-/* Auditoria TV 3: discreet status chip (buffering / reconnecting / offline / paused) once playback started,
-   at the top so it never covers the centred controls; the centred loader is only for the first frame. */
-.player__status-title { margin: 0; font-size: 16px; font-weight: 650; color: var(--nx-color-semantic-text-primary); max-width: min(520px, 80vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Status (Auditoria TV 3): centred loader before the first frame; a discreet chip at the top once playback started,
+   so it never covers the centred controls. */
+.player__status-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--nx-color-semantic-text-primary); max-width: min(520px, 80vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player .player__status p:not(.player__status-title) { color: var(--nx-color-semantic-text-secondary); }
 .player-chip { position: absolute; top: calc(var(--nx-space-lg) + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 6; display: inline-flex; align-items: center; gap: 8px;
-  max-width: calc(100% - 32px); padding: 6px 14px; border-radius: var(--nx-radius-pill); background: rgba(9,9,9,.78); border: 1px solid rgba(214,181,110,.35);
+  max-width: calc(100% - 32px); padding: 7px 14px; border-radius: var(--nx-radius-pill); background: rgba(20,20,20,.92); border: 1px solid rgba(244,240,231,.08);
   color: var(--nx-color-semantic-text-primary); font-size: 13px; pointer-events: none; }
 .player.controls-visible .player-chip { top: calc(84px + env(safe-area-inset-top)); }
 .player.controls-visible .player-chip--paused { display: none; } /* the controls already show Play */
+
+/* ---------- error: one Carbon card (who is responsible, what to do), Retry primary + Back ---------- */
+.player .player__error { background: rgba(9,9,9,.74); }
+.player-error { width: min(560px, calc(100% - 32px)); border-radius: var(--nx-radius-lg); background: linear-gradient(180deg, #181818, #111111); box-shadow: 0 0 0 1px var(--nx-color-semantic-border-subtle), var(--nx-shadow-lg); }
+.player-error .nx-state { padding: 32px 28px 28px; }
+.player-error .nx-state__msg { max-width: 46ch; }
+.player-error__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; }
+
+/* ---------- sheets: mini-guide, channel list, playback settings ---------- */
+.player-guide { display: grid; gap: var(--nx-space-md); }
+.player-guide__channel { display: flex; align-items: center; gap: var(--nx-space-sm); }
+.player-guide__name { flex: 1; min-width: 0; font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-guide__empty { padding: var(--nx-space-lg) 0; color: var(--nx-color-semantic-text-secondary); text-align: center; }
+.player-guide__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.player-guide__item { display: grid; gap: 4px; padding: 12px; border-radius: var(--nx-radius-md); }
+.player-guide__item.is-now { background: linear-gradient(90deg, rgba(214,181,110,.1), rgba(214,181,110,.02)); box-shadow: inset 3px 0 0 var(--nx-color-semantic-accent); }
+.player-guide__item.is-now .player-guide__title { color: var(--nx-color-semantic-text-primary); }
+.player-guide__item .nx-progress { margin-top: 4px; }
+.player-guide__when { font-size: 12px; color: var(--nx-color-semantic-text-secondary); font-variant-numeric: tabular-nums; }
+.player-guide__title { font-weight: 600; color: rgba(244,240,231,.86); }
+.player .player-channels .nx-channel { border-bottom-color: var(--nx-color-semantic-border-subtle); }
+.player .player-channels .nx-logo { border-radius: 10px; background: linear-gradient(145deg, #1E1E1E, #101010); box-shadow: inset 0 0 0 1px rgba(214,181,110,.16); }
+.player .player-channels .nx-channel.is-active { background: linear-gradient(90deg, rgba(214,181,110,.13), rgba(214,181,110,.03)); box-shadow: inset 3px 0 0 var(--nx-color-semantic-accent); }
+
+/* Playback settings (quality, audio, subtitles, picture): rounded rows, Ivory ring inside when focused. */
+.player .settings section + section { margin-top: 12px; }
+.player .settings .nx-option { min-height: 52px; padding: 0 14px; border-radius: var(--nx-radius-md); border-bottom-color: var(--nx-color-semantic-border-subtle); }
+.player .settings .nx-option.is-selected { background: rgba(214,181,110,.08); }
+.player .settings .nx-option:focus-visible { outline: none; background: #22201c; box-shadow: inset 0 0 0 var(--nx-focus-width) var(--nx-color-semantic-focus-ring); }
+.player .settings__empty { padding: 10px 14px; }
+
+.player button:focus-visible:not(.nx-btn):not(.nx-icon-btn), .player-guide button:focus-visible:not(.nx-btn):not(.nx-icon-btn) { outline: 2px solid var(--nx-color-semantic-focus-ring); outline-offset: 2px; }
+
+@media (min-width: 760px) and (orientation: landscape) {
+  /* TV at 960×540 CSS px (1920×1080): secondary text stays ≥ 13px (26 px on the panel), readable from the sofa. */
+  .player .player__top { padding-top: calc(16px + env(safe-area-inset-top)); padding-right: 20px; }
+  .player .player__title { font-size: 20px; line-height: 26px; }
+  .player .player__subtitle { font-size: 14px; line-height: 19px; }
+  .player .player__bottom { gap: 14px; padding: 72px 32px calc(20px + env(safe-area-inset-bottom)); }
+  .player-info { gap: 18px; }
+  .player-info .nx-logo { width: 72px !important; height: 72px !important; border-radius: 14px; font-size: 20px; }
+  .player-info__head { font-size: 15px; line-height: 20px; }
+  .player-info__title { font-size: 24px; line-height: 30px; letter-spacing: -.3px; }
+  .player-info__time { font-size: 14px; }
+  .player-info__next { font-size: 14px; }
+  .player-info__next-label { font-size: 12px; }
+  .player .seek__time { font-size: 14px; min-width: 60px; }
+  .player .seek__bar::-webkit-slider-runnable-track { height: 5px; }
+  .player .seek__bar::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -5.5px; }
+  .player .player__tech { font-size: 13px; }
+  .player-zap { bottom: max(150px, 22vh); padding: 12px 22px; }
+  .player-zap__number { font-size: 30px; }
+  .player-notice { top: max(28px, env(safe-area-inset-top)); }
+  .player-upnext { right: 32px; bottom: max(150px, 22vh); width: min(420px, 40vw); }
+  .player-guide__name { font-size: 19px; }
+
+  /* Side panels like the native player: guide docked on the start edge, channels and settings on the end;
+     the video keeps playing visibly behind a light scrim. */
+  .nx-sheet.player-sheet { margin: 0 0 0 auto; width: min(440px, 46vw); max-width: none; height: 100%; max-height: 100dvh; }
+  .nx-sheet.player-sheet--start { margin: 0 auto 0 0; }
+  .nx-sheet.player-sheet::backdrop { background: rgba(9,9,9,.38); }
+  .player-sheet .nx-sheet__panel { height: 100%; max-height: 100dvh; border-radius: var(--nx-radius-lg) 0 0 var(--nx-radius-lg); background: linear-gradient(180deg, #181818, #111111); box-shadow: 0 0 0 1px var(--nx-color-semantic-border-subtle), var(--nx-shadow-lg); }
+  .player-sheet--start .nx-sheet__panel { border-radius: 0 var(--nx-radius-lg) var(--nx-radius-lg) 0; }
+  .player-sheet .nx-sheet__grip { display: none; }
+  .player-sheet .nx-sheet__header { padding: 20px 12px 12px 24px; }
+  .player-sheet .nx-sheet__header .nx-title3 { font-size: 20px; line-height: 26px; }
+  .player-sheet .nx-sheet__body { padding: 0 20px 24px; }
+  .nx-sheet.player-sheet[open] .nx-sheet__panel { animation: player-sheet-end var(--nx-motion-duration-base) var(--nx-motion-easing-decelerate); }
+  .nx-sheet.player-sheet--start[open] .nx-sheet__panel { animation-name: player-sheet-start; }
+  .player-sheet--list .nx-sheet__body { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 0 0 12px; }
+  .player-sheet--list .player-channels { flex: 1; min-height: 0; max-height: none; margin: 0; }
+  .player-sheet--list .nx-channel__main { padding-left: 20px; }
+}
+@keyframes player-sheet-end { from { transform: translateX(32px); opacity: 0; } }
+@keyframes player-sheet-start { from { transform: translateX(-32px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .player-zap, .player-notice, .player-upnext { transition: none !important; }
+  .nx-sheet.player-sheet[open] .nx-sheet__panel { animation: none; }
+}

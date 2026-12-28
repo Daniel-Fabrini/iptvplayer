@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rows of the audio / subtitles / speed lists (Media3's settings popup): rounded Ivory focus ring inside the row. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#26F4F0E7">
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <inset android:insetLeft="6dp" android:insetRight="6dp" android:insetTop="2dp" android:insetBottom="2dp">
+                    <shape><corners android:radius="12dp" /><solid android:color="#1FF4F0E7" /><stroke android:width="2.5dp" android:color="@color/ivory" /></shape>
+                </inset>
+            </item>
+            <item><color android:color="@android:color/transparent" /></item>
+        </selector>
+    </item>
+</ripple>

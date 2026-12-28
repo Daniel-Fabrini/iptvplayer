@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
-import { Badge, Button, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar, primaryImageSrc } from '@nexus/ui';
+import { Badge, Button, ChannelLogo, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
 import { health } from '../state/health';
@@ -20,8 +20,9 @@ import { nativePrefs, usePlayerPrefs } from '../state/playerPrefs';
 import { seriesTracks, zapTimes } from '../state/playbackMemory';
 import { localeStore, useT, type MessageKey } from '../i18n';
 import { backspaceDigit, commitDigits, findByNumber, isTypingTarget, pressDigit as addDigit, zapTarget } from './channelEntry';
-import { isAdultMedia } from '../screens/vodModel';
+import { isAdultMedia, runtime } from '../screens/vodModel';
 import { playerOverlay } from './overlayState';
+import { liveInfo, vodTimes } from './infoBar';
 import './player.css';
 
 interface Playable {
@@ -503,6 +504,10 @@ export function PlayerScreen() {
   const cause = snap.cause ?? 'unknown';
   const guideList = playable.channel ? guideFor(epg.data, playable.channel.epgId, now) ?? [] : [];
   const live = snap.isLive || playable.live;
+  // Module 8 overlays: the live banner (channel, now with progress, next) and the VOD transport bar.
+  const info = live ? liveInfo(nn, now) : {};
+  const times = vodTimes(snap.currentTime, snap.duration, snap.bufferedAhead);
+  const leftLabel = (min: number) => (min >= 60 ? t('vod.timeLeft', { time: runtime(min * 60, t) }) : t('live.minutesLeft', { count: min }));
 
   return (
     <div ref={rootRef} className={`player${controlsVisible ? ' controls-visible' : ''}`}
@@ -562,21 +567,32 @@ export function PlayerScreen() {
 
       {snap.status === 'error' && snap.error && (
         <div className="player__error">
-          <StateView kind="error"
-            title={playable.catchup && catchupErrorKey(cause) ? t('player.catchupErrorTitle') : t(ERROR_TITLE[FAILURE_SOURCE[cause]]!)}
-            message={t((playable.catchup ? catchupErrorKey(cause) : undefined) ?? (`player.cause.${cause}` as MessageKey))} onRetry={() => engine?.retry()}
-            action={<Button variant="ghost" onClick={back}>{t('common.back')}</Button>} />
+          {/* Carbon card: who is responsible, what to do, Retry (primary, focused for the remote) and Back. */}
+          <div className="player-error">
+            <StateView kind="error"
+              title={playable.catchup && catchupErrorKey(cause) ? t('player.catchupErrorTitle') : t(ERROR_TITLE[FAILURE_SOURCE[cause]]!)}
+              message={t((playable.catchup ? catchupErrorKey(cause) : undefined) ?? (`player.cause.${cause}` as MessageKey))}
+              action={(
+                <div className="player-error__actions">
+                  <Button variant="primary" icon="refresh" autoFocus onClick={() => engine?.retry()}>{t('common.retry')}</Button>
+                  <Button variant="secondary" onClick={back}>{t('common.back')}</Button>
+                </div>
+              )} />
+          </div>
         </div>
       )}
 
-      <div className="player__chrome" aria-hidden={!controlsVisible}>
+      <div className={`player__chrome${live ? ' player__chrome--live' : ''}`} aria-hidden={!controlsVisible}>
         <header className="player__top">
-          {playable.channel?.logo && <img className="player-logo" src={primaryImageSrc(playable.channel.logo)} alt="" loading="lazy" referrerPolicy="no-referrer" />}
-          <div className="player__titles">
-            <p className="player__title">{playable.channel?.number !== undefined ? <span className="player-number">{playable.channel.number}</span> : null}{playable.title}</p>
-            <p className="player__subtitle">{nn?.now ? `${nn.now.title} · ${formatTimeOfDay(nn.now.start)}–${formatTimeOfDay(nn.now.stop)}` : playable.subtitle}</p>
-          </div>
-          {live && <Badge tone="live">{t('player.live')}</Badge>}
+          {live ? <span className="player__top-spacer" /> : (
+            <>
+              {playable.channel && <ChannelLogo name={playable.channel.name} src={playable.channel.logo} size={40} />}
+              <div className="player__titles">
+                <p className="player__title">{playable.title}</p>
+                <p className="player__subtitle">{playable.subtitle}</p>
+              </div>
+            </>
+          )}
           <IconButton icon="settings" label={t('player.settings')} variant="glass" onClick={() => setSettingsOpen(true)} />
         </header>
 
@@ -594,21 +610,41 @@ export function PlayerScreen() {
         )}
 
         <footer className="player__bottom">
-          {seekable ? (
+          {live ? (
+            // Live banner (same content as the native info bar): channel, what is on with its progress, what is next.
+            <div className="player-info">
+              {playable.channel && <ChannelLogo name={playable.channel.name} src={playable.channel.logo} size={56} />}
+              <div className="player-info__text">
+                <p className="player-info__head">
+                  {playable.channel?.number !== undefined && <span className="player-info__number">{playable.channel.number}</span>}
+                  <span className="player-info__name">{playable.title}</span>
+                  <Badge tone="live">{t('player.live')}</Badge>
+                </p>
+                {info.now ? (
+                  <>
+                    <p className="player-info__now">
+                      <span className="player-info__title">{info.now.title}</span>
+                      <span className="player-info__time">{formatTimeOfDay(info.now.start)}–{formatTimeOfDay(info.now.stop)} · {leftLabel(info.now.minutesLeft)}</span>
+                    </p>
+                    <ProgressBar value={info.now.progress} tone="live" className="player-info__progress" label={t('player.programmeProgress')} />
+                  </>
+                ) : playable.subtitle && <p className="player-info__meta">{playable.subtitle}</p>}
+                {info.next && (
+                  <p className="player-info__next">
+                    <span className="player-info__next-label">{t('player.guideNext')}</span>
+                    <span className="player-info__next-time">{formatTimeOfDay(info.next.start)}</span>
+                    <span className="player-info__next-title">{info.next.title}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : seekable ? (
             <div className="seek">
               <span className="seek__time">{formatClock(snap.currentTime)}</span>
               <input type="range" className="seek__bar" aria-label={t('player.seek')} min={0} max={snap.duration} step={1} value={Math.min(snap.currentTime, snap.duration)}
-                style={{ '--pct': `${(snap.currentTime / snap.duration) * 100}%`, '--buf': `${((snap.currentTime + snap.bufferedAhead) / snap.duration) * 100}%` } as CSSProperties}
+                style={{ '--pct': `${times.played}%`, '--buf': `${times.buffered}%` } as CSSProperties}
                 onChange={(e) => engine?.seek(Number(e.target.value))} />
-              <span className="seek__time">-{formatClock(snap.duration - snap.currentTime)}</span>
-            </div>
-          ) : live ? (
-            <div className="live-bar">
-              {nn?.now && <ProgressBar value={nn.progress} label={t('player.programmeProgress')} />}
-              <div className="live-bar__row">
-                <span>{nn?.next ? t('player.nextProgramme', { time: formatTimeOfDay(nn.next.start), title: nn.next.title }) : t('player.live')}</span>
-                <Button variant="ghost" onClick={() => engine?.goLive()}>{t('player.goLive')}</Button>
-              </div>
+              <span className="seek__time seek__time--left">-{formatClock(times.remaining)}</span>
             </div>
           ) : <span />}
           <div className="player__meta-row">
@@ -617,17 +653,19 @@ export function PlayerScreen() {
                 snap.bufferedAhead > 0 ? t('player.bufferInfo', { seconds: Math.round(snap.bufferedAhead) }) : undefined].filter(Boolean).join(' · ')}
             </span>
             <span className="row player__actions">
-              {isChannel && previousChannel && <Button variant="ghost" onClick={() => goToChannel(previousChannel)}>{t('player.lastChannel')}</Button>}
-              {isChannel && <Button variant="ghost" onClick={() => setGuideOpen(true)}>{t('player.guide')}</Button>}
-              {isChannel && channels.length > 1 && <IconButton icon="grid" label={t('player.channelList')} size="sm" onClick={() => setListOpen(true)} />}
-              <IconButton icon="fullscreen" label={t('player.fullscreen')} size="sm" onClick={toggleFullscreen} />
+              {live && <Button variant="secondary" onClick={() => engine?.goLive()}>{t('player.goLive')}</Button>}
+              {isChannel && previousChannel && <Button variant="secondary" onClick={() => goToChannel(previousChannel)}>{t('player.lastChannel')}</Button>}
+              {isChannel && <Button variant="secondary" onClick={() => setGuideOpen(true)}>{t('player.guide')}</Button>}
+              {isChannel && channels.length > 1 && <IconButton icon="grid" label={t('player.channelList')} variant="glass" onClick={() => setListOpen(true)} />}
+              <IconButton icon="fullscreen" label={t('player.fullscreen')} variant="glass" onClick={toggleFullscreen} />
             </span>
           </div>
           {credit && <p className="player__credit">{t('player.demoStream', { credit })}</p>}
         </footer>
       </div>
 
-      <Sheet open={guideOpen} title={t('player.guide')} onClose={() => setGuideOpen(false)} closeLabel={t('common.close')}>
+      {/* TV / landscape: side panels like the native player (guide on the start edge, channels and settings on the end). */}
+      <Sheet open={guideOpen} title={t('player.guide')} onClose={() => setGuideOpen(false)} closeLabel={t('common.close')} className="player-sheet player-sheet--start">
         <div className="player-guide">
           <div className="player-guide__channel">
             {channels.length > 1 && <IconButton icon="prev" label={t('player.previousChannel')} size="sm" onClick={() => zap(-1)} />}
@@ -657,20 +695,22 @@ export function PlayerScreen() {
         </div>
       </Sheet>
 
-      <Sheet open={listOpen} title={t('player.channels')} onClose={() => setListOpen(false)} closeLabel={t('common.close')}>
+      <Sheet open={listOpen} title={t('player.channels')} onClose={() => setListOpen(false)} closeLabel={t('common.close')} className="player-sheet player-sheet--end player-sheet--list">
         <div className="player-channels">
-          <VirtualList label={t('player.channelList')} items={channels} rowHeight={64} getKey={(c) => c.key}
+          <VirtualList label={t('player.channelList')} items={channels} rowHeight={72} getKey={(c) => c.key}
             render={(c) => {
               const cn = epg.data?.nowNext(c.epgId, now);
+              const on = cn?.now && cn.now.start <= now && now < cn.now.stop ? cn.now : undefined;
               return (
-                <ChannelRow number={c.number} name={c.name} logo={c.logo} nowTitle={cn?.now?.title} active={c.key === playable.id}
+                <ChannelRow number={c.number} name={c.name} logo={c.logo} nowTitle={on?.title} active={c.key === playable.id}
+                  timeRange={on ? `${formatTimeOfDay(on.start)}–${formatTimeOfDay(on.stop)}` : undefined} progress={on ? cn!.progress : undefined}
                   unavailable={health.isUnavailable(c.key)} onSelect={() => { setListOpen(false); goToChannel(c.key); }} />
               );
             }} />
         </div>
       </Sheet>
 
-      <Sheet open={settingsOpen} title={t('player.settings')} onClose={() => setSettingsOpen(false)} closeLabel={t('common.close')}>
+      <Sheet open={settingsOpen} title={t('player.settings')} onClose={() => setSettingsOpen(false)} closeLabel={t('common.close')} className="player-sheet player-sheet--end">
         <div className="settings">
           <section>
             <h3 className="nx-overline">{t('player.quality')}</h3>

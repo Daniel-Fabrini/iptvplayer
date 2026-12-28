@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Side panel docked on the end edge (channel list): Carbon, rounded inner corners. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="@color/carbon" />
+    <gradient android:angle="270" android:startColor="#FF181818" android:endColor="#FF111111" />
     <corners android:topLeftRadius="16dp" android:bottomLeftRadius="16dp" />
 </shape>

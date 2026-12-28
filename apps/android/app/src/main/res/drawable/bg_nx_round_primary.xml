@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play / pause, the main control: same disc with a Champagne ring at rest; the Ivory ring when focused. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33F4F0E7">
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <shape android:shape="oval">
+                    <solid android:color="#47F4F0E7" />
+                    <stroke android:width="3dp" android:color="@color/ivory" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="oval">
+                    <solid android:color="#A6090909" />
+                    <stroke android:width="1.5dp" android:color="#8CD6B56E" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

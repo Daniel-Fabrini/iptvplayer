@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Row background: the playing channel (the ListView's checked row, "activated") gets the Live module's mark:
+     a Champagne-tinted fill with a 3dp Champagne bar on the start edge. Other rows are transparent. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_activated="true">
+        <layer-list>
+            <item android:left="8dp" android:right="8dp" android:top="2dp" android:bottom="2dp">
+                <shape><corners android:radius="12dp" /><gradient android:angle="0" android:startColor="#29D6B56E" android:endColor="#08D6B56E" /></shape>
+            </item>
+            <item android:left="8dp" android:top="14dp" android:bottom="14dp" android:gravity="start" android:width="3dp">
+                <shape><corners android:radius="2dp" /><solid android:color="@color/champagne" /></shape>
+            </item>
+        </layer-list>
+    </item>
+    <item><color android:color="@android:color/transparent" /></item>
+</selector>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Overrides media3-ui's row of the settings list ("Playback speed", "Audio track"): same ids (exo_icon,
+  exo_main_text, exo_sub_text) and view types. Module 8: Inter, Ivory label with the current choice in #A9A39A,
+  Ivory icons, the rounded Ivory focus ring of the player's lists (drawable/bg_nx_settings_item.xml).
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    tools:override="true"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minWidth="220dp"
+    android:minHeight="56dp"
+    android:background="@drawable/bg_nx_settings_item"
+    android:gravity="center_vertical"
+    android:layoutDirection="locale"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingEnd="20dp">
+
+    <ImageView
+        android:id="@+id/exo_icon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="14dp"
+        android:importantForAccessibility="no"
+        app:tint="@color/ivory" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical|start"
+        android:layoutDirection="locale"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/exo_main_text"
+            style="@style/NexusText.Title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textDirection="locale"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/exo_sub_text"
+            style="@style/NexusText.Secondary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:textDirection="locale" />
+    </LinearLayout>
+
+</LinearLayout>

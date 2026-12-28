@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NEXUS Luxury Dark palette (packages/design-tokens). Do not add brand colours here. -->
+<!-- PIPO / NEXUS Luxury Dark palette (packages/design-tokens). Do not add brand colours here. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <color name="obsidian">#FF090909</color>
     <color name="carbon">#FF141414</color>
@@ -7,4 +7,12 @@
     <color name="antique">#FF927442</color>
     <color name="ivory">#FFF4F0E7</color>
     <color name="muted">#FF898989</color>
+    <!-- Semantic tokens of the same design system (tokens.json: color.semantic / color.functional), used by the
+         player overlays (Module 8): secondary text, raised surface, subtle hairline, and red ONLY for what is live. -->
+    <color name="nx_text_secondary">#FFA9A39A</color>
+    <color name="nx_surface_raised">#FF1C1C1C</color>
+    <color name="nx_hairline">#14F4F0E7</color>
+    <color name="nx_live">#FFE5484D</color>
+    <color name="nx_danger">#FFE06C5A</color>
+    <color name="nx_track">#29F4F0E7</color>
 </resources>

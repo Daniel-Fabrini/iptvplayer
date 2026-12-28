@@ -3,9 +3,16 @@
     <dimen name="nx_panel_width">440dp</dimen>
     <dimen name="nx_title_size">20sp</dimen>
     <dimen name="nx_number_size">56sp</dimen>
-    <dimen name="nx_info_number_size">34sp</dimen>
-    <dimen name="nx_info_logo_size">56dp</dimen>
-    <dimen name="nx_info_name_size">17sp</dimen>
-    <dimen name="nx_info_now_size">23sp</dimen>
-    <dimen name="nx_info_meta_size">17sp</dimen>
+    <dimen name="nx_info_number_size">30sp</dimen>
+    <dimen name="nx_info_logo_size">64dp</dimen>
+    <dimen name="nx_info_name_size">16sp</dimen>
+    <dimen name="nx_info_now_size">24sp</dimen>
+    <dimen name="nx_info_meta_size">15sp</dimen>
+    <dimen name="nx_text_title">20sp</dimen>
+    <dimen name="nx_text_body">17sp</dimen>
+    <dimen name="nx_text_meta">14sp</dimen>
+    <dimen name="nx_text_overline">12sp</dimen>
+    <dimen name="nx_panel_title">22sp</dimen>
+    <dimen name="nx_row_min_height">68dp</dimen>
+    <dimen name="nx_info_progress_height">5dp</dimen>
 </resources>

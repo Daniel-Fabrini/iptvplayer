@@ -20,6 +20,10 @@ require(nexusTrialUrl.isEmpty() || nexusTrialUrl.startsWith("https://")) { "nexu
 val nexusPlayLicenseKey = (findProperty("nexusPlayLicenseKey") as String?)?.replace(Regex("\\s"), "") ?: ""
 require(nexusPlayLicenseKey.isEmpty() || Regex("^[A-Za-z0-9+/]{200,}={0,2}$").matches(nexusPlayLicenseKey)) { "nexusPlayLicenseKey must be the base64 RSA public key from Play Console" }
 require(nexusChannel == "closed" || nexusChannel == "production") { "nexusChannel must be \"closed\" or \"production\", got \"$nexusChannel\"" }
+// Player layout renders (src/testRender: PlayerLayoutRenderTest, Robolectric native graphics), CI only, with
+// -PnexusRenders. Without the property none of it is compiled, resolved or run; with it, it is still test code only
+// and never reaches an APK or bundle.
+val nexusRenders = project.hasProperty("nexusRenders")
 
 android {
     namespace = "app.nexus.player"
@@ -76,8 +80,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions {
-        unitTests.all { it.testLogging { events("passed", "skipped", "failed"); showStandardStreams = false } }
+        unitTests.all {
+            it.testLogging { events("passed", "skipped", "failed"); showStandardStreams = false }
+            if (nexusRenders) it.systemProperty("nexus.renders.dir", project.layout.buildDirectory.dir("outputs/player-renders").get().asFile.absolutePath)
+        }
+        if (nexusRenders) unitTests.isIncludeAndroidResources = true
     }
+    if (nexusRenders) sourceSets.getByName("test").java.srcDir("src/testRender/java")
     buildFeatures { buildConfig = true }
     lint { abortOnError = true } // lint errors fail the build; warnings are reported (CI artifact)
 }
@@ -113,4 +122,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
+    if (nexusRenders) {
+        testImplementation("org.robolectric:robolectric:4.16")
+        testImplementation("androidx.test:core:1.6.1")
+    }
 }

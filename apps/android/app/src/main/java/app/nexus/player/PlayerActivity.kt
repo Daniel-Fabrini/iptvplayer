@@ -1375,6 +1375,9 @@ class PlayerActivity : AppCompatActivity() {
             val playing = position == currentIndex
             row.findViewById<View>(R.id.nx_row_playing).visibility = if (playing) View.VISIBLE else View.GONE
             row.findViewById<TextView>(R.id.nx_row_name).setTextColor(getColor(if (playing) R.color.champagne else R.color.ivory))
+            // What is on now, from the guide the web app sent (same guideAt as the mini-guide); hidden without one.
+            val now = guideAt(item.programmes, System.currentTimeMillis()).now
+            row.findViewById<TextView>(R.id.nx_row_now).apply { text = now?.title.orEmpty(); visibility = if (now == null) View.GONE else View.VISIBLE }
             return row
         }
     }
