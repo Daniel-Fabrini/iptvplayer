@@ -107,4 +107,8 @@
         <item quantity="other">%d min left</item>
     </plurals>
     <string name="preview_open">Open channel in full screen</string>
+    <!-- "Quality": the versions of a live channel (FHD, HD², SD…) sent by the web app, already labelled. -->
+    <string name="player_variants_title">Channel quality</string>
+    <string name="player_variant_button">Quality · %1$s</string>
+    <string name="player_try_variant">Try another quality</string>
 </resources>

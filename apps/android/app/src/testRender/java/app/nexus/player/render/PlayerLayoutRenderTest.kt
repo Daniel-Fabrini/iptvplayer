@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -28,6 +29,7 @@ import app.nexus.player.GuideProgramme
 import app.nexus.player.InfoBar
 import app.nexus.player.InfoBarText
 import app.nexus.player.PlayItem
+import app.nexus.player.PlayVariant
 import app.nexus.player.R
 import app.nexus.player.guideAt
 import app.nexus.player.infoBarFor
@@ -45,7 +47,7 @@ import java.time.Duration
  * Module 8 layout renders (CI only, `-PnexusRenders`; not part of the normal unit tests and not in the APK).
  *
  * Inflates the REAL player layouts (activity_player, nexus_player_controls inside a real Media3 PlayerView,
- * nx_info_bar, item_nx_channel / item_nx_guide, the Media3 settings rows the app overrides, nx_preview) with the
+ * nx_info_bar, item_nx_channel / item_nx_guide, the "Quality" panel and button (channel versions), the Media3 settings rows the app overrides, nx_preview) with the
  * app's theme and resources under Robolectric's native graphics, fills them with sample data the way
  * PlayerActivity binds them (the info bar through the real infoBarFor / guideAt logic), and saves PNGs at TV
  * (1920×1080, xhdpi, television) and phone-landscape (420dpi) sizes. There is no ExoPlayer and no video: a dark
@@ -88,6 +90,13 @@ class PlayerLayoutRenderTest {
         }
     }
     private val current = 0
+    /** Versions of the playing channel, as the web app labels them (PlayerActivity's "Quality" panel). */
+    private val variants = listOf(
+        PlayVariant("v0", "PT: Mock Lumen News 1 FHD", "http://mock/v0.ts", "FHD"),
+        PlayVariant("v1", "PT: Mock Lumen News 1 FHD²", "http://mock/v1.ts", "FHD²"),
+        PlayVariant("v2", "PT: Mock Lumen News 1 HD", "http://mock/v2.ts", "HD"),
+        PlayVariant("v3", "PT: Mock Lumen News 1 SD", "http://mock/v3.ts", "SD"),
+    )
 
     // ---------------- scenarios ----------------
 
@@ -104,19 +113,26 @@ class PlayerLayoutRenderTest {
     @Test @Config(qualifiers = TV) fun tv_zap_number() = render("tv-zap-number") { zapAndNumber() }
     @Test @Config(qualifiers = TV) fun tv_up_next() = render("tv-up-next") { vodControls(false); find<PlayerView>(R.id.player_view).hideController(); upNext() }
     @Test @Config(qualifiers = TV) fun tv_preview() = renderPreview("tv-live-preview", 1040, 585)
+    @Test @Config(qualifiers = TV) fun tv_live_controls_quality() = render("tv-live-controls-quality") { liveControls(false, quality = "FHD"); focus(R.id.nx_variants) }
+    @Test @Config(qualifiers = TV) fun tv_quality_list() = render("tv-quality-list") { qualityPanel(playing = 0, focusRow = 2) }
+    @Test @Config(qualifiers = TV) fun tv_error_other_quality() = render("tv-error-other-quality") { error(otherQuality = true) }
 
     @Test @Config(qualifiers = PHONE) fun phone_live_controls() = render("phone-live-controls") { liveControls(true) }
     @Test @Config(qualifiers = PHONE) fun phone_vod_controls() = render("phone-vod-controls") { vodControls(true) }
     @Test @Config(qualifiers = PHONE) fun phone_channel_list() = render("phone-channel-list") { channelPanel(2) }
     @Test @Config(qualifiers = PHONE) fun phone_error() = render("phone-error") { error() }
     @Test @Config(qualifiers = PHONE) fun phone_preview() = renderPreview("phone-live-preview", 1000, 562)
+    @Test @Config(qualifiers = PHONE) fun phone_live_controls_quality() = render("phone-live-controls-quality") { liveControls(true, quality = "FHD") }
+    @Test @Config(qualifiers = PHONE) fun phone_quality_list() = render("phone-quality-list") { qualityPanel(playing = 0, focusRow = 1) }
 
     // ---------------- binding (mirrors PlayerActivity) ----------------
 
-    private fun RenderActivity.liveControls(phone: Boolean) {
+    private fun RenderActivity.liveControls(phone: Boolean, quality: String? = null) {
         val pv = find<PlayerView>(R.id.player_view)
         if (phone) compactControlsForPhone(pv)
         configureControls(pv, live = true, zappable = true, seekable = false)
+        // PlayerActivity.updateVariantsButton: "Qualidade · FHD" for a channel with several versions.
+        quality?.let { pv.findViewById<Button>(R.id.nx_variants).apply { text = getString(R.string.player_variant_button, it); visibility = View.VISIBLE } }
         bindInfoBar(pv.findViewById(R.id.nx_info_ctrl), bar(current))
         showLogo(pv.findViewById(R.id.nx_info_ctrl), channels[current].title)
         pv.findViewById<TextView>(R.id.nx_list_name).text = getString(R.string.player_channel_count, "Portugal", 240)
@@ -161,6 +177,32 @@ class PlayerLayoutRenderTest {
         list.setItemChecked(current, true)
         list.requestFocus()
         // As PlayerActivity.focusPanelRow on opening: the row sits below the top with its neighbours above it.
+        list.setSelectionFromTop(focusRow, (focusRow * 72 * resources.displayMetrics.density).toInt())
+    }
+
+    /** PlayerActivity.showQualityPanel + QualityAdapter: the versions of the playing channel. */
+    private fun RenderActivity.qualityPanel(playing: Int, focusRow: Int) {
+        find<PlayerView>(R.id.player_view).hideController()
+        find<TextView>(R.id.quality_list_name).text = variants[playing].title
+        val list = find<ListView>(R.id.quality_list)
+        list.adapter = object : BaseAdapter() {
+            override fun getCount() = variants.size
+            override fun getItem(position: Int) = variants[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = convertView ?: android.view.LayoutInflater.from(parent.context).inflate(R.layout.item_nx_channel, parent, false)
+                val v = variants[position]
+                val isPlaying = position == playing
+                row.findViewById<TextView>(R.id.nx_row_number).visibility = View.GONE
+                row.findViewById<TextView>(R.id.nx_row_name).apply { text = v.label; setTextColor(getColor(if (isPlaying) R.color.champagne else R.color.ivory)) }
+                row.findViewById<TextView>(R.id.nx_row_now).apply { text = v.title; visibility = View.VISIBLE }
+                row.findViewById<View>(R.id.nx_row_playing).visibility = if (isPlaying) View.VISIBLE else View.GONE
+                return row
+            }
+        }
+        find<View>(R.id.quality_scrim).visibility = View.VISIBLE
+        list.setItemChecked(playing, true)
+        list.requestFocus()
         list.setSelectionFromTop(focusRow, (focusRow * 72 * resources.displayMetrics.density).toInt())
     }
 
@@ -234,11 +276,12 @@ class PlayerLayoutRenderTest {
         if (!sub) panel.getChildAt(1)?.let { focusView(it) }
     }
 
-    private fun RenderActivity.error() {
+    private fun RenderActivity.error(otherQuality: Boolean = false) {
         find<PlayerView>(R.id.player_view).hideController()
         find<TextView>(R.id.message_title).setText(R.string.player_error_provider)
         find<TextView>(R.id.message).setText(R.string.player_err_access_denied)
         find<View>(R.id.next).visibility = View.VISIBLE
+        find<View>(R.id.nx_try_variant).visibility = if (otherQuality) View.VISIBLE else View.GONE
         find<View>(R.id.message_panel).visibility = View.VISIBLE
         focusView(find(R.id.retry))
     }

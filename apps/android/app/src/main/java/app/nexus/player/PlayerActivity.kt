@@ -83,7 +83,9 @@ import java.util.Date
  * quality limited to the renditions the stream offers, audio and subtitle tracks, aspect modes.
  *
  * Live: debounced zapping (CH±, D-pad up/down with hidden controls, buttons, channel panel), numeric
- * entry limited to the list the web app sent, mini-guide, timeshift controls only for a real DVR window.
+ * entry limited to the list the web app sent, mini-guide, timeshift controls only for a real DVR window,
+ * "Quality" for a channel with several versions (FHD / HD / SD…, sent by the web app): another version plays
+ * through the zap path (switchTo) and the choice goes back to the web app, which remembers it.
  * VOD: seek bar, progress reported back to the web app, autoplay of the next episode.
  * Reliability: classified errors (provider / network / player), bounded reconnects with visible
  * attempts, start timeout, live-edge recovery, decoder re-prepare then decoder fallback, offline
@@ -129,6 +131,11 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var channelClose: View
     private lateinit var guideClose: View
     private lateinit var guideAdapter: GuideAdapter
+    private lateinit var qualityScrim: View
+    private lateinit var qualityList: ListView
+    private lateinit var qualityClose: View
+    private lateinit var qualityAdapter: QualityAdapter
+    private lateinit var variantsButton: Button
 
     private var player: ExoPlayer? = null
     private lateinit var request: PlayRequest
@@ -270,6 +277,7 @@ class PlayerActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when {
                     numberEntry.isOpen -> numberBackspace()
+                    qualityScrim.visibility == View.VISIBLE -> hideQualityPanel()
                     guideScrim.visibility == View.VISIBLE -> hideGuide()
                     channelScrim.visibility == View.VISIBLE -> hideChannelPanel()
                     else -> finish()
@@ -327,6 +335,8 @@ class PlayerActivity : AppCompatActivity() {
         findViewById<View>(R.id.nx_status_back).setOnClickListener { finish() }
         view.findViewById<View>(R.id.nx_quality).setOnClickListener { showQualityDialog() }
         view.findViewById<View>(R.id.nx_channels).setOnClickListener { showChannelPanel(it) }
+        variantsButton = view.findViewById(R.id.nx_variants)
+        variantsButton.setOnClickListener { showQualityPanel(it) }
         view.findViewById<View>(R.id.nx_guide).setOnClickListener { showGuide(it) }
         view.findViewById<View>(R.id.nx_pip_guide).setOnClickListener { openGuideInPip() }
         view.findViewById<View>(R.id.nx_aspect).setOnClickListener { cycleAspect() }
@@ -344,6 +354,11 @@ class PlayerActivity : AppCompatActivity() {
         })
         findViewById<Button>(R.id.retry).setOnClickListener { manualRetry() }
         findViewById<Button>(R.id.next).setOnClickListener { hideMessage(); switchTo(wrapIndex(currentIndex + 1, request.items.size)) }
+        findViewById<Button>(R.id.nx_try_variant).setOnClickListener {
+            val next = request.items.getOrNull(currentIndex)?.nextVariant() ?: return@setOnClickListener
+            hideMessage()
+            switchVariant(next)
+        }
         findViewById<Button>(R.id.message_back).setOnClickListener { finish() }
         findViewById<Button>(R.id.nx_up_next_play).setOnClickListener { startUpNext() }
         findViewById<Button>(R.id.nx_up_next_cancel).setOnClickListener { cancelUpNext(); view.showController() }
@@ -366,6 +381,20 @@ class PlayerActivity : AppCompatActivity() {
         guideScrim.setOnClickListener { hideGuide() }
         guideClose = findViewById(R.id.guide_close)
         guideClose.setOnClickListener { hideGuide() }
+
+        qualityScrim = findViewById(R.id.quality_scrim)
+        qualityList = findViewById(R.id.quality_list)
+        qualityAdapter = QualityAdapter()
+        qualityList.adapter = qualityAdapter
+        // Another version plays at once (the channel-change path); the one playing just closes the panel.
+        qualityList.setOnItemClickListener { _, _, position, _ ->
+            hideQualityPanel()
+            val item = request.items.getOrNull(currentIndex) ?: return@setOnItemClickListener
+            item.variants.getOrNull(position)?.takeIf { it.key != item.key }?.let { switchVariant(it) }
+        }
+        qualityScrim.setOnClickListener { hideQualityPanel() }
+        qualityClose = findViewById(R.id.quality_close)
+        qualityClose.setOnClickListener { hideQualityPanel() }
     }
 
     /**
@@ -402,6 +431,7 @@ class PlayerActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.channel_list_name).text = listName
         findViewById<TextView>(R.id.guide_list_name).text = listName
         channelAdapter.notifyDataSetChanged()
+        updateVariantsButton()
         updateGoLive()
     }
 
@@ -484,6 +514,7 @@ class PlayerActivity : AppCompatActivity() {
         cancelUpNext()
         hideChannelPanel()
         hideGuide()
+        hideQualityPanel()
         releasePlayer()
         configureControls()
         initPlayer()
@@ -823,6 +854,7 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         updateInfoBars()
+        updateVariantsButton()
         channelAdapter.notifyDataSetChanged()
         guideAdapter.notifyDataSetChanged()
     }
@@ -1124,6 +1156,9 @@ class PlayerActivity : AppCompatActivity() {
             showGenericError(cause)
         }
         findViewById<View>(R.id.next).visibility = if (request.live && request.items.size > 1) View.VISIBLE else View.GONE
+        // "A channel may work in SD and not in FHD": with several versions, the next one is one press away.
+        val otherVersion = request.live && !request.catchup && request.items.getOrNull(currentIndex)?.nextVariant() != null
+        findViewById<View>(R.id.nx_try_variant).visibility = if (otherVersion) View.VISIBLE else View.GONE
         hideInfoOverlay()
         setOverlay(messagePanel, true)
         allowController(false) // the error panel has its own actions (Retry / Next / Back)
@@ -1189,7 +1224,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun zapAllowed() = request.live && request.items.size > 1 && !view.isControllerFullyVisible && !panelOpen() &&
         !numberEntry.isOpen && messagePanel.visibility != View.VISIBLE
 
-    private fun panelOpen() = channelScrim.visibility == View.VISIBLE || guideScrim.visibility == View.VISIBLE
+    private fun panelOpen() = channelScrim.visibility == View.VISIBLE || guideScrim.visibility == View.VISIBLE || qualityScrim.visibility == View.VISIBLE
 
     private fun pressDigit(digit: Int) {
         if (!numberEntry.press(digit)) return
@@ -1233,6 +1268,7 @@ class PlayerActivity : AppCompatActivity() {
         if (!request.live || request.items.size < 2) return
         hideInfoOverlay()
         hideGuide(restoreFocus = false)
+        hideQualityPanel(restoreFocus = false)
         panelOpener = opener
         view.hideController()
         channelAdapter.notifyDataSetChanged()
@@ -1252,6 +1288,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun showGuide(opener: View?) {
         if (!request.live) return
         hideChannelPanel(restoreFocus = false)
+        hideQualityPanel(restoreFocus = false)
         hideInfoOverlay()
         panelOpener = opener
         view.hideController()
@@ -1270,6 +1307,58 @@ class PlayerActivity : AppCompatActivity() {
         setOverlay(guideScrim, false)
         if (!panelOpen()) trapPanelFocus(false)
         if (restoreFocus) restoreFocus()
+    }
+
+    // ---------- "Quality": the versions of the playing channel ----------
+
+    /** "Qualidade · FHD" in the controls, only for a live channel with several versions. */
+    private fun updateVariantsButton() {
+        if (!::variantsButton.isInitialized) return
+        val item = request.items.getOrNull(currentIndex)
+        val label = item?.variants?.getOrNull(item.currentVariantIndex())?.label
+        val show = request.live && !request.catchup && item != null && item.variants.size > 1 && label != null
+        if (show) variantsButton.text = getString(R.string.player_variant_button, label)
+        variantsButton.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    private fun showQualityPanel(opener: View?) {
+        val item = request.items.getOrNull(currentIndex) ?: return
+        if (!request.live || item.variants.size < 2) return
+        hideInfoOverlay()
+        hideChannelPanel(restoreFocus = false)
+        hideGuide(restoreFocus = false)
+        panelOpener = opener
+        view.hideController()
+        findViewById<TextView>(R.id.quality_list_name).text = item.title
+        qualityAdapter.notifyDataSetChanged()
+        setOverlay(qualityScrim, true)
+        val current = item.currentVariantIndex()
+        if (current >= 0) qualityList.setItemChecked(current, true)
+        trapPanelFocus(true)
+        focusPanelRow(qualityList, panelInitialRow(current, item.variants.size), initial = true)
+    }
+
+    private fun hideQualityPanel(restoreFocus: Boolean = true) {
+        if (!::qualityScrim.isInitialized || qualityScrim.visibility != View.VISIBLE) return
+        setOverlay(qualityScrim, false)
+        if (!panelOpen()) trapPanelFocus(false)
+        if (restoreFocus) restoreFocus()
+    }
+
+    /**
+     * Plays another version of the playing channel through the same path as a channel change (switchTo: fresh recovery
+     * budget, live edge) and leaves the choice for the web app, which remembers it as the channel's preferred version.
+     */
+    private fun switchVariant(v: PlayVariant) {
+        val index = currentIndex
+        val item = request.items.getOrNull(index) ?: return
+        val next = request.withVariantAt(index, v)
+        if (next === request) return
+        request = next
+        if (!request.incognito) {
+            item.variantGroup?.let { group -> PlayerEvents.variant(group, v.key)?.let { PlayerSettingsStore.queueEvent(this, it) } }
+        }
+        switchTo(index)
     }
 
     /**
@@ -1306,10 +1395,13 @@ class PlayerActivity : AppCompatActivity() {
      */
     private fun handlePanelKey(event: KeyEvent): Boolean? {
         val (list, close) = when {
+            qualityScrim.visibility == View.VISIBLE -> qualityList to qualityClose
             guideScrim.visibility == View.VISIBLE -> guideList to guideClose
             channelScrim.visibility == View.VISIBLE -> channelList to channelClose
             else -> return null
         }
+        // The row "playing" in this list: the channel, or (Quality) the version.
+        val playingRow = if (list === qualityList) request.items.getOrNull(currentIndex)?.currentVariantIndex() ?: 0 else currentIndex
         val key = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> PanelKey.UP
             KeyEvent.KEYCODE_DPAD_DOWN -> PanelKey.DOWN
@@ -1327,7 +1419,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         // Long-press OK repeats: act once.
         if (key == PanelKey.OK && event.repeatCount > 0) return true
-        when (val action = panelKeyAction(key, focus, list.selectedItemPosition, currentIndex, list.count)) {
+        when (val action = panelKeyAction(key, focus, list.selectedItemPosition, playingRow, list.count)) {
             is PanelAction.SelectRow -> focusPanelRow(list, action.index)
             is PanelAction.Activate -> list.performItemClick(list.getChildAt(action.index - list.firstVisiblePosition), action.index, action.index.toLong())
             PanelAction.FocusClose -> close.requestFocus()
@@ -1378,6 +1470,27 @@ class PlayerActivity : AppCompatActivity() {
             // What is on now, from the guide the web app sent (same guideAt as the mini-guide); hidden without one.
             val now = guideAt(item.programmes, System.currentTimeMillis()).now
             row.findViewById<TextView>(R.id.nx_row_now).apply { text = now?.title.orEmpty(); visibility = if (now == null) View.GONE else View.VISIBLE }
+            return row
+        }
+    }
+
+    /** "Quality" rows (the channel list's row layout): the version's label, its own channel name, and "playing". */
+    private inner class QualityAdapter : BaseAdapter() {
+        private fun variants() = request.items.getOrNull(currentIndex)?.variants.orEmpty()
+        override fun getCount() = variants().size
+        override fun getItem(position: Int) = variants()[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView ?: layoutInflater.inflate(R.layout.item_nx_channel, parent, false)
+            val v = variants()[position]
+            val playing = v.key == request.items.getOrNull(currentIndex)?.key
+            row.findViewById<TextView>(R.id.nx_row_number).visibility = View.GONE
+            row.findViewById<TextView>(R.id.nx_row_name).apply {
+                text = v.label
+                setTextColor(getColor(if (playing) R.color.champagne else R.color.ivory))
+            }
+            row.findViewById<TextView>(R.id.nx_row_now).apply { text = v.title; visibility = if (v.title.isEmpty()) View.GONE else View.VISIBLE }
+            row.findViewById<View>(R.id.nx_row_playing).visibility = if (playing) View.VISIBLE else View.GONE
             return row
         }
     }
@@ -1642,6 +1755,7 @@ class PlayerActivity : AppCompatActivity() {
             infoOverlay.visibility = View.GONE
             hideChannelPanel(restoreFocus = false)
             hideGuide(restoreFocus = false)
+            hideQualityPanel(restoreFocus = false)
             pipHidden.clear()
             listOf(statusPanel, statusChip, messagePanel, upNext).forEach { if (it.visibility == View.VISIBLE) { pipHidden.add(it); it.visibility = View.GONE } }
             inPip = true
@@ -1828,6 +1942,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun overlayOpen(): Boolean =
         (::guideScrim.isInitialized && guideScrim.visibility == View.VISIBLE) ||
             (::channelScrim.isInitialized && channelScrim.visibility == View.VISIBLE) ||
+            (::qualityScrim.isInitialized && qualityScrim.visibility == View.VISIBLE) ||
             (::messagePanel.isInitialized && messagePanel.visibility == View.VISIBLE)
 
     private fun audio() = getSystemService(AUDIO_SERVICE) as? AudioManager

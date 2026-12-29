@@ -97,4 +97,8 @@
         <item quantity="other">faltam %d min</item>
     </plurals>
     <string name="preview_open">Abrir canal em tela cheia</string>
+    <!-- "Quality": the versions of a live channel (FHD, HD², SD…) sent by the web app, already labelled. -->
+    <string name="player_variants_title">Qualidade do canal</string>
+    <string name="player_variant_button">Qualidade · %1$s</string>
+    <string name="player_try_variant">Tentar outra qualidade</string>
 </resources>

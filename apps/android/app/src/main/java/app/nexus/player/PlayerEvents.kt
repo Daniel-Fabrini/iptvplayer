@@ -9,6 +9,7 @@ import org.json.JSONObject
  * - pref: {type:"pref", key:"externalPlayer", value:"direct"} → window.__nexusPlayerPref
  * - track: {type:"track", key:seriesId, seriesId, audio?, subtitle?} → window.__nexusTrackChoice (per-series memory)
  * - zap: {type:"zap", key:<unique>, ms, kind:"start"|"zap"} → window.__nexusZap (selection → first frame)
+ * - variant: {type:"variant", key:group, group, channel} → window.__nexusVariantChoice (the version chosen under "Quality")
  * Stored as a JSON array string; pure helpers so the queue logic is unit-tested.
  */
 object PlayerEvents {
@@ -17,6 +18,7 @@ object PlayerEvents {
     const val TYPE_PREF = "pref"
     const val TYPE_TRACK = "track"
     const val TYPE_ZAP = "zap"
+    const val TYPE_VARIANT = "variant"
     /** Slower than this is a stall or timeout, not a zap time (same bound as core MAX_ZAP_MS). */
     const val MAX_ZAP_MS = 120_000L
 
@@ -42,6 +44,12 @@ object PlayerEvents {
         return JSONObject().put("type", TYPE_ZAP).put("key", "z$seq").put("ms", ms).put("kind", if (start) "start" else "zap")
     }
 
+    /** The version of a channel chosen in the player's "Quality" list; null when there is nothing valid to report. */
+    fun variant(group: String, channelKey: String): JSONObject? {
+        if (group.isBlank() || channelKey.isBlank() || group.length > 1024 || channelKey.length > 2048) return null
+        return JSONObject().put("type", TYPE_VARIANT).put("key", group).put("group", group).put("channel", channelKey)
+    }
+
     fun parse(queue: String?): List<JSONObject> {
         if (queue.isNullOrBlank()) return emptyList()
         val arr = runCatching { JSONArray(queue) }.getOrNull() ?: return emptyList()
@@ -65,6 +73,7 @@ object PlayerEvents {
             TYPE_PREF -> "__nexusPlayerPref"
             TYPE_TRACK -> "__nexusTrackChoice"
             TYPE_ZAP -> "__nexusZap"
+            TYPE_VARIANT -> "__nexusVariantChoice"
             else -> return null
         }
         val arg = JSONObject.quote(event.toString())

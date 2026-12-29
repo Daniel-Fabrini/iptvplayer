@@ -4,7 +4,8 @@
   overlays below sit on top of it and are all hidden in picture-in-picture:
   status (centred loader before the first frame; a top chip for buffering / reconnecting / offline /
   paused once playback started), definitive error, channel switch card, live EPG info bar,
-  numeric entry box, next-episode countdown, channel panel and mini-guide panel.
+  numeric entry box, next-episode countdown, channel panel, mini-guide panel and the "Quality" panel (versions of
+  the playing channel).
   Module 8 look (presentation only; ids, order and focus are unchanged): Carbon cards with a subtle hairline
   (drawable/bg_nx_card.xml), Inter, Ivory text with #A9A39A secondary text, Champagne for numbers and the primary
   action, the Ivory focus ring with a 1.04 lift, side panels with the Live module's rows.
@@ -128,6 +129,14 @@
                 style="@style/NexusTextButton.Primary"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/player_retry" />
+            <!-- Live channel with several versions: play the next one ("a channel may work in SD and not in FHD"). -->
+            <Button
+                android:id="@+id/nx_try_variant"
+                style="@style/NexusTextButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/player_try_variant"
+                android:visibility="gone" />
             <Button
                 android:id="@+id/next"
                 style="@style/NexusTextButton"
@@ -358,6 +367,60 @@
                 android:background="@color/nx_hairline" />
             <ListView
                 android:id="@+id/guide_list"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:choiceMode="singleChoice"
+                android:divider="@null"
+                android:listSelector="@drawable/bg_nx_row"
+                android:drawSelectorOnTop="true"
+                android:paddingTop="8dp" android:paddingBottom="16dp"
+                android:scrollbarStyle="outsideOverlay" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- "Quality": the versions of the playing channel (FHD, FHD², HD, SD…); choosing one plays it like a channel change. -->
+    <FrameLayout
+        android:id="@+id/quality_scrim"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#99000000"
+        android:clickable="true" android:focusable="false"
+        android:visibility="gone">
+        <LinearLayout
+            android:id="@+id/quality_panel"
+            android:layout_width="@dimen/nx_panel_width" android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="@drawable/bg_nx_panel"
+            android:clickable="true"
+            android:orientation="vertical">
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="24dp" android:paddingTop="24dp" android:paddingEnd="16dp" android:paddingBottom="14dp">
+                <LinearLayout
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        style="@style/NexusText.PanelTitle"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/player_variants_title" />
+                    <TextView
+                        android:id="@+id/quality_list_name"
+                        style="@style/NexusText.Secondary"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:ellipsize="end" android:maxLines="1" />
+                </LinearLayout>
+                <ImageButton
+                    android:id="@+id/quality_close"
+                    style="@style/NexusPlayerIcon"
+                    android:contentDescription="@string/player_close"
+                    android:src="@drawable/ic_nx_close" />
+            </LinearLayout>
+            <View
+                android:layout_width="match_parent" android:layout_height="1dp"
+                android:layout_marginStart="24dp" android:layout_marginEnd="16dp"
+                android:background="@color/nx_hairline" />
+            <ListView
+                android:id="@+id/quality_list"
                 android:layout_width="match_parent" android:layout_height="match_parent"
                 android:choiceMode="singleChoice"
                 android:divider="@null"

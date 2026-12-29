@@ -7,6 +7,8 @@
   Live: the EPG info bar (layout/nx_info_bar.xml) sits at the top of the bottom bar, below the centre controls.
   Module 8 look: Obsidian scrims, Inter, Ivory focus ring + 1.04 lift on every control, Champagne play/pause and
   VOD progress with an Ivory playhead, the red LIVE badge. Ids, order and focus behaviour are unchanged.
+  nx_variants ("Qualidade · FHD", live channels with several versions only) sits before the tool buttons, a text
+  button like Go live, reached with the remote like every control of the row.
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
@@ -195,6 +197,14 @@
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginStart="12dp"
                 android:ellipsize="end" android:maxLines="1" />
+            <!-- Live channels with several versions: "Qualidade · FHD" opens the channel's versions (side panel). -->
+            <Button
+                android:id="@+id/nx_variants"
+                style="@style/NexusTextButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:layout_marginEnd="4dp"
+                android:maxLines="1"
+                android:visibility="gone" />
             <ImageButton
                 android:id="@id/exo_subtitle"
                 style="@style/NexusPlayerIcon"
