@@ -93,12 +93,15 @@ describe('ratings shown on cards and pages (device test: "★ 16.0")', () => {
     expect(cardScore(movie('a', 'A', { rating: '★ 7.4' }))).toBe('7.4');
     expect(cardScore(movie('a', 'A', { rating: '★ 8' }))).toBe('8.0');
     expect(cardScore(movie('a', 'A', { rating: '★ 16.0' }))).toBeUndefined(); // cached before the provider fix
+    expect(cardScore(movie('a', 'A', { rating: '★ 10.0' }))).toBeUndefined(); // a placeholder for unrated releases
+    expect(ratingScore(movie('a', 'A', { rating: '★ 10.0' }))).toBeUndefined(); // so not "top rated" either
     expect(cardScore(movie('a', 'A', { rating: '12' }))).toBeUndefined();
     expect(cardScore(movie('a', 'A'))).toBeUndefined();
   });
   it('pages: a score above 10 is left out; certificates stay as written', () => {
     expect(shownRating('★ 7.4')).toBe('★ 7.4');
     expect(shownRating('★ 16.0')).toBeUndefined();
+    expect(shownRating('★ 10.0')).toBeUndefined();
     expect(shownRating('M/16')).toBe('M/16');
     expect(shownRating(undefined)).toBeUndefined();
   });

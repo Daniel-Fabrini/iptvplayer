@@ -64,10 +64,17 @@ export function mediaMeta(m: MediaItem, t: T, genres = 2): string {
 /** Short card line: year · first genre. */
 export const cardMeta = (m: MediaItem) => [m.year > 0 ? String(m.year) : '', m.genres[0] ?? ''].filter(Boolean).join(' · ');
 
-/** Numeric score of a provider rating ("★ 7.4"); age certificates ("12", "All") are not scores. */
+/** A score worth showing: above 0 and below a perfect 10 (an out-of-scale value or a placeholder 10 is no score). */
+const realScore = (n: number) => n > 0 && n < 9.95;
+
+/**
+ * Numeric score of a provider rating ("★ 7.4"); age certificates ("12", "All") are not scores, and neither is a
+ * value above 10 or a perfect 10 (panels give new, unrated releases "10"), possibly cached before the provider fix.
+ */
 export function ratingScore(m: MediaItem): number | undefined {
   const r = m.rating?.match(/^★\s*(\d+(?:\.\d+)?)/);
-  return r ? Number(r[1]) : undefined;
+  const n = r ? Number(r[1]) : NaN;
+  return realScore(n) ? n : undefined;
 }
 
 /**
@@ -78,14 +85,12 @@ export function shownRating(rating: string | undefined): string | undefined {
   if (!rating) return undefined;
   const r = rating.match(/^★\s*(\d+(?:\.\d+)?)/);
   if (!r) return rating;
-  const n = Number(r[1]);
-  return n > 0 && n <= 10 ? rating : undefined;
+  return realScore(Number(r[1])) ? rating : undefined;
 }
 
 /** The score a poster card shows in its corner ("7.4"), when the provider gave one out of 10. */
 export function cardScore(m: MediaItem): string | undefined {
-  const s = ratingScore(m);
-  return s !== undefined && s > 0 && s <= 10 ? s.toFixed(1) : undefined;
+  return ratingScore(m)?.toFixed(1);
 }
 
 export function sortMedia(items: readonly MediaItem[], key: SortKey, locale: string): MediaItem[] {

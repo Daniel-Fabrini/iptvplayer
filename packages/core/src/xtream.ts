@@ -483,11 +483,13 @@ const genresOf = (genre: string | undefined, category: string | undefined) =>
   [...new Set([...(genre ?? '').split(/[,/|]/), category ?? ''].map((g) => g.trim()).filter(Boolean))];
 /**
  * The provider's score out of 10 ("7.4" → "★ 7.4"). Anything else is left out rather than shown as a score: some
- * panels put an age rating ("16") or a 0–100 value in this field, and "★ 16.0" means nothing to a viewer.
+ * panels put an age rating ("16") or a 0–100 value in this field, and "★ 16.0" means nothing to a viewer. A perfect
+ * 10 is left out too: panels give it to new releases nobody has rated yet (device test: a row of 2026 films at
+ * "10.0"), and no averaged score is really 10.
  */
 const ratingOf = (r: string | number | undefined) => {
   const n = typeof r === 'number' ? r : typeof r === 'string' && r.trim() ? Number(r.trim().replace(',', '.')) : NaN;
-  return Number.isFinite(n) && n > 0 && n <= 10 ? `★ ${n.toFixed(1)}` : undefined;
+  return Number.isFinite(n) && n > 0 && n < 9.95 ? `★ ${n.toFixed(1)}` : undefined;
 };
 
 export function xtreamVodToMedia(creds: XtreamCredentials, streams: readonly XtreamVodStream[], categories: readonly XtreamCategory[]): MediaItem[] {
