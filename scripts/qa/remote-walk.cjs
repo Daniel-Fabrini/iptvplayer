@@ -95,6 +95,25 @@
  * across into the right one, Up to the back button and the header; then the Xtream form (tabs, Down through the fields to
  * the declaration and "Adicionar fonte", text fields stay read-only until OK) and the channel manager (rows of the long
  * list one by one, Right across a row's buttons, Left back). The probe runs after every key.
+ *
+ * `splash-remote` (Module 10): a healthy start shows the monogram on the centre of the screen (where the Android launch
+ * icon and index.html's boot splash put it) and reaches Home; a failed start (reading the saved catalogue is made to
+ * fail by an init script, only while sessionStorage 'qa.breakStore' is set) focuses "Tentar novamente", Right / Left
+ * (and Down / Up) move along the three actions and stop at the ends, arrows never scroll the splash, OK on "Continuar
+ * sem carregar" opens Home with focus on a control there.
+ *
+ * `welcome-remote` (Module 10) walks the first-run welcome twice — in the browser and with a stand-in for a TV shell that
+ * offers phone pairing — : the first choice is focused on opening (the phone / QR code on the TV), Down reaches every way
+ * to add a list (phone, Xtream, M3U link, M3U file), Left / Right never lose focus, Up from the first choice reaches the
+ * header and Down returns; OK on "Ligação da lista" opens the form on the M3U link kind and Back returns to that choice.
+ *
+ * `license-remote` (Module 10) uses a stand-in for the Android shell (licenseInfo() returns the licence JSON of each
+ * state, billingBuy / billingRestore are only recorded, the shell's fetch is answered from the mock): the paywall
+ * focuses "Comprar", Right reaches "Restaurar compra" and then the Settings / About rows, Down / Up between them, Left
+ * returns, Up reaches the header and Down comes back; OK on "Comprar" asks Play (recorded); "Definições" opens while
+ * locked and Back returns to the paywall on that row. The licence check gives way to the screen when the trial is
+ * confirmed (the next key lands on a control); the trial card on Home is reached with Down, Right crosses Comprar /
+ * Restaurar / close, and closing it hands focus to the next control; Settings → Sobre reaches the licence actions.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -139,6 +158,9 @@ const SCREENS = [
   { name: 'settings-remote', route: '#/settings', custom: walkSettings },
   { name: 'sources-remote', route: '#/sources', custom: walkSourcesM9 },
   { name: 'parental-remote', route: '#/settings/parental', custom: walkParental },
+  { name: 'splash-remote', route: '#/', custom: walkSplash },
+  { name: 'welcome-remote', route: '#/welcome', custom: walkWelcome },
+  { name: 'license-remote', route: '#/live', custom: walkLicense },
 ];
 
 /** Runs in the page: what is focused, is it visible, in the viewport and ringed. */
@@ -1486,6 +1508,193 @@ async function walkSourcesM9(page, screen) {
   for (let i = 0; i < 3; i++) s = await w.press('ArrowLeft');
   w.expect(s.label === row, 'Left did not come back to the row’s number', s);
   return w.result(screen, total);
+}
+
+// ---------- Module 10: splash, welcome, licence ----------
+
+let breakStoreInit = false;
+/** While sessionStorage 'qa.breakStore' is '1', reading the saved channels / guide / titles from IndexedDB fails (splash error). */
+async function installBreakStore(page) {
+  if (breakStoreInit) return;
+  breakStoreInit = true;
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('qa.breakStore') !== '1') return;
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (...a) {
+      if (['channels', 'epg', 'vod'].includes(this.name)) throw new DOMException('qa: storage made unreadable', 'UnknownError');
+      return get.apply(this, a);
+    };
+  });
+}
+
+let shellInit = false;
+/**
+ * A stand-in for the Android shell on the next load, while localStorage 'qa.shell' is set: licenseInfo() returns
+ * localStorage 'qa.license', billingBuy / billingRestore are only recorded (window.__qaCalls), `pairing` adds the TV's
+ * phone pairing. With the bridge the app sends provider requests through the shell's /__nexus/fetch: answered from the mock.
+ */
+async function useShell(page, { license, pairing = false } = {}) {
+  if (!shellInit) {
+    shellInit = true;
+    await page.addInitScript(() => {
+      const cfg = localStorage.getItem('qa.shell');
+      if (!cfg) return;
+      const { pairing } = JSON.parse(cfg);
+      window.__qaCalls = [];
+      window.NexusAndroid = {
+        play: () => false,
+        version: () => 'qa',
+        licenseInfo: () => localStorage.getItem('qa.license'),
+        billingBuy: () => { window.__qaCalls.push('buy'); return true; },
+        billingRestore: () => { window.__qaCalls.push('restore'); return true; },
+        ...(pairing ? { pairingStart: () => JSON.stringify({ error: 'no-network' }), pairingStop: () => true } : {}),
+      };
+    });
+  }
+  await page.route('**/__nexus/fetch?**', async (route) => {
+    const target = new URL(route.request().url()).searchParams.get('url');
+    try { await route.fulfill({ response: await route.fetch({ url: target }) }); } catch { await route.abort(); }
+  });
+  await page.evaluate(({ license, pairing }) => {
+    localStorage.setItem('qa.shell', JSON.stringify({ pairing }));
+    if (license) localStorage.setItem('qa.license', license); else localStorage.removeItem('qa.license');
+  }, { license, pairing });
+}
+async function dropShell(page) {
+  await page.evaluate(() => { localStorage.removeItem('qa.shell'); localStorage.removeItem('qa.license'); sessionStorage.removeItem('nexus.licenseCard.dismissed'); });
+  await page.unroute('**/__nexus/fetch?**');
+}
+
+/** Splash (Module 10): the monogram's place, the failed start and its actions. */
+async function walkSplash(page, screen) {
+  const w = m9Walker(page);
+  await w.closeDialogs();
+  await installBreakStore(page);
+  await page.goto(`${BASE}#/`); await page.reload(); await sleep(450);
+  const geo = await page.evaluate(() => {
+    const m = document.querySelector('.splash .nx-monogram');
+    if (!m) return null;
+    const r = m.getBoundingClientRect();
+    return { dx: Math.round(r.left + r.width / 2 - innerWidth / 2), dy: Math.round(r.top + r.height / 2 - innerHeight / 2) };
+  });
+  w.expect(geo && Math.abs(geo.dx) <= 2 && Math.abs(geo.dy) <= 2, `the splash monogram is not on the centre of the screen (${JSON.stringify(geo)})`, { label: 'splash' });
+  await page.waitForURL(/#\/home/, { timeout: 15000 }).catch(() => w.expect(false, 'a healthy start did not reach Home', { label: page.url() }));
+  // A failed start.
+  await page.evaluate(() => sessionStorage.setItem('qa.breakStore', '1'));
+  await page.goto(`${BASE}#/`); await page.reload(); await sleep(2800);
+  let s = await w.state();
+  w.expect(/Tentar novamente/.test(s.label), 'the failed start did not focus "Tentar novamente"', s);
+  const p0 = await page.evaluate(probe);
+  if (!p0.ok) w.issues.push({ step: 0, key: '(initial)', problem: p0.problem, el: p0.el, rect: p0.rect });
+  s = await w.press('ArrowRight'); w.expect(/Gerir fontes/.test(s.label), 'Right did not reach "Gerir fontes"', s);
+  s = await w.press('ArrowRight'); w.expect(/Continuar sem carregar/.test(s.label), 'Right did not reach "Continuar sem carregar"', s);
+  s = await w.press('ArrowRight'); w.expect(/Continuar sem carregar/.test(s.label), 'Right past the last action moved focus away', s);
+  s = await w.press('ArrowDown'); w.expect(/Continuar sem carregar/.test(s.label), 'Down past the last action moved focus away', s);
+  s = await w.press('ArrowLeft'); w.expect(/Gerir fontes/.test(s.label), 'Left did not come back to "Gerir fontes"', s);
+  s = await w.press('ArrowUp'); w.expect(/Tentar novamente/.test(s.label), 'Up did not come back to "Tentar novamente"', s);
+  s = await w.press('ArrowLeft'); w.expect(/Tentar novamente/.test(s.label), 'Left before the first action moved focus away', s);
+  const scrolled = await page.evaluate(() => (document.scrollingElement?.scrollTop ?? 0) + (document.querySelector('.splash')?.scrollTop ?? 0));
+  w.expect(scrolled === 0, 'arrows scrolled the splash', s);
+  s = await w.press('ArrowRight'); s = await w.press('ArrowRight');
+  s = await w.press('Enter', 1900);
+  w.expect(/#\/home/.test(s.hash) && s.tag === 'button', 'OK on "Continuar sem carregar" did not open Home with focus on a control', s);
+  await page.evaluate(() => sessionStorage.removeItem('qa.breakStore'));
+  await page.goto(`${BASE}#/`); await page.reload();
+  await page.waitForURL(/#\/home/, { timeout: 15000 }).catch(() => w.expect(false, 'the start after the failure did not reach Home', { label: page.url() }));
+  await sleep(800);
+  return w.result(screen, 3);
+}
+
+/** Welcome (Module 10): every way to add a list, in the browser and on a TV shell with phone pairing. */
+async function walkWelcome(page, screen) {
+  const w = m9Walker(page);
+  await w.closeDialogs();
+  for (const pairing of [false, true]) {
+    const where = pairing ? 'TV with pairing' : 'browser';
+    if (pairing) await useShell(page, { pairing: true });
+    await page.goto(`${BASE}#/home`); await page.goto(`${BASE}#/welcome`); await page.reload(); await sleep(1900);
+    let s = await w.state();
+    w.expect(s.row && (pairing ? /^Adicionar pelo telemóvel/ : /^Conta Xtream Codes/).test(s.label), `opening the welcome did not focus its first choice (${where})`, s);
+    const seen = [s.label];
+    for (let i = 0; i < 5; i++) { s = await w.press('ArrowDown'); if (!seen.includes(s.label)) seen.push(s.label); }
+    for (const x of [...(pairing ? ['Adicionar pelo telemóvel'] : []), 'Conta Xtream Codes', 'Ligação da lista', 'Ficheiro da lista']) {
+      w.expect(seen.some((l) => l.startsWith(x)), `Down did not reach "${x}" (${where})`, s);
+    }
+    const here = s.label;
+    s = await w.press('ArrowLeft'); w.expect(s.tag === 'button' && !s.inTopbar, `Left lost focus (${where})`, s);
+    s = await w.press('ArrowRight'); w.expect(s.tag === 'button' && !s.inTopbar, `Right lost focus (${where})`, s);
+    w.expect(s.label === here, `Left / Right moved away from "${here}" (${where})`, s);
+    for (let i = 0; i < 9 && !s.inTopbar; i++) s = await w.press('ArrowUp');
+    w.expect(s.inTopbar, `Up from the first choice did not reach the header (${where})`, s);
+    s = await w.press('ArrowDown'); w.expect(!s.inTopbar && s.row, `Down from the header did not come back to the choices (${where})`, s);
+    for (let i = 0; i < 6 && !/^Ligação da lista/.test(s.label); i++) s = await w.press('ArrowDown');
+    s = await w.press('Enter', 1500);
+    w.expect(/#\/sources\/new\?.*type=m3u-url/.test(s.hash), `OK on "Ligação da lista" did not open the form on that kind (${where})`, s);
+    const tab = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '');
+    w.expect(/M3U/.test(tab) && !/Xtream/.test(tab), `the form did not open on the M3U link kind (${tab}, ${where})`, s);
+    s = await w.back(1500);
+    w.expect(/#\/welcome/.test(s.hash) && /^Ligação da lista/.test(s.label), `Back from the form did not return to "Ligação da lista" (${where})`, s);
+    if (pairing) await dropShell(page);
+  }
+  await page.goto(`${BASE}#/home`); await page.reload(); await sleep(1500);
+  return w.result(screen, 0);
+}
+
+/** Licence (Module 10): paywall, licence check, the trial card on Home and Settings → Sobre, with a stand-in shell. */
+async function walkLicense(page, screen) {
+  const w = m9Walker(page);
+  await w.closeDialogs();
+  const lic = (o, billing = { status: 'ready', pending: false, price: '7,99 €' }) =>
+    JSON.stringify({ channel: 'production', debug: false, status: 'trial', daysLeft: 2, periodDays: 3, locked: false, billing, ...o });
+  await useShell(page, { license: lic({ status: 'expired', daysLeft: 0, locked: true }) });
+  await page.goto(`${BASE}${screen.route}`); await page.reload(); await sleep(2300);
+  let s = await w.state();
+  w.expect(/Comprar · 7,99 €/.test(s.label), 'the paywall did not focus "Comprar"', s);
+  s = await w.press('ArrowRight'); w.expect(/Restaurar compra/.test(s.label), 'Right did not reach "Restaurar compra"', s);
+  s = await w.press('ArrowRight'); w.expect(s.row && /Definições|Sobre e privacidade/.test(s.label), 'Right from the purchase buttons did not reach the Settings / About rows', s);
+  for (let i = 0; i < 2 && !/Sobre e privacidade/.test(s.label); i++) s = await w.press('ArrowDown');
+  w.expect(/Sobre e privacidade/.test(s.label), 'Down did not reach "Sobre e privacidade"', s);
+  s = await w.press('ArrowUp'); w.expect(/Definições/.test(s.label), 'Up did not return to "Definições"', s);
+  s = await w.press('ArrowLeft'); w.expect(/Comprar|Restaurar compra/.test(s.label), 'Left from the rows did not return to the purchase buttons', s);
+  for (let i = 0; i < 8 && !s.inTopbar; i++) s = await w.press('ArrowUp');
+  w.expect(s.inTopbar, 'Up from the paywall did not reach the header', s);
+  s = await w.press('ArrowDown'); w.expect(!s.inTopbar && s.tag === 'button', 'Down from the header did not return to the paywall', s);
+  for (let i = 0; i < 3 && !/Comprar/.test(s.label); i++) s = await w.press('ArrowLeft');
+  s = await w.press('Enter', 300);
+  w.expect((await page.evaluate(() => window.__qaCalls?.slice() ?? [])).includes('buy'), 'OK on "Comprar" did not ask Play for the purchase', s);
+  w.expect(await page.evaluate(() => !!document.querySelector('.paywall')), 'OK on "Comprar" left the paywall', s);
+  s = await w.press('ArrowRight'); s = await w.press('ArrowRight');
+  w.expect(/Definições/.test(s.label), 'the "Definições" row was not reached again', s);
+  s = await w.press('Enter', 1500);
+  w.expect(/#\/settings$/.test(s.hash) && await page.evaluate(() => !document.querySelector('.paywall') && !!document.querySelector('.set-hub')), '"Definições" did not open while locked', s);
+  s = await w.back(1600);
+  w.expect(/#\/live/.test(s.hash) && await page.evaluate(() => !!document.querySelector('.paywall')), 'Back did not return to the paywall', s);
+  w.expect(/Definições/.test(s.label), 'Back did not land on the "Definições" row', s);
+  // The licence check gives way to the screen once the trial is confirmed.
+  await page.evaluate((j) => localStorage.setItem('qa.license', j), lic({ status: 'checking', daysLeft: 0, locked: true }));
+  await page.goto(`${BASE}#/home`); await page.reload(); await sleep(1500);
+  w.expect(await page.evaluate(() => !!document.querySelector('.paywall--checking')), 'the licence check was not shown', { label: 'checking' });
+  await page.evaluate((j) => { localStorage.setItem('qa.license', j); window.__nexusLicense?.(j); }, lic({}));
+  await w.settle(1900);
+  s = await w.state();
+  w.expect(s.tag === 'button' && !s.inTopbar && /Reproduzir/.test(s.label), 'after the check the remote did not land on Home’s primary control', s);
+  // The trial card on Home.
+  for (let i = 0; i < 14 && !/Comprar · 7,99 €/.test(s.label); i++) s = await w.press('ArrowDown');
+  w.expect(/Comprar · 7,99 €/.test(s.label), 'Down did not reach the trial card', s);
+  s = await w.press('ArrowRight'); w.expect(/Restaurar compra/.test(s.label), 'Right did not reach "Restaurar compra" on the card', s);
+  s = await w.press('ArrowRight'); w.expect(/Fechar aviso/.test(s.label), 'Right did not reach the card’s close button', s);
+  s = await w.press('Enter', 500);
+  w.expect(await page.evaluate(() => !document.querySelector('.license-card:not(.license-card--compact)')), 'the close button did not dismiss the card', s);
+  w.expect(s.tag === 'button' && !s.inTopbar && !/Fechar aviso/.test(s.label), 'closing the card lost focus', s);
+  // Settings → Sobre: the licence actions.
+  await page.goto(`${BASE}#/settings/about`); await sleep(1600);
+  s = await w.state();
+  for (let i = 0; i < 30 && !/Comprar/.test(s.label); i++) s = await w.press('ArrowDown');
+  w.expect(/Comprar · 7,99 €/.test(s.label), 'Down did not reach the licence actions in Sobre', s);
+  s = await w.press('ArrowRight'); w.expect(/Restaurar compra/.test(s.label), 'Right did not reach "Restaurar compra" in Sobre', s);
+  await dropShell(page);
+  await page.goto(`${BASE}#/home`); await page.reload(); await sleep(1500);
+  return w.result(screen, 0);
 }
 
 (async () => {

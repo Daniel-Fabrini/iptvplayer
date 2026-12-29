@@ -51,9 +51,11 @@ const focusMemory = new Map<string, number>();
 
 /**
  * Remote: remembers the control focused last on this screen, and on Back (history POP) puts focus on it again once the
- * shell has placed its own first focus (it never takes focus from the app header or an open sheet).
+ * shell has placed its own first focus (it never takes focus from the app header or an open sheet). Keyed by the route's
+ * pathname, so it also works where the shell's own restore misses (the route-key mismatch noted in docs/tv-navigation.md);
+ * used by every settings page and by the welcome and paywall screens (Module 10).
  */
-function useFocusMemory(root: RefObject<HTMLElement | null>) {
+export function useFocusMemory(root: RefObject<HTMLElement | null>) {
   const { pathname } = useLocation();
   const navType = useNavigationType();
   useEffect(() => {

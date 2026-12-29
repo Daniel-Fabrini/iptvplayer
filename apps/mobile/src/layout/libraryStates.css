@@ -1,0 +1,142 @@
+/* Library and app-wide states (Module 10): welcome (first run), the shared state panel (load error, crash fallback) and
+   the offline notice. Design system only: Obsidian / Carbon surfaces, Champagne accent, Ivory text and focus ring,
+   secondary text #A9A39A, red only for the error mark. Phones first; TV drawn at 960×540 CSS px and scaled by --u
+   (1 px at 960 px wide, 2 px at 1920 px) like the settings primitives, whose rows and cards the welcome reuses. */
+
+/* ============================== state panel ============================== */
+.state-panel {
+  display: grid; justify-items: start; gap: 18px; width: 100%; max-width: 560px; min-width: 0; margin: 0 auto; padding: 24px 20px 22px;
+  border-radius: 22px; background: linear-gradient(180deg, #171717 0%, #101010 100%);
+  box-shadow: inset 0 0 0 1px rgba(244,240,231,.07), 0 24px 60px rgba(0,0,0,.45);
+}
+.state-panel__icon {
+  display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%;
+  background: rgba(229,72,77,.12); color: var(--nx-color-functional-danger);
+}
+.state-panel--info .state-panel__icon { background: rgba(214,181,110,.12); color: var(--nx-color-semantic-accent); }
+.state-panel__body { display: grid; gap: 8px; min-width: 0; }
+.state-panel__title { margin: 0; font-size: 22px; line-height: 1.22; font-weight: 700; letter-spacing: -.015em; color: var(--nx-color-semantic-text-primary); }
+.state-panel__text { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--nx-color-semantic-text-secondary); overflow-wrap: anywhere; }
+.state-panel__text--offline { display: flex; align-items: flex-start; gap: 8px; color: var(--nx-color-semantic-text-primary); }
+.state-panel__text--offline svg { flex: none; margin-top: 2px; color: var(--nx-color-semantic-accent); }
+.state-panel__safe { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--nx-color-semantic-accent); }
+.state-panel__safe svg { flex: none; margin-top: 1px; }
+.state-panel__actions { display: grid; gap: 10px; width: 100%; }
+.state-panel__actions .nx-btn { width: 100%; }
+
+/* A whole screen holding one panel (crash fallback): centred. */
+.state-screen { display: grid; place-items: center; min-height: 100%; padding: 24px 16px; }
+.state-screen--full { height: 100%; background: radial-gradient(ellipse 70% 60% at 50% 40%, #15120d 0%, var(--nx-color-semantic-background) 70%); }
+.home-state > .state-panel { margin: clamp(20px, 6vh, 64px) auto 0; }
+
+/* A thin Champagne line sweeping left to right: work in progress without a known end (splash, licence check). */
+.progress-line { position: relative; display: block; width: 132px; height: 2px; border-radius: 2px; overflow: hidden; background: rgba(214,181,110,.16); }
+.progress-line > span {
+  position: absolute; inset: 0 auto 0 0; width: 46%; border-radius: inherit;
+  background: linear-gradient(90deg, rgba(228,200,134,0), #E4C886 50%, rgba(228,200,134,0));
+  animation: progress-sweep 1.6s var(--nx-motion-easing-standard) infinite alternate;
+}
+/* Always partly on the line (never a blank track), back and forth. */
+@keyframes progress-sweep { from { transform: translateX(-60%); } to { transform: translateX(178%); } }
+
+/* ============================== welcome ============================== */
+.screen--welcome {
+  display: grid; align-content: center; min-height: 100%;
+  background: radial-gradient(ellipse at 82% 16%, rgba(214,181,110,.12), transparent 42%), radial-gradient(ellipse at 8% 92%, rgba(214,181,110,.06), transparent 46%);
+}
+.welcome { display: grid; gap: 28px; width: 100%; max-width: 560px; min-width: 0; margin: 0 auto; padding: 32px var(--nx-space-lg) 40px; }
+.welcome__intro { display: grid; justify-items: start; gap: 12px; min-width: 0; animation: welcome-in 520ms var(--nx-motion-easing-decelerate) both; }
+.welcome__brand { display: inline-flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.welcome__title { margin: 0; font-size: 32px; line-height: 1.08; font-weight: 700; letter-spacing: -.03em; color: var(--nx-color-semantic-text-primary); }
+.welcome__text { margin: 0; font-size: 16px; line-height: 1.55; color: var(--nx-color-semantic-text-primary); opacity: .88; }
+.welcome__private { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--nx-color-semantic-text-secondary); }
+.welcome__private svg { flex: none; margin-top: 1px; color: var(--nx-color-semantic-accent); }
+.welcome__choices { display: grid; gap: 10px; min-width: 0; animation: welcome-in 520ms var(--nx-motion-easing-decelerate) 90ms both; }
+.welcome__heading { margin: 0; padding: 0 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--nx-color-semantic-text-secondary); }
+.welcome__subhead { margin: 8px 4px 0; font-size: 12.5px; font-weight: 650; letter-spacing: .02em; color: var(--nx-color-semantic-text-secondary); }
+.welcome__group--phone .set-row { background: linear-gradient(90deg, rgba(214,181,110,.10), rgba(214,181,110,0) 70%); }
+.welcome__choice .nx-badge { flex: none; }
+.welcome__demo { justify-self: start; margin-top: 4px; }
+@keyframes welcome-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* Home without a list (the welcome framed like the hero). */
+.home-welcome .welcome { margin: 0 auto; }
+.welcome__brand .nx-wordmark { line-height: 1.25; }
+
+/* ============================== offline notice ============================== */
+.offline-live {
+  position: fixed; z-index: 55; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(440px, calc(100% - 24px)); pointer-events: none;
+}
+.offline-banner {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: 16px;
+  background: rgba(22,22,22,.98); box-shadow: inset 0 0 0 1px rgba(244,240,231,.10), 0 14px 40px rgba(0,0,0,.5);
+  animation: offline-in 260ms var(--nx-motion-easing-decelerate) both;
+}
+.offline-banner__icon { flex: none; margin-top: 1px; color: var(--nx-color-semantic-accent); }
+.offline-banner__text { display: grid; gap: 2px; min-width: 0; margin: 0; font-size: 13px; line-height: 1.4; color: var(--nx-color-semantic-text-secondary); }
+.offline-banner__text strong { font-size: 14px; font-weight: 650; color: var(--nx-color-semantic-text-primary); }
+@keyframes offline-in { from { opacity: 0; transform: translateY(8px); } }
+/* After a few seconds the notice folds into a small pill (the title only), so it never sits over content for long. */
+.offline-banner.is-compact { align-items: center; width: fit-content; margin-inline: auto; padding: 8px 14px; border-radius: 999px; }
+.offline-banner.is-compact .offline-banner__text span { display: none; }
+.offline-banner.is-compact .offline-banner__text strong { font-size: 13px; white-space: nowrap; }
+
+/* ============================== TV / landscape ============================== */
+@media (min-width: 760px) and (orientation: landscape) {
+  .state-panel, .state-screen, .screen--welcome, .home-welcome, .offline-live, .progress-line { --u: clamp(1px, .10417vw, 2px); }
+  .progress-line { width: calc(140 * var(--u)); height: max(2px, calc(2 * var(--u))); }
+
+  .shell__content > :is(.screen--welcome, .state-screen) { max-width: none; }
+  .state-panel {
+    grid-template-columns: auto minmax(0, 1fr); column-gap: calc(18 * var(--u)); row-gap: calc(18 * var(--u));
+    width: auto; max-width: calc(680 * var(--u)); padding: calc(26 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u)); border-radius: calc(20 * var(--u));
+  }
+  .state-panel__icon { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+  .state-panel__icon svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+  .state-panel__body { gap: calc(7 * var(--u)); padding-top: calc(4 * var(--u)); }
+  .state-panel__title { font-size: calc(21 * var(--u)); }
+  .state-panel__text { font-size: calc(13.5 * var(--u)); }
+  .state-panel__text--offline svg, .state-panel__safe svg { width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+  .state-panel__safe { gap: calc(8 * var(--u)); margin-top: calc(4 * var(--u)); font-size: calc(12.5 * var(--u)); }
+  .state-panel__actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: calc(10 * var(--u)); }
+  .state-panel__actions .nx-btn { width: auto; min-height: calc(42 * var(--u)); padding: 0 calc(18 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(14 * var(--u)); }
+  .state-panel__actions .nx-btn svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
+  .state-screen { padding: calc(24 * var(--u)) var(--nx-gutter); }
+  .home-state > .state-panel { margin-top: calc(48 * var(--u)); }
+
+  .screen--welcome { padding: calc(6 * var(--u)) 0 calc(26 * var(--u)); }
+  .welcome {
+    grid-template-columns: minmax(0, 1fr) calc(392 * var(--u)); align-items: center; gap: calc(56 * var(--u));
+    max-width: calc(880 * var(--u)); padding: 0 var(--nx-gutter);
+  }
+  .welcome__intro { gap: calc(12 * var(--u)); }
+  .welcome__brand { gap: calc(12 * var(--u)); margin-bottom: calc(8 * var(--u)); }
+  .welcome__brand .nx-monogram { width: calc(50 * var(--u)); height: calc(50 * var(--u)); }
+  .welcome__brand .nx-wordmark { font-size: calc(17 * var(--u)) !important; line-height: 1.25; }
+  .welcome__title { font-size: calc(40 * var(--u)); }
+  .welcome__text { max-width: calc(380 * var(--u)); font-size: calc(16 * var(--u)); }
+  .welcome__private { max-width: calc(360 * var(--u)); gap: calc(8 * var(--u)); margin-top: calc(10 * var(--u)); font-size: calc(12 * var(--u)); }
+  .welcome__private svg { width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+  .welcome__choices { gap: calc(8 * var(--u)); }
+  .welcome__heading { padding: 0 calc(4 * var(--u)); font-size: calc(10.5 * var(--u)); }
+  .welcome__subhead { margin: calc(8 * var(--u)) calc(4 * var(--u)) 0; font-size: calc(11.5 * var(--u)); }
+  .welcome .set-row { min-height: calc(54 * var(--u)); }
+  .welcome__choice .nx-badge { height: calc(21 * var(--u)); font-size: calc(10 * var(--u)); padding: 0 calc(8 * var(--u)); border-radius: calc(6 * var(--u)); }
+  .welcome__demo { min-height: calc(38 * var(--u)); padding: 0 calc(14 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(13.5 * var(--u)); }
+  .welcome__demo svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
+  .home-welcome .welcome { padding: calc(30 * var(--u)) calc(34 * var(--u)); }
+
+  .offline-live { bottom: calc(26 * var(--u)); width: calc(500 * var(--u)); }
+  .offline-banner { gap: calc(10 * var(--u)); padding: calc(11 * var(--u)) calc(16 * var(--u)); border-radius: calc(14 * var(--u)); }
+  .offline-banner__icon { width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
+  .offline-banner__text { font-size: calc(12 * var(--u)); }
+  .offline-banner__text strong { font-size: calc(13 * var(--u)); }
+  .offline-banner.is-compact { padding: calc(7 * var(--u)) calc(14 * var(--u)); }
+  .offline-banner.is-compact .offline-banner__text strong { font-size: calc(12.5 * var(--u)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome__intro, .welcome__choices, .offline-banner, .progress-line > span { animation: none; }
+  .progress-line > span { width: 100%; opacity: .55; }
+}

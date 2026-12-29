@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Monogram, Wordmark, Spinner } from '@nexus/ui';
+import { Monogram, Wordmark } from '@nexus/ui';
 import { tokens } from '@nexus/design-tokens';
 import { usePreload, useSourceManager } from '../data/DataContext';
 import { LoadErrorPanel, failureCause, ownSources, type FailureCause } from '../layout/LibraryStates';
 import { useT } from '../i18n';
+import './splash.css';
 
 /**
  * Splash: brand reveal while the catalogue preloads, then one of three outcomes (never confused):
@@ -12,6 +13,12 @@ import { useT } from '../i18n';
  *  - loaded → Home;
  *  - a source exists but loading failed → what failed, the likely cause and that nothing was deleted,
  *    with Try again / Manage sources / Continue without loading.
+ *
+ * Look (Module 10): the monogram sits still at the centre of the screen — where the Android launch screen shows the
+ * app icon and where index.html's boot splash draws it before the code has loaded — so the hand-over from the system
+ * to the page is one continuous image; the wordmark, the author credit and a thin Champagne progress line with the
+ * current step rise in under it. On a failure the brand settles at the top and the load error takes the centre, its
+ * primary action focused for the remote (the shell's remote controller is not running on this screen).
  */
 /** User Timing marks for start-up measurements (DevTools / scripted perf runs). */
 const mark = (name: string) => { try { performance.mark(name); } catch { /* no User Timing */ } };
@@ -52,23 +59,29 @@ export function Splash({ minDurationMs = tokens.motion.duration.splash }: { minD
     void run();
   }, [run]);
 
+  const status = state.step === 'restoring' ? t('splash.restoring') : t('splash.loadingSources');
   return (
-    <div className="splash" aria-busy={state.step !== 'error'}>
+    <div className={`splash splash--${state.step === 'error' ? 'error' : 'busy'}`} aria-busy={state.step !== 'error'}>
       <div className="splash__glow" aria-hidden="true" />
       <div className="splash__brand">
-        <Monogram size={112} animated />
-        <Wordmark size={22} />
-        {/* Author credit, as requested by the author: a signature, so it is not translated. */}
-        <p className="splash__credit" lang="en">By Daniel Aleixo</p>
+        <Monogram size={112} />
+        <span className="splash__reveal">
+          <Wordmark size={22} />
+          {/* Author credit, as requested by the author: a signature, so it is not translated. */}
+          <span className="splash__credit" lang="en">By Daniel Aleixo</span>
+        </span>
       </div>
-      <div className="splash__footer">
-        {state.step !== 'error' ? (
-          <Spinner size={22} label={t(state.step === 'restoring' ? 'splash.restoring' : 'splash.loadingSources')} />
-        ) : (
-          // A failing source or guide must never lock the viewer out: they can always continue.
-          <LoadErrorPanel cause={state.cause} onRetry={() => void run()} onContinue={() => navigate('/home', { replace: true })} />
-        )}
-      </div>
+      {state.step !== 'error' ? (
+        <div className="splash__status" role="status">
+          <span className="progress-line" aria-hidden="true"><span /></span>
+          <span className="splash__label">{status}</span>
+        </div>
+      ) : (
+        // A failing source or guide must never lock the viewer out: they can always continue.
+        <div className="splash__error">
+          <LoadErrorPanel standalone cause={state.cause} onRetry={() => void run()} onContinue={() => navigate('/home', { replace: true })} />
+        </div>
+      )}
     </div>
   );
 }

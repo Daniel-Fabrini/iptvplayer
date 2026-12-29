@@ -23,14 +23,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 .inline-note { padding: 0 var(--nx-space-lg); font-size: 13px; color: var(--nx-color-semantic-text-secondary); }
 .inline-note button { background: none; border: 0; color: var(--nx-color-semantic-accent); cursor: pointer; padding: 0; font-weight: 600; }
 
-/* ---------- splash ---------- */
-.splash { position: relative; height: 100%; display: grid; grid-template-rows: 1fr auto; place-items: center; overflow: hidden; }
-.splash__glow { position: absolute; inset: -20%; background: radial-gradient(circle at 50% 45%, rgba(214,181,110,.14), transparent 38%); animation: glow 2.4s ease-in-out infinite alternate; }
-@keyframes glow { from { opacity: .55; transform: scale(.96); } to { opacity: 1; transform: scale(1.04); } }
-.splash__brand { position: relative; display: grid; justify-items: center; gap: var(--nx-space-xl); animation: rise var(--nx-motion-duration-slow) var(--nx-motion-easing-decelerate) both; }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-.splash__credit { margin: calc(-1 * var(--nx-space-md)) 0 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-weight: 500; letter-spacing: .14em; }
-.splash__footer { position: relative; min-height: 120px; padding-bottom: calc(var(--nx-space-xxxl) + env(safe-area-inset-bottom)); display: grid; place-items: center; }
+/* ---------- splash: screens/splash.css (Module 10) ---------- */
 
 /* ---------- home ---------- */
 .home-top { position: absolute; z-index: 3; left: 0; right: 0; }
@@ -419,18 +412,7 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 /* Remote navigation (docs/tv-navigation.md): revealed controls keep a small margin from the edges. */
 .shell__content :where(button, a, input, select, textarea, [tabindex]) { scroll-margin: 16px 24px; }
 
-/* ---------- library states (TV round 2): welcome on first run, load error with cause ---------- */
-.library-state { display: grid; justify-items: start; gap: 16px; max-width: 760px; margin: 0 auto; padding: clamp(32px, 7vh, 96px) clamp(24px, 5vw, 72px); }
-.library-state__brand { display: inline-flex; align-items: center; gap: 14px; margin-bottom: 8px; }
-.library-state__title { margin: 0; font-family: var(--nx-font-family-heading); font-size: clamp(28px, 3.4vw, 48px); line-height: 1.08; letter-spacing: -.03em; color: var(--nx-color-semantic-text-primary); }
-.library-state__text { margin: 0; max-width: 56ch; font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; color: var(--nx-color-semantic-text-primary); opacity: .86; }
-.library-state__safe { margin: 0; font-size: 14px; color: var(--nx-color-semantic-accent); }
-.library-state__note { margin: 4px 0 0; font-size: 13px; color: var(--nx-color-semantic-text-secondary); }
-.library-state__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-.screen--welcome { display: grid; align-content: center; min-height: 100%;
-  background: radial-gradient(ellipse at 80% 20%, rgba(214,181,110,.12), transparent 40%), radial-gradient(ellipse at 10% 90%, rgba(214,181,110,.06), transparent 45%); }
-.splash .library-state { padding: 0 24px; justify-items: center; text-align: center; }
-.splash .library-state__actions { justify-content: center; }
+/* ---------- library states (welcome, load error, crash fallback, offline): layout/libraryStates.css (Module 10) ---------- */
 
 /* ---------- search entry (button, never a field in a navigation zone) ---------- */
 .search-launch { display: flex; align-items: center; gap: 6px; min-width: 0; }

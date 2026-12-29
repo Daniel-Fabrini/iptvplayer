@@ -4,7 +4,7 @@ import type { Msg } from '../core';
 export const en = {
   'search.channelsFound': { one: '{count} channel found', other: '{count} channels found' },
   'welcome.title': 'Welcome to PIPO',
-  'welcome.text': 'Your library is still empty. Add your first IPTV list — an M3U link, a file or an Xtream account — to start watching.',
+  'welcome.text': 'Your library is still empty. Add your first IPTV list to start watching.',
   'welcome.add': 'Add list',
   'welcome.demo': 'Explore the demo',
   'welcome.private': 'Your lists stay on this device and are only used to talk to your provider.',
@@ -53,16 +53,16 @@ type Keys = keyof typeof en;
 export const ptPT: Record<Keys, Msg> = {
   'search.channelsFound': { one: '{count} canal encontrado', other: '{count} canais encontrados' },
   'welcome.title': 'Bem-vindo ao PIPO',
-  'welcome.text': 'A tua biblioteca ainda está vazia. Adiciona a tua primeira lista IPTV — link M3U, ficheiro ou conta Xtream — para começares a ver.',
+  'welcome.text': 'A sua biblioteca ainda está vazia. Adicione a sua primeira lista IPTV para começar a ver.',
   'welcome.add': 'Adicionar lista',
   'welcome.demo': 'Explorar a demonstração',
-  'welcome.private': 'As tuas listas ficam neste dispositivo e só são usadas para falar com o teu fornecedor.',
-  'loadError.title': 'Não foi possível carregar as tuas listas',
+  'welcome.private': 'As suas listas ficam neste aparelho e só são usadas para falar com o seu fornecedor.',
+  'loadError.title': 'Não foi possível carregar as suas listas',
   'loadError.cause.network': 'Causa provável: sem ligação à internet ou o servidor do fornecedor não respondeu.',
   'loadError.cause.auth': 'Causa provável: o fornecedor recusou o utilizador ou a palavra-passe (conta expirada ou dados alterados).',
   'loadError.cause.source': 'Causa provável: a lista ou o servidor devolveu dados que o PIPO não conseguiu ler.',
   'loadError.cause.storage': 'Causa provável: os dados guardados neste dispositivo não puderam ser lidos agora.',
-  'loadError.safe': 'As tuas fontes e definições não foram apagadas.',
+  'loadError.safe': 'As suas fontes e definições não foram apagadas.',
   'loadError.manage': 'Gerir fontes',
   'loadError.continue': 'Continuar sem carregar',
   'search.open': 'Pesquisar',
@@ -99,8 +99,8 @@ export const ptPT: Record<Keys, Msg> = {
 
 export const ptBR: Record<Keys, Msg> = {
   ...ptPT,
-  'welcome.text': 'Sua biblioteca ainda está vazia. Adicione sua primeira lista IPTV — link M3U, arquivo ou conta Xtream — para começar a assistir.',
-  'welcome.private': 'Suas listas ficam neste dispositivo e só são usadas para falar com o seu provedor.',
+  'welcome.text': 'Sua biblioteca ainda está vazia. Adicione sua primeira lista IPTV para começar a assistir.',
+  'welcome.private': 'Suas listas ficam neste aparelho e só são usadas para falar com o seu provedor.',
   'loadError.title': 'Não foi possível carregar suas listas',
   'loadError.cause.network': 'Causa provável: sem conexão com a internet ou o servidor do provedor não respondeu.',
   'loadError.cause.auth': 'Causa provável: o provedor recusou o usuário ou a senha (conta expirada ou dados alterados).',
@@ -123,8 +123,8 @@ export const ptBR: Record<Keys, Msg> = {
 
 export const es: Record<Keys, Msg> = {
   'search.channelsFound': { one: '{count} canal encontrado', other: '{count} canales encontrados' },
-  'welcome.title': 'Bienvenido o PIPO',
-  'welcome.text': 'Tu biblioteca todavía está vacía. Añade tu primera lista IPTV — enlace M3U, archivo o cuenta Xtream — para empezar a ver.',
+  'welcome.title': 'Bienvenido a PIPO',
+  'welcome.text': 'Tu biblioteca todavía está vacía. Añade tu primera lista IPTV para empezar a ver.',
   'welcome.add': 'Añadir lista',
   'welcome.demo': 'Explorar la demo',
   'welcome.private': 'Tus listas se quedan en este dispositivo y solo se usan para hablar con tu proveedor.',

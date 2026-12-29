@@ -13,7 +13,7 @@ web side `apps/mobile/src/state/license.ts` + `layout/License.tsx` (vitest: `sta
 | Channel | Behaviour |
 |---|---|
 | `closed` (closed testing) | Never locks. Home card (dismissible per session) and a permanent line in Settings → Sobre: "Versão de teste fechado — válida por 16 dias" with the days left from the first launch. After 16 days it only says the test ended and to update through Google Play. Play Billing is not started. |
-| `production` | 3-day free trial from the first launch. Card: "Teste gratuito: X dias restantes · depois 7,99 € vitalício (pagamento único)", with the price formatted by Play when available (fallback `7,99 €`). After the trial: full paywall (Comprar, Restaurar compra); everything except Settings and Settings → Sobre is locked. Once purchased: no card, no lock. |
+| `production` | 3-day free trial from the first launch. Card: "Teste gratuito · faltam X dias" / "Depois, 7,99 € para sempre: pagamento único, sem subscrição." (Settings → Sobre keeps the state, the days left and the same price line), with the price formatted by Play when available (fallback `7,99 €`). After the trial: full paywall (the price as a one-time payment, Comprar, Restaurar compra, what stays available, Definições and Sobre); everything except Settings and Settings → Sobre is locked. Once purchased: no card, no lock. |
 
 Always: **debug builds never lock**; in a browser (no `window.NexusAndroid`) there is no licence information, nothing is shown and nothing is locked.
 Without Play Billing (sideloaded APK, no Play Store, product not available to this build) the app says

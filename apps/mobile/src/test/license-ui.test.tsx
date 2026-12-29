@@ -22,7 +22,8 @@ describe('licence UI', () => {
     const user = userEvent.setup();
     renderApp('/home');
     const card = await screen.findByRole('status', { name: 'Licence' });
-    expect(card).toHaveTextContent('Free trial: 2 days left · then R$ 7,99 lifetime (one-time payment)');
+    expect(card).toHaveTextContent('Free trial · 2 days left');
+    expect(card).toHaveTextContent('Then R$ 7,99 for life: a one-time payment, no subscription.');
     await user.click(within(card).getByRole('button', { name: /Buy/ }));
     expect(bridge.billingBuy).toHaveBeenCalled();
     await user.click(within(card).getByRole('button', { name: 'Dismiss notice' }));

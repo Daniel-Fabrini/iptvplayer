@@ -34,6 +34,7 @@ import { pruneRecentSearches } from './state/recentSearches';
 import { ReminderAgent } from './layout/ReminderAgent';
 import { useT } from './i18n';
 import { LicenseGate } from './layout/License';
+import { OfflineBanner, RouteError } from './layout/LibraryStates';
 import { installRemoteNavigation, remoteRouteChanged } from './layout/remoteNavigation';
 import { AppHeader, BOTTOM_TABS, sectionOf } from './layout/AppHeader';
 
@@ -95,16 +96,22 @@ function AppShell() {
         <LicenseGate />
       </main>
       <ReminderAgent />
+      <OfflineBanner />
       <TabBar items={tabs} activeKey={active} onNavigate={(x) => navigate(x.href.slice(1))} />
     </div>
   );
 }
 
+/**
+ * Crash fallback (Module 10): a screen that throws while rendering, or whose code fails to load, shows RouteError instead
+ * of the router's developer page. Inside the shell (the pathless route below) the header and tab bar stay usable.
+ */
 export const routes: RouteObject[] = [
-  { path: '/', element: <Splash /> },
+  { path: '/', element: <Splash />, errorElement: <RouteError standalone /> },
   {
     element: <AppShell />,
-    children: [
+    errorElement: <RouteError standalone />,
+    children: [{ errorElement: <RouteError />, children: [
       { path: '/home', element: <Home /> },
       { path: '/welcome', element: <Welcome /> },
       { path: '/live', element: <LiveTv /> },
@@ -134,14 +141,16 @@ export const routes: RouteObject[] = [
       { path: '/sources/:id/diagnostics', element: <Diagnostics /> },
       { path: '/settings/diagnostics', element: <SourcePicker tool="diagnostics" title="diag.title" prompt="diag.pick" includeDemo={false} /> },
       { path: '/settings/channels', element: <SourcePicker tool="manage" title="manage.title" prompt="manage.pick" includeDemo /> },
-    ],
+    ] }],
   },
   // Lazy: keeps hls.js (~400 kB) out of the initial bundle.
   // The player is outside the shell: the same licence gate applies (paywall once a production trial is over).
   {
     element: <LicenseGate />,
+    errorElement: <RouteError standalone />,
     children: [{
       path: '/player/:kind/:id',
+      errorElement: <RouteError standalone />,
       hydrateFallbackElement: <div className="player player--center"><Spinner size={40} /></div>,
       lazy: () => import('./player/PlayerScreen').then((m) => ({ Component: m.PlayerScreen })),
     }],

@@ -460,3 +460,31 @@ validation, action bar, confirmation sheet, notices, states) and `screens/settin
 - **Back:** a settings screen remembers the control focused last; Back from a page it opened lands on it again (over
   the shell's first focus only, never away from a control in use, the header or an open sheet).
 - **Walks:** `settings-remote`, `sources-remote` and `parental-remote` in `scripts/qa/remote-walk.cjs`.
+
+## Splash, welcome, licence and global states (Module 10)
+
+`screens/Splash.tsx`, `layout/LibraryStates.tsx` (welcome, `StatePanel`, load error, crash fallback, offline notice) and
+`layout/License.tsx` (Home card, paywall, licence check, Settings → Sobre).
+
+- **Splash:** outside the shell, so the shell's controller is not running there. The monogram sits on the centre of the
+  screen (index.html paints the same monogram in the same place before the code runs, where the Android launch icon
+  was). On a failed start the load error is a standalone `StatePanel`: with a remote its primary action ("Tentar
+  novamente") takes focus, and arrows move along the actions in order (Left / Up previous, Right / Down next, stopping at
+  the ends; never a page scroll). Back on the splash keeps its meaning (the shell leaves the app).
+- **Welcome:** the ways to add a list are settings rows (one remote target each): on a TV with the shell the phone
+  (QR code) first, marked "Recomendado", then Xtream / M3U link / M3U file typed with the remote; on phones the three
+  kinds. Each opens the form on that kind (`/sources/new?type=…`, plus `manual=1` on a TV). Up from the first choice
+  reaches the header; Back from the form lands on the choice that opened it (`useFocusMemory`, keyed by pathname, so it
+  works around the route-key mismatch of the shell's own restore).
+- **Paywall:** Comprar is the primary control; Right goes to Restaurar compra, then to the Definições / Sobre rows beside
+  them; Up reaches the header. Definições and Sobre open while locked and Back returns to the row used. When the licence
+  check or the paywall gives way to the screen on the same route (trial confirmed, purchase), `LicenseGate` places the
+  screen's primary focus like a route change does.
+- **Home card:** text first, then Comprar / Restaurar compra under it on the left and the close button on the same line
+  (Down from the hero lands on Comprar — the controller picks the nearest control below — and Left / Right only move
+  along a line). Closing the card hands focus to the next control instead of losing it.
+- **Crash fallback:** each route's `errorElement`. Inside the shell (a pathless route around every screen) the header
+  stays usable and the shell's controller drives the panel; over the whole screen (the splash, the shell itself, the
+  player) it is a standalone panel like the splash's.
+- **Offline notice:** never focusable (a live region), so it never takes part in remote navigation.
+- **Walks:** `splash-remote`, `welcome-remote` and `license-remote` in `scripts/qa/remote-walk.cjs`.

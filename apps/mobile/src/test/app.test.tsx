@@ -18,8 +18,11 @@ describe('navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Welcome to PIPO' })).toBeInTheDocument();
     expect(screen.getByText(/Your library is still empty/)).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't load|Check your connection/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Add list' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Set up from your phone' })).toBeNull(); // no pairing in a browser
+    // Every way to add a list is one press away (Module 10): Xtream, M3U link, M3U file; no phone pairing in a browser.
+    expect(screen.getByRole('button', { name: /^Xtream Codes account/ })).toHaveAttribute('data-nav-primary');
+    expect(screen.getByRole('button', { name: /^Playlist link/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Playlist file/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /with your phone/ })).toBeNull();
     await userEvent.setup().click(demo);
     await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
     expect(await screen.findByRole('heading', { name: 'The Gilded Hour' })).toBeInTheDocument();

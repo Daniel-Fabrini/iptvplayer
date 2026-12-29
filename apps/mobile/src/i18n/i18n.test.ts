@@ -66,6 +66,19 @@ describe('i18n catalogue', () => {
     expect(br('pair.manualEntry')).toMatch(/controle remoto/);
     expect(br('diag.download')).toMatch(/^Baixar/);
     expect(br('nav.settings')).toBe('Configurações');
+    // Module 10 (onboarding, licence, global states): the same split.
+    expect(pt('offline.title')).toBe('Sem ligação à internet');
+    expect(br('offline.title')).toBe('Sem conexão com a internet');
+    expect(pt('crash.title')).toBe('Algo correu mal neste ecrã');
+    expect(br('crash.title')).toBe('Algo deu errado nesta tela');
+    expect(pt('license.trialBody')).toMatch(/sem subscrição/);
+    expect(br('license.trialBody')).toMatch(/sem assinatura/);
+    expect(pt('onboard.xtreamHint')).toMatch(/utilizador e palavra-passe do fornecedor/);
+    expect(br('onboard.xtreamHint')).toMatch(/usuário e senha do seu provedor/);
+    expect(pt('license.keepsSettings')).toMatch(/Definições/);
+    expect(br('license.keepsSettings')).toMatch(/Configurações/);
+    // European Portuguese addresses the viewer formally on these screens (o seu / a sua), never "tu".
+    for (const k of ['welcome.text', 'welcome.private', 'loadError.title', 'loadError.safe']) expect(pt(k), k).not.toMatch(/\b(tua|teu|tuas|teus)\b/);
     // No European Portuguese left in the Brazilian catalogue (words and constructions only used in Portugal).
     const european = /\b(ecrã|ecrãs|telemóve(l|is)|comando|definições|em direto|desporto|utilizador(es)?|ficheiros?|palavras?-passe|registar|partilhar|fornecedor|carregue|demasiad[oa]s?|tem de|têm de|televisão|ligação|já não)\b/i;
     const leftovers = Object.keys(CATALOG['pt-BR']).filter((k) => european.test(JSON.stringify(CATALOG['pt-BR'][k])));

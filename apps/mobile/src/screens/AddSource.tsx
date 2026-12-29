@@ -21,13 +21,16 @@ const KINDS: readonly { value: Kind; label: MessageKey }[] = [
 
 type Phase = { step: 'idle' } | { step: 'saving' } | { step: 'syncing' } | { step: 'failed'; error: unknown; saved: boolean };
 
+/** `?type=` (the welcome's choices open the form on the kind chosen there); anything else starts on Xtream. */
+const kindFrom = (v: string | null): Kind => KINDS.find((k) => k.value === v)?.value ?? 'xtream';
+
 export function AddSource() {
   const t = useT();
   const navigate = useNavigate();
   const manager = useSourceManager();
   const [params] = useSearchParams();
   const tv = pairingSupported(nativeBridge());
-  const [kind, setKind] = useState<Kind>('xtream');
+  const [kind, setKind] = useState<Kind>(() => kindFrom(params.get('type')));
   const [name, setName] = useState('');
   const [server, setServer] = useState('');
   const [username, setUsername] = useState('');
