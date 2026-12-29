@@ -237,6 +237,7 @@ export const ptBR: Record<Keys, Msg> = {
   'groups.notFound': 'Este grupo não existe mais.',
   'rules.field.language': 'Idioma é (código, ex.: pt)',
   'rules.field.country': 'País é (código, ex.: BR)',
+  'rules.templatesHint': 'As sugestões entram desativadas: revise e ative as que quiser.',
   'rules.criteria': 'Condições (todas precisam corresponder)',
   'organize.groupsHint': 'Crie seus grupos e escolha os canais',
   'organize.cleanupHint': 'Entradas inválidas, grupos vazios e itens ocultos',

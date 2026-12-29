@@ -130,6 +130,19 @@ describe('Automatic rules', () => {
     expect(organize.get().rules[0]!.enabled).toBe(true);
     expect(await screen.findByText(/Sport · [1-9]\d* channels? match/)).toBeInTheDocument();
   });
+
+  it('device test: an added suggestion leaves the list; summaries drop the form hint; a rule named after its condition does not repeat it', async () => {
+    const user = userEvent.setup();
+    await setup('/settings/organize/rules');
+    expect(await screen.findByRole('button', { name: 'Add suggestion: Country is: PT' })).toBeInTheDocument(); // not "Country is (code, e.g. PT): PT"
+    await user.click(screen.getByRole('button', { name: /^Add suggestion: Name contains/ }));
+    expect(screen.queryByRole('button', { name: /^Add suggestion: Name contains/ })).toBeNull(); // offered once
+    const row = screen.getByRole('button', { name: /^Edit rule: Name contains: sport/ }).closest('li')!;
+    expect(within(row).getAllByText(/Name contains: sport/)).toHaveLength(1); // the name says it; no second line
+    // Every suggestion added: the section goes away.
+    for (const b of screen.getAllByRole('button', { name: /^Add suggestion:/ })) await user.click(b);
+    expect(screen.queryByRole('heading', { name: 'Suggestions' })).toBeNull();
+  });
 });
 
 describe('List cleanup', () => {

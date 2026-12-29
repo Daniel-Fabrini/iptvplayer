@@ -32,7 +32,12 @@ export function GroupRules() {
     return m;
   }, [s.rules, channels]);
 
-  const describe = (c: RuleCriterion) => `${t(fieldKey(c.field))}: ${c.field === 'category' ? t(`category.${c.value}` as MessageKey) : c.value}`;
+  // A condition as a short summary: the field's label without its form hint ("País é (código, ex. PT)" → "País é").
+  const describe = (c: RuleCriterion) => `${t(fieldKey(c.field)).replace(/\s*\(.*\)\s*$/, '')}: ${c.field === 'category' ? t(`category.${c.value}` as MessageKey) : c.value}`;
+  const criteriaKey = (cs: readonly RuleCriterion[]) => cs.map((c) => `${c.field}=${c.value.trim().toLocaleLowerCase()}`).sort().join('&');
+  // A suggestion already added (same conditions) is not offered again.
+  const added = new Set(s.rules.map((r) => criteriaKey(r.criteria)));
+  const templates = RULE_TEMPLATES.filter((tpl) => !added.has(criteriaKey(tpl.criteria)));
 
   const save = () => {
     if (!draft) return;
@@ -70,7 +75,8 @@ export function GroupRules() {
                     → {groupName.get(r.targetGroupId) ?? '—'} · {t('rules.matches', { count: matches.get(r.id) ?? 0 })}
                     {!r.enabled && <Badge tone="demo">{t('rules.off')}</Badge>}
                   </span>
-                  <span className="set-list-row__meta organize__criteria">{r.criteria.map(describe).join(' · ')}</span>
+                  {/* The conditions, unless the name already says exactly that (suggestions are named after them). */}
+                  {!r.name.startsWith(r.criteria.map(describe).join(' · ')) && <span className="set-list-row__meta organize__criteria">{r.criteria.map(describe).join(' · ')}</span>}
                 </button>
                 <span className="set-list-row__actions">
                   <Switch checked={r.enabled} label={t('rules.enabled', { name: r.name })} disabled={!r.enabled && !isRuleActive({ ...r, enabled: true })} onChange={(v) => organize.updateRule(r.id, { enabled: v })} />
@@ -85,16 +91,16 @@ export function GroupRules() {
       )}
       <ConfirmSheet open={!!deleting} title={t('rules.delete')} message={deleting ? t('rules.deleteConfirm', { name: deleting.name }) : ''} confirmLabel={t('rules.delete')} tone="danger"
         onCancel={() => setDeleting(undefined)} onConfirm={() => { if (deleting) organize.deleteRule(deleting.id); setDeleting(undefined); }} />
-      <SettingsSection title={t('rules.templates')} description={t('rules.templatesHint')} id="rules-templates">
+      {templates.length > 0 && <SettingsSection title={t('rules.templates')} description={t('rules.templatesHint')} id="rules-templates">
         <ul className="organize-list">
-          {RULE_TEMPLATES.map((tpl) => (
+          {templates.map((tpl) => (
             <li key={tpl.id} className="set-list-row">
               <span className="set-list-row__main"><strong className="set-list-row__name">{describe(tpl.criteria[0]!)} → {t(`rules.group.${tpl.group}` as MessageKey)}</strong></span>
               <Button variant="secondary" icon="plus" onClick={() => addTemplate(tpl)} aria-label={`${t('rules.useTemplate')}: ${describe(tpl.criteria[0]!)}`}>{t('rules.useTemplate')}</Button>
             </li>
           ))}
         </ul>
-      </SettingsSection>
+      </SettingsSection>}
 
       <Sheet open={!!draft} className="set-sheet" title={draft?.id ? t('rules.edit') : t('rules.add')} closeLabel={t('common.close')} onClose={() => setDraft(undefined)}>
         {draft && (

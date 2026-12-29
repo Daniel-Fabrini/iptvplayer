@@ -31,3 +31,14 @@
   .reminders-page__note .reminder-note, .reminders-page__note p { font-size: calc(12 * var(--u)); }
   .organize__editor { gap: calc(12 * var(--u)); }
 }
+
+/* Rules and suggestions: names and conditions are read whole (they wrap); on a phone the controls go under the text
+   instead of squeezing it to a few letters (device test). */
+.organize .set-list-row__name, .organize .organize__criteria { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .organize .organize-list > .set-list-row { flex-wrap: wrap; row-gap: 4px; padding-top: 10px; padding-bottom: 10px; }
+  .organize .organize-list > .set-list-row > .set-list-row__main { flex: 1 1 100%; }
+  .organize .organize-list > .set-list-row > .set-list-row__actions { margin-left: auto; }
+  .organize .organize-list > .set-list-row > .nx-btn { margin-left: auto; }
+}
+
