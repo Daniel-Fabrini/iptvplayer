@@ -45,6 +45,8 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
     private var state = PreviewState.IDLE
     private var rect: PixelRect? = null
     private var paused = false
+    /** A preview asked for while paused (PreviewLogic.deferStart): started when the app is back in front. */
+    private var deferred: PreviewRequest? = null
     /** One connection at a time; stale retries / opens of an older channel are ignored. */
     private val seq = PreviewSequencer()
     private var pendingOpen: Runnable? = null
@@ -87,6 +89,8 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
     }
 
     fun start(req: PreviewRequest) {
+        if (PreviewLogic.deferStart(paused)) { deferred = req; log("start deferred: app not in front"); return }
+        deferred = null
         cancelPendingOpen()
         releasePlayer() // the previous channel's connection is closed before anything else happens
         PreviewHandoff.clear() // a parked player nobody took: another channel is being previewed now
@@ -194,6 +198,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
 
     /** Stops and releases everything; the page is told the preview is idle. */
     fun stop() {
+        deferred = null
         cancelPendingOpen()
         seq.cancel()
         releasePlayer()
@@ -213,7 +218,13 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
     }
 
     /** Back in the foreground: a handed-off player nobody took is released (the page starts previews fresh). */
-    fun resume() { PreviewHandoff.clear(); paused = false; apply() }
+    fun resume() {
+        PreviewHandoff.clear()
+        paused = false
+        val pending = deferred
+        deferred = null
+        if (pending != null) start(pending) else apply()
+    }
 
     private fun transition(event: PreviewEvent, error: String? = null) {
         val next = PreviewLogic.next(state, event)

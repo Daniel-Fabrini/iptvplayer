@@ -135,4 +135,10 @@ class PreviewLogicTest {
         q.cancel()
         assertFalse(q.opened(b))
     }
+
+    @Test fun aPreviewAskedForWhileTheAppIsNotInFrontWaits() {
+        // Device test (TV): a preview started under the full-screen player closed that player.
+        assertTrue(PreviewLogic.deferStart(paused = true))
+        assertFalse(PreviewLogic.deferStart(paused = false))
+    }
 }

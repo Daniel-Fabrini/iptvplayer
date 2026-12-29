@@ -83,6 +83,14 @@ object PreviewLogic {
      * It must be visible while LOADING: a TextureView only gets its surface once it is attached, laid out and
      * drawn, and without a surface the first frame never renders (0.9.8 waited for PLAYING and never got there).
      */
+    /**
+     * A preview asked for while the app is not in front (the full-screen player has the screen, or the app is in the
+     * background) waits until the app comes back. Starting it at once would close the full-screen player (one connection
+     * per provider) or play unseen. Device test (TV): OK on a channel opened full screen, then the Live page, returning
+     * behind it, restarted the focused channel's preview a second later and the full-screen player closed at once.
+     */
+    fun deferStart(paused: Boolean): Boolean = paused
+
     fun shouldShow(rect: PixelRect?, state: PreviewState, paused: Boolean): Boolean =
         rect != null && (state == PreviewState.LOADING || state == PreviewState.PLAYING) && !paused
 
