@@ -5,7 +5,7 @@ import { Artwork, Button, primaryImageSrc, sizedArtwork, useLazySrc } from '@nex
 import { useSourceManager } from '../../data/DataContext';
 import { library, useLibrary } from '../../state/library';
 import { useT } from '../../i18n';
-import { nextUp, runtime, seasonsOf } from '../vodModel';
+import { nextUp, runtime, seasonsOf, shownRating } from '../vodModel';
 
 /** Auto-advance interval of the carousel (only while the hero is not focused / hovered and the app is visible). */
 export const HERO_INTERVAL_MS = 8000;
@@ -183,7 +183,7 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   const synopsis = item.synopsis?.trim() || details?.synopsis || '';
   const genres = (item.genres.length ? item.genres : details?.genres ?? []).slice(0, 2).join(', ');
   const year = item.year > 0 ? item.year : details?.year ?? 0;
-  const rating = item.rating ?? details?.rating;
+  const rating = shownRating(item.rating ?? details?.rating);
   const seasons = item.kind === 'series' ? seasonsOf(item.episodes).length : 0;
   const length = item.kind === 'movie' ? runtime(item.durationSec || details?.durationSec, t) : seasons ? t('vod.seasons', { count: seasons }) : '';
   const meta = [genres, year ? String(year) : '', length].filter(Boolean);

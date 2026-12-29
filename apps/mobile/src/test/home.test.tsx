@@ -212,6 +212,19 @@ describe('Home', () => {
     }
   });
 
+  it('poster cards show the provider\'s score (gold star + number) in the artwork\'s top-right corner', async () => {
+    renderApp('/home', repoWithOwnSource([
+      own('xtvod:1', 'Alpha', { rating: '★ 9.0' }), own('xtvod:2', 'Bravo', { rating: '★ 7.4' }), own('xtvod:3', 'Charlie', { rating: '★ 16.0' }),
+      own('xtvod:4', 'Delta'), own('xtvod:5', 'Echo', { rating: '★ 6.1' }), own('xtvod:6', 'Foxtrot', { rating: '★ 8.8' }), own('xtvod:7', 'Golf', { rating: '★ 5.5' }),
+    ], []));
+    const rail = await screen.findByRole('list', { name: 'Featured movies' });
+    const card = (name: RegExp) => within(rail).getByRole('button', { name });
+    expect(card(/^Bravo,/).querySelector('.nx-card__corner .nx-card__rating')).toHaveTextContent('7.4');
+    expect(card(/^Bravo,/)).toHaveAccessibleName(/Rating 7\.4/);
+    expect(card(/^Delta/).querySelector('.nx-card__rating')).toBeNull(); // no score: no badge
+    expect(within(rail).queryByRole('button', { name: /^Charlie/ })?.querySelector('.nx-card__rating') ?? null).toBeNull(); // 16 is not a score
+  });
+
   it('a tap on the hero picture or title opens that title\'s details; its buttons keep their own action', async () => {
     const { router } = renderApp('/home', repoWithOwnSource([
       own('xtvod:1', 'Alpha', { poster: 'https://img.example/a.jpg' }),

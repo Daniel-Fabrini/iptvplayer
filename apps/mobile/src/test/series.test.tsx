@@ -84,7 +84,7 @@ describe('Series catalogue', () => {
     await user.click(within(await screen.findByRole('region', { name: 'All series' })).getByRole('button', { name: 'See all' }));
     const grid = await screen.findByRole('list', { name: 'Series' });
     expect(grid).toHaveAttribute('data-nav-zone', 'grid');
-    expect(within(grid).getByRole('button', { name: /^Meridian, 2019 · Drama, Watched$/ })).toBeInTheDocument();
+    expect(within(grid).getByRole('button', { name: /^Meridian, 2019 · Drama, (Rating [0-9.]+, )?Watched$/ })).toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Series categories' })).toBeInTheDocument();
   });
 

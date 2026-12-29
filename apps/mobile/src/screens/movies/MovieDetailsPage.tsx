@@ -8,7 +8,7 @@ import { reveal, remoteLikely } from '../../layout/remoteNavigation';
 import { useT } from '../../i18n';
 import { merged, useDetails } from '../MediaDetail';
 import { useCastPeople } from '../CastRow';
-import { runtime } from '../vodModel';
+import { runtime, shownRating } from '../vodModel';
 import { similarMovies } from './moviesModel';
 import { TrailerOverlay } from './MovieOverlays';
 import { DetailsInfo, MediaArt, PhotosSection, SimilarSection, useAfterPaint, usePhotos } from './detailParts';
@@ -48,7 +48,7 @@ export function MovieDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, o
   const finished = !!lib.watched[item.id] && !p;
   const fav = lib.favoriteMedia.includes(item.id);
   const inList = lists.some((l) => l.items.includes(item.id));
-  const score = m.rating?.startsWith('★') ? m.rating : undefined;
+  const score = m.rating?.startsWith('★') ? shownRating(m.rating) : undefined;
   const certificate = m.certification ?? (m.rating && !score ? m.rating : undefined);
   const length = runtime(m.durationSec, t);
   const meta = [m.genres.slice(0, 3).join(', '), m.year > 0 ? String(m.year) : '', length].filter(Boolean);

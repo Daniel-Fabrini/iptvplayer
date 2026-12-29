@@ -1,6 +1,6 @@
 import type { Episode, MediaItem } from '@nexus/core';
 import { t } from '../i18n';
-import { ALL, FAVOURITES, cardMeta, filterMedia, genresOf, isAdultMedia, mediaMeta, nextUp, ratingOptions, ratingScore, runtime, sortMedia, yearOptions } from './vodModel';
+import { ALL, FAVOURITES, cardMeta, cardScore, filterMedia, genresOf, isAdultMedia, mediaMeta, nextUp, ratingOptions, ratingScore, runtime, shownRating, sortMedia, yearOptions } from './vodModel';
 
 const movie = (id: string, title: string, extra: Partial<MediaItem> = {}): MediaItem => ({ id, kind: 'movie', title, year: 0, genres: [], synopsis: '', ...extra });
 const ep = (id: string, season: number, episode: number): Episode => ({ id, season, episode, title: `E${episode}`, durationSec: 0, url: 'http://x' });
@@ -85,5 +85,21 @@ describe('series next up', () => {
   it('ignores progress and watched marks of other series', () => {
     expect(nextUp(series, lib({ other: { position: 10, duration: 100, updatedAt: 5 } }, ['other']))).toMatchObject({ kind: 'start' });
     expect(nextUp({ ...series, episodes: [] }, lib())).toEqual({ kind: 'none' });
+  });
+});
+
+describe('ratings shown on cards and pages (device test: "★ 16.0")', () => {
+  it('a card shows a score out of 10 only; a certificate or an out-of-scale value shows nothing in the corner', () => {
+    expect(cardScore(movie('a', 'A', { rating: '★ 7.4' }))).toBe('7.4');
+    expect(cardScore(movie('a', 'A', { rating: '★ 8' }))).toBe('8.0');
+    expect(cardScore(movie('a', 'A', { rating: '★ 16.0' }))).toBeUndefined(); // cached before the provider fix
+    expect(cardScore(movie('a', 'A', { rating: '12' }))).toBeUndefined();
+    expect(cardScore(movie('a', 'A'))).toBeUndefined();
+  });
+  it('pages: a score above 10 is left out; certificates stay as written', () => {
+    expect(shownRating('★ 7.4')).toBe('★ 7.4');
+    expect(shownRating('★ 16.0')).toBeUndefined();
+    expect(shownRating('M/16')).toBe('M/16');
+    expect(shownRating(undefined)).toBeUndefined();
   });
 });

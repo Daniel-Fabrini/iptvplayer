@@ -149,6 +149,8 @@ export interface PosterCardProps {
   /** Shows a watched tick on the artwork; `watchedLabel` is its accessible text. */
   watched?: boolean;
   watchedLabel?: string;
+  /** The provider's score out of 10 ("7.4"): a gold star and the score in the artwork's top-right corner. */
+  rating?: string;
   /** Overrides the button's accessible name (default: "title, meta"). */
   ariaLabel?: string;
 }
@@ -157,14 +159,20 @@ export interface PosterCardProps {
  * Poster / landscape card. The title is drawn once, under the artwork; the placeholder behind
  * missing or failed provider artwork shows the title's initials, never a fake poster.
  */
-export function PosterCard({ id, title, meta, progress, progressTone, shape = 'poster', badge, onSelect, image, logo, progressLabel, watched, watchedLabel, ariaLabel }: PosterCardProps) {
+export function PosterCard({ id, title, meta, progress, progressTone, shape = 'poster', badge, onSelect, image, logo, progressLabel, watched, watchedLabel, ariaLabel, rating }: PosterCardProps) {
   const strings = useUiStrings();
   return (
     <button type="button" className={`nx-card nx-card--${shape}`} onClick={onSelect} aria-label={ariaLabel ?? (meta ? `${title}, ${meta}` : title)}>
       <span className="nx-card__media">
         <Artwork seed={id} title={title} shape={shape} image={image} logo={logo} showTitle={false} monogram />
         {badge && <span className="nx-card__badge">{badge}</span>}
-        {watched && <span className="nx-card__watched" role="img" aria-label={watchedLabel ?? strings.watched}><Icon name="check" size={14} /></span>}
+        {(watched || rating) && (
+          <span className="nx-card__corner">
+            {watched && <span className="nx-card__watched" role="img" aria-label={watchedLabel ?? strings.watched}><Icon name="check" size={14} /></span>}
+            {/* Decorative: the score is part of the card's accessible name (the app adds it to ariaLabel). */}
+            {rating && <span className="nx-card__rating" aria-hidden="true"><Icon name="star" size={12} filled />{rating}</span>}
+          </span>
+        )}
         {progress !== undefined && progress > 0 && <ProgressBar value={progress} label={progressLabel ?? strings.watched} className="nx-card__progress" tone={progressTone} />}
       </span>
       <span className="nx-card__title">{title}</span>

@@ -3,7 +3,7 @@ import type { MediaItem } from '@nexus/core';
 import { Badge, PosterCard } from '@nexus/ui';
 import { progressRatio, useLibrary } from '../../state/library';
 import { useT } from '../../i18n';
-import { cardMeta } from '../vodModel';
+import { cardMeta, cardScore } from '../vodModel';
 import { seriesCardState } from '../series/seriesModel';
 
 /**
@@ -21,12 +21,13 @@ export const MovieCard = memo(function MovieCard({ item, restoreKey, onOpen, dem
   const watched = series ? series.watched : !!lib.watched[item.id] && !p;
   const progress = series ? series.progress : p ? progressRatio(p) : undefined;
   const meta = cardMeta(item);
+  const score = cardScore(item);
   return (
     <div role="listitem" data-id={item.id} data-restore-key={restoreKey}>
-      <PosterCard id={item.id} title={item.title} image={item.poster} meta={meta || undefined}
+      <PosterCard id={item.id} title={item.title} image={item.poster} meta={meta || undefined} rating={score}
         progress={progress} progressLabel={t('vod.progress')}
         watched={watched} watchedLabel={t('vod.watched')}
-        ariaLabel={[item.title, meta, watched ? t('vod.watched') : ''].filter(Boolean).join(', ')}
+        ariaLabel={[item.title, meta, score ? `${t('movies.rating')} ${score}` : '', watched ? t('vod.watched') : ''].filter(Boolean).join(', ')}
         badge={demoTag ? <Badge tone="demo">{t('vod.demoTag')}</Badge> : undefined}
         onSelect={() => onOpen(item)} />
     </div>

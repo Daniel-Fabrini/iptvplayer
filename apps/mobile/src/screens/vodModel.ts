@@ -70,6 +70,24 @@ export function ratingScore(m: MediaItem): number | undefined {
   return r ? Number(r[1]) : undefined;
 }
 
+/**
+ * A rating fit to show: a score out of 10 ("★ 7.4") or an age certificate as written. A "score" above 10 (an age
+ * rating or a 0–100 value some panels put there, possibly still in a catalogue cached before the fix) is left out.
+ */
+export function shownRating(rating: string | undefined): string | undefined {
+  if (!rating) return undefined;
+  const r = rating.match(/^★\s*(\d+(?:\.\d+)?)/);
+  if (!r) return rating;
+  const n = Number(r[1]);
+  return n > 0 && n <= 10 ? rating : undefined;
+}
+
+/** The score a poster card shows in its corner ("7.4"), when the provider gave one out of 10. */
+export function cardScore(m: MediaItem): string | undefined {
+  const s = ratingScore(m);
+  return s !== undefined && s > 0 && s <= 10 ? s.toFixed(1) : undefined;
+}
+
 export function sortMedia(items: readonly MediaItem[], key: SortKey, locale: string): MediaItem[] {
   if (key === 'added') return [...items]; // provider order
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });

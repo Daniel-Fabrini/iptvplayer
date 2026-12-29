@@ -8,7 +8,7 @@ import { reveal, remoteLikely } from '../../layout/remoteNavigation';
 import { useT } from '../../i18n';
 import { merged, seriesMemory, useDetails, useEpisodes } from '../MediaDetail';
 import { useCastPeople } from '../CastRow';
-import { ordered, runtime } from '../vodModel';
+import { ordered, runtime, shownRating } from '../vodModel';
 import { similarMovies } from '../movies/moviesModel';
 import { TrailerOverlay } from '../movies/MovieOverlays';
 import { DetailsInfo, MediaArt, PhotosSection, SimilarSection, useAfterPaint, usePhotos } from '../movies/detailParts';
@@ -67,7 +67,7 @@ export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, 
   const finished = allWatched(episodes, lib);
   const fav = lib.favoriteMedia.includes(item.id);
   const inList = lists.some((l) => l.items.includes(item.id));
-  const score = m.rating?.startsWith('★') ? m.rating : undefined;
+  const score = m.rating?.startsWith('★') ? shownRating(m.rating) : undefined;
   const certificate = m.certification ?? (m.rating && !score ? m.rating : undefined);
   const meta = [m.genres.slice(0, 3).join(', '), m.year > 0 ? String(m.year) : '', seasonNumbers.length ? t('vod.seasons', { count: seasonNumbers.length }) : ''].filter(Boolean);
   const photos = usePhotos(m);

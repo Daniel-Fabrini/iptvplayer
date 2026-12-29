@@ -14,7 +14,7 @@ import { useT } from '../i18n';
 import { LicenseCard } from '../layout/License';
 import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
 import { reveal } from '../layout/remoteNavigation';
-import { cardMeta, isAdultMedia, isDemoMedia, runtime } from './vodModel';
+import { cardMeta, cardScore, isAdultMedia, isDemoMedia, runtime } from './vodModel';
 import { HomeHero } from './home/HomeHero';
 import { SportsHomeRail } from './sports/SportsHomeRail';
 import {
@@ -291,12 +291,13 @@ function MediaRail({ title, items, onSelect, seeAll }: { title: string; items: r
           const p = lib.progress[m.id];
           const watched = !!lib.watched[m.id] && !p;
           const meta = cardMeta(m);
+          const score = cardScore(m);
           return (
             <div role="listitem" key={m.id}>
-              <PosterCard id={m.id} title={m.title} image={m.poster} meta={meta || undefined}
+              <PosterCard id={m.id} title={m.title} image={m.poster} meta={meta || undefined} rating={score}
                 progress={p ? progressRatio(p) : undefined} progressLabel={t('vod.progress')}
                 watched={watched} watchedLabel={t('vod.watched')}
-                ariaLabel={[m.title, meta, watched ? t('vod.watched') : ''].filter(Boolean).join(', ')}
+                ariaLabel={[m.title, meta, score ? `${t('movies.rating')} ${score}` : '', watched ? t('vod.watched') : ''].filter(Boolean).join(', ')}
                 onSelect={() => onSelect(m)} />
             </div>
           );
