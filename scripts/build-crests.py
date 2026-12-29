@@ -319,7 +319,7 @@ def seg_dist(px, a, b):
     return np.linalg.norm(px - near, axis=-1), near
 
 
-def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=False, shadow_corner='bl'):
+def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=False, shadow_corner='bl', ground=None):
     """One logo of a poster of coloured tiles, each with a long flat shadow: the tile's colour (its top-left corner) and
     the shadow's darker shade (the corner the shadow reaches) — and every blend between them, a little darker still —
     connected to the tile's border are the ground; the logo's outline stops the flood. Small separate marks ("®", "™",
@@ -327,12 +327,18 @@ def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=Fals
     outline encloses on each row (a logo whose own colour matches the tile inside it). Its edge turns into alpha against
     the ground colour next to it (no coloured fringe)."""
     a = np.asarray(tile.convert('RGB')).astype(float)[inset:-inset, inset:-inset]
-    bg = np.median(a[:corner, :corner].reshape(-1, 3), axis=0)
-    sc = {'bl': a[-corner:, :corner], 'br': a[-corner:, -corner:]}[shadow_corner]
-    sh = np.median(sc.reshape(-1, 3), axis=0)
-    if np.linalg.norm(sh - bg) < 6 or sh.sum() > bg.sum():
-        sh = bg * 0.8
-    d, ground = seg_dist(a, bg, bg + (sh - bg) * 1.25)
+    if ground:
+        # The ground's colours given (a patterned background: its light and dark shade), a little past both ends.
+        bg, sh = np.array(ground[0], float), np.array(ground[1], float)
+        bg, sh = bg + (bg - sh) * 0.25, sh + (sh - bg) * 0.25
+    else:
+        bg = np.median(a[:corner, :corner].reshape(-1, 3), axis=0)
+        sc = {'bl': a[-corner:, :corner], 'br': a[-corner:, -corner:]}[shadow_corner]
+        sh = np.median(sc.reshape(-1, 3), axis=0)
+        if np.linalg.norm(sh - bg) < 6 or sh.sum() > bg.sum():
+            sh = bg * 0.8
+        sh = bg + (sh - bg) * 1.25
+    d, ground = seg_dist(a, bg, sh)
     is_ground = d < thresh
     # The shadow's own edge (JPEG ringing) leaves thin lines of colours near the ground's: thin and near → ground.
     near = ~is_ground & (d < thresh * 2.2)
@@ -423,11 +429,12 @@ def main():
     ap.add_argument('--mlb', help='the owner\'s sheet of the 30 MLB logos laid out as in scripts/crests-mlb.json (read only)')
     ap.add_argument('--nhl', help='the owner\'s poster of the 32 NHL logos laid out as in scripts/crests-nhl.json (read only)')
     ap.add_argument('--nfl', help='the owner\'s poster of the 32 NFL logos laid out as in scripts/crests-nfl.json (read only)')
+    ap.add_argument('--nbb', help='the owner\'s image of the 20 NBB logos laid out as in scripts/crests-nbb.json (read only)')
     ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'apps', 'mobile', 'public', 'crests'))
     a = ap.parse_args()
     src, out = os.path.abspath(a.src), os.path.abspath(a.out)
     if out.startswith(src + os.sep) or (a.nba and out.startswith(os.path.abspath(a.nba) + os.sep)) \
-            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl, a.nfl)):
+            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl, a.nfl, a.nbb)):
         sys.exit('refusing to write inside a source folder')
     art = read_js_object(os.path.join(src, 'data', 'art.js'))
     db = read_js_object(os.path.join(src, 'data', 'db.js'))
@@ -480,11 +487,11 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     leagues = {}
     plates = {}
-    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb), ('crests-nhl.json', a.nhl), ('crests-nfl.json', a.nfl)):
+    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb), ('crests-nhl.json', a.nhl), ('crests-nfl.json', a.nfl), ('crests-nbb.json', a.nbb)):
         manifest = json.load(open(os.path.join(here, manifest_file), encoding='utf-8'))
         folder = manifest['folder']
         os.makedirs(os.path.join(out, folder), exist_ok=True)
-        sheet = Image.open(source).convert('RGB') if source and ('grid' in manifest or 'tiles' in manifest) else None
+        sheet = Image.open(source).convert('RGB') if source and ('grid' in manifest or 'tiles' in manifest or 'spots' in manifest) else None
         rows = []
         # Plate colours already in the index (a run without this set's source keeps them).
         known_plates = {}
@@ -497,6 +504,11 @@ def main():
             file = f"{folder}/{t['file']}.webp"
             if source and sheet is None:
                 save_crest(cut_round_logo(open(os.path.join(source, t['source']), 'rb').read()), os.path.join(out, file))
+            elif sheet is not None and 'spots' in manifest:
+                g = manifest['spots']
+                (x, y), (hx, hy) = t['at'], g['half']
+                y += g.get('dy', 0)
+                save_crest(cut_tile_logo(sheet.crop((x - hx, y - hy, x + hx, y + hy)), **{**g.get('cut', {}), **t.get('cut', {})}), os.path.join(out, file))
             elif sheet is not None and 'tiles' in manifest:
                 g = manifest['tiles']
                 r, c = t['tile']

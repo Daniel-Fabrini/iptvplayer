@@ -40,6 +40,8 @@ const DATA: CrestIndexData = {
     ['FC Barcelona', 'Barcelona', 'ES', 0, '', 'teams/fc-barcelona.webp'],
     ['Tottenham Hotspur', 'Tottenham', 'GB', 0, '', 'teams/tottenham.webp', ['Spurs']],
     ['Rangers FC', 'Rangers', 'GB', 0, '', 'teams/rangers.webp'],
+    ['Flamengo', 'Flamengo', 'BR', 0, 'RJ', 'teams/flamengo.webp'],
+    ['Corinthians', 'Corinthians', 'BR', 0, 'SP', 'teams/corinthians.webp'],
   ],
   leagues: { mlb: { sport: 'baseball', teams: [
     ['New York Yankees', 'Yankees', 'US', 0, '', 'baseball/new-york-yankees.webp', ['Yankees', 'NY Yankees', 'Yanquis de Nueva York', 'Yanquis']],
@@ -90,6 +92,16 @@ const DATA: CrestIndexData = {
     ['San Francisco 49ers', '49ers', 'US', 0, '', 'american-football/san-francisco-49ers.webp', ['49ers', 'Niners', 'SF 49ers']],
     ['Los Angeles Rams', 'Rams', 'US', 0, '', 'american-football/los-angeles-rams.webp', ['Rams', 'LA Rams']],
     ['Los Angeles Chargers', 'Chargers', 'US', 0, '', 'american-football/los-angeles-chargers.webp', ['Chargers', 'LA Chargers']],
+  ] },
+  nbb: { sport: 'basketball', teams: [
+    ['Flamengo', 'Flamengo', 'BR', 0, '', 'nbb/flamengo.webp', ['Flamengo', 'Flamengo Basquete']],
+    ['Sesi Franca', 'Franca', 'BR', 0, '', 'nbb/sesi-franca.webp', ['Franca', 'Sesi Franca Basquete']],
+    ['KTO Minas', 'Minas', 'BR', 0, '', 'nbb/kto-minas.webp', ['Minas', 'Minas Tênis Clube']],
+    ['Corinthians', 'Corinthians', 'BR', 0, '', 'nbb/corinthians.webp', ['Corinthians']],
+    ['União Corinthians', 'União Corinthians', 'BR', 0, '', 'nbb/uniao-corinthians.webp', ['União Corinthians']],
+    ['Mogi Basquete', 'Mogi', 'BR', 0, '', 'nbb/mogi-basquete.webp', ['Mogi', 'Mogi das Cruzes']],
+    ['São José dos Campos Basketball', 'São José dos Campos', 'BR', 0, '', 'nbb/sao-jose-dos-campos-basketball.webp', ['São José dos Campos', 'São José']],
+    ['Botafogo', 'Botafogo', 'BR', 0, '', 'nbb/botafogo.webp', ['Botafogo']],
   ] } },
   comps: [
     ['L:BRA:0', 'BR', 0, '', 'comps/l-1-0_serie-a.webp', 'Brasileirão', 'Brasileirão Série A', 'Campeonato Brasileiro Série A', 'Série A'],
@@ -331,6 +343,32 @@ describe('bundled NFL logos: American football only', () => {
   });
 });
 
+describe('bundled NBB logos: basketball only, beside the NBA\'s', () => {
+  const basket = (participants: [string, string], competition?: string, rawTitle?: string) => eventCrests(index, { participants, competition, rawTitle, discipline: 'basketball' });
+
+  it('the clubs by the names guides use, with or without the league named', () => {
+    expect(basket(['Flamengo', 'Franca'], 'NBB')?.sides).toEqual(['./crests/nbb/flamengo.webp', './crests/nbb/sesi-franca.webp']);
+    expect(basket(['Minas Tênis Clube', 'Mogi das Cruzes'])?.sides).toEqual(['./crests/nbb/kto-minas.webp', './crests/nbb/mogi-basquete.webp']);
+    expect(basket(['São José', 'Corinthians'], 'NBB Caixa')?.sides).toEqual(['./crests/nbb/sao-jose-dos-campos-basketball.webp', './crests/nbb/corinthians.webp']);
+    expect(basket(['União Corinthians', 'Botafogo'])?.sides).toEqual(['./crests/nbb/uniao-corinthians.webp', './crests/nbb/botafogo.webp']);
+    // An NBA game in the same listing family still gets the NBA logos; a Brazilian club against an NBA side, each its own.
+    expect(basket(['Flamengo', 'Lakers'], 'Amistoso')?.sides).toEqual(['./crests/nbb/flamengo.webp', './crests/basketball/los-angeles-lakers.webp']);
+  });
+
+  it('football and basketball never cross: the shared names take their own sport\'s crest', () => {
+    expect(eventCrests(index, { participants: ['Flamengo', 'Corinthians'], discipline: 'football' })?.sides).toEqual(['./crests/teams/flamengo.webp', './crests/teams/corinthians.webp']);
+    expect(basket(['Flamengo', 'Corinthians'])?.sides).toEqual(['./crests/nbb/flamengo.webp', './crests/nbb/corinthians.webp']);
+    expect(eventCrests(index, { participants: ['Franca', 'Mogi'], discipline: 'volleyball' })).toBeUndefined();
+  });
+
+  it('another league gets none of them: the NBA, the women\'s league (LBF)', () => {
+    expect(basket(['Flamengo', 'Franca'], 'NBA')).toBeUndefined();
+    expect(basket(['Minas', 'Corinthians'], undefined, 'LBF: Minas x Corinthians')).toBeUndefined();
+    expect(basket(['Minas', 'Corinthians'], 'Basquete Feminino')).toBeUndefined();
+    expect(basket(['Lakers', 'Celtics'], 'NBB')).toBeUndefined(); // an NBB listing is no NBA game
+  });
+});
+
 describe('the generator\'s output (public/crests, scripts/build-crests.py)', () => {
   const dir = resolve(__dirname, '../../../public/crests');
   const data = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8')) as CrestIndexData;
@@ -451,6 +489,24 @@ describe('the generator\'s output (public/crests, scripts/build-crests.py)', () 
     }
     expect(manifest.teams.filter((t) => t.opaque?.length).map((t) => t.name)).toEqual(expect.arrayContaining(['Pittsburgh Steelers', 'Kansas City Chiefs', 'Green Bay Packers', 'San Francisco 49ers']));
     expect(rows.filter((r) => /^#[0-9a-f]{6}$/.test(String((r as unknown[])[7]))).map((r) => r[0])).toEqual(expect.arrayContaining(['New York Jets', 'New York Giants']));
+  });
+
+  it('the NBB set: 20 logos, WebP with transparency, at their source size, every alias resolving to its club', () => {
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../../../scripts/crests-nbb.json'), 'utf8')) as { teams: { name: string; file: string; aliases: string[] }[] };
+    expect(manifest.teams).toHaveLength(20);
+    const rows = data.leagues!.nbb!.teams;
+    expect(rows).toHaveLength(20);
+    const real = buildCrestIndex(data);
+    for (const t of manifest.teams) {
+      const file = `nbb/${t.file}.webp`;
+      expect(rows.some((r) => r[0] === t.name && r[5] === file), t.name).toBe(true);
+      const b = readFileSync(resolve(dir, file));
+      expect(b.subarray(12, 16).toString(), file).toBe('VP8X');
+      expect(b[20]! & 0x10, `${file} alpha`).toBe(0x10);
+      expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(96); // never enlarged (logos of ~70 px)
+      for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, 'nbb')!, n)?.full, n).toBe(t.name);
+      for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, 'nba')!, n), `${n} is no NBA team`).toBeUndefined();
+    }
   });
 
   it('the real set: the big clubs resolve, namesakes stay strict', () => {

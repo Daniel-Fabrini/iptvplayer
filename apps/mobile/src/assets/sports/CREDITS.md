@@ -39,7 +39,8 @@ round logo cut out of its picture, the caption and watermark left out); the 30 M
 sheet the owner supplied (`scripts/crests-mlb.json`; each cut out of its cell, the white around it made transparent, the
 "TM" marks left out); the 32 NHL team logos (`hockey/`) from a poster the owner supplied (`scripts/crests-nhl.json`; each
 tile's colour and shadow taken off, the "®" marks and the poster's fine print left out); the 32 NFL team logos
-(`american-football/`) from a poster of the same kind (`scripts/crests-nfl.json`, cut the same way). A logo that is
+(`american-football/`) from a poster of the same kind (`scripts/crests-nfl.json`, cut the same way); the 20 NBB club
+logos (`nbb/`) from an image the owner supplied (`scripts/crests-nbb.json`; each cut off its patterned blue). A logo that is
 mostly white is drawn on its poster tile's colour. All are converted by `scripts/build-crests.py`
 (at most 128 px, WebP with transparency). They are the clubs', teams' and competitions' own marks, **trademarks of their
 respective owners, shown only to identify the teams and competitions** of the listings; they are not licensed by

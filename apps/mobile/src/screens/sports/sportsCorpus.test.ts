@@ -241,6 +241,10 @@ const CORPUS: Row[] = [
   ['NHL Hockey: Rangers at Bruins', { cat: 'Sports', ch: NHLN }, ev('other', { discipline: 'icehockey', sep: '@' })],
   ['MLB: New York Yankees x Boston Red Sox', { cat: 'Esportes', ch: ESPN2 }, ev('other', { discipline: 'baseball' })],
   ['MLB Baseball: Dodgers at Giants', { cat: 'Sports', ch: MLBN }, ev('other', { discipline: 'baseball', sides: ['Dodgers', 'Giants'] })],
+  // NBB (Brazilian basketball): the league's names say basketball; its clubs share names with football clubs.
+  ['NBB: Flamengo x Franca', { cat: 'Esportes', ch: SPORTV }, ev('basketball', { discipline: 'basketball', comp: 'NBB', sides: ['Flamengo', 'Franca'] })],
+  ['NBB Caixa: Minas x Paulistano', { cat: 'Esportes', ch: SPORTV2 }, ev('basketball', { discipline: 'basketball', sides: ['Minas', 'Paulistano'] })],
+  ['Novo Basquete Brasil: Bauru x Mogi', { cat: 'Esportes', ch: BANDSPORTS }, ev('basketball', { discipline: 'basketball', sides: ['Bauru', 'Mogi'] })],
   // The baseball team called just "Athletics" is a side, not the sport (athletics); other leagues' names say baseball too.
   ['MLB: Athletics x Texas Rangers', { cat: 'Esportes', ch: ESPN2 }, ev('other', { discipline: 'baseball', sides: ['Athletics', 'Texas Rangers'] })],
   ['Beisebol: New York Yankees x Boston Red Sox', { cat: 'Esportes', ch: ESPN2 }, ev('other', { discipline: 'baseball', sides: ['New York Yankees', 'Boston Red Sox'] })],

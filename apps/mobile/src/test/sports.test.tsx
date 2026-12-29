@@ -418,6 +418,31 @@ describe('Sports hub', () => {
     }
   });
 
+  it('an NBB game: the clubs\' basketball logos from the first paint; the same clubs in a football match keep their football crests', async () => {
+    setCrestIndexForTests(buildCrestIndex({
+      v: 2, comps: [],
+      teams: [['Flamengo', 'Flamengo', 'BR', 0, 'RJ', 'teams/flamengo.webp'], ['Corinthians', 'Corinthians', 'BR', 0, 'SP', 'teams/corinthians.webp']],
+      leagues: { nbb: { sport: 'basketball', teams: [
+        ['Flamengo', 'Flamengo', 'BR', 0, '', 'nbb/flamengo.webp', ['Flamengo']],
+        ['Corinthians', 'Corinthians', 'BR', 0, '', 'nbb/corinthians.webp', ['Corinthians']],
+      ] } },
+    }));
+    try {
+      renderApp('/sports', new Repo([
+        p('one', '[Mock] NBB: Flamengo x Corinthians', at(20), 2 * H, 'Basquete', { live: true }),
+        p('two', '[Mock] Brasileirão: Flamengo x Corinthians', at(22), 2 * H, 'Futebol'),
+      ]));
+      await screen.findByRole('list', { name: 'Featured' });
+      const cards = screen.getAllByRole('button', { name: /^Flamengo vs Corinthians/ }).map((b) => b.closest('.sports-card') as HTMLElement);
+      const srcs = cards.map((c) => [...c.querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src')).join(' '));
+      expect(srcs).toContain('./crests/nbb/flamengo.webp ./crests/nbb/corinthians.webp');
+      expect(srcs).toContain('./crests/teams/flamengo.webp ./crests/teams/corinthians.webp');
+      for (const c of cards) expect(c.querySelector('.sports-badge__mono')).toBeNull();
+    } finally {
+      setCrestIndexForTests(undefined);
+    }
+  });
+
   it('a finished event lists each channel\'s own airing: OK plays it from the archive; never what the channel shows now', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/sports?view=calendar', full());
