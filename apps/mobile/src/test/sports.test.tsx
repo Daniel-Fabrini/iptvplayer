@@ -324,6 +324,20 @@ describe('Sports hub', () => {
     }
   });
 
+  it('device report: a "‖" (or a lookalike bar) in the title or sub-title never reaches the card overline', async () => {
+    renderApp('/sports', new Repo([
+      p('one', 'NFL ‖ Baltimore Ravens x Cleveland Browns', at(20), 3 * H, 'Futebol Americano', { live: true }),
+      p('two', 'Palmeiras x Estudiantes', at(21), 2 * H, 'Futebol', { subtitle: 'Copa Libertadores da América ║ Final' }),
+    ]));
+    await screen.findByRole('list', { name: 'Featured' });
+    const comp = (name: RegExp) => screen.getAllByRole('button', { name }).map((b) => b.closest('.sports-card')?.querySelector('.sports-card__comp')?.textContent).find(Boolean);
+    expect(comp(/^Baltimore Ravens vs Cleveland Browns/)).toBe('NFL'); // the league names its sport
+    expect(comp(/^Palmeiras vs Estudiantes/)).toBe('Copa Libertadores da América');
+    // Event cards and the hero (a channel card in "Sports channels" shows the guide's own title, as Live TV does).
+    const leaks = [...document.querySelectorAll('.sports-card, .sports-hero')].filter((el) => /[‖║]/.test(el.textContent ?? '')).map((el) => el.textContent);
+    expect(leaks).toEqual([]);
+  });
+
   it('a finished event lists each channel\'s own airing: OK plays it from the archive; never what the channel shows now', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/sports?view=calendar', full());

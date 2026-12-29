@@ -87,8 +87,15 @@ const VERSUS = /^(.*?\S)\s+(?:[Vv][Ss]\.?|v\.?|[xX×@]|versus|Versus|VERSUS|cont
 /** "Lakers at Celtics" (US listings): read only where a US league / sport is named. */
 const AT = /^(.*?\S)\s+at\s+(\S.*)$/;
 const US_CONTEXT = /\b(?:nba|wnba|nfl|nhl|mlb|mls|ncaa|college|basketball|baseball|hockey|football)\b/;
-/** Between a competition and the match in a guide title ("Premier League: A x B", "Campeonato Inglês ‖ A x B"). */
-const PARTS = /\s*:\s+|\s*(?:\|\|?|‖|∥|ǁ|│|¦|｜)\s*/;
+/**
+ * Between a competition and the match in a guide title ("Premier League: A x B", "Campeonato Inglês ‖ A x B"): a colon,
+ * or any vertical bar providers use — "|", "||", "‖" and its lookalikes (∥ ǁ ǀ ׀ । ॥ ∣ ⏐ │ ┃ ║ ╎ ╏ ❘ ❙ ❚ ︱ ︲ ｜ ￨ ¦)
+ * — or a bullet ("•"), one or several in a row.
+ */
+const SEPARATORS = '|¦ǀǁ׀।॥‖∣∥⏐│┃║╎╏❘❙❚︱︲｜￨•';
+const PARTS = new RegExp(`\\s*:\\s+|[\\s\\u200b]*[${SEPARATORS}]+[\\s\\u200b]*`, 'u');
+/** A piece that still has a separator in it, or is a match itself, is not a competition / phase name. */
+const NOT_A_NAME = new RegExp(`[${SEPARATORS}]`, 'u');
 const DASH = /\s+[-–—]\s+/;
 /** "Roland Garros. Final masculina", "GP Abu Dabi. Carrera" (Spanish guides): a full stop before a phase separates like a dash. */
 const DOT_PHASE = /\.\s+(?=(?:final|semi|cuartos|octavos|quartas|oitavas|carrera|clasificaci|entrenamientos|libres|sprint|qualif|corrida|treino|jornada|rodada|race|practice)\b)/gi;
@@ -418,9 +425,11 @@ export function parseEventTitle(title: string, subtitle?: string, lead?: string)
   const subMarked = subtitle ? stripMarkers(subtitle) : undefined;
   const subText = subMarked?.s ?? '';
   if (subMarked) { live ||= subMarked.live; replay ??= subMarked.replay; }
-  if (subText && subText.length <= 80 && fold(subText) !== cleanFold) {
+  if (subText && fold(subText) !== cleanFold) {
     const seen = new Set(parts.map(fold));
-    const subParts = uniqueParts(subText.replace(DOT_PHASE, ' - ').split(PARTS)).filter((x) => !seen.has(fold(x)));
+    // Its pieces (a long sub-title — "NFL ‖ A x B ‖ Semana 17 ‖ Temporada regular…" — still names the league), without a
+    // piece that is really a sentence.
+    const subParts = uniqueParts(subText.replace(DOT_PHASE, ' - ').split(PARTS)).filter((x) => !seen.has(fold(x)) && x.length <= 80);
     if (!participants.length) {
       const fromSub = readSides(subParts, us || US_CONTEXT.test(fold(subText)));
       if (fromSub.participants.length && !fromSub.dashVersus) ({ participants, separator } = fromSub);
@@ -431,16 +440,27 @@ export function parseEventTitle(title: string, subtitle?: string, lead?: string)
   }
   // The description's first sentence, only for a bare title (only a sport, a competition, a phase) and only "A x B".
   if (!participants.length && lead && descriptors.every((d) => { const f = fold(d); return GENERIC.test(f) || COMPETITION.test(f) || isPhase(f); })) {
-    const m = VERSUS.exec(lead);
+    // Its pieces too ("Copa Libertadores da América ‖ Final ‖ Palmeiras x Estudiantes"): the match is one of them, the
+    // others (a phase) join the sub-title's.
+    const pieces = uniqueParts(lead.split(PARTS));
     const ok = (x: string | undefined) => !!x && plausibleSide(x) && x.trim().split(/\s+/).length <= 4 && /^[\p{Lu}\d]/u.test(x.trim());
-    if (m && ok(m[1]) && ok(m[2])) { participants = [m[1]!.trim(), m[2]!.trim()]; separator = /\s@\s/.test(lead) ? '@' : 'vs'; }
+    const at = pieces.findIndex((x) => { const m = VERSUS.exec(x); return !!m && ok(m[1]) && ok(m[2]); });
+    if (at >= 0) {
+      const m = VERSUS.exec(pieces[at]!)!;
+      participants = [m[1]!.trim(), m[2]!.trim()];
+      separator = /\s@\s/.test(pieces[at]!) ? '@' : 'vs';
+      const seen = new Set([...parts, ...sub].map(fold));
+      sub = [...sub, ...pieces.filter((x, i) => i !== at && !seen.has(fold(x)) && x.length <= 40)];
+    }
   }
   const all = [...descriptors, ...sub];
   const folded = all.map(fold);
   const subFold = sub.map(fold).join(' ');
   if (HIGHLIGHTS.test(cleanFold) || HIGHLIGHTS.test(subFold)) replay = 'highlights';
-  const compIndex = folded.findIndex((f) => COMPETITION.test(f) && !GENERIC.test(f) && !HIGHLIGHTS.test(f) && !(isPhase(f) && !/\b(?:liga|league|cup|taca|copa|ufc|formula|f1|nba)\b/.test(f)));
-  const phaseIndex = folded.findIndex((f, i) => i !== compIndex && isPhase(f) && f.length <= 40);
+  // A competition / phase is a name: never a piece that still holds a separator or a match ("NFL ‖ A x B" unsplit).
+  const named = (i: number) => !NOT_A_NAME.test(all[i]!) && !VERSUS.test(all[i]!.trim());
+  const compIndex = folded.findIndex((f, i) => named(i) && COMPETITION.test(f) && !GENERIC.test(f) && !HIGHLIGHTS.test(f) && !(isPhase(f) && !/\b(?:liga|league|cup|taca|copa|ufc|formula|f1|nba)\b/.test(f)));
+  const phaseIndex = folded.findIndex((f, i) => i !== compIndex && named(i) && isPhase(f) && f.length <= 40);
   const nameIndex = folded.findIndex((f, i) => i !== compIndex && i !== phaseIndex && GP.test(f));
   const otherIndex = folded.findIndex((f, i) => i !== compIndex && i !== phaseIndex && !GENERIC.test(f) && !HIGHLIGHTS.test(f) && i < descriptors.length);
   const magazineText = [cleanFold, ...sub.filter((x) => x.length <= 40).map(fold)].join(' ');
@@ -534,7 +554,9 @@ export function classifyProgramme(p: Pick<Programme, 'title' | 'subtitle' | 'cat
   const context = catSport || sportsChannel;
   if (!context && !QUICK_EVENT.test(p.title)) return NONE;
   const head = context && p.description ? p.description.slice(0, 400).trimStart() : '';
-  const lead = head && LEAD_VERSUS.test(head) ? descriptionLead(head) : '';
+  // A description that opens with the match — or whose first sentence has it as one of its "‖" pieces.
+  const leadVersus = !!head && (LEAD_VERSUS.test(head) || (head.split(/[.!?\n]/)[0] ?? '').split(PARTS).some((x) => LEAD_VERSUS.test(`${x.trim()} `)));
+  const lead = leadVersus ? descriptionLead(head) : '';
   if (!EVENTISH.test(p.title) && !(p.subtitle && EVENTISH.test(p.subtitle)) && !lead) return context ? PROGRAMMING : NONE;
   const catText = p.category ? fold(p.category) : '';
   const titleText = fold(p.title);

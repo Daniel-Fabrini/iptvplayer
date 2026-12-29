@@ -426,6 +426,19 @@ const CORPUS: Row[] = [
   // ------------------------------------------------------------ live only when the guide says so; programmes are not matches
   // Device report: "Paris Saint-Germain vs Mamelodi Sundowns" on a channel named "Brasileirão" (an old Club World Cup
   // match replayed) wore the red live badge, and "Acesso Total vs Ippon" (a SporTV series) was a match.
+  // Device report (test APK 5): "NFL ‖ BALTIMORE RAVENS X CLEVELA…" and "COPA LIBERTADORES DA AMÉRICA ‖ FI…" as card
+  // overlines. The league / competition alone, wherever the "‖" (or a lookalike bar) comes: title, sub-title (long too),
+  // description; its phase apart.
+  ['NFL ‖ Baltimore Ravens x Cleveland Browns', { cat: 'Futebol Americano', ch: ch('ESPN 5 FHD', 'Esportes') }, ev('other', { discipline: 'americanfootball', comp: 'NFL', sides: ['Baltimore Ravens', 'Cleveland Browns'] })],
+  ['NFL ║ Baltimore Ravens x Cleveland Browns', { cat: 'Esportes', ch: ch('ESPN 5 FHD', 'Esportes') }, ev('other', { discipline: 'americanfootball', comp: 'NFL', sides: ['Baltimore Ravens', 'Cleveland Browns'] })],
+  ['NFL ॥ Baltimore Ravens x Cleveland Browns', { cat: 'Esportes', ch: ch('ESPN 5 FHD', 'Esportes') }, ev('other', { discipline: 'americanfootball', comp: 'NFL', sides: ['Baltimore Ravens', 'Cleveland Browns'] })],
+  ['Baltimore Ravens x Cleveland Browns', { sub: 'NFL ‖ Baltimore Ravens x Cleveland Browns ‖ Semana 17 ‖ Temporada Regular 2025/2026 da NFL', cat: 'Futebol Americano', ch: ch('ESPN 5 FHD', 'Esportes') }, ev('other', { discipline: 'americanfootball', comp: 'NFL', title: 'Baltimore Ravens vs Cleveland Browns' })],
+  ['Baltimore Ravens x Cleveland Browns', { sub: 'NFL ❘ Baltimore Ravens x Cleveland Browns', cat: 'Futebol Americano', ch: ch('ESPN 5 FHD', 'Esportes') }, ev('other', { discipline: 'americanfootball', comp: 'NFL' })],
+  ['Copa Libertadores da América ‖ Final ‖ Palmeiras x Estudiantes', { cat: 'Futebol', ch: ch('Brasileirão', 'Esportes') }, ev('football', { comp: 'Copa Libertadores da América', phase: 'Final', sides: ['Palmeiras', 'Estudiantes'] })],
+  ['Palmeiras x Estudiantes', { sub: 'Copa Libertadores da América ‖ Final', cat: 'Futebol', ch: ch('Brasileirão', 'Esportes') }, ev('football', { comp: 'Copa Libertadores da América', phase: 'Final' })],
+  ['Palmeiras x Estudiantes', { sub: 'Copa Libertadores da América ║ Final', cat: 'Futebol', ch: ch('Brasileirão', 'Esportes') }, ev('football', { comp: 'Copa Libertadores da América', phase: 'Final' })],
+  ['Copa Libertadores da América', { cat: 'Futebol', desc: 'Copa Libertadores da América ‖ Final ‖ Palmeiras x Estudiantes. Transmissão ao vivo.', ch: ch('Brasileirão', 'Esportes') }, ev('football', { comp: 'Copa Libertadores da América', phase: 'Final', sides: ['Palmeiras', 'Estudiantes'] })],
+  ['Libertadores • Palmeiras x Estudiantes', { cat: 'Futebol', ch: ch('Brasileirão', 'Esportes') }, ev('football', { comp: 'Libertadores', sides: ['Palmeiras', 'Estudiantes'] })],
   ['Paris Saint-Germain vs Mamelodi Sundowns', { cat: 'Esportes', ch: ch('Brasileirão', 'Esportes') }, ev('football', { live: false, replay: null, sides: ['Paris Saint-Germain', 'Mamelodi Sundowns'] })],
   ['Paris Saint-Germain vs Mamelodi Sundowns', { ch: ch('Brasileirão', 'Canais 24h') }, ev('football', { live: false })],
   ['🔴 Flamengo x Palmeiras', { cat: 'Esportes', ch: PREMIERE }, ev('football', { live: true, sides: ['Flamengo', 'Palmeiras'] })],
