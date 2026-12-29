@@ -256,12 +256,13 @@ def shift_max(a, r):
     return out
 
 
-def edge_alpha(rgb, keep, paper=255):
+def edge_alpha(rgb, keep, paper=255.0):
     """RGBA from a logo on a light ground: `keep` opaque, the rest transparent; on its outer edge (pixels touching the
     ground) the anti-aliasing becomes alpha — coverage from how far the pixel is from the ground towards the logo's own
     colour nearby, and that colour taken back out of the blend — so no fringe of the ground shows on a dark plate."""
     a = rgb.astype(float)
-    dark = paper - a.min(axis=2)
+    paper = np.asarray(paper, float)           # a grey level or an RGB paper colour (a cream card)
+    dark = (paper - a).max(axis=2) if paper.ndim else paper - a.min(axis=2)
     band = keep & shift_max(~keep, 1)
     local = shift_max(np.where(keep & ~band, dark, 0), 2)
     local = np.where(local > 0, local, shift_max(np.where(keep, dark, 0), 2))
@@ -287,12 +288,26 @@ def square_png(rgba, margin=2):
     return out.getvalue()
 
 
-def cut_sheet_logo(sheet, box, white=245, marks='default', tm_area=60, tm_side=13):
+def cut_sheet_logo(sheet, box, white=245, marks='default', tm_area=60, tm_side=13, paper=None, inset=0, specks=False):
     """One logo of a white sheet: the white connected to the cell's border is the ground (white enclosed by the logo is
     the logo's); small separate marks ("TM") below the logo's middle or right of it are dropped ("right": only right of
     it; "none": keep every piece)."""
     rgb = np.asarray(sheet.crop(box).convert('RGB')).astype(int)
+    if inset:
+        rgb = rgb[inset:-inset, inset:-inset]
     keep = ~reach_border(rgb.min(axis=2) >= white)
+    if specks:
+        # Specks a card's border shading leaves: pieces at the crop's edge, or of a few pixels, besides the logo.
+        lab, sizes = label(keep)
+        if len(sizes) > 1:
+            main = int(np.argmax(sizes))
+            h, w = keep.shape
+            for i, n in enumerate(sizes):
+                if not i or i == main:
+                    continue
+                yy, xx = np.nonzero(lab == i)
+                if n <= 10 or yy.min() == 0 or xx.min() == 0 or yy.max() == h - 1 or xx.max() == w - 1:
+                    keep[lab == i] = False
     lab, sizes = label(keep)
     main = int(np.argmax(sizes))
     ys, xs = np.nonzero(lab == main)
@@ -306,6 +321,8 @@ def cut_sheet_logo(sheet, box, white=245, marks='default', tm_area=60, tm_side=1
         lower, beyond = yy.mean() >= mid_y, xx.mean() > right - 4
         if beyond or (marks == 'default' and lower):
             keep[lab == i] = False
+    if paper is not None:
+        return square_png(edge_alpha(rgb, keep, paper))
     return square_png(edge_alpha(rgb, keep))
 
 
@@ -319,7 +336,7 @@ def seg_dist(px, a, b):
     return np.linalg.norm(px - near, axis=-1), near
 
 
-def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=False, shadow_corner='bl', ground=None):
+def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=False, shadow_corner='bl', ground=None, thin=True, crumbs=0):
     """One logo of a poster of coloured tiles, each with a long flat shadow: the tile's colour (its top-left corner) and
     the shadow's darker shade (the corner the shadow reaches) — and every blend between them, a little darker still —
     connected to the tile's border are the ground; the logo's outline stops the flood. Small separate marks ("®", "™",
@@ -340,11 +357,19 @@ def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=Fals
         sh = bg + (sh - bg) * 1.25
     d, ground = seg_dist(a, bg, sh)
     is_ground = d < thresh
-    # The shadow's own edge (JPEG ringing) leaves thin lines of colours near the ground's: thin and near → ground.
-    near = ~is_ground & (d < thresh * 2.2)
-    core = near & ~shift_max(~near, 1)
-    is_ground |= near & ~shift_max(core, 1)
+    if thin:
+        # The shadow's own edge (JPEG ringing) leaves thin lines of colours near the ground's: thin and near → ground.
+        # (Off for small logos with thin lettering on a plain card: their strokes are thin and near too.)
+        near = ~is_ground & (d < thresh * 2.2)
+        core = near & ~shift_max(~near, 1)
+        is_ground |= near & ~shift_max(core, 1)
     keep = ~reach_border(is_ground)
+    if crumbs:
+        # Specks of the ground's JPEG noise: tiny pieces whose colour stays close to it.
+        lab, sizes = label(keep)
+        for i, n in enumerate(sizes):
+            if i and n <= crumbs and d[lab == i].max() < thresh * 2.5:
+                keep[lab == i] = False
 
     def marks_out(mask, peel):
         # Small separate pieces ("®", "™", fine print) below / right of the logo; `peel`: looked for one pixel in, so a
@@ -412,6 +437,24 @@ def mostly_white(path, share=0.6):
     return bool(vis.any()) and float((vis & (a[..., :3].min(axis=2) > 215)).sum()) / float(vis.sum()) >= share
 
 
+def card_tile(crop, radius=0.18, ss=4):
+    """A logo too small and text-heavy to cut out cleanly, kept on its card's own colour: squared (the card colour —
+    its top-left corner — fills the rest) with rounded corners; PNG bytes."""
+    rgb = crop.convert('RGB')
+    a = np.asarray(rgb).astype(float)
+    colour = tuple(int(v) for v in np.median(a[:4, :4].reshape(-1, 3), axis=0))
+    side = max(rgb.size)
+    sq = Image.new('RGB', (side, side), colour)
+    sq.paste(rgb, ((side - rgb.width) // 2, (side - rgb.height) // 2))
+    mask = Image.new('L', (side * ss, side * ss), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, side * ss - 1, side * ss - 1), radius=int(side * ss * radius), fill=255)
+    out = sq.convert('RGBA')
+    out.putalpha(mask.resize((side, side), Image.LANCZOS))
+    buf = io.BytesIO()
+    out.save(buf, 'PNG')
+    return buf.getvalue()
+
+
 def slug(s):
     return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
 
@@ -430,11 +473,13 @@ def main():
     ap.add_argument('--nhl', help='the owner\'s poster of the 32 NHL logos laid out as in scripts/crests-nhl.json (read only)')
     ap.add_argument('--nfl', help='the owner\'s poster of the 32 NFL logos laid out as in scripts/crests-nfl.json (read only)')
     ap.add_argument('--nbb', help='the owner\'s image of the 20 NBB logos laid out as in scripts/crests-nbb.json (read only)')
+    ap.add_argument('--superliga-f', dest='slf', help='the owner\'s Superliga Feminina poster (scripts/crests-superliga-f.json; read only)')
+    ap.add_argument('--superliga-m', dest='slm', help='the owner\'s Superliga Masculina poster (scripts/crests-superliga-m.json; read only)')
     ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'apps', 'mobile', 'public', 'crests'))
     a = ap.parse_args()
     src, out = os.path.abspath(a.src), os.path.abspath(a.out)
     if out.startswith(src + os.sep) or (a.nba and out.startswith(os.path.abspath(a.nba) + os.sep)) \
-            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl, a.nfl, a.nbb)):
+            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl, a.nfl, a.nbb, a.slf, a.slm)):
         sys.exit('refusing to write inside a source folder')
     art = read_js_object(os.path.join(src, 'data', 'art.js'))
     db = read_js_object(os.path.join(src, 'data', 'db.js'))
@@ -487,11 +532,12 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     leagues = {}
     plates = {}
-    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb), ('crests-nhl.json', a.nhl), ('crests-nfl.json', a.nfl), ('crests-nbb.json', a.nbb)):
+    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb), ('crests-nhl.json', a.nhl), ('crests-nfl.json', a.nfl), ('crests-nbb.json', a.nbb),
+                                  ('crests-superliga-f.json', a.slf), ('crests-superliga-m.json', a.slm)):
         manifest = json.load(open(os.path.join(here, manifest_file), encoding='utf-8'))
         folder = manifest['folder']
         os.makedirs(os.path.join(out, folder), exist_ok=True)
-        sheet = Image.open(source).convert('RGB') if source and ('grid' in manifest or 'tiles' in manifest or 'spots' in manifest) else None
+        sheet = Image.open(source).convert('RGB') if source and any(k in manifest for k in ('grid', 'tiles', 'spots', 'cards')) else None
         rows = []
         # Plate colours already in the index (a run without this set's source keeps them).
         known_plates = {}
@@ -504,6 +550,18 @@ def main():
             file = f"{folder}/{t['file']}.webp"
             if source and sheet is None:
                 save_crest(cut_round_logo(open(os.path.join(source, t['source']), 'rb').read()), os.path.join(out, file))
+            elif sheet is not None and 'cards' in manifest:
+                # A poster of cards (logo above its caption): the logo's part of the card, cut out on the card's paper
+                # colour — or, when too small and text-heavy to cut out cleanly ("mode": "tile"), on its card colour.
+                g = manifest['cards']
+                r, c = t['card']
+                (x0, x1), (y0, _), (ix, top, bottom) = g['xs'][c - 1], g['ys'][r - 1], g['logo']
+                bottom = t.get('bottom', bottom)          # a card whose caption runs on two lines starts higher
+                if t.get('mode') == 'tile':
+                    logo = card_tile(sheet.crop((x0 + g.get('tile_inset', 2), y0 + top, x1 - g.get('tile_inset', 2), y0 + bottom)))
+                else:
+                    logo = cut_sheet_logo(sheet, (x0 + ix, y0 + top, x1 - ix, y0 + bottom), g.get('white', 232), 'none', paper=g.get('paper'), specks=True)
+                save_crest(logo, os.path.join(out, file))
             elif sheet is not None and 'spots' in manifest:
                 g = manifest['spots']
                 (x, y), (hx, hy) = t['at'], g['half']
@@ -532,7 +590,7 @@ def main():
             if os.path.exists(os.path.join(out, file)):
                 total += os.path.getsize(os.path.join(out, file))
                 row = [t['name'], t['short'], t['country'], 0, '', file, t['aliases']]
-                if mostly_white(os.path.join(out, file)):
+                if t.get('mode') != 'tile' and mostly_white(os.path.join(out, file)):     # a tile has its own background
                     # A mostly white logo would vanish on the light badge plate: drawn on its poster tile's colour
                     # (Maple Leafs on navy, Jets on green), or on the dark plate when it came from a white sheet.
                     row.append(plates.get(file) or known_plates.get(file) or 'dark')

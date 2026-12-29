@@ -443,6 +443,25 @@ describe('Sports hub', () => {
     }
   });
 
+  it('device report: "São José x Suzano" on a volleyball listing shows both Superliga crests from the first paint', async () => {
+    setCrestIndexForTests(buildCrestIndex({
+      v: 2, comps: [], teams: [['São José', 'São José', 'BR', 2, 'SP', 'teams/sao-jose.webp']],
+      leagues: { 'superliga-m': { sport: 'volleyball', teams: [
+        ['Viapol Vôlei São José', 'São José', 'BR', 0, '', 'volleyball-m/viapol-volei-sao-jose.webp', ['São José']],
+        ['Suzano Vôlei', 'Suzano', 'BR', 0, '', 'volleyball-m/suzano-volei.webp', ['Suzano']],
+      ] } },
+    }));
+    try {
+      renderApp('/sports', new Repo([p('one', '[Mock] São José x Suzano', at(20), 2 * H, 'Vôlei', { live: true })]));
+      await screen.findByRole('list', { name: 'Featured' });
+      const card = screen.getAllByRole('button', { name: /^São José vs Suzano/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      expect([...card.querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src'))).toEqual(['./crests/volleyball-m/viapol-volei-sao-jose.webp', './crests/volleyball-m/suzano-volei.webp']);
+      expect(card.querySelector('.sports-badge__mono')).toBeNull();
+    } finally {
+      setCrestIndexForTests(undefined);
+    }
+  });
+
   it('a finished event lists each channel\'s own airing: OK plays it from the archive; never what the channel shows now', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/sports?view=calendar', full());

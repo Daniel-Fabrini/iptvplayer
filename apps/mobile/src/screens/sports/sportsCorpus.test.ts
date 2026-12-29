@@ -241,6 +241,11 @@ const CORPUS: Row[] = [
   ['NHL Hockey: Rangers at Bruins', { cat: 'Sports', ch: NHLN }, ev('other', { discipline: 'icehockey', sep: '@' })],
   ['MLB: New York Yankees x Boston Red Sox', { cat: 'Esportes', ch: ESPN2 }, ev('other', { discipline: 'baseball' })],
   ['MLB Baseball: Dodgers at Giants', { cat: 'Sports', ch: MLBN }, ev('other', { discipline: 'baseball', sides: ['Dodgers', 'Giants'] })],
+  // Superliga (Brazilian volleyball): the device report's "São José x Suzano" is volleyball when anything says so.
+  ['Superliga Masculina: São José x Suzano', { cat: 'Esportes', ch: SPORTV2 }, ev('volleyball', { discipline: 'volleyball', sides: ['São José', 'Suzano'] })],
+  ['São José x Suzano', { cat: 'Vôlei', ch: SPORTV2 }, ev('volleyball', { discipline: 'volleyball', sides: ['São José', 'Suzano'] })],
+  ['Superliga Feminina: Minas x Praia Clube', { cat: 'Esportes', ch: SPORTV }, ev('volleyball', { discipline: 'volleyball', sides: ['Minas', 'Praia Clube'] })],
+  ['Superliga B Masculina: Joinville x Ilhabela', { cat: 'Esportes', ch: SPORTV3 }, ev('volleyball', { discipline: 'volleyball', sides: ['Joinville', 'Ilhabela'] })],
   // NBB (Brazilian basketball): the league's names say basketball; its clubs share names with football clubs.
   ['NBB: Flamengo x Franca', { cat: 'Esportes', ch: SPORTV }, ev('basketball', { discipline: 'basketball', comp: 'NBB', sides: ['Flamengo', 'Franca'] })],
   ['NBB Caixa: Minas x Paulistano', { cat: 'Esportes', ch: SPORTV2 }, ev('basketball', { discipline: 'basketball', sides: ['Minas', 'Paulistano'] })],

@@ -102,6 +102,21 @@ const DATA: CrestIndexData = {
     ['Mogi Basquete', 'Mogi', 'BR', 0, '', 'nbb/mogi-basquete.webp', ['Mogi', 'Mogi das Cruzes']],
     ['São José dos Campos Basketball', 'São José dos Campos', 'BR', 0, '', 'nbb/sao-jose-dos-campos-basketball.webp', ['São José dos Campos', 'São José']],
     ['Botafogo', 'Botafogo', 'BR', 0, '', 'nbb/botafogo.webp', ['Botafogo']],
+    ['Pinheiros', 'Pinheiros', 'BR', 0, '', 'nbb/pinheiros.webp', ['Pinheiros']],
+  ] },
+  'superliga-f': { sport: 'volleyball', teams: [
+    ['Gerdau Minas', 'Minas', 'BR', 0, '', 'volleyball-f/gerdau-minas.webp', ['Minas', 'Minas Tênis Clube']],
+    ['Dentil Praia Clube', 'Praia Clube', 'BR', 0, '', 'volleyball-f/dentil-praia-clube.webp', ['Praia Clube', 'Praia']],
+    ['Sesc RJ Flamengo', 'Flamengo', 'BR', 0, '', 'volleyball-f/sesc-rj-flamengo.webp', ['Flamengo', 'Sesc Flamengo']],
+    ['Pinheiros', 'Pinheiros', 'BR', 0, '', 'volleyball-f/pinheiros.webp', ['Pinheiros']],
+    ['Fluminense', 'Fluminense', 'BR', 0, '', 'volleyball-f/fluminense.webp', ['Fluminense']],
+  ] },
+  'superliga-m': { sport: 'volleyball', teams: [
+    ['Minas Tênis Clube', 'Minas', 'BR', 0, '', 'volleyball-m/minas-tenis-clube.webp', ['Minas']],
+    ['Praia Clube', 'Praia', 'BR', 0, '', 'volleyball-m/praia-clube.webp', ['Praia', 'Praia Clube']],
+    ['Viapol Vôlei São José', 'São José', 'BR', 0, '', 'volleyball-m/viapol-volei-sao-jose.webp', ['São José', 'Vôlei São José', 'São José dos Campos']],
+    ['Suzano Vôlei', 'Suzano', 'BR', 0, '', 'volleyball-m/suzano-volei.webp', ['Suzano']],
+    ['Sada Cruzeiro', 'Cruzeiro', 'BR', 0, '', 'volleyball-m/sada-cruzeiro.webp', ['Cruzeiro', 'Sada Cruzeiro']],
   ] } },
   comps: [
     ['L:BRA:0', 'BR', 0, '', 'comps/l-1-0_serie-a.webp', 'Brasileirão', 'Brasileirão Série A', 'Campeonato Brasileiro Série A', 'Série A'],
@@ -369,6 +384,32 @@ describe('bundled NBB logos: basketball only, beside the NBA\'s', () => {
   });
 });
 
+describe('bundled Superliga logos: volleyball only, women\'s and men\'s', () => {
+  const volley = (participants: [string, string], competition?: string, rawTitle?: string) => eventCrests(index, { participants, competition, rawTitle, discipline: 'volleyball' });
+
+  it('device report: "São José x Suzano" is volleyball, with both crests', () => {
+    expect(volley(['São José', 'Suzano'])?.sides).toEqual(['./crests/volleyball-m/viapol-volei-sao-jose.webp', './crests/volleyball-m/suzano-volei.webp']);
+    expect(volley(['São José', 'Suzano'], 'Superliga Masculina')?.sides).toHaveLength(2);
+  });
+
+  it('the listing\'s gender picks the set; unsaid, a club both have takes the women\'s set\'s logo (their fixed order)', () => {
+    expect(volley(['Minas', 'Praia Clube'], 'Superliga Feminina')?.sides).toEqual(['./crests/volleyball-f/gerdau-minas.webp', './crests/volleyball-f/dentil-praia-clube.webp']);
+    expect(volley(['Minas', 'Praia Clube'], 'Superliga Masculina')?.sides).toEqual(['./crests/volleyball-m/minas-tenis-clube.webp', './crests/volleyball-m/praia-clube.webp']);
+    expect(volley(['Minas', 'Praia'])?.sides).toEqual(['./crests/volleyball-f/gerdau-minas.webp', './crests/volleyball-f/dentil-praia-clube.webp']);
+    expect(volley(['Minas', 'Suzano'], 'Superliga Feminina')?.sides).toEqual(['./crests/volleyball-f/gerdau-minas.webp', undefined]); // no women's Suzano
+  });
+
+  it('each sport its own: football, NBB basketball and volleyball never cross', () => {
+    expect(volley(['Flamengo', 'Fluminense'])?.sides).toEqual(['./crests/volleyball-f/sesc-rj-flamengo.webp', './crests/volleyball-f/fluminense.webp']);
+    expect(eventCrests(index, { participants: ['Flamengo', 'Corinthians'], discipline: 'football' })?.sides?.[0]).toBe('./crests/teams/flamengo.webp');
+    expect(eventCrests(index, { participants: ['Minas', 'Pinheiros'], discipline: 'basketball' })?.sides).toEqual(['./crests/nbb/kto-minas.webp', './crests/nbb/pinheiros.webp']);
+    expect(volley(['Minas', 'Pinheiros'], 'Superliga Feminina')?.sides).toEqual(['./crests/volleyball-f/gerdau-minas.webp', './crests/volleyball-f/pinheiros.webp']);
+    expect(volley(['Cruzeiro', 'São José'], 'Superliga Masculina')?.sides).toEqual(['./crests/volleyball-m/sada-cruzeiro.webp', './crests/volleyball-m/viapol-volei-sao-jose.webp']);
+    expect(eventCrests(index, { participants: ['São José', 'Corinthians'], discipline: 'basketball' })?.sides?.[0]).toBe('./crests/nbb/sao-jose-dos-campos-basketball.webp');
+    expect(volley(['Minas', 'Praia'], 'VNL')).toBeUndefined(); // another competition (national teams)
+  });
+});
+
 describe('the generator\'s output (public/crests, scripts/build-crests.py)', () => {
   const dir = resolve(__dirname, '../../../public/crests');
   const data = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8')) as CrestIndexData;
@@ -506,6 +547,25 @@ describe('the generator\'s output (public/crests, scripts/build-crests.py)', () 
       expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(96); // never enlarged (logos of ~70 px)
       for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, 'nbb')!, n)?.full, n).toBe(t.name);
       for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, 'nba')!, n), `${n} is no NBA team`).toBeUndefined();
+    }
+  });
+
+  it('the Superliga sets: 12 logos each, WebP with transparency (tiles too: their corners), at their source size', () => {
+    for (const [id, folder] of [['superliga-f', 'volleyball-f'], ['superliga-m', 'volleyball-m']] as const) {
+      const manifest = JSON.parse(readFileSync(resolve(__dirname, `../../../../../scripts/crests-${id}.json`), 'utf8')) as { teams: { name: string; file: string; aliases: string[] }[] };
+      expect(manifest.teams).toHaveLength(12);
+      const rows = data.leagues![id]!.teams;
+      expect(rows).toHaveLength(12);
+      const real = buildCrestIndex(data);
+      for (const t of manifest.teams) {
+        const file = `${folder}/${t.file}.webp`;
+        expect(rows.some((r) => r[0] === t.name && r[5] === file), t.name).toBe(true);
+        const b = readFileSync(resolve(dir, file));
+        expect(b.subarray(12, 16).toString(), file).toBe('VP8X');
+        expect(b[20]! & 0x10, `${file} alpha`).toBe(0x10);
+        expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(96);
+        for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, id)!, n)?.full, n).toBe(t.name);
+      }
     }
   });
 
