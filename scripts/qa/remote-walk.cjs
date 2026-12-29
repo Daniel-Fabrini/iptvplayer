@@ -53,7 +53,8 @@
  * the first row to the toolbar, across it, Up to the header's "Guide" tab, Down to the toolbar and Down into the grid
  * on the selected programme; OK on a future programme opens its details (Back returns to it); Menu on the programme
  * on air opens its details; "Amanhã" moves the grid to tomorrow, "Agora" back to now; a channel without guide is one
- * "Sem informação" cell; OK on the programme on air plays it and Back from the player returns to it.
+ * "Sem informação" cell; OK on the programme on air plays it and Back from the player returns to it. The mock's guide runs
+ * 30 hours ahead, so tomorrow at this time has programmes whatever the hour of the walk.
  *
  * `sports-remote` (Module 6) walks the Sports hub with the same checks after every key, plus where focus must land: the
  * hero's primary action (Ver agora / Lembrar-me) on opening; Up to the toolbar (view switch, sport chips, Gerir
@@ -219,8 +220,10 @@ async function walk(page, screen) {
     steps++;
     if (p.id && p.zone !== 'topbar') seen.add(p.id);
     // Down with nothing focusable below scrolls the screen to show the rest (trailing text, read-only
-    // options): focus stays parked on its control. Not a failure while the next Up brings it back.
-    const parked = key === 'ArrowDown' && last && p.el === last.el && p.scrollTop !== last.scrollTop && p.problem === 'out-of-viewport';
+    // options): focus stays parked on its control, also while more Down presses at the end of the page change
+    // nothing. Not a failure while the next Up brings it back (any other key must show the control again).
+    const parked = key === 'ArrowDown' && last && p.el === last.el && p.problem === 'out-of-viewport' && (p.scrollTop !== last.scrollTop || !!last.parked);
+    p.parked = !!parked;
     if (!p.ok && !parked) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
     last = p;
     if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}] s=${p.scrollTop}`);
@@ -841,7 +844,9 @@ async function walkGuide(page, screen) {
 
   for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')); i++) { await page.keyboard.press('Escape'); await sleep(300); }
   await page.goto(`${BASE}#/home`); await sleep(600);
-  await page.goto(`${BASE}${screen.route}`);
+  // A fresh start on the guide: the walk of `guide` just before left the guide's session memory (where the viewer left
+  // it), which a history step back to it (what a second page.goto is) restores by design.
+  await page.goto(`${BASE}${screen.route}`); await page.reload();
   await page.waitForSelector('.guide-grid .guide-cell', { timeout: 30000 });
   await sleep(2000);
   let s = await state();
@@ -1699,7 +1704,7 @@ async function walkLicense(page, screen) {
 
 (async () => {
   const only = arg('screens')?.split(',');
-  const mock = spawn('node', [path.join(ROOT, 'scripts/mock-provider.mjs'), '--port', String(MOCK_PORT), '--channels', '300', '--movies', '1200', '--series', '40', '--art', '1', '--no-guide', '5', '--guide-hours', '6'], { env: { ...process.env, QUIET: '1' }, stdio: 'ignore' });
+  const mock = spawn('node', [path.join(ROOT, 'scripts/mock-provider.mjs'), '--port', String(MOCK_PORT), '--channels', '300', '--movies', '1200', '--series', '40', '--art', '1', '--no-guide', '5', '--guide-hours', '30'], { env: { ...process.env, QUIET: '1' }, stdio: 'ignore' });
   const server = spawn('python3', ['-m', 'http.server', String(APP_PORT), '-d', DIST], { stdio: 'ignore' });
   await sleep(1500);
   const browser = await chromium.launch();
