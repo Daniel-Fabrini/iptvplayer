@@ -32,14 +32,19 @@ const COUNTRY_PREFIX = /^\s*[[(|]?\s*[a-z]{2,3}\s*(?:[\])|:▎•]|\s[|\-–])\s
 const COUNTRY_SUFFIX = /[([]\s*[a-z]{2,3}\s*[)\]]\s*$/i;
 
 const HAS_DUP_MARKER = /[¹²³⁴⁵⁶⁷⁸⁹⁰]|[([]\s*\d\s*[)\]]|#\s*\d\b/;
-/** The version played when the viewer never chose one: HD first (the owner's choice: it opens reliably and the
- *  viewer moves up from there), then FHD, SD, UHD, 4K, then an unlabelled one; a plain name before its "²" copy. */
-const DEFAULT_ORDER: readonly VariantQuality[] = ['HD', 'FHD', 'SD', 'UHD', '4K'];
+/**
+ * The version played when the viewer never chose one (owner's choice): FHD first, then HD, SD, UHD, 4K, then an
+ * unlabelled one; in each tier the provider's marked copy ("²", "(2)", "#2" — usually its backup server) comes before
+ * the plain name, the lowest copy number first: FHD², FHD, HD², HD, SD², SD, UHD, 4K.
+ */
+const DEFAULT_ORDER: readonly VariantQuality[] = ['FHD', 'HD', 'SD', 'UHD', '4K'];
 
 /** The versions in the order they are opened: the default first, then the next ones to try when one does not start. */
 export function variantFallbackOrder<T extends Channel>(variants: readonly T[]): T[] {
   const rank = (c: T) => { const q = variantQuality(c.name).quality; const i = q ? DEFAULT_ORDER.indexOf(q) : -1; return i < 0 ? DEFAULT_ORDER.length : i; };
-  return variants.map((c, i) => ({ c, i, r: rank(c), copy: HAS_DUP_MARKER.test(c.name) ? 1 : 0 }))
+  // Marked copies first (lowest number first), the plain name after them.
+  const copyRank = (c: T) => (HAS_DUP_MARKER.test(c.name) ? variantLabel(c.name).copy ?? 1 : Number.MAX_SAFE_INTEGER);
+  return variants.map((c, i) => ({ c, i, r: rank(c), copy: copyRank(c) }))
     .sort((a, b) => a.r - b.r || a.copy - b.copy || a.i - b.i).map((x) => x.c);
 }
 
@@ -77,7 +82,7 @@ export interface VariantGroup<T extends Channel = Channel> {
   id: string;
   /** Variants, best quality first (stable by list order). */
   variants: T[];
-  /** The one shown: the user's choice when still present, else the default version (HD first: defaultVariant). */
+  /** The one shown: the user's choice when still present, else the default version (FHD² first: defaultVariant). */
   preferred: T;
 }
 

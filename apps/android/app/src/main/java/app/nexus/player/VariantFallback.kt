@@ -3,7 +3,7 @@ package app.nexus.player
 /**
  * Owner's rule for channel versions: a version of a live channel that has not started (first frame, or playing) within
  * [AUTO_SWITCH_MS] gives way to the next version of the same channel, in the order the web app sent
- * ([PlayItem.fallbackOrder]: the default HD first, then FHD, SD…), starting from the one that failed. Each version is
+ * ([PlayItem.fallbackOrder]: the default first — FHD², FHD, HD², HD, SD…), starting from the one that failed. Each version is
  * tried once per opening of the channel; when every version was tried nothing more happens (the usual reconnect and
  * error states stay). A zap or a choice in "Quality" starts a new opening. VOD, catch-up and channels with a single
  * version are never concerned.

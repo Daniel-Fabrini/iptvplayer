@@ -43,38 +43,38 @@ beforeEach(() => { setPlaybackList(null); resetParentalSession(); sessionVariant
 afterEach(() => { delete window.NexusAndroid; setPlaybackList(null); });
 
 describe('Live TV: each channel once, its versions inside it', () => {
-  it('lists ESPN once (HD by default) and plays a better version from "Quality", remembering it', async () => {
+  it('lists ESPN once (FHD² by default) and plays another version from "Quality", remembering it', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/live', repo());
     const list = await screen.findByRole('list', { name: 'Channels' });
     expect(within(list).getAllByRole('button', { name: /^ESPN/ })).toHaveLength(1);
-    expect(within(list).getByText('ESPN HD')).toBeInTheDocument();
-    expect(within(list).queryByText('ESPN FHD')).toBeNull();
-    fireEvent.keyDown(within(list).getByText('ESPN HD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
-    await user.click(within(await screen.findByRole('dialog', { name: 'ESPN HD' })).getByRole('button', { name: 'Quality · HD · 4 versions' }));
-    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN HD' });
-    // Best quality first in the list; HD is the one marked preferred until the viewer chooses.
-    expect(within(sheet).getAllByRole('button', { name: /^Play / }).map((b) => b.textContent)).toEqual(['FHD', 'FHD²', 'HD', 'SD']);
-    expect(within(sheet).getByText('ESPN HD · BR | Esportes').closest('.live-variant')).toHaveTextContent('Preferred');
-    await user.click(within(sheet).getByRole('button', { name: 'Play ESPN FHD' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/player/live/espn-fhd'));
-    expect(organize.get().preferredVariant[GROUP]).toBe('espn-fhd');
-  });
-
-  it('a remembered choice wins over HD', async () => {
-    organize.setPreferredVariant(GROUP, 'espn-fhd2');
-    renderApp('/live', repo());
-    const list = await screen.findByRole('list', { name: 'Channels' });
     expect(within(list).getByText('ESPN FHD²')).toBeInTheDocument();
     expect(within(list).queryByText('ESPN HD')).toBeNull();
+    fireEvent.keyDown(within(list).getByText('ESPN FHD²').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'ESPN FHD²' })).getByRole('button', { name: 'Quality · FHD² · 4 versions' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN FHD²' });
+    // Best quality first in the list; FHD² is the one marked preferred until the viewer chooses.
+    expect(within(sheet).getAllByRole('button', { name: /^Play / }).map((b) => b.textContent)).toEqual(['FHD', 'FHD²', 'HD', 'SD']);
+    expect(within(sheet).getByText('ESPN FHD² · BR | Esportes').closest('.live-variant')).toHaveTextContent('Preferred');
+    await user.click(within(sheet).getByRole('button', { name: 'Play ESPN HD' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/player/live/espn-hd'));
+    expect(organize.get().preferredVariant[GROUP]).toBe('espn-hd');
   });
 
-  it('opens FHD when the channel has no HD version, and the plain HD before its "²" copy', async () => {
+  it('a remembered choice wins over the default', async () => {
+    organize.setPreferredVariant(GROUP, 'espn-sd');
+    renderApp('/live', repo());
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    expect(within(list).getByText('ESPN SD')).toBeInTheDocument();
+    expect(within(list).queryByText('ESPN FHD²')).toBeNull();
+  });
+
+  it('opens FHD when the channel has no FHD², and HD² before HD when it has no FHD', async () => {
     const x = { epgId: 'xis.br' }, y = { epgId: 'ypsilon.br' };
-    renderApp('/live', repo([ch('x-fhd', 'Xis FHD', x), ch('x-sd', 'Xis SD', x), ch('y-hd2', 'Ypsilon HD²', y), ch('y-hd', 'Ypsilon HD', y), ch('y-4k', 'Ypsilon 4K', y)]));
+    renderApp('/live', repo([ch('x-fhd', 'Xis FHD', x), ch('x-hd2', 'Xis HD²', x), ch('y-hd', 'Ypsilon HD', y), ch('y-hd2', 'Ypsilon HD²', y), ch('y-4k', 'Ypsilon 4K', y)]));
     const list = await screen.findByRole('list', { name: 'Channels' });
     expect(within(list).getByText('Xis FHD')).toBeInTheDocument();
-    expect(within(list).getByText('Ypsilon HD')).toBeInTheDocument();
+    expect(within(list).getByText('Ypsilon HD²')).toBeInTheDocument();
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   });
 
@@ -84,12 +84,12 @@ describe('Live TV: each channel once, its versions inside it', () => {
     const user = userEvent.setup();
     renderApp('/live', repo());
     const list = await screen.findByRole('list', { name: 'Channels' });
-    fireEvent.keyDown(within(list).getByText('ESPN HD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
-    const options = await screen.findByRole('dialog', { name: 'ESPN HD' });
+    fireEvent.keyDown(within(list).getByText('ESPN FHD²').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
+    const options = await screen.findByRole('dialog', { name: 'ESPN FHD²' });
     // Shown as protected while any version is; choosing "Quality" shows which one.
     expect(within(options).getByRole('button', { name: 'Unlock channel' })).toBeInTheDocument();
-    await user.click(within(options).getByRole('button', { name: /^Quality · HD/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN HD' });
+    await user.click(within(options).getByRole('button', { name: /^Quality · FHD²/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN FHD²' });
     const sd = within(sheet).getByText('ESPN SD · BR | Esportes').closest('.live-variant')!;
     expect(within(sd as HTMLElement).getByText('Protected')).toBeInTheDocument();
   });
@@ -102,7 +102,7 @@ describe('Live TV: each channel once, its versions inside it', () => {
     await user.click(within(await screen.findByRole('complementary', { name: 'Categories' })).getByRole('button', { name: /^Favorites/ }));
     const list = await screen.findByRole('list', { name: 'Channels' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(list).getByText('ESPN HD')).toBeInTheDocument();
+    expect(within(list).getByText('ESPN FHD²')).toBeInTheDocument();
   });
 
   it('with "Hide duplicate channels" turned off, every version is listed again', async () => {
@@ -133,7 +133,7 @@ describe('TV guide and Home: each channel once', () => {
     renderApp('/home', repo());
     const rail = await screen.findByRole('list', { name: 'Favourite channels' });
     await waitFor(() => expect(within(rail).getAllByRole('listitem')).toHaveLength(2));
-    expect(within(rail).getByText('ESPN HD')).toBeInTheDocument();
+    expect(within(rail).getByText('ESPN FHD²')).toBeInTheDocument();
   });
 });
 
@@ -177,8 +177,8 @@ describe('native player: one item per channel with its versions', () => {
     expect(espn.variants!.find((v) => v.key === 'espn-hd')).toEqual({ key: 'espn-hd', title: 'ESPN HD', url: 'http://h/espn-hd.m3u8', label: 'HD' });
     expect(req.items[1]!.variants).toBeUndefined();
 
-    // The order versions are tried in when one does not start: HD, FHD, SD.
-    expect((espn as { variantOrder?: string[] }).variantOrder).toEqual(['espn-hd', 'espn-fhd', 'espn-sd']);
+    // The order versions are tried in when one does not start: FHD, HD, SD (FHD² is protected, so not sent).
+    expect((espn as { variantOrder?: string[] }).variantOrder).toEqual(['espn-fhd', 'espn-hd', 'espn-sd']);
 
     installNativeHooks();
     // A version that opened by itself is kept for this session only…
@@ -214,8 +214,8 @@ describe('List cleanup: what it is for, and actionable versions', () => {
     expect(screen.getByText('1 channel has several versions')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /See versions/ }));
     const versions = await screen.findByRole('dialog', { name: 'Channels with several versions' });
-    await user.click(within(versions).getByRole('button', { name: /ESPN HD.*FHD · FHD² · HD · SD/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN HD' });
+    await user.click(within(versions).getByRole('button', { name: /ESPN FHD².*FHD · FHD² · HD · SD/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN FHD²' });
     await user.click(within(sheet).getAllByRole('button', { name: 'Prefer this version' })[0]!);
     expect(organize.get().preferredVariant[GROUP]).toBe('espn-fhd');
     // Turning the switch off lists every version: the page then has something to tidy.
@@ -251,15 +251,15 @@ describe('web player: a version that does not start gives way to the next one', 
   }
   const video = () => document.querySelector('video')!;
 
-  it(`switches after ${VARIANT_AUTO_SWITCH_MS / 1000} s to the next version (HD, FHD, FHD², SD), each once, then stops`, async () => {
-    const { router } = await open('espn-hd');
+  it(`switches after ${VARIANT_AUTO_SWITCH_MS / 1000} s to the next version (FHD², FHD, HD, SD), each once, then stops`, async () => {
+    const { router } = await open('espn-fhd2');
     await wait(VARIANT_AUTO_SWITCH_MS - 500);
-    expect(router.state.location.pathname).toBe('/player/live/espn-hd');
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
     await wait(600);
     expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
     expect(screen.getByRole('alert')).toHaveTextContent('Opening in FHD…');
     await wait(VARIANT_AUTO_SWITCH_MS + 100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
+    expect(router.state.location.pathname).toBe('/player/live/espn-hd');
     await wait(VARIANT_AUTO_SWITCH_MS + 100);
     expect(router.state.location.pathname).toBe('/player/live/espn-sd');
     await wait(VARIANT_AUTO_SWITCH_MS * 2);
@@ -268,8 +268,18 @@ describe('web player: a version that does not start gives way to the next one', 
     expect(sessionVariants.get()[GROUP]).toBeUndefined();
   });
 
-  it('a version that starts in time stays; one that opened by itself is kept for the session only', async () => {
+  it('from another version the order goes on from it and wraps round (HD → SD → FHD² → FHD)', async () => {
     const { router } = await open('espn-hd');
+    await wait(VARIANT_AUTO_SWITCH_MS + 100);
+    expect(router.state.location.pathname).toBe('/player/live/espn-sd');
+    await wait(VARIANT_AUTO_SWITCH_MS + 100);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
+    await wait(VARIANT_AUTO_SWITCH_MS + 100);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
+  });
+
+  it('a version that starts in time stays; one that opened by itself is kept for the session only', async () => {
+    const { router } = await open('espn-fhd2');
     await wait(VARIANT_AUTO_SWITCH_MS + 100);
     expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
     await act(async () => { fireEvent(video(), new Event('playing')); });

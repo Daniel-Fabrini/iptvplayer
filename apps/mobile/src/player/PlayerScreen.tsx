@@ -313,7 +313,7 @@ export function PlayerScreen() {
   }, [engine, playable?.id, playable?.url]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Owner's rule: a version of a live channel that has not started within VARIANT_AUTO_SWITCH_MS gives way to the next
-  // one of the same channel (default order: HD, FHD, SD…), each tried once per opening, through the normal channel
+  // one of the same channel (default order: FHD², FHD, HD², HD, SD…), each tried once per opening, through the normal channel
   // change. A version that opened this way is kept for the session only; a choice in "Quality" or a zap starts over.
   const fallback = useRef<{ group?: string; tried: Set<string>; auto?: string; timer?: ReturnType<typeof setTimeout> }>({ tried: new Set() });
   const autoNext = useRef<string>(undefined);

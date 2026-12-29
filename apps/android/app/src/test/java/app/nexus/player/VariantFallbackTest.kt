@@ -12,7 +12,7 @@ class VariantFallbackTest {
         PlayVariant("hd", "ESPN HD", "https://x/hd", "HD"),
         PlayVariant("sd", "ESPN SD", "https://x/sd", "SD"),
     )
-    // Display order is best first; the web app's opening order is HD, FHD, SD.
+    // Display order is best first; here the web app sent the opening order HD, FHD, SD (any order is followed as sent).
     private val hd = PlayItem("hd", "ESPN HD", "https://x/hd", 3, variants = variants, variantGroup = "BR|espn", variantOrder = listOf("hd", "fhd", "sd"))
 
     @Test fun theTimeoutIsTenSeconds() = assertEquals(10_000L, VariantFallback.AUTO_SWITCH_MS)

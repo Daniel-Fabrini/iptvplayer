@@ -33,19 +33,19 @@ describe('groupVariants', () => {
     ch('a', 'RTP 1 SD'), ch('b', 'PT | RTP 1 FHD'), ch('c', 'RTP 1 HD'), ch('d', 'RTP 2 HD'),
     ch('e', 'RTP 1 HD', { country: 'BR' }), ch('f', 'SIC ²'), ch('g', 'SIC'),
   ];
-  it('groups variants of the same channel per country, best quality first, and opens HD by default', () => {
+  it('groups variants of the same channel per country, best quality first, and opens FHD by default', () => {
     const groups = groupVariants(list);
     expect(groups).toHaveLength(2);
     const rtp = groups.find((g) => g.variants.some((c) => c.key === 'a'))!;
     expect(rtp.variants.map((c) => c.key)).toEqual(['b', 'c', 'a']);
-    expect(rtp.preferred.key).toBe('c');
-    expect(groups.find((g) => g.id === 'PT|sic')!.preferred.key).toBe('g'); // the plain name before its "²" copy
+    expect(rtp.preferred.key).toBe('b');
+    expect(groups.find((g) => g.id === 'PT|sic')!.preferred.key).toBe('f'); // the provider's "²" copy before the plain name
     expect(rtp.id).toBe('PT|rtp1');
   });
   it('honours the user preference and falls back when the chosen channel is gone', () => {
     expect(groupVariants(list, { preferred: { 'PT|rtp1': 'a' } })[0]!.preferred.key).toBe('a');
-    expect(groupVariants(list, { preferred: { 'PT|rtp1': 'b' } })[0]!.preferred.key).toBe('b');
-    expect(groupVariants(list, { preferred: { 'PT|rtp1': 'zzz' } })[0]!.preferred.key).toBe('c');
+    expect(groupVariants(list, { preferred: { 'PT|rtp1': 'c' } })[0]!.preferred.key).toBe('c');
+    expect(groupVariants(list, { preferred: { 'PT|rtp1': 'zzz' } })[0]!.preferred.key).toBe('b');
   });
   it('split channels stand alone', () => {
     const g = groupVariants(list, { split: ['a'] }).find((x) => x.id === 'PT|rtp1')!;
@@ -60,15 +60,15 @@ describe('groupVariants', () => {
   it('collapseVariants keeps one per group with alternates, never mutating', () => {
     const groups = groupVariants(list);
     const out = collapseVariants(list, groups);
-    expect(out.map((c) => c.key)).toEqual(['c', 'd', 'e', 'g']);
-    expect(out[0]!.alternates).toEqual(['b', 'a']);
+    expect(out.map((c) => c.key)).toEqual(['b', 'd', 'e', 'f']);
+    expect(out[0]!.alternates).toEqual(['c', 'a']);
     expect(list).toHaveLength(7);
-    expect(variantIndex(groups).get('a')?.preferred.key).toBe('c');
+    expect(variantIndex(groups).get('a')?.preferred.key).toBe('b');
   });
   it('collapseVariants shows the version being played for its group, at the place of its first version', () => {
     const groups = groupVariants(list);
     const out = collapseVariants(list, groups, 'a');
-    expect(out.map((c) => c.key)).toEqual(['a', 'd', 'e', 'g']);
+    expect(out.map((c) => c.key)).toEqual(['a', 'd', 'e', 'f']);
     expect(out[0]!.alternates).toEqual(['b', 'c']);
   });
   it('joins exact copies (same address) only when asked', () => {
@@ -102,15 +102,16 @@ describe('variantView', () => {
   const groups = groupVariants(all);
   it('lists each channel once, with the preferred version, and maps keys to the listed one', () => {
     const v = variantView(all, groups, { preferred: { 'PT|rtp1': 'c' } });
-    expect(v.list.map((c) => c.key)).toEqual(['c', 'd', 'g']);
+    expect(v.list.map((c) => c.key)).toEqual(['c', 'd', 'f']);
     expect(v.groupOf('a')?.variants.map((c) => c.key)).toEqual(['b', 'c', 'a']);
     expect(v.groupOf('a')?.preferred.key).toBe('c');
     expect(v.shownKey('b')).toBe('c');
     expect(v.shownKey('d')).toBe('d');
-    expect(v.mapKeys(['a', 'd', 'b', 'f'])).toEqual(['c', 'd', 'g']);
-    // A remembered choice wins over HD.
-    const chosen = variantView(all, groups, { preferred: { 'PT|rtp1': 'b' } });
-    expect(chosen.list.map((c) => c.key)).toEqual(['b', 'd', 'g']);
+    expect(v.mapKeys(['a', 'd', 'b', 'g'])).toEqual(['c', 'd', 'f']);
+    // A remembered choice wins over the default.
+    const chosen = variantView(all, groups, { preferred: { 'PT|rtp1': 'a' } });
+    expect(chosen.list.map((c) => c.key)).toEqual(['a', 'd', 'f']);
+    expect(variantView(all, groups).list.map((c) => c.key)).toEqual(['b', 'd', 'f']);
   });
   it('never offers a version that is not on the screen, and shows the one being played', () => {
     const shown = all.filter((c) => c.key !== 'b'); // e.g. locked or of another profile
@@ -118,34 +119,37 @@ describe('variantView', () => {
     expect(v.groupOf('c')?.variants.map((c) => c.key)).toEqual(['c', 'a']);
     expect(v.groupOf('c')?.shown.key).toBe('a');
     expect(v.groupOf('c')?.preferred.key).toBe('c');
-    expect(v.list.map((c) => c.key)).toEqual(['a', 'd', 'g']);
+    expect(v.list.map((c) => c.key)).toEqual(['a', 'd', 'f']);
     // A group left with one version on screen is no group.
     const single = variantView(all.filter((c) => c.key !== 'g'), groups);
     expect(single.groupOf('f')).toBeUndefined();
   });
 });
 
-describe('defaultVariant (never chosen: HD, then the viewer moves up)', () => {
+describe('defaultVariant (never chosen: FHD², then FHD, HD², HD…)', () => {
   const pick = (...names: string[]) => defaultVariant(names.map((n, i) => ch(String(i), n))).name;
-  it('opens HD when there is one, even next to FHD and 4K', () => {
-    expect(pick('ESPN 4K', 'ESPN FHD', 'ESPN HD', 'ESPN SD')).toBe('ESPN HD');
+  it('opens FHD² when there is one, even next to the plain FHD and 4K', () => {
+    expect(pick('ESPN 4K', 'ESPN FHD', 'ESPN FHD²', 'ESPN HD', 'ESPN SD')).toBe('ESPN FHD²');
   });
-  it('falls back to FHD, then SD, then UHD / 4K, then an unlabelled version', () => {
-    expect(pick('ESPN 4K', 'ESPN FHD', 'ESPN SD')).toBe('ESPN FHD');
-    expect(pick('ESPN 4K', 'ESPN SD')).toBe('ESPN SD');
+  it('opens FHD when there is no FHD², then HD², HD, SD², SD, UHD / 4K, then an unlabelled version', () => {
+    expect(pick('ESPN 4K', 'ESPN FHD', 'ESPN HD²', 'ESPN HD')).toBe('ESPN FHD');
+    expect(pick('ESPN 4K', 'ESPN HD', 'ESPN HD²', 'ESPN SD')).toBe('ESPN HD²');
+    expect(pick('ESPN 4K', 'ESPN HD', 'ESPN SD²')).toBe('ESPN HD');
+    expect(pick('ESPN 4K', 'ESPN SD', 'ESPN SD²')).toBe('ESPN SD²');
     expect(pick('ESPN 4K', 'ESPN UHD')).toBe('ESPN UHD');
-    expect(pick('ESPN ²', 'ESPN')).toBe('ESPN');
+    expect(pick('ESPN', 'ESPN ²')).toBe('ESPN ²');
   });
-  it('prefers the plain name over its copy ("HD" before "HD²")', () => {
-    expect(pick('ESPN HD²', 'ESPN HD', 'ESPN FHD')).toBe('ESPN HD');
-    expect(pick('ESPN HD (2)', 'ESPN FHD')).toBe('ESPN HD (2)');
+  it('several marked copies: the lowest number first, "(2)" and "#2" count as copies', () => {
+    expect(pick('ESPN FHD³', 'ESPN FHD', 'ESPN FHD²')).toBe('ESPN FHD²');
+    expect(pick('ESPN HD', 'ESPN HD (2)')).toBe('ESPN HD (2)');
+    expect(pick('ESPN HD', 'ESPN HD #3', 'ESPN HD (2)')).toBe('ESPN HD (2)');
   });
 });
 
 describe('automatic switch when a version does not start (VARIANT_AUTO_SWITCH_MS)', () => {
-  it('opens the versions in the default order: HD, its copy, FHD, SD, UHD / 4K, unlabelled', () => {
-    const v = ['ESPN 4K', 'ESPN FHD', 'ESPN FHD²', 'ESPN HD²', 'ESPN HD', 'ESPN SD', 'ESPN'].map((n, i) => ch(String(i), n));
-    expect(variantFallbackOrder(v).map((c) => c.name)).toEqual(['ESPN HD', 'ESPN HD²', 'ESPN FHD', 'ESPN FHD²', 'ESPN SD', 'ESPN 4K', 'ESPN']);
+  it('opens the versions in the default order: FHD², FHD, HD², HD, SD², SD, UHD, 4K, unlabelled', () => {
+    const v = ['ESPN 4K', 'ESPN FHD', 'ESPN FHD²', 'ESPN HD²', 'ESPN HD', 'ESPN SD', 'ESPN UHD', 'ESPN SD²', 'ESPN'].map((n, i) => ch(String(i), n));
+    expect(variantFallbackOrder(v).map((c) => c.name)).toEqual(['ESPN FHD²', 'ESPN FHD', 'ESPN HD²', 'ESPN HD', 'ESPN SD²', 'ESPN SD', 'ESPN UHD', 'ESPN 4K', 'ESPN']);
     expect(VARIANT_AUTO_SWITCH_MS).toBe(10_000);
   });
   it('tries each version once, from the one that failed, then stops', () => {
