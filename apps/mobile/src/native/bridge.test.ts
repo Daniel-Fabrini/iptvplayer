@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildPlayRequest, handleSystemBack, installSystemBack, MAX_PROGRAMMES, nativeFailureKind, nativeFetch, receiveNativePlayerPref, receiveNativeProgress, syncNativeLocale, type NexusAndroidBridge } from './bridge';
+import { buildPlayRequest, handleSystemBack, MAX_VARIANTS, installSystemBack, MAX_PROGRAMMES, nativeFailureKind, nativeFetch, receiveNativePlayerPref, receiveNativeProgress, syncNativeLocale, type NexusAndroidBridge } from './bridge';
 import { library } from '../state/library';
 import { playerPrefs } from '../state/playerPrefs';
 import { localeStore } from '../i18n';
@@ -129,5 +129,19 @@ describe('native player hand-backs', () => {
     expect(typeof window.__nexusBack).toBe('function');
     window.__nexusProgress!(JSON.stringify({ key: 'mv-3', positionMs: 120_000, durationMs: 1_000_000 }));
     expect(library.get().progress['mv-3']?.position).toBe(120);
+  });
+});
+
+describe('the versions sent with a channel (device test: ESPN 4 without "Quality")', () => {
+  it('keeps the channel\'s own version when it has more than MAX_VARIANTS, the others first in the default order', () => {
+    const variants = Array.from({ length: 20 }, (_, i) => ({ key: `v${i}`, title: `V${i}`, url: `http://h/v${i}`, label: `L${i}` }));
+    const order = variants.map((v) => v.key).reverse(); // v19 first
+    const r = buildPlayRequest([{ key: 'v3', title: 'V3', url: 'http://h/v3' }], 'v3', { live: true, variants: () => ({ group: 'g', variants, order }) });
+    const sent = r.items[0]!.variants!.map((v) => v.key);
+    expect(sent).toHaveLength(MAX_VARIANTS);
+    expect(sent).toContain('v3');
+    expect(sent).toContain('v19');
+    expect(sent).not.toContain('v0'); // last in the default order: left out
+    expect(r.items[0]!.variantGroup).toBe('g');
   });
 });

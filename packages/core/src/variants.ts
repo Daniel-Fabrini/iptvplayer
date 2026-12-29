@@ -95,6 +95,11 @@ function cachedBase(name: string): string {
   return b;
 }
 
+/** Two base names that differ only by their numbers ("espn2" / "espn4", "sportv" / "sportv2"): different channels. */
+function numberedApart(a: string, b: string): boolean {
+  return !!a && !!b && a !== b && a.replace(/\d+/g, '') === b.replace(/\d+/g, '');
+}
+
 /**
  * Groups variants of the same channel: same base name within the same country (or language), or
  * same tvg-id within the same country (and, with `sameUrl`, the same stream address). Returns only
@@ -108,6 +113,7 @@ export function groupVariants<T extends Channel>(channels: readonly T[], opts: V
   const idOf = new Map<string, string>();
   const byName = new Map<string, string>();
   const byEpg = new Map<string, string>();
+  const epgBase = new Map<string, string>();
   const byUrl = new Map<string, string>();
   for (const c of channels) {
     parent.set(c.key, c.key);
@@ -123,7 +129,10 @@ export function groupVariants<T extends Channel>(channels: readonly T[], opts: V
     if (epg) {
       const ek = `${sc}|${epg}`;
       const f = byEpg.get(ek);
-      if (f) union(f, c.key); else byEpg.set(ek, c.key);
+      // A shared tvg-id never joins channels whose names differ only by their number: providers often give "ESPN",
+      // "ESPN 2" … "ESPN 4" one guide id, and they are different channels, not versions of one (device test: ESPN 4).
+      if (f && !numberedApart(base, epgBase.get(f) ?? '')) union(f, c.key);
+      else if (!f) { byEpg.set(ek, c.key); epgBase.set(c.key, base); }
     }
     const url = opts.sameUrl ? c.url?.trim() : '';
     if (url) {

@@ -152,3 +152,19 @@ describe('the default version order (FHD², FHD, HD², HD, SD², SD, UHD, 4K, un
     expect(variantFallbackOrder(v).map((c) => c.name)).toEqual(['ESPN FHD²', 'ESPN FHD', 'ESPN HD²', 'ESPN HD', 'ESPN SD²', 'ESPN SD', 'ESPN UHD', 'ESPN 4K', 'ESPN']);
   });
 });
+
+describe('a shared tvg-id never joins numbered channels of one brand (device test: ESPN 4)', () => {
+  it('ESPN, ESPN 2 and ESPN 4 with one guide id stay apart; each keeps its own versions', () => {
+    const v = [
+      ch('e1', 'ESPN FHD', { epgId: 'espn.br' }), ch('e1h', 'ESPN HD', { epgId: 'espn.br' }),
+      ch('e2', 'ESPN 2 FHD', { epgId: 'espn.br' }), ch('e2h', 'ESPN 2 HD', { epgId: 'espn.br' }),
+      ch('e4', 'ESPN 4 FHD', { epgId: 'espn.br' }), ch('e4h', 'ESPN 4 HD', { epgId: 'espn.br' }), ch('e4s', 'ESPN4 SD', { epgId: 'espn.br' }),
+      ch('g1', 'Globo SP HD', { epgId: 'globo.sp' }), ch('g2', 'TV Globo São Paulo', { epgId: 'globo.sp' }),
+    ];
+    const groups = groupVariants(v).map((g) => g.variants.map((c) => c.key).sort().join(','));
+    expect(groups).toContain('e1,e1h');
+    expect(groups).toContain('e2,e2h');
+    expect(groups).toContain('e4,e4h,e4s');
+    expect(groups).toContain('g1,g2'); // different names, one guide id: still one channel
+  });
+});

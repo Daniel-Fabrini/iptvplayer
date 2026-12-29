@@ -253,6 +253,20 @@ export interface PlayRequestOptions {
 }
 
 /**
+ * At most MAX_VARIANTS versions, always including the item's own one (device test, ESPN 4: a channel with many versions
+ * lost its own among the first twelve, and with it the "Quality" button). The others are the first in the default order.
+ */
+function capVariants(list: NativeVariant[] | undefined, key: string, order?: readonly string[]): NativeVariant[] | undefined {
+  if (!list || list.length <= MAX_VARIANTS) return list;
+  const rank = new Map((order ?? []).map((k, i) => [k, i] as const));
+  const mine = list.some((v) => v.key === key);
+  const others = list.filter((v) => v.key !== key).sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity))
+    .slice(0, MAX_VARIANTS - (mine ? 1 : 0));
+  const keep = new Set([...(mine ? [key] : []), ...others.map((v) => v.key)]);
+  return list.filter((v) => keep.has(v.key));
+}
+
+/**
  * Builds a play request with at most `window` neighbours on each side (keeps the request small for
  * 10k-channel lists). `items` must already be the scoped, parental-filtered list: nothing is added here.
  */
@@ -269,7 +283,7 @@ export function buildPlayRequest(
       const programmes = opts.guide?.(x)?.filter((p) => p.title && p.stop > p.start).slice(0, MAX_PROGRAMMES);
       const own = opts.variants?.(x);
       const group = own?.group ?? x.variantGroup;
-      const variants = (own?.variants ?? x.variants)?.filter((v) => /^https?:\/\//i.test(v.url)).slice(0, MAX_VARIANTS);
+      const variants = capVariants((own?.variants ?? x.variants)?.filter((v) => /^https?:\/\//i.test(v.url)), x.key, own?.order ?? x.variantOrder);
       const order = (own?.order ?? x.variantOrder)?.filter((k) => variants?.some((v) => v.key === k));
       return {
         key: x.key, title: x.title, url: x.url, number: x.number,
