@@ -71,8 +71,8 @@ const SCENARIOS = [
 
     for (const s of SCENARIOS) {
       await page.goto(`${BASE}${s.path}`);
-      // Movies (Module 3) opens on rails: its poster grid is "See all" of the all-titles rail.
-      if (s.path === '#/cinema' && !(await page.waitForSelector(s.first, { timeout: 6000 }).catch(() => null))) {
+      // Movies (Module 3) and Series (Module 4) open on rails: the poster grid is "See all" of the all-titles rail.
+      if ((s.path === '#/cinema' || s.path === '#/series') && !(await page.waitForSelector(s.first, { timeout: 6000 }).catch(() => null))) {
         await page.click('[data-see-all="all"]', { timeout: 60000 });
       }
       await page.waitForSelector(s.first, { timeout: 120000 });

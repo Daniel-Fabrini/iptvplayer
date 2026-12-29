@@ -15,8 +15,8 @@
  *  3. cold start ×3: reload at the splash, time until Home shows its first rail card (or the load-error
  *     screen) and its hero title (`heroAtMs`, the Home render), plus the app's own User Timing reads and the
  *     longest main-thread task;
- *  4. opens a series from the grid with OK ×3 (two different series, then the first again): time to the
- *     panel, time to its episode list, and provider requests counted by the mock (/__stats).
+ *  4. opens a series from the Series screen's first rail with OK ×3 (two different series, then the first again):
+ *     time to its details page, time to its episode list, and provider requests counted by the mock (/__stats).
  * Prints JSON. Numbers depend on the machine: compare runs made on the same one.
  */
 const { spawn } = require('child_process');
@@ -88,19 +88,20 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 
     out.seriesOpen = [];
     for (const n of [0, 1, 0]) {
-      await page.goto(`${BASE}#/series`); await page.waitForSelector('.poster-grid .nx-card');
+      // Module 4: the Series screen is rails (the poster grid is behind "See all") and a title opens its details page.
+      await page.goto(`${BASE}#/series`); await page.waitForSelector('#main .nx-rail .nx-card');
       await fetch(`${MOCK}/__stats?reset`).then((r) => r.json());
-      await page.locator('.poster-grid .nx-card').nth(n).focus();
+      await page.locator('#main .nx-rail').first().locator('.nx-card').nth(n).focus();
       const s = Date.now();
       await page.keyboard.press('Enter');
-      await page.waitForSelector('dialog[open] .vod-detail', { timeout: 30000 });
+      await page.waitForSelector('.series-page', { timeout: 30000 });
       const panelMs = Date.now() - s;
-      await page.waitForSelector('dialog[open] .episode-list li', { timeout: 30000 });
+      await page.waitForSelector('.series-page .series-ep-item[data-restore-key]', { timeout: 30000 }); // not the loading skeleton
       const episodesMs = Date.now() - s;
       await sleep(1500);
       const stats = await fetch(`${MOCK}/__stats`).then((r) => r.json());
       out.seriesOpen.push({ card: n, panelMs, episodesMs, seriesInfoRequests: stats.get_series_info ?? 0 });
-      await page.keyboard.press('Escape'); await sleep(300);
+      await page.keyboard.press('Escape'); await sleep(600);
     }
   } catch (e) { out.error = String(e); }
   console.log(JSON.stringify(out, null, 1));
