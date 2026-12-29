@@ -196,7 +196,12 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
       onBlur={(e) => { if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false); }}
       onPointerEnter={(e) => { if (e.pointerType !== 'touch') setHovered(true); }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHovered(false); }}
       onPointerDown={onPointerDown} onPointerUp={(e) => endTouch(e, false)} onPointerCancel={(e) => endTouch(e, true)}
-      onClickCapture={(e) => { if (swallowClick.current) { e.preventDefault(); e.stopPropagation(); } }}>
+      onClickCapture={(e) => { if (swallowClick.current) { e.preventDefault(); e.stopPropagation(); } }}
+      onClick={(e) => {
+        // A tap on the picture, the title or the synopsis (not on a button) opens the title's details, as on a card.
+        if (e.defaultPrevented || (e.target as HTMLElement).closest('button, a, input, [role="button"]')) return;
+        onDetails(item);
+      }}>
       <HeroArt key={item.id} item={item} backdrop={details?.backdrop} />
       <div className="home-hero__scrim" aria-hidden="true" />
       <div className="home-hero__body" key={`body:${item.id}`} role="group" aria-roledescription={t('home.slideRole')} aria-label={t('home.slide', { n: i + 1, total: count, title: item.title })}>

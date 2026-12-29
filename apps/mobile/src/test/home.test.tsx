@@ -212,6 +212,18 @@ describe('Home', () => {
     }
   });
 
+  it('a tap on the hero picture or title opens that title\'s details; its buttons keep their own action', async () => {
+    const { router } = renderApp('/home', repoWithOwnSource([
+      own('xtvod:1', 'Alpha', { poster: 'https://img.example/a.jpg' }),
+      own('xtvod:2', 'Bravo', { poster: 'https://img.example/b.jpg' }),
+    ], []));
+    const title = await screen.findByRole('heading', { name: 'Alpha', level: 1 });
+    fireEvent.click(within(hero()).getByRole('button', { name: 'Favourite' })); // a button: its own action only
+    expect(router.state.location.pathname).toBe('/home');
+    fireEvent.click(title);
+    await waitFor(() => expect(router.state.location.search).toContain('item=xtvod%3A1'));
+  });
+
   it('continues in-progress titles with progress, time left and S·E; OK resumes; finished ones are out; items can be removed', async () => {
     const user = userEvent.setup();
     library.saveProgress('xtvod:1', 600, 6000);

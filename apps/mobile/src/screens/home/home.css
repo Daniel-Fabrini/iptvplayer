@@ -21,7 +21,7 @@
 }
 @keyframes home-hero-in { from { opacity: 0; } }
 /* Phones: the hero takes sideways swipes (next / previous title); up and down still scroll the page. */
-.home-hero { touch-action: pan-y pinch-zoom; }
+.home-hero { touch-action: pan-y pinch-zoom; cursor: pointer; }
 .home-hero[data-swiped="next"] .home-hero__body { animation-name: home-hero-from-right; }
 .home-hero[data-swiped="prev"] .home-hero__body { animation-name: home-hero-from-left; }
 @keyframes home-hero-from-right { from { opacity: 0; transform: translateX(32px); } }
