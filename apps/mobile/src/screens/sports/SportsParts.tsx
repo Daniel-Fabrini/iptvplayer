@@ -144,11 +144,14 @@ export function SideBadge({ name, src, flag, className = '' }: { name: string; s
   }
   const crest = src && failed !== src ? src : undefined;
   const bundled = !!crest && isBundledCrest(crest);
+  // A mostly white logo's own plate colour (its poster tile's), carried in the URL.
+  const plate = crest?.match(/#plate=([0-9a-f]{6})$/)?.[1];
   // Decoded before the cards were revealed: painted at once. Otherwise it fades in once loaded (no layout jump: the
   // plate keeps its size).
   const ready = !!crest && (loaded === crest || isDecoded(crest));
   return (
-    <span className={`sports-badge${crest ? ' has-crest' : ''}${crest?.endsWith('#dark') ? ' is-dark-plate' : ''} ${className}`} aria-hidden="true">
+    <span className={`sports-badge${crest ? ' has-crest' : ''}${crest?.endsWith('#dark') ? ' is-dark-plate' : ''}${plate ? ' has-plate' : ''} ${className}`} aria-hidden="true"
+      style={plate ? { background: `#${plate}` } : undefined}>
       {!crest && <span className="sports-badge__mono">{badgeInitials(name)}</span>}
       {crest && (
         <img key={crest} src={bundled ? crest : primaryImageSrc(crest)} alt="" decoding="async" referrerPolicy="no-referrer"

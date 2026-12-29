@@ -350,6 +350,7 @@ def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=Fals
         main = int(np.argmax(sizes))
         ys, xs = np.nonzero(lab == main)
         bottom, right, mid_y = ys.max(), xs.max(), (ys.min() + ys.max()) / 2
+        box = (ys.min() - 4, xs.min() - 4, ys.max() + 4, xs.max() + 4)
         out = mask.copy()
         for i, n in enumerate(sizes):
             if not i or i == main:
@@ -357,7 +358,12 @@ def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=Fals
             yy, xx = np.nonzero(lab == i)
             small = n < 0.03 * sizes[main] and max(np.ptp(xx), np.ptp(yy)) + 1 <= 14
             below = yy.min() > bottom - 2 and np.ptp(yy) + 1 <= 10          # fine print under the logo
-            if below or (small and (yy.mean() >= mid_y or xx.mean() > right - 4)):
+            # the next tile's edge, or a thin line the shadow left: at the crop's border, or a hairline — outside the
+            # logo's own box (a small part of the logo — the Capitals' stars and lettering — stays)
+            outside = yy.max() < box[0] or xx.max() < box[1] or yy.min() > box[2] or xx.min() > box[3]
+            edge = outside and (yy.min() == 0 or xx.min() == 0 or yy.max() == mask.shape[0] - 1 or xx.max() == mask.shape[1] - 1)
+            hairline = outside and n < 0.05 * sizes[main] and min(np.ptp(xx), np.ptp(yy)) + 1 <= 3
+            if below or edge or hairline or (small and (yy.mean() >= mid_y or xx.mean() > right - 4)):
                 piece = lab == i
                 out &= ~(shift_max(piece, 1) if peel else piece)
         return out
@@ -387,6 +393,12 @@ def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=Fals
     return square_png(Image.fromarray(out, 'RGBA'))
 
 
+def tile_colour(tile, inset=3, corner=8):
+    """A poster tile's own colour (its top-left corner, where no shadow runs), as #rrggbb."""
+    a = np.asarray(tile.convert('RGB')).astype(float)[inset:inset + corner, inset:inset + corner]
+    return '#%02x%02x%02x' % tuple(int(v) for v in np.median(a.reshape(-1, 3), axis=0))
+
+
 def mostly_white(path, share=0.6):
     """Whether most of a logo's visible pixels are near-white (it would vanish on the light badge plate)."""
     a = np.asarray(Image.open(path).convert('RGBA')).astype(int)
@@ -410,11 +422,12 @@ def main():
     ap.add_argument('--nba', help='folder of the owner\'s NBA logo images named in scripts/crests-nba.json (read only)')
     ap.add_argument('--mlb', help='the owner\'s sheet of the 30 MLB logos laid out as in scripts/crests-mlb.json (read only)')
     ap.add_argument('--nhl', help='the owner\'s poster of the 32 NHL logos laid out as in scripts/crests-nhl.json (read only)')
+    ap.add_argument('--nfl', help='the owner\'s poster of the 32 NFL logos laid out as in scripts/crests-nfl.json (read only)')
     ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'apps', 'mobile', 'public', 'crests'))
     a = ap.parse_args()
     src, out = os.path.abspath(a.src), os.path.abspath(a.out)
     if out.startswith(src + os.sep) or (a.nba and out.startswith(os.path.abspath(a.nba) + os.sep)) \
-            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl)):
+            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl, a.nfl)):
         sys.exit('refusing to write inside a source folder')
     art = read_js_object(os.path.join(src, 'data', 'art.js'))
     db = read_js_object(os.path.join(src, 'data', 'db.js'))
@@ -466,12 +479,20 @@ def main():
     # their files are there.
     here = os.path.dirname(os.path.abspath(__file__))
     leagues = {}
-    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb), ('crests-nhl.json', a.nhl)):
+    plates = {}
+    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb), ('crests-nhl.json', a.nhl), ('crests-nfl.json', a.nfl)):
         manifest = json.load(open(os.path.join(here, manifest_file), encoding='utf-8'))
         folder = manifest['folder']
         os.makedirs(os.path.join(out, folder), exist_ok=True)
         sheet = Image.open(source).convert('RGB') if source and ('grid' in manifest or 'tiles' in manifest) else None
         rows = []
+        # Plate colours already in the index (a run without this set's source keeps them).
+        known_plates = {}
+        try:
+            old = json.load(open(os.path.join(out, 'index.json'), encoding='utf-8')).get('leagues', {}).get(manifest['league'], {})
+            known_plates = {r[5]: r[7] for r in old.get('teams', []) if len(r) > 7}
+        except (OSError, ValueError):
+            pass
         for t in manifest['teams']:
             file = f"{folder}/{t['file']}.webp"
             if source and sheet is None:
@@ -479,8 +500,10 @@ def main():
             elif sheet is not None and 'tiles' in manifest:
                 g = manifest['tiles']
                 r, c = t['tile']
-                logo = cut_tile_logo(sheet.crop((g['xs'][c - 1], g['ys'][r - 1], g['xs'][c], g['ys'][r])), **t.get('cut', {}))
+                tile = sheet.crop((g['xs'][c - 1], g['ys'][r - 1], g['xs'][c], g['ys'][r]))
+                logo = cut_tile_logo(tile, **t.get('cut', {}))
                 save_crest(logo, os.path.join(out, file))
+                plates[file] = tile_colour(tile)
             elif sheet is not None:
                 g = manifest['grid']
                 x, y = g['cols'][t['cell'][1] - 1], g['rows'][t['cell'][0] - 1]
@@ -498,7 +521,9 @@ def main():
                 total += os.path.getsize(os.path.join(out, file))
                 row = [t['name'], t['short'], t['country'], 0, '', file, t['aliases']]
                 if mostly_white(os.path.join(out, file)):
-                    row.append('dark')       # a mostly white logo (Maple Leafs) is drawn on a dark plate
+                    # A mostly white logo would vanish on the light badge plate: drawn on its poster tile's colour
+                    # (Maple Leafs on navy, Jets on green), or on the dark plate when it came from a white sheet.
+                    row.append(plates.get(file) or known_plates.get(file) or 'dark')
                 rows.append(row)
         leagues[manifest['league']] = {'sport': manifest['sport'], 'teams': rows}
 

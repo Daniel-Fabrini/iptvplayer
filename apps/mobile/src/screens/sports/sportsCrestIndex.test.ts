@@ -75,11 +75,21 @@ const DATA: CrestIndexData = {
     ['New York Rangers', 'Rangers', 'US', 0, '', 'hockey/new-york-rangers.webp', ['Rangers', 'NY Rangers']],
     ['Los Angeles Kings', 'Kings', 'US', 0, '', 'hockey/los-angeles-kings.webp', ['Kings', 'LA Kings']],
     ['Montréal Canadiens', 'Canadiens', 'CA', 0, '', 'hockey/montreal-canadiens.webp', ['Canadiens', 'Habs', 'Montreal Canadiens']],
-    ['Toronto Maple Leafs', 'Maple Leafs', 'CA', 0, '', 'hockey/toronto-maple-leafs.webp', ['Maple Leafs', 'Leafs'], 'dark'],
+    ['Toronto Maple Leafs', 'Maple Leafs', 'CA', 0, '', 'hockey/toronto-maple-leafs.webp', ['Maple Leafs', 'Leafs'], '#0d185f'],
     ['Vegas Golden Knights', 'Golden Knights', 'US', 0, '', 'hockey/vegas-golden-knights.webp', ['Golden Knights', 'Vegas']],
     ['Utah Mammoth', 'Mammoth', 'US', 0, '', 'hockey/utah-mammoth.webp', ['Mammoth', 'Utah Hockey Club', 'Utah']],
     ['Florida Panthers', 'Panthers', 'US', 0, '', 'hockey/florida-panthers.webp', ['Panthers']],
     ['Winnipeg Jets', 'Jets', 'CA', 0, '', 'hockey/winnipeg-jets.webp', ['Jets']],
+  ] },
+  nfl: { sport: 'americanfootball', teams: [
+    ['New York Giants', 'Giants', 'US', 0, '', 'american-football/new-york-giants.webp', ['Giants', 'NY Giants', 'Gigantes de Nueva York'], '#163d9e'],
+    ['New York Jets', 'Jets', 'US', 0, '', 'american-football/new-york-jets.webp', ['Jets', 'NY Jets'], '#01562f'],
+    ['Arizona Cardinals', 'Cardinals', 'US', 0, '', 'american-football/arizona-cardinals.webp', ['Cardinals', 'Cardenales de Arizona']],
+    ['Carolina Panthers', 'Panthers', 'US', 0, '', 'american-football/carolina-panthers.webp', ['Panthers']],
+    ['Dallas Cowboys', 'Cowboys', 'US', 0, '', 'american-football/dallas-cowboys.webp', ['Cowboys', 'Vaqueros de Dallas']],
+    ['San Francisco 49ers', '49ers', 'US', 0, '', 'american-football/san-francisco-49ers.webp', ['49ers', 'Niners', 'SF 49ers']],
+    ['Los Angeles Rams', 'Rams', 'US', 0, '', 'american-football/los-angeles-rams.webp', ['Rams', 'LA Rams']],
+    ['Los Angeles Chargers', 'Chargers', 'US', 0, '', 'american-football/los-angeles-chargers.webp', ['Chargers', 'LA Chargers']],
   ] } },
   comps: [
     ['L:BRA:0', 'BR', 0, '', 'comps/l-1-0_serie-a.webp', 'Brasileirão', 'Brasileirão Série A', 'Campeonato Brasileiro Série A', 'Série A'],
@@ -250,9 +260,9 @@ describe('bundled MLB logos: baseball only, never another league', () => {
   it('never across sports: "Rangers", "Giants", "Cardinals" are baseball teams only in baseball', () => {
     expect(eventCrests(index, { participants: ['Rangers', 'Celtic'], discipline: 'football' })?.sides).toEqual(['./crests/teams/rangers.webp', undefined]);
     expect(ball(['Rangers', 'Astros'])?.sides).toEqual(['./crests/baseball/texas-rangers.webp', undefined]);
-    expect(eventCrests(index, { participants: ['Giants', 'Cowboys'], competition: 'NFL', discipline: 'americanfootball' })).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Giants', 'Cowboys'], competition: 'NFL', discipline: 'americanfootball' })?.sides?.[0]).toBe('./crests/american-football/new-york-giants.webp#plate=163d9e'); // the NFL's
     expect(eventCrests(index, { participants: ['Rangers', 'Bruins'], competition: 'NHL', discipline: 'icehockey' })?.sides).toEqual(['./crests/hockey/new-york-rangers.webp', undefined]); // the NHL's Rangers
-    expect(eventCrests(index, { participants: ['Cardinals', 'Rams'], competition: 'NFL', discipline: 'americanfootball' })).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Cardinals', 'Rams'], competition: 'NFL', discipline: 'americanfootball' })?.sides).toEqual(['./crests/american-football/arizona-cardinals.webp', './crests/american-football/los-angeles-rams.webp']);
     expect(eventCrests(index, { participants: ['Yankees', 'Mets'], discipline: 'basketball' })).toBeUndefined();
     expect(matchTeam(index, 'Yankees')).toBeUndefined();
     expect(matchTeam(leagueSet(index, 'nba')!, 'Giants')).toBeUndefined();
@@ -275,13 +285,13 @@ describe('bundled NHL logos: ice hockey only', () => {
   const nhl = (name: string) => matchTeam(leagueSet(index, 'nhl')!, name)?.full;
   const hockey = (participants: [string, string], competition: string | undefined = 'NHL') => eventCrests(index, { participants, competition, discipline: 'icehockey' });
 
-  it('full names, nicknames and city forms; a mostly white logo comes with its dark plate', () => {
+  it('full names, nicknames and city forms; a mostly white logo comes with its plate (its poster tile\'s colour)', () => {
     expect(nhl('Habs')).toBe('Montréal Canadiens');
     expect(nhl('Montreal Canadiens')).toBe('Montréal Canadiens');
     expect(nhl('NY Rangers')).toBe('New York Rangers');
     expect(nhl('Vegas')).toBe('Vegas Golden Knights');
     expect(nhl('Utah Hockey Club')).toBe('Utah Mammoth');
-    expect(hockey(['Leafs', 'Habs'])?.sides).toEqual(['./crests/hockey/toronto-maple-leafs.webp#dark', './crests/hockey/montreal-canadiens.webp']);
+    expect(hockey(['Leafs', 'Habs'])?.sides).toEqual(['./crests/hockey/toronto-maple-leafs.webp#plate=0d185f', './crests/hockey/montreal-canadiens.webp']);
   });
 
   it('never across sports or leagues: Rangers, Kings, Panthers and Jets of other sports, AHL / KHL games', () => {
@@ -289,10 +299,35 @@ describe('bundled NHL logos: ice hockey only', () => {
     expect(eventCrests(index, { participants: ['Rangers', 'Astros'], competition: 'MLB', discipline: 'baseball' })?.sides).toEqual(['./crests/baseball/texas-rangers.webp', undefined]);
     expect(eventCrests(index, { participants: ['Rangers', 'Celtic'], discipline: 'football' })?.sides).toEqual(['./crests/teams/rangers.webp', undefined]);
     expect(eventCrests(index, { participants: ['Kings', 'Lakers'], competition: 'NBA', discipline: 'basketball' })?.sides).toEqual(['./crests/basketball/sacramento-kings.webp', './crests/basketball/los-angeles-lakers.webp']);
-    expect(eventCrests(index, { participants: ['Panthers', 'Jets'], competition: 'NFL', discipline: 'americanfootball' })).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Panthers', 'Jets'], competition: 'NFL', discipline: 'americanfootball' })?.sides).toEqual(['./crests/american-football/carolina-panthers.webp', './crests/american-football/new-york-jets.webp#plate=01562f']);
     expect(hockey(['Rangers', 'Kings'], 'AHL')).toBeUndefined(); // Hartford Wolf Pack's league; other teams
     expect(hockey(['Jets', 'Panthers'], 'KHL')).toBeUndefined();
     expect(nhl('Los Angeles')).toBeUndefined();
+  });
+});
+
+describe('bundled NFL logos: American football only', () => {
+  const nfl = (name: string) => matchTeam(leagueSet(index, 'nfl')!, name)?.full;
+  const gridiron = (participants: [string, string], competition: string | undefined = 'NFL') => eventCrests(index, { participants, competition, discipline: 'americanfootball' });
+
+  it('full names, nicknames, city and Spanish forms; New York and Los Angeles alone name no team', () => {
+    expect(nfl('Niners')).toBe('San Francisco 49ers');
+    expect(nfl('Vaqueros de Dallas')).toBe('Dallas Cowboys');
+    expect(nfl('Gigantes de Nueva York')).toBe('New York Giants');
+    expect(nfl('LA Rams')).toBe('Los Angeles Rams');
+    expect(nfl('New York')).toBeUndefined();
+    expect(nfl('Los Angeles')).toBeUndefined();
+    expect(gridiron(['Cowboys', 'Giants'])?.sides).toEqual(['./crests/american-football/dallas-cowboys.webp', './crests/american-football/new-york-giants.webp#plate=163d9e']);
+  });
+
+  it('never across sports or leagues: MLB Giants / Cardinals, NHL Panthers / Jets, college and CFL games', () => {
+    expect(eventCrests(index, { participants: ['Giants', 'Dodgers'], competition: 'MLB', discipline: 'baseball' })?.sides?.[0]).toBe('./crests/baseball/san-francisco-giants.webp');
+    expect(eventCrests(index, { participants: ['Cardinals', 'Cubs'], competition: 'MLB', discipline: 'baseball' })?.sides?.[0]).toBe('./crests/baseball/st-louis-cardinals.webp');
+    expect(eventCrests(index, { participants: ['Panthers', 'Jets'], competition: 'NHL', discipline: 'icehockey' })?.sides).toEqual(['./crests/hockey/florida-panthers.webp', './crests/hockey/winnipeg-jets.webp']);
+    expect(gridiron(['Panthers', 'Cardinals'], 'NCAA Football')).toBeUndefined(); // Pitt Panthers, Louisville Cardinals
+    expect(eventCrests(index, { participants: ['Cowboys', 'Giants'], rawTitle: 'College Football: Cowboys x Giants', discipline: 'americanfootball' })).toBeUndefined();
+    expect(gridiron(['Chargers', 'Rams'], 'CFL')).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Giants', 'Jets'], discipline: 'football' })).toBeUndefined();
   });
 });
 
@@ -371,7 +406,7 @@ describe('the generator\'s output (public/crests, scripts/build-crests.py)', () 
     for (const t of manifest.teams) for (const [x, y] of t.opaque ?? []) expect(x > 0 && x < 1 && y > 0 && y < 1, t.name).toBe(true);
   });
 
-  it('the NHL set: 32 logos, WebP with transparency, at most 128 px, enclosed white kept, the white ones on a dark plate', () => {
+  it('the NHL set: 32 logos, WebP with transparency, at most 128 px, enclosed white kept, the white ones on their tile colour', () => {
     const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../../../scripts/crests-nhl.json'), 'utf8')) as {
       teams: { name: string; file: string; aliases: string[]; tile: [number, number]; opaque?: [number, number][] }[];
     };
@@ -391,8 +426,31 @@ describe('the generator\'s output (public/crests, scripts/build-crests.py)', () 
       expect(matchTeam(real, t.name), `${t.name} is not a football club`).toBeUndefined();
     }
     expect(manifest.teams.filter((t) => t.opaque?.length).map((t) => t.name)).toEqual(expect.arrayContaining(['Boston Bruins', 'Edmonton Oilers', 'Montréal Canadiens', 'New York Rangers', 'Winnipeg Jets']));
-    // The mostly white logos are flagged for the dark plate (the generator measures them).
-    expect(rows.filter((r) => (r as unknown[])[7] === 'dark').map((r) => r[0])).toEqual(expect.arrayContaining(['Toronto Maple Leafs']));
+    // The mostly white logos carry their poster tile's colour for the plate (the generator measures them).
+    expect(rows.filter((r) => /^#[0-9a-f]{6}$/.test(String((r as unknown[])[7]))).map((r) => r[0])).toEqual(expect.arrayContaining(['Toronto Maple Leafs']));
+  });
+
+  it('the NFL set: 32 logos, WebP with transparency, at most 128 px, enclosed white kept, the white ones on their tile colour', () => {
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../../../scripts/crests-nfl.json'), 'utf8')) as {
+      teams: { name: string; file: string; aliases: string[]; tile: [number, number]; opaque?: [number, number][] }[];
+    };
+    expect(manifest.teams).toHaveLength(32);
+    expect(new Set(manifest.teams.map((t) => t.tile.join(','))).size).toBe(32);
+    const rows = data.leagues!.nfl!.teams;
+    expect(rows).toHaveLength(32);
+    const real = buildCrestIndex(data);
+    for (const t of manifest.teams) {
+      const file = `american-football/${t.file}.webp`;
+      expect(rows.some((r) => r[0] === t.name && r[5] === file), t.name).toBe(true);
+      const b = readFileSync(resolve(dir, file));
+      expect(b.subarray(12, 16).toString(), file).toBe('VP8X');
+      expect(b[20]! & 0x10, `${file} alpha`).toBe(0x10);
+      expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(128);
+      for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, 'nfl')!, n)?.full, n).toBe(t.name);
+      expect(matchTeam(real, t.name), `${t.name} is not a football club`).toBeUndefined();
+    }
+    expect(manifest.teams.filter((t) => t.opaque?.length).map((t) => t.name)).toEqual(expect.arrayContaining(['Pittsburgh Steelers', 'Kansas City Chiefs', 'Green Bay Packers', 'San Francisco 49ers']));
+    expect(rows.filter((r) => /^#[0-9a-f]{6}$/.test(String((r as unknown[])[7]))).map((r) => r[0])).toEqual(expect.arrayContaining(['New York Jets', 'New York Giants']));
   });
 
   it('the real set: the big clubs resolve, namesakes stay strict', () => {

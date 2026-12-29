@@ -371,11 +371,11 @@ describe('Sports hub', () => {
     expect(within(chips).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('an NHL game: both logos from the first paint, a mostly white one on its dark plate', async () => {
+  it('an NHL game: both logos from the first paint, a mostly white one on its tile colour\'s plate', async () => {
     setCrestIndexForTests(buildCrestIndex({
       v: 2, teams: [], comps: [],
       leagues: { nhl: { sport: 'icehockey', teams: [
-        ['Toronto Maple Leafs', 'Maple Leafs', 'CA', 0, '', 'hockey/toronto-maple-leafs.webp', ['Maple Leafs', 'Leafs'], 'dark'],
+        ['Toronto Maple Leafs', 'Maple Leafs', 'CA', 0, '', 'hockey/toronto-maple-leafs.webp', ['Maple Leafs', 'Leafs'], '#0d185f'],
         ['Montréal Canadiens', 'Canadiens', 'CA', 0, '', 'hockey/montreal-canadiens.webp', ['Canadiens', 'Habs']],
       ] } },
     }));
@@ -384,9 +384,35 @@ describe('Sports hub', () => {
       await screen.findByRole('list', { name: 'Featured' });
       const card = screen.getAllByRole('button', { name: /^Toronto Maple Leafs vs Montréal Canadiens/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
       const badges = [...card.querySelectorAll('.sports-badge')];
-      expect(badges.map((b) => b.querySelector('img')?.getAttribute('src'))).toEqual(['./crests/hockey/toronto-maple-leafs.webp#dark', './crests/hockey/montreal-canadiens.webp']);
-      expect(badges.map((b) => b.classList.contains('is-dark-plate'))).toEqual([true, false]);
+      expect(badges.map((b) => b.querySelector('img')?.getAttribute('src'))).toEqual(['./crests/hockey/toronto-maple-leafs.webp#plate=0d185f', './crests/hockey/montreal-canadiens.webp']);
+      expect(badges.map((b) => b.classList.contains('has-plate'))).toEqual([true, false]);
+      expect((badges[0] as HTMLElement).style.background).toMatch(/#0d185f|rgb\(13, 24, 95\)/);
       expect(card.querySelector('.sports-badge__mono')).toBeNull();
+    } finally {
+      setCrestIndexForTests(undefined);
+    }
+  });
+
+  it('an NFL game: both logos from the first paint (the Jets on their green); a college game with the same nicknames gets none', async () => {
+    setCrestIndexForTests(buildCrestIndex({
+      v: 2, teams: [], comps: [],
+      leagues: { nfl: { sport: 'americanfootball', teams: [
+        ['New York Jets', 'Jets', 'US', 0, '', 'american-football/new-york-jets.webp', ['Jets'], '#01562f'],
+        ['Buffalo Bills', 'Bills', 'US', 0, '', 'american-football/buffalo-bills.webp', ['Bills']],
+        ['Carolina Panthers', 'Panthers', 'US', 0, '', 'american-football/carolina-panthers.webp', ['Panthers']],
+        ['Arizona Cardinals', 'Cardinals', 'US', 0, '', 'american-football/arizona-cardinals.webp', ['Cardinals']],
+      ] } },
+    }));
+    try {
+      renderApp('/sports', new Repo([
+        p('one', '[Mock] NFL: Jets x Bills', at(20), 3 * H, 'Futebol Americano', { live: true }),
+        p('two', '[Mock] NCAA Football: Panthers x Cardinals', at(22), 3 * H, 'Futebol Americano'),
+      ]));
+      await screen.findByRole('list', { name: 'Featured' });
+      const card = (name: RegExp) => screen.getAllByRole('button', { name }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      expect([...card(/^Jets vs Bills/).querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src'))).toEqual(['./crests/american-football/new-york-jets.webp#plate=01562f', './crests/american-football/buffalo-bills.webp']);
+      expect(card(/^Jets vs Bills/).querySelector('.sports-badge__mono')).toBeNull();
+      expect(card(/^Panthers vs Cardinals/).querySelector('.sports-badge img')).toBeNull();
     } finally {
       setCrestIndexForTests(undefined);
     }

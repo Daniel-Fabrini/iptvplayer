@@ -27,7 +27,7 @@ import { competitionKey, fold, type Discipline, type EventCrests, type SportsEve
 /** index.json as the generator writes it. */
 export interface CrestIndexData {
   v: number;
-  /** [full name, short name, ISO country, division (0 = first, -1 = none), Brazilian state, file, aliases?, "dark" (plate)?]. */
+  /** [full name, short name, ISO country, division (0 = first, -1 = none), Brazilian state, file, aliases?, plate ("dark" / "#rrggbb")?]. */
   teams: ([string, string, string, number, string, string] | [string, string, string, number, string, string, string[]] | [string, string, string, number, string, string, string[], string])[];
   /** [key, ISO country, division, state, file, ...names]. */
   comps: (string | number)[][];
@@ -37,8 +37,11 @@ export interface CrestIndexData {
 
 export interface TeamEntry {
   full: string; short: string; country: string; level: number; state: string; file: string; fullKey: string; shortKey: string; aliasKeys: string[];
-  /** A mostly white logo: drawn on a dark plate (its URL carries "#dark" to the badge). */
-  plate?: 'dark';
+  /**
+   * A mostly white logo's plate: its poster tile's colour ("#0e2c55") or the dark plate ("dark"). Its URL carries it to
+   * the badge ("…#plate=0e2c55", "…#dark"; a fragment does not change what is loaded).
+   */
+  plate?: string;
 }
 export interface CompEntry { key: string; country: string; level: number; state: string; file: string; names: string[]; nameKeys: string[] }
 /** One sport's teams. */
@@ -73,7 +76,7 @@ function buildTeamSet(rows: CrestIndexData['teams'] | undefined): TeamSet {
     const e: TeamEntry = {
       full, short: short || full, country: country || '', level: typeof level === 'number' ? level : -1, state: state || '', file,
       fullKey: teamNameKey(full), shortKey: teamNameKey(short || full), aliasKeys: (Array.isArray(aliases) ? aliases : []).map(teamNameKey).filter(Boolean),
-      ...(plate === 'dark' ? { plate: 'dark' as const } : {}),
+      ...(plate === 'dark' || (typeof plate === 'string' && /^#[0-9a-f]{6}$/.test(plate)) ? { plate } : {}),
     };
     teams.push(e);
     for (const k of new Set([e.fullKey, e.shortKey, ...e.aliasKeys])) {
@@ -98,6 +101,9 @@ export function buildCrestIndex(data: CrestIndexData, base = CRESTS_BASE): Crest
   });
   return { ...buildTeamSet(data.teams), leagues, comps, base };
 }
+
+/** The URL fragment that tells the badge a logo's plate ("" for the usual light one). */
+const plateFragment = (plate: string | undefined) => (plate === 'dark' ? '#dark' : plate ? `#plate=${plate.slice(1)}` : '');
 
 /** Where an event is played, as far as its competition / other side tells. */
 export interface CrestContext { country?: string; state?: string; level?: number }
@@ -207,7 +213,7 @@ export function eventCrests(index: CrestIndex, e: Pick<SportsEvent, 'participant
     if (e.participants.length !== 2 || !sets.length) return undefined;
     // Each side among the league sets left: one family only (its first set's logo); two families claiming it: neither.
     const [a, b] = e.participants.map((n) => {
-      const found = sets.flatMap((s) => { const t = matchTeam(s, n); return t ? [{ family: s.family, file: t.file + (t.plate === 'dark' ? '#dark' : '') }] : []; });
+      const found = sets.flatMap((s) => { const t = matchTeam(s, n); return t ? [{ family: s.family, file: t.file + plateFragment(t.plate) }] : []; });
       return found.length && found.every((f) => f.family === found[0]!.family) ? found[0]!.file : undefined;
     });
     return a || b ? { sides: [a && index.base + a, b && index.base + b] } : undefined;
