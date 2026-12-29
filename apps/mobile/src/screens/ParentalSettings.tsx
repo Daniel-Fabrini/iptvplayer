@@ -48,6 +48,9 @@ export function ParentalSettings() {
     setSheet(par.pin === 'set' ? { kind: 'edit', profile: { id: '', name: '', kind: 'child', blockedGroups: [], blockedCategories: [], blockedChannels: [] } } : { kind: 'pin', step: 'new' });
   }, [adding, open, sheet, par.pin, setParams]);
   const profileName = (p: ViewerProfile) => (p.id === MAIN_PROFILE_ID && !p.name ? t('parental.mainProfile') : p.name || t('parental.childNameDefault'));
+  // A message from before a child profile became active (e.g. "Using profile Kids") must not greet the adult who
+  // unlocks the page again with the PIN.
+  useEffect(() => { if (par.profile.kind !== 'adult') { setNotice(''); setError(''); } }, [par.profile.kind]);
   // Remote: when the page opens (right PIN) or re-renders behind a closed sheet and focus was left nowhere, the first
   // row takes it (the PIN form that had focus is gone). Focus only: what the page allows is unchanged.
   useEffect(() => {
@@ -108,6 +111,9 @@ export function ParentalSettings() {
               onClick={active ? undefined : async () => {
                 setError('');
                 const r = await switchToProfile(p.id);
+                // A child profile cannot see this page (it would turn into the PIN gate at once, and the PIN there
+                // switches back to the adult profile — device test: "the switch does not work"): go to Home in it.
+                if (r.ok && p.kind === 'child') { navigate('/home'); return; }
                 if (r.ok) setNotice(t('parental.switched', { name: profileName(p) }));
                 else if (r.reason === 'pin-required') setSheet({ kind: 'switch', profile: p });
               }}>
