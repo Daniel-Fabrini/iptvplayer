@@ -7,6 +7,7 @@ import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
 import { health } from '../state/health';
 import { isIncognito, onIncognitoEnd } from '../state/incognito';
+import { onProfileChange } from '../state/profileScope';
 import { VirtualList } from '../layout/VirtualList';
 import { ChannelRow } from '@nexus/ui';
 import { STREAM_BY_URL } from '../data/demo';
@@ -47,8 +48,10 @@ interface Playable {
 /** Channel watched before the current one (per tab), for the "last channel" button. */
 let lastChannelKey: string | undefined;
 let currentChannelKey: string | undefined;
-// Memory only; what was zapped through while incognito is forgotten when incognito ends.
+// Memory only; what was zapped through while incognito is forgotten when incognito ends, and the next profile
+// never inherits the previous profile's channels.
 onIncognitoEnd(() => { lastChannelKey = undefined; currentChannelKey = undefined; });
+onProfileChange(() => { lastChannelKey = undefined; currentChannelKey = undefined; });
 
 /** Zapping waits this long after the last press so quick CH+ CH+ CH+ starts one stream, not three. */
 export const ZAP_DEBOUNCE_MS = 400;

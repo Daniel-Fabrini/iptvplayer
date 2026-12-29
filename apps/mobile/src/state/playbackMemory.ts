@@ -3,13 +3,15 @@ import {
   MAX_ZAP_SAMPLES, sanitizeSeriesTrackPrefs, sanitizeTrackChoice, sanitizeZapSamples,
   type SeriesTrackPref, type TrackChoice, type ZapSample,
 } from '@nexus/core';
-import { registerBackupPart } from './backup';
+import { registerProfileSection } from './backup';
 import { isIncognito } from './incognito';
+import { createProfileStore } from './profileScope';
 
 /**
  * Playback memory kept on this device:
  * - seriesTracks: the audio / subtitle track the viewer picked per series (Phase 4.1), applied to the
- *   next episode only when a matching track exists (see @nexus/core trackMemory). Backed up.
+ *   next episode only when a matching track exists (see @nexus/core trackMemory). Backed up. Per viewer profile
+ *   (state/profileScope.ts): the main profile keeps `nexus.player.seriesTracks.v1`, others `….p.<profileId>`.
  * - zapTimes: the last MAX_ZAP_SAMPLES "selection → first frame" measurements (Phase 4.2), shown in
  *   Settings → Player. Diagnostics only: never backed up.
  * Incognito (state/incognito.ts): neither is recorded (a track picked still applies to what is playing).
@@ -26,22 +28,23 @@ function writeJson(key: string, v: unknown) {
 
 // ---------- series tracks ----------
 
-let series: Record<string, SeriesTrackPref> = sanitizeSeriesTrackPrefs(readJson(SERIES_TRACKS_KEY));
+const series = createProfileStore<Record<string, SeriesTrackPref>>({ key: SERIES_TRACKS_KEY, parse: sanitizeSeriesTrackPrefs, empty: () => ({}) });
 
 export const seriesTracks = {
-  get: (seriesId: string | undefined): SeriesTrackPref | undefined => (seriesId ? series[seriesId] : undefined),
-  all: () => series,
+  /** The active profile's remembered tracks for a series. */
+  get: (seriesId: string | undefined): SeriesTrackPref | undefined => (seriesId ? series.get()[seriesId] : undefined),
+  all: () => series.get(),
   /** Remembers one kind of track for a series (invalid choices are ignored). */
   remember(seriesId: string, kind: 'audio' | 'subtitle', choice: TrackChoice | undefined, now = Date.now()): boolean {
     if (isIncognito()) return false;
     const c = sanitizeTrackChoice(choice);
     if (!seriesId || seriesId.length > 512 || !c) return false;
-    series = sanitizeSeriesTrackPrefs({ ...series, [seriesId]: { ...series[seriesId], [kind]: c, updatedAt: now } });
-    writeJson(SERIES_TRACKS_KEY, series);
+    const cur = series.get();
+    series.set(sanitizeSeriesTrackPrefs({ ...cur, [seriesId]: { ...cur[seriesId], [kind]: c, updatedAt: now } }));
     return true;
   },
-  clear() { series = {}; writeJson(SERIES_TRACKS_KEY, series); },
-  reload() { series = sanitizeSeriesTrackPrefs(readJson(SERIES_TRACKS_KEY)); },
+  clear() { series.set({}); },
+  reload() { series.reload(); },
 };
 
 /**
@@ -59,13 +62,13 @@ export function receiveTrackChoice(json: string): boolean {
   return a || s;
 }
 
-registerBackupPart({
+/** Backup, per profile (this part: the main profile's; others in `profileData`). */
+registerProfileSection({
   id: 'seriesTracks', order: 45,
-  export: () => ({ ...series }),
+  export: (profileId) => ({ ...series.readFor(profileId) }),
   summarize: (d) => ({ counts: { seriesTracks: Object.keys(sanitizeSeriesTrackPrefs(d)).length } }),
-  import: (d) => {
-    series = sanitizeSeriesTrackPrefs({ ...series, ...sanitizeSeriesTrackPrefs(d) });
-    writeJson(SERIES_TRACKS_KEY, series);
+  import: (profileId, d) => {
+    series.writeFor(profileId, sanitizeSeriesTrackPrefs({ ...series.readFor(profileId), ...sanitizeSeriesTrackPrefs(d) }));
   },
 });
 

@@ -66,7 +66,7 @@ type Stage =
   | { s: 'idle' }
   | { s: 'locked'; file: BackupFile }
   | { s: 'preview'; file: BackupFile; content: Record<string, unknown>; preview: RestorePreview[] }
-  | { s: 'done'; restored: string[]; failed: string[] };
+  | { s: 'done'; restored: string[]; failed: string[]; skippedProfiles: number };
 
 function RestoreSection() {
   const t = useT();
@@ -108,7 +108,7 @@ function RestoreSection() {
         authorised = true;
       }
       const r = await restoreBackup(stage.content, { mode, parts: [...selected], parentalAuthorised: authorised });
-      setStage({ s: 'done', restored: r.restored, failed: r.failed.map((f) => f.part) });
+      setStage({ s: 'done', restored: r.restored, failed: r.failed.map((f) => f.part), skippedProfiles: r.skippedProfiles.length });
     } finally { setBusy(false); setConfirmReplace(false); }
   };
 
@@ -170,6 +170,7 @@ function RestoreSection() {
           <div className="set-form" role="status">
             {stage.restored.length > 0 && <Notice tone="ok">{t('backup.restored', { parts: stage.restored.map((p) => t(partKey(p))).join(', ') })}</Notice>}
             {stage.failed.length > 0 && <Notice tone="error">{t('backup.partFailed', { parts: stage.failed.map((p) => t(partKey(p))).join(', ') })}</Notice>}
+            {stage.skippedProfiles > 0 && <Notice tone="info">{t('backup.profilesSkipped', { count: stage.skippedProfiles })}</Notice>}
             {stage.restored.includes('sources') && <p className="set-count">{t('backup.needsReconnect')}</p>}
           </div>
         )}

@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { registerBackupPart } from './backup';
+import { registerProfileSection } from './backup';
+import { createProfileStore, useProfileStore } from './profileScope';
 
 /**
  * The viewer's own lists of titles ("As minhas listas"): named lists of movie / series ids, kept on this device
@@ -9,6 +9,9 @@ import { registerBackupPart } from './backup';
  *
  * Schema v1: `{ version: 1, lists: [{ id, name, items, createdAt, updatedAt }] }`, lists in creation order,
  * items newest first. Damaged or hand-edited records are normalised on read (invalid entries dropped).
+ *
+ * Per viewer profile (state/profileScope.ts): the main profile keeps `nexus.mediaLists.v1`, other profiles
+ * `nexus.mediaLists.v1.p.<profileId>`; a new profile has no lists.
  */
 export const MEDIA_LISTS_KEY = 'nexus.mediaLists.v1';
 export const MAX_LISTS = 100;
@@ -52,42 +55,30 @@ export function sanitizeMediaLists(raw: unknown): MediaListsState {
   return out;
 }
 
-function read(): MediaListsState {
-  try {
-    const raw = localStorage.getItem(MEDIA_LISTS_KEY);
-    return raw ? sanitizeMediaLists(JSON.parse(raw)) : empty();
-  } catch {
-    return empty();
-  }
-}
-
-let state: MediaListsState = read();
-const listeners = new Set<() => void>();
-
-function commit(next: MediaListsState) {
-  state = next;
-  try { localStorage.setItem(MEDIA_LISTS_KEY, JSON.stringify(next)); } catch { /* storage full / unavailable: kept in memory */ }
-  listeners.forEach((l) => l());
-}
+const store = createProfileStore<MediaListsState>({ key: MEDIA_LISTS_KEY, parse: sanitizeMediaLists, empty });
+const commit = (next: MediaListsState) => store.set(next);
 
 const newId = () => `l_${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
 
 function patch(id: string, fn: (l: MediaList) => MediaList) {
+  const state = store.get();
   if (!state.lists.some((l) => l.id === id)) return;
   commit({ ...state, lists: state.lists.map((l) => (l.id === id ? fn(l) : l)) });
 }
 
 export const mediaLists = {
-  get: (): MediaListsState => state,
-  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  /** The active profile's lists. */
+  get: (): MediaListsState => store.get(),
+  subscribe: store.subscribe,
   /** Re-reads storage (tests, other tabs, a restored backup). */
-  reload() { state = read(); listeners.forEach((l) => l()); },
+  reload() { store.reload(); },
   /**
    * Creates a list (optionally holding a first title) and returns its id; undefined when the name is empty or
    * the maximum number of lists is reached. Names may repeat (the viewer's choice), ids never do.
    */
   create(name: string, firstItem?: string): string | undefined {
     const n = cleanListName(name);
+    const state = store.get();
     if (!n || state.lists.length >= MAX_LISTS) return undefined;
     const now = Date.now();
     const id = newId();
@@ -99,9 +90,10 @@ export const mediaLists = {
     if (n) patch(id, (l) => ({ ...l, name: n, updatedAt: Date.now() }));
   },
   /** Deletes a list (the UI confirms first). The titles themselves are untouched. */
-  remove(id: string) { commit({ ...state, lists: state.lists.filter((l) => l.id !== id) }); },
+  remove(id: string) { const state = store.get(); commit({ ...state, lists: state.lists.filter((l) => l.id !== id) }); },
   /** Puts a deleted list back (undo). */
   restore(list: MediaList, index?: number) {
+    const state = store.get();
     if (state.lists.some((l) => l.id === list.id)) return;
     const lists = [...state.lists];
     lists.splice(index === undefined ? lists.length : Math.max(0, Math.min(lists.length, index)), 0, list);
@@ -114,40 +106,40 @@ export const mediaLists = {
     patch(id, (l) => (l.items.includes(item) ? { ...l, items: l.items.filter((x) => x !== item), updatedAt: Date.now() } : l));
   },
   toggle(id: string, item: string) {
-    const l = state.lists.find((x) => x.id === id);
+    const l = store.get().lists.find((x) => x.id === id);
     if (!l) return;
     if (l.items.includes(item)) mediaLists.removeItem(id, item); else mediaLists.add(id, item);
   },
   /** Ids of the lists that hold `item`. */
-  listsWith(item: string): string[] { return state.lists.filter((l) => l.items.includes(item)).map((l) => l.id); },
+  listsWith(item: string): string[] { return store.get().lists.filter((l) => l.items.includes(item)).map((l) => l.id); },
 };
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => { if (e.key === MEDIA_LISTS_KEY) mediaLists.reload(); });
-}
-
+/** The active profile's lists; re-renders on changes and on a profile switch. */
 export function useMediaLists(): MediaListsState {
-  return useSyncExternalStore(mediaLists.subscribe, mediaLists.get);
+  return useProfileStore(store);
 }
 
-/** Backup / restore: merge keeps the lists already on the device and adds the backup's (same id: items merged). */
-registerBackupPart({
+/**
+ * Backup / restore, per profile (this part: the main profile's; others in `profileData`): merge keeps the lists
+ * already on the device and adds the backup's (same id: items merged).
+ */
+registerProfileSection({
   id: 'lists', order: 55,
-  export: () => mediaLists.get(),
+  export: (profileId) => store.readFor(profileId),
   summarize: (d) => ({ counts: { lists: sanitizeMediaLists(d).lists.length } }),
-  import: (d, ctx) => {
+  import: (profileId, d, ctx) => {
     if (!isObj(d)) throw new Error('invalid');
     const incoming = sanitizeMediaLists(d).lists;
     let lists: MediaList[];
     if (ctx.mode === 'replace') lists = incoming;
     else {
-      lists = state.lists.map((l) => {
+      lists = store.readFor(profileId).lists.map((l) => {
         const other = incoming.find((x) => x.id === l.id);
         return other ? { ...l, items: [...new Set([...l.items, ...other.items])].slice(0, MAX_LIST_ITEMS), updatedAt: Math.max(l.updatedAt, other.updatedAt) } : l;
       });
       for (const l of incoming) if (!lists.some((x) => x.id === l.id)) lists.push(l);
       lists = lists.slice(0, MAX_LISTS);
     }
-    commit({ version: 1, lists });
+    store.writeFor(profileId, { version: 1, lists });
   },
 });

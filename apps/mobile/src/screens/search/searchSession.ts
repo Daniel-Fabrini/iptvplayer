@@ -1,4 +1,5 @@
 import { onIncognitoEnd } from '../../state/incognito';
+import { onProfileChange } from '../../state/profileScope';
 import { moviesView, seriesView } from '../movies/moviesView';
 
 /**
@@ -38,3 +39,6 @@ export function writeSearchSession(profileId: string, patch: Partial<Omit<Search
 export function resetSearchSession(): void { session = null; }
 
 onIncognitoEnd(() => { resetSearchSession(); moviesView.reset(); seriesView.reset(); });
+// A profile switch (state/profileSession.ts also resets the search session): the catalogues' own searches and
+// filters start from scratch for the next profile too.
+onProfileChange(() => { moviesView.reset(); seriesView.reset(); });

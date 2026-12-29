@@ -31,6 +31,7 @@ import { Reminders } from './screens/Reminders';
 import { SearchScreen } from './screens/search/SearchScreen';
 import { useParental } from './state/parentalPin';
 import { pruneRecentSearches } from './state/recentSearches';
+import { pruneProfileData } from './state/profileScope';
 import { ReminderAgent } from './layout/ReminderAgent';
 import { useT } from './i18n';
 import { LicenseGate } from './layout/License';
@@ -50,9 +51,15 @@ function AppShell() {
   const tabs = BOTTOM_TABS.map((x) => ({ ...x, label: t(x.label) }));
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => (mainRef.current ? installRemoteNavigation(mainRef.current) : undefined), []);
-  // A profile deleted by any path takes its recent searches with it (nothing is pruned while profiles are unreadable).
+  // A profile deleted by any path takes its recent searches and its per-profile data (favourites, history, lists,
+  // reminders, follows) with it; the main profile's own keys are never pruned, and nothing while profiles are unreadable.
   const { profiles, profilesUnreadable } = useParental();
-  useEffect(() => { if (!profilesUnreadable && profiles.length) pruneRecentSearches(profiles.map((p) => p.id)); }, [profiles, profilesUnreadable]);
+  useEffect(() => {
+    if (profilesUnreadable || !profiles.length) return;
+    const ids = profiles.map((p) => p.id);
+    pruneRecentSearches(ids);
+    pruneProfileData(ids);
+  }, [profiles, profilesUnreadable]);
   const navType = useNavigationType();
   // Scroll position per history entry: Back restores it, any other navigation to a screen starts at the
   // top (the content area is shared by every route, so an offset must never carry over between screens).

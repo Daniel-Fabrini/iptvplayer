@@ -5,11 +5,13 @@ import { Button } from '@nexus/ui';
 import { useEpg } from '../data/DataContext';
 import { formatTime, useT } from '../i18n';
 import { reminders, syncNativeReminders, takeDueReminders } from '../state/reminders';
+import { useParental } from '../state/parentalPin';
 import { useNow } from './common';
 
 /**
  * Keeps reminders current and, without the Android shell's alarms, delivers them while the app is
  * open: an in-app banner, plus a system notification only if the browser already allows it.
+ * Reminders are per profile: only the active profile's are scheduled and shown (see state/reminders.ts).
  */
 export function ReminderAgent() {
   const t = useT();
@@ -17,11 +19,15 @@ export function ReminderAgent() {
   const epg = useEpg();
   const now = useNow(20_000);
   const [due, setDue] = useState<Reminder[]>([]);
+  const profileId = useParental().profile.id;
 
-  // Alarms survive in the shell, but re-send once per start (e.g. after an app update or a restore).
-  useEffect(() => { syncNativeReminders(); }, []);
-  // A freshly loaded guide may move or drop programmes.
-  useEffect(() => { reminders.refresh(epg.data, Date.now()); }, [epg.data]);
+  // Alarms survive in the shell, but re-send once per start (e.g. after an app update or a restore) and whenever
+  // the active profile changes (the shell then schedules that profile's reminders only).
+  useEffect(() => { syncNativeReminders(); }, [profileId]);
+  // Banners of the previous profile are not shown to the next one.
+  useEffect(() => { setDue([]); }, [profileId]);
+  // A freshly loaded guide may move or drop programmes (checked again for a profile switched to).
+  useEffect(() => { reminders.refresh(epg.data, Date.now()); }, [epg.data, profileId]);
 
   useEffect(() => {
     const fresh = takeDueReminders(now);

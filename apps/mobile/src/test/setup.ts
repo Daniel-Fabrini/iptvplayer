@@ -21,10 +21,11 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   sessionStorage.clear();
+  // Before the per-profile stores reload (they ask which profile is active: the default main profile now).
+  resetParentalSession();
   library.reload();
   health.reload();
   localeStore.reload();
-  resetParentalSession();
   organize.reload();
   channelPrefs.reload();
   reminders.replace([]);
@@ -32,6 +33,8 @@ afterEach(() => {
   _resetIncognito(); // a fresh app start: incognito off (it is never stored)
   reloadRecentSearches();
   resetSearchSession();
+  // Every test starts with no cached parental snapshot (the reloads above read it; a test may change storage directly).
+  resetParentalSession();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();

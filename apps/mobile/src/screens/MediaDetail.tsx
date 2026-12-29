@@ -3,6 +3,7 @@ import { SourceError, type Episode, type MediaDetails, type MediaItem } from '@n
 import { useSourceManager } from '../data/DataContext';
 import { rememberCredits } from '../data/searchCredits';
 import { useT } from '../i18n';
+import { onProfileChange } from '../state/profileScope';
 import { errorFault, faultMessage } from '../sources/text';
 
 /**
@@ -105,6 +106,7 @@ export function useEpisodes(item: MediaItem): EpisodeState & { retry: () => void
  * episode", count as the one just played).
  */
 export const seriesMemory = new Map<string, { season?: number; episodeId?: string; at?: number }>();
-/** Forgets remembered seasons/episodes (tests). */
+/** Forgets remembered seasons/episodes (tests, a profile switch: the next profile starts from its own history). */
 export function resetSeriesMemory() { seriesMemory.clear(); }
+onProfileChange(resetSeriesMemory);
 

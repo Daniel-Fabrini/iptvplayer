@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
 import { isIncognito } from './incognito';
+import { createProfileStore, useProfileStore } from './profileScope';
 
 /**
  * Local user library: favourites, recently watched channels, viewing progress and watched titles.
@@ -12,6 +12,9 @@ import { isIncognito } from './incognito';
  * Incognito (state/incognito.ts): what playback records on its own — recently watched channels, resume points
  * and the automatic "watched" mark at the end — is dropped before it reaches memory or storage. Explicit edits
  * (favourites, marking watched / unwatched by hand, removing from "continue watching") are kept.
+ *
+ * Per viewer profile (state/profileScope.ts): the main profile keeps `nexus.library.v1` (the data of every device
+ * before profiles had their own), other profiles `nexus.library.v1.p.<profileId>`; a new profile starts empty.
  */
 export interface ProgressEntry {
   /** Seconds. */
@@ -36,9 +39,8 @@ export interface LibraryState {
   watched: Record<string, WatchedEntry>;
 }
 
-/** Same key as schema v1: older records are migrated in place on first read. */
+/** Same key as schema v1: older records are migrated in place on first read. The main profile's key. */
 export const LIBRARY_KEY = 'nexus.library.v1';
-const KEY = LIBRARY_KEY;
 /** Watched past this fraction = finished. */
 export const FINISHED_RATIO = 0.95;
 /** Below this many seconds, nothing worth resuming. */
@@ -76,36 +78,27 @@ export function migrateLibrary(raw: unknown): LibraryState {
   return out;
 }
 
-function read(): LibraryState {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? migrateLibrary(JSON.parse(raw)) : empty();
-  } catch {
-    return empty();
-  }
-}
-
-let state: LibraryState = read();
-const listeners = new Set<() => void>();
-
-function commit(next: LibraryState) {
-  state = next;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage unavailable: keep in memory */ }
-  listeners.forEach((l) => l());
-}
+const store = createProfileStore<LibraryState>({ key: LIBRARY_KEY, parse: migrateLibrary, empty });
+const commit = (next: LibraryState) => store.set(next);
 
 const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [id, ...list]);
 
 export const library = {
-  get: () => state,
-  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  /** The active profile's library. */
+  get: (): LibraryState => store.get(),
+  subscribe: store.subscribe,
   /** Re-reads storage (tests, other tabs). */
-  reload() { state = read(); listeners.forEach((l) => l()); },
-  toggleFavoriteChannel(key: string) { commit({ ...state, favoriteChannels: toggle(state.favoriteChannels, key) }); },
-  toggleFavoriteMedia(id: string) { commit({ ...state, favoriteMedia: toggle(state.favoriteMedia, id) }); },
+  reload() { store.reload(); },
+  /** A profile's library as stored (backup), without switching. */
+  readFor: (profileId: string): LibraryState => store.readFor(profileId),
+  /** Stores a profile's library (backup restore). */
+  writeFor(profileId: string, next: LibraryState) { store.writeFor(profileId, migrateLibrary(next)); },
+  toggleFavoriteChannel(key: string) { const state = store.get(); commit({ ...state, favoriteChannels: toggle(state.favoriteChannels, key) }); },
+  toggleFavoriteMedia(id: string) { const state = store.get(); commit({ ...state, favoriteMedia: toggle(state.favoriteMedia, id) }); },
   /** Playback of a live channel (automatic): not recorded while incognito. */
   markChannelWatched(key: string) {
     if (isIncognito()) return;
+    const state = store.get();
     commit({ ...state, recentChannels: [key, ...state.recentChannels.filter((k) => k !== key)].slice(0, 20) });
   },
   /**
@@ -117,6 +110,7 @@ export const library = {
   saveProgress(id: string, position: number, duration: number) {
     if (isIncognito()) return;
     if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return;
+    const state = store.get();
     const progress = { ...state.progress };
     let watched = state.watched;
     if (position / duration > FINISHED_RATIO) {
@@ -132,6 +126,7 @@ export const library = {
    */
   markWatched(ids: string | readonly string[], watched: boolean) {
     const list = typeof ids === 'string' ? [ids] : ids;
+    const state = store.get();
     const next = { ...state.watched };
     const progress = { ...state.progress };
     const at = Date.now();
@@ -142,6 +137,7 @@ export const library = {
   },
   /** Removes a title from "Continue watching" (its resume point is forgotten; it plays from the start). */
   removeFromContinue(id: string) {
+    const state = store.get();
     if (!(id in state.progress)) return;
     const progress = { ...state.progress };
     delete progress[id];
@@ -149,12 +145,9 @@ export const library = {
   },
 };
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => { if (e.key === KEY) library.reload(); });
-}
-
+/** The active profile's library; re-renders on changes and on a profile switch. */
 export function useLibrary(): LibraryState {
-  return useSyncExternalStore(library.subscribe, library.get);
+  return useProfileStore(store);
 }
 
 /** 0–1 progress of a resume point, safe against bad durations. */

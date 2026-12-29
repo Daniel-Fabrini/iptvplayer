@@ -139,7 +139,7 @@ The brief requires a clear line between what works and what is only shown. This 
 |---|---|---|---|
 | Live TV | Catch-up from the guide | ✅ tested | Programme details offer "Watch from the archive" only when the channel declares an archive and the programme is inside it; otherwise the sheet explains why. The guide keeps up to 7 days of past programmes for such channels. Route `/player/catchup/:key?start=&stop=` refuses channels without catch-up. Not validated against a real provider |
 | Backup | Sources, channel layout, update interval | ✅ tested | Parts `sources`, `channelPrefs`, `refresh` (`state/backupSources.ts`); connection details only in password-protected backups |
-| Profiles | Viewer profiles with restrictions | ✅ tested | Child profiles need a PIN to leave; restrictions apply in Live TV, guide, search, zapping and the player |
+| Profiles | Viewer profiles with restrictions | ✅ tested | Child profiles need a PIN to leave; restrictions apply in Live TV, guide, search, zapping and the player. Favourites, history / continue watching, watched marks, lists, reminders, Sports follows and per-series track memory are kept per profile (`state/profileScope.ts`: main keeps the original keys, other profiles `<key>.p.<id>`); only the active profile's reminders are scheduled |
 | P2 | Multiview, Chromecast, AirPlay, recording | ❌ deferred | See `docs/audit/reliability-audit-0.4.md` |
 
 ## Phase 3 (EPG) additions — branch `feature/country-flags-design-polish`

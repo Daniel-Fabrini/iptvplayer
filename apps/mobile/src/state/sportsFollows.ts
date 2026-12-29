@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { registerBackupPart } from './backup';
+import { registerProfileSection } from './backup';
+import { createProfileStore, useProfileStore } from './profileScope';
 import { followKeyOf, type FollowIndex, type FollowKind } from '../screens/sports/sportsModel';
 
 /**
@@ -10,6 +10,9 @@ import { followKeyOf, type FollowIndex, type FollowKind } from '../screens/sport
  *
  * Schema v1: `{ version: 1, items: [{ kind, name, key, addedAt }] }`, most recent first. Damaged records are normalised
  * on read (invalid entries dropped, keys recomputed).
+ *
+ * Per viewer profile (state/profileScope.ts): the main profile keeps `nexus.sportsFollows.v1`, other profiles
+ * `nexus.sportsFollows.v1.p.<profileId>`; a new profile follows nothing.
  */
 export const SPORTS_FOLLOWS_KEY = 'nexus.sportsFollows.v1';
 export const MAX_FOLLOWS = 300;
@@ -39,41 +42,29 @@ export function sanitizeFollows(raw: unknown): SportsFollowsState {
   return out;
 }
 
-function read(): SportsFollowsState {
-  try {
-    const raw = localStorage.getItem(SPORTS_FOLLOWS_KEY);
-    return raw ? sanitizeFollows(JSON.parse(raw)) : empty();
-  } catch {
-    return empty();
-  }
-}
-
-let state: SportsFollowsState = read();
-const listeners = new Set<() => void>();
-
-function commit(next: SportsFollowsState) {
-  state = next;
-  try { localStorage.setItem(SPORTS_FOLLOWS_KEY, JSON.stringify(next)); } catch { /* storage full / unavailable: kept in memory */ }
-  listeners.forEach((l) => l());
-}
+const store = createProfileStore<SportsFollowsState>({ key: SPORTS_FOLLOWS_KEY, parse: sanitizeFollows, empty });
+const commit = (next: SportsFollowsState) => store.set(next);
 
 export const sportsFollows = {
-  get: (): SportsFollowsState => state,
-  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  /** The active profile's follows. */
+  get: (): SportsFollowsState => store.get(),
+  subscribe: store.subscribe,
   /** Re-reads storage (tests, other tabs, a restored backup). */
-  reload() { state = read(); listeners.forEach((l) => l()); },
+  reload() { store.reload(); },
   isFollowed(kind: FollowKind, name: string): boolean {
     const key = followKeyOf(kind, name);
-    return state.items.some((f) => f.kind === kind && f.key === key);
+    return store.get().items.some((f) => f.kind === kind && f.key === key);
   },
   follow(kind: FollowKind, name: string, now = Date.now()) {
     const clean = name.replace(/\s+/g, ' ').trim().slice(0, 80);
     const key = followKeyOf(kind, clean);
+    const state = store.get();
     if (!clean || !key || state.items.some((f) => f.kind === kind && f.key === key)) return;
     commit({ ...state, items: [{ kind, name: clean, key, addedAt: now }, ...state.items].slice(0, MAX_FOLLOWS) });
   },
   unfollow(kind: FollowKind, name: string) {
     const key = followKeyOf(kind, name);
+    const state = store.get();
     if (!state.items.some((f) => f.kind === kind && f.key === key)) return;
     commit({ ...state, items: state.items.filter((f) => !(f.kind === kind && f.key === key)) });
   },
@@ -85,12 +76,9 @@ export const sportsFollows = {
   },
 };
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => { if (e.key === SPORTS_FOLLOWS_KEY) sportsFollows.reload(); });
-}
-
+/** The active profile's follows; re-renders on changes and on a profile switch. */
 export function useSportsFollows(): SportsFollowsState {
-  return useSyncExternalStore(sportsFollows.subscribe, sportsFollows.get);
+  return useProfileStore(store);
 }
 
 /** The follows as a matching index (teams and athletes by key, competitions by their words). */
@@ -101,17 +89,20 @@ export function followIndex(s: SportsFollowsState): FollowIndex {
   };
 }
 
-/** Backup / restore: merge keeps what the device follows and adds the backup's; replace takes the backup's list. */
-registerBackupPart({
+/**
+ * Backup / restore, per profile (this part: the main profile's; others in `profileData`): merge keeps what the
+ * device follows and adds the backup's; replace takes the backup's list.
+ */
+registerProfileSection({
   id: 'sports', order: 57,
-  export: () => sportsFollows.get(),
+  export: (profileId) => store.readFor(profileId),
   summarize: (d) => ({ counts: { follows: sanitizeFollows(d).items.length } }),
-  import: (d, ctx) => {
+  import: (profileId, d, ctx) => {
     if (!isObj(d)) throw new Error('invalid');
     const incoming = sanitizeFollows(d).items;
-    if (ctx.mode === 'replace') { commit({ version: 1, items: incoming }); return; }
-    const items = [...state.items];
+    if (ctx.mode === 'replace') { store.writeFor(profileId, { version: 1, items: incoming }); return; }
+    const items = [...store.readFor(profileId).items];
     for (const f of incoming) if (!items.some((x) => x.kind === f.kind && x.key === f.key)) items.push(f);
-    commit({ version: 1, items: items.slice(0, MAX_FOLLOWS) });
+    store.writeFor(profileId, { version: 1, items: items.slice(0, MAX_FOLLOWS) });
   },
 });

@@ -1,7 +1,7 @@
 import { LOCALE_KEY, localeStore, LOCALES, type Locale } from '../i18n';
-import { library } from './library';
+import { library, type LibraryState } from './library';
 import { exportPlayerPrefs, importPlayerPrefs } from './playerPrefs';
-import { getLockedChannels, listProfiles, parental, saveProfile, setChannelLocked, type ViewerProfile } from './parentalPin';
+import { getLockedChannels, listProfiles, MAIN_PROFILE_ID, parental, saveProfile, setChannelLocked, type ViewerProfile } from './parentalPin';
 
 /**
  * Backup and restore to a local file (no account, no cloud).
@@ -14,6 +14,15 @@ import { getLockedChannels, listProfiles, parental, saveProfile, setChannelLocke
  * The parental PIN (hash) and encryption keys are never exported.
  *
  * Every area contributes a `BackupPart`. Imports validate defensively: the file is untrusted input.
+ *
+ * Per-profile data (state/profileScope.ts): the parts `library`, `lists`, `sports`, `reminders` and `seriesTracks`
+ * always hold the MAIN profile's data — what every backup made before profiles had their own data holds — so an
+ * old backup restores into the main profile, and an older app version still restores the main profile from a new
+ * backup (it ignores parts it does not know; the format version stays 1). Every other profile's data travels in
+ * the `profileData` part, keyed by profile id (`{ version: 1, profiles: { [id]: { library, lists, … } } }`) and
+ * restored after `parental` (which may bring the child profiles back). It is only ever written into the profile
+ * with that id on this device: a profile that does not exist here is skipped and reported
+ * (`RestoreResult.skippedProfiles`), never merged into another profile.
  */
 export const BACKUP_FORMAT = 'nexus-backup';
 export const BACKUP_VERSION = 1;
@@ -27,6 +36,8 @@ export interface ImportContext {
   idMap: Record<string, string>;
   /** True when the device has a parental PIN and the user entered it to restore (protected settings). */
   parentalAuthorised: boolean;
+  /** Filled by the `profileData` part: profile ids whose data was not restored (no such profile on this device). */
+  skippedProfiles?: string[];
 }
 export interface PartSummary { /** Message-free counts the UI turns into text. */ counts: Record<string, number>; warnings?: string[] }
 
@@ -48,6 +59,30 @@ function registry(): Map<string, BackupPart> {
 }
 export function registerBackupPart(p: BackupPart): void { registry().set(p.id, p); }
 export const backupParts = (): BackupPart[] => [...registry().values()].sort((a, b) => a.order - b.order);
+
+/** One area of per-profile data: its part holds the main profile's data, `profileData` the other profiles'. */
+export interface ProfileSection {
+  id: string;
+  order: number;
+  export(profileId: string): unknown;
+  summarize(data: unknown): PartSummary;
+  import(profileId: string, data: unknown, ctx: ImportContext): void;
+}
+function sectionRegistry(): Map<string, ProfileSection> {
+  const g = globalThis as { __nexusProfileSections?: Map<string, ProfileSection> };
+  return (g.__nexusProfileSections ??= new Map());
+}
+export const profileSections = (): ProfileSection[] => [...sectionRegistry().values()].sort((a, b) => a.order - b.order);
+/** Registers a per-profile area: its own part (the main profile's data) and its section of `profileData`. */
+export function registerProfileSection(s: ProfileSection): void {
+  sectionRegistry().set(s.id, s);
+  registerBackupPart({
+    id: s.id, order: s.order,
+    export: () => s.export(MAIN_PROFILE_ID),
+    summarize: (d) => s.summarize(d),
+    import: (d, ctx) => s.import(MAIN_PROFILE_ID, d, ctx),
+  });
+}
 
 export class BackupError extends Error {
   constructor(readonly code: 'invalid' | 'too-new' | 'password-required' | 'wrong-password' | 'too-large' | 'not-authorised', message: string) {
@@ -81,7 +116,10 @@ async function deriveKey(password: string, salt: Uint8Array, iterations: number)
 export async function createBackup(opts: { password?: string; app?: string } = {}): Promise<BackupFile> {
   const includeSecrets = !!opts.password;
   const out: Record<string, unknown> = {};
-  for (const p of backupParts()) out[p.id] = await p.export({ includeSecrets });
+  for (const p of backupParts()) {
+    const v = await p.export({ includeSecrets });
+    if (v !== undefined) out[p.id] = v; // nothing to save (e.g. no other profiles): no part
+  }
   const base = { format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: new Date().toISOString(), app: opts.app ?? 'PIPO' } as const;
   if (!opts.password) return { ...base, parts: out };
   if (opts.password.length < 8) throw new BackupError('invalid', 'Use a password with at least 8 characters.');
@@ -134,11 +172,17 @@ export function previewBackup(content: Record<string, unknown>): RestorePreview[
   });
 }
 
-export interface RestoreResult { restored: string[]; failed: { part: string; error: string }[]; idMap: Record<string, string> }
+export interface RestoreResult {
+  restored: string[];
+  failed: { part: string; error: string }[];
+  idMap: Record<string, string>;
+  /** Profiles in the backup whose data was not restored because they do not exist on this device. */
+  skippedProfiles: string[];
+}
 /** Restores the selected parts in dependency order. A failing part doesn't stop the others. */
 export async function restoreBackup(content: Record<string, unknown>, opts: { mode: 'merge' | 'replace'; parts?: string[]; parentalAuthorised: boolean }): Promise<RestoreResult> {
-  const ctx: ImportContext = { mode: opts.mode, idMap: {}, parentalAuthorised: opts.parentalAuthorised };
-  const result: RestoreResult = { restored: [], failed: [], idMap: ctx.idMap };
+  const ctx: ImportContext = { mode: opts.mode, idMap: {}, parentalAuthorised: opts.parentalAuthorised, skippedProfiles: [] };
+  const result: RestoreResult = { restored: [], failed: [], idMap: ctx.idMap, skippedProfiles: ctx.skippedProfiles! };
   for (const p of backupParts()) {
     if (!(p.id in content) || (opts.parts && !opts.parts.includes(p.id))) continue;
     try { await p.import(content[p.id], ctx); result.restored.push(p.id); } catch (e) { result.failed.push({ part: p.id, error: e instanceof Error ? e.message : String(e) }); }
@@ -166,17 +210,17 @@ registerBackupPart({
   },
 });
 
-const LIBRARY_KEY = 'nexus.library.v1';
-registerBackupPart({
+/** Favourites, history and progress (per profile: this part is the main profile's, see `profileData`). */
+registerProfileSection({
   id: 'library', order: 50,
-  export: () => library.get(),
+  export: (profileId) => library.readFor(profileId),
   summarize: (d) => {
     const l = isObj(d) ? d : {};
     return { counts: { favoriteChannels: strList(l.favoriteChannels).length, favoriteMedia: strList(l.favoriteMedia).length, progress: isObj(l.progress) ? Object.keys(l.progress).length : 0 } };
   },
-  import: (d, ctx) => {
+  import: (profileId, d, ctx) => {
     if (!isObj(d)) throw new Error('invalid');
-    const cur = library.get() as unknown as Record<string, unknown>;
+    const cur = library.readFor(profileId) as unknown as Record<string, unknown>;
     const next: Record<string, unknown> = { ...cur };
     for (const [k, v] of Object.entries(d)) {
       if (!(k in cur)) continue; // only fields this version knows
@@ -192,8 +236,7 @@ registerBackupPart({
         next[k] = ctx.mode === 'replace' ? clean : { ...(isObj(cur[k]) ? cur[k] : {}), ...clean };
       }
     }
-    try { localStorage.setItem(LIBRARY_KEY, JSON.stringify(next)); } catch { throw new Error('storage'); }
-    library.reload();
+    library.writeFor(profileId, next as unknown as LibraryState);
   },
 });
 
@@ -258,6 +301,53 @@ registerBackupPart({
   summarize: (d) => ({ counts: { player: isObj(d) ? 1 : 0 } }),
   // Validated and clamped by the player store; consent to hand streams to other apps is never restored.
   import: (d) => importPlayerPrefs(d),
+});
+
+/**
+ * The data of every profile other than main (favourites, history, lists, follows, reminders, track memory), by
+ * profile id. Restored after `parental` (70), and only into a profile with the same id on this device; any other
+ * id is skipped and reported, never merged into main. Absent when the device has no other profile.
+ */
+registerBackupPart({
+  id: 'profileData', order: 80,
+  export: () => {
+    const others = listProfiles().filter((p) => p.id !== MAIN_PROFILE_ID);
+    if (!others.length) return undefined;
+    const profiles: Record<string, Record<string, unknown>> = {};
+    for (const p of others) {
+      const data: Record<string, unknown> = {};
+      for (const s of profileSections()) data[s.id] = s.export(p.id);
+      profiles[p.id] = data;
+    }
+    return { version: 1, profiles };
+  },
+  summarize: (d) => {
+    const counts: Record<string, number> = {};
+    const profiles = isObj(d) && isObj(d.profiles) ? d.profiles : {};
+    for (const data of Object.values(profiles)) {
+      if (!isObj(data)) continue;
+      for (const s of profileSections()) {
+        if (!(s.id in data)) continue;
+        for (const [k, n] of Object.entries(s.summarize(data[s.id]).counts)) counts[k] = (counts[k] ?? 0) + n;
+      }
+    }
+    return { counts };
+  },
+  import: (d, ctx) => {
+    if (!isObj(d) || !isObj(d.profiles)) throw new Error('invalid');
+    const here = new Set(listProfiles().map((p) => p.id));
+    let failed = false;
+    for (const [id, data] of Object.entries(d.profiles)) {
+      if (id === MAIN_PROFILE_ID || !isObj(data)) continue; // main's data is in the parts above; damaged entry
+      // No such profile on this device: its data has no owner here (never merged into another profile).
+      if (!here.has(id)) { ctx.skippedProfiles?.push(id.slice(0, 64)); continue; }
+      for (const s of profileSections()) {
+        if (!(s.id in data)) continue;
+        try { s.import(id, data[s.id], ctx); } catch { failed = true; }
+      }
+    }
+    if (failed) throw new Error('invalid');
+  },
 });
 
 export const _testing = { LOCALE_KEY };
