@@ -31,6 +31,19 @@ const DUP_MARKERS = /[¹²³⁴⁵⁶⁷⁸⁹⁰]+|[([]\s*\d\s*[)\]]|#\s*\d\b/g
 const COUNTRY_PREFIX = /^\s*[[(|]?\s*[a-z]{2,3}\s*(?:[\])|:▎•]|\s[|\-–])\s*/i;
 const COUNTRY_SUFFIX = /[([]\s*[a-z]{2,3}\s*[)\]]\s*$/i;
 
+const HAS_DUP_MARKER = /[¹²³⁴⁵⁶⁷⁸⁹⁰]|[([]\s*\d\s*[)\]]|#\s*\d\b/;
+/** The version played when the viewer never chose one: HD first (the owner's choice: it opens reliably and the
+ *  viewer moves up from there), then FHD, SD, UHD, 4K, then an unlabelled one; a plain name before its "²" copy. */
+const DEFAULT_ORDER: readonly VariantQuality[] = ['HD', 'FHD', 'SD', 'UHD', '4K'];
+export function defaultVariant<T extends Channel>(variants: readonly T[]): T {
+  const plain = (c: T) => !HAS_DUP_MARKER.test(c.name);
+  for (const q of DEFAULT_ORDER) {
+    const ofQ = variants.filter((c) => variantQuality(c.name).quality === q);
+    if (ofQ.length) return ofQ.find(plain) ?? ofQ[0]!;
+  }
+  return variants.find(plain) ?? variants[0]!;
+}
+
 /** Name without country prefix, quality tokens, codecs or duplicate markers, folded to [a-z0-9 ]. */
 export function variantBaseName(name: string): string {
   let n = name.replace(DUP_MARKERS, ' ').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -45,7 +58,7 @@ export interface VariantGroup<T extends Channel = Channel> {
   id: string;
   /** Variants, best quality first (stable by list order). */
   variants: T[];
-  /** The one shown: the user's choice when still present, else the best quality. */
+  /** The one shown: the user's choice when still present, else the default version (HD first: defaultVariant). */
   preferred: T;
 }
 
@@ -123,7 +136,7 @@ export function groupVariants<T extends Channel>(channels: readonly T[], opts: V
     const id = list.map((c) => idOf.get(c.key)!).sort()[0]!;
     const variants = list.map((c, i) => ({ c, i, r: variantQuality(c.name).rank })).sort((a, b) => b.r - a.r || a.i - b.i).map((x) => x.c);
     const chosen = opts.preferred?.[id];
-    const preferred = (chosen && variants.find((c) => c.key === chosen)) || variants[0]!;
+    const preferred = (chosen && variants.find((c) => c.key === chosen)) || defaultVariant(variants);
     out.push({ id, variants, preferred });
   }
   return out;
@@ -232,7 +245,7 @@ export function variantView<T extends Channel>(list: readonly T[], groups: reado
     for (const v of g.variants) { const c = byKey.get(v.key); if (c) variants.push(c); }
     if (variants.length < 2) continue;
     const chosen = opts.preferred?.[g.id];
-    const preferred = (chosen && variants.find((c) => c.key === chosen)) || variants[0]!;
+    const preferred = (chosen && variants.find((c) => c.key === chosen)) || defaultVariant(variants);
     const shown = (opts.current !== undefined && variants.find((c) => c.key === opts.current)) || preferred;
     const rg: ShownVariantGroup<T> = { id: g.id, variants, preferred, shown };
     for (const v of variants) index.set(v.key, rg);

@@ -42,20 +42,39 @@ beforeEach(() => { setPlaybackList(null); resetParentalSession(); });
 afterEach(() => { delete window.NexusAndroid; setPlaybackList(null); });
 
 describe('Live TV: each channel once, its versions inside it', () => {
-  it('lists ESPN once (the best quality) and plays a version from "Quality", remembering it', async () => {
+  it('lists ESPN once (HD by default) and plays a better version from "Quality", remembering it', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/live', repo());
     const list = await screen.findByRole('list', { name: 'Channels' });
-    expect(within(list).getAllByRole('button', { name: /^ESPN/ }).map((b) => b.getAttribute('aria-label') ?? b.textContent)).toHaveLength(1);
-    expect(within(list).getByText('ESPN FHD')).toBeInTheDocument();
-    expect(within(list).queryByText('ESPN HD')).toBeNull();
-    fireEvent.keyDown(within(list).getByText('ESPN FHD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
-    await user.click(within(await screen.findByRole('dialog', { name: 'ESPN FHD' })).getByRole('button', { name: 'Quality · FHD · 4 versions' }));
-    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN FHD' });
+    expect(within(list).getAllByRole('button', { name: /^ESPN/ })).toHaveLength(1);
+    expect(within(list).getByText('ESPN HD')).toBeInTheDocument();
+    expect(within(list).queryByText('ESPN FHD')).toBeNull();
+    fireEvent.keyDown(within(list).getByText('ESPN HD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'ESPN HD' })).getByRole('button', { name: 'Quality · HD · 4 versions' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN HD' });
+    // Best quality first in the list; HD is the one marked preferred until the viewer chooses.
     expect(within(sheet).getAllByRole('button', { name: /^Play / }).map((b) => b.textContent)).toEqual(['FHD', 'FHD²', 'HD', 'SD']);
-    await user.click(within(sheet).getByRole('button', { name: 'Play ESPN HD' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/player/live/espn-hd'));
-    expect(organize.get().preferredVariant[GROUP]).toBe('espn-hd');
+    expect(within(sheet).getByText('ESPN HD · BR | Esportes').closest('.live-variant')).toHaveTextContent('Preferred');
+    await user.click(within(sheet).getByRole('button', { name: 'Play ESPN FHD' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/player/live/espn-fhd'));
+    expect(organize.get().preferredVariant[GROUP]).toBe('espn-fhd');
+  });
+
+  it('a remembered choice wins over HD', async () => {
+    organize.setPreferredVariant(GROUP, 'espn-fhd2');
+    renderApp('/live', repo());
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    expect(within(list).getByText('ESPN FHD²')).toBeInTheDocument();
+    expect(within(list).queryByText('ESPN HD')).toBeNull();
+  });
+
+  it('opens FHD when the channel has no HD version, and the plain HD before its "²" copy', async () => {
+    const x = { epgId: 'xis.br' }, y = { epgId: 'ypsilon.br' };
+    renderApp('/live', repo([ch('x-fhd', 'Xis FHD', x), ch('x-sd', 'Xis SD', x), ch('y-hd2', 'Ypsilon HD²', y), ch('y-hd', 'Ypsilon HD', y), ch('y-4k', 'Ypsilon 4K', y)]));
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    expect(within(list).getByText('Xis FHD')).toBeInTheDocument();
+    expect(within(list).getByText('Ypsilon HD')).toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('protects every version of a channel at once, and a protected version says so in "Quality"', async () => {
@@ -64,12 +83,12 @@ describe('Live TV: each channel once, its versions inside it', () => {
     const user = userEvent.setup();
     renderApp('/live', repo());
     const list = await screen.findByRole('list', { name: 'Channels' });
-    fireEvent.keyDown(within(list).getByText('ESPN FHD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
-    const options = await screen.findByRole('dialog', { name: 'ESPN FHD' });
+    fireEvent.keyDown(within(list).getByText('ESPN HD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
+    const options = await screen.findByRole('dialog', { name: 'ESPN HD' });
     // Shown as protected while any version is; choosing "Quality" shows which one.
     expect(within(options).getByRole('button', { name: 'Unlock channel' })).toBeInTheDocument();
-    await user.click(within(options).getByRole('button', { name: /^Quality · FHD/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN FHD' });
+    await user.click(within(options).getByRole('button', { name: /^Quality · HD/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN HD' });
     const sd = within(sheet).getByText('ESPN SD · BR | Esportes').closest('.live-variant')!;
     expect(within(sd as HTMLElement).getByText('Protected')).toBeInTheDocument();
   });
@@ -82,7 +101,7 @@ describe('Live TV: each channel once, its versions inside it', () => {
     await user.click(within(await screen.findByRole('complementary', { name: 'Categories' })).getByRole('button', { name: /^Favorites/ }));
     const list = await screen.findByRole('list', { name: 'Channels' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(list).getByText('ESPN FHD')).toBeInTheDocument();
+    expect(within(list).getByText('ESPN HD')).toBeInTheDocument();
   });
 
   it('with "Hide duplicate channels" turned off, every version is listed again', async () => {
@@ -96,12 +115,12 @@ describe('Live TV: each channel once, its versions inside it', () => {
 describe('TV guide and Home: each channel once', () => {
   beforeEach(() => { guideMemory.current = null; setGuideScope(null); localStorage.removeItem('nexus.guide.filter.v1'); });
 
-  it('the guide has one row per channel, the preferred version', async () => {
-    organize.setPreferredVariant(GROUP, 'espn-hd');
+  it('the guide has one row per channel, the remembered version', async () => {
+    organize.setPreferredVariant(GROUP, 'espn-fhd');
     renderApp('/guide', repo());
     const grid = await screen.findByRole('region', { name: /TV guide/ });
-    await waitFor(() => expect(within(grid).getAllByText('ESPN HD').length).toBeGreaterThan(0));
-    expect(within(grid).queryByText('ESPN FHD')).toBeNull();
+    await waitFor(() => expect(within(grid).getAllByText('ESPN FHD').length).toBeGreaterThan(0));
+    expect(within(grid).queryByText('ESPN HD')).toBeNull();
     expect(within(grid).queryByText('ESPN SD')).toBeNull();
     expect(within(grid).getAllByText('CNN Brasil').length).toBeGreaterThan(0);
   });
@@ -113,7 +132,7 @@ describe('TV guide and Home: each channel once', () => {
     renderApp('/home', repo());
     const rail = await screen.findByRole('list', { name: 'Favourite channels' });
     await waitFor(() => expect(within(rail).getAllByRole('listitem')).toHaveLength(2));
-    expect(within(rail).getByText('ESPN FHD')).toBeInTheDocument();
+    expect(within(rail).getByText('ESPN HD')).toBeInTheDocument();
   });
 });
 
@@ -185,10 +204,10 @@ describe('List cleanup: what it is for, and actionable versions', () => {
     expect(screen.getByText('1 channel has several versions')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /See versions/ }));
     const versions = await screen.findByRole('dialog', { name: 'Channels with several versions' });
-    await user.click(within(versions).getByRole('button', { name: /ESPN FHD.*FHD · FHD² · HD · SD/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN FHD' });
-    await user.click(within(sheet).getAllByRole('button', { name: 'Prefer this version' })[1]!);
-    expect(organize.get().preferredVariant[GROUP]).toBe('espn-hd');
+    await user.click(within(versions).getByRole('button', { name: /ESPN HD.*FHD · FHD² · HD · SD/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Quality · ESPN HD' });
+    await user.click(within(sheet).getAllByRole('button', { name: 'Prefer this version' })[0]!);
+    expect(organize.get().preferredVariant[GROUP]).toBe('espn-fhd');
     // Turning the switch off lists every version: the page then has something to tidy.
     await user.click(within(sheet).getByRole('button', { name: 'Done' }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Channels with several versions' })).getByRole('button', { name: 'Close' }));

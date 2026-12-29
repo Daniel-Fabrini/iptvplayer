@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapseVariants, distinctVariants, groupVariants, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
+import { collapseVariants, defaultVariant, distinctVariants, groupVariants, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
 
 const ch = (key: string, name: string, extra: Partial<Channel> = {}): Channel => ({ key, name, epgId: '', group: 'G', url: `http://x/${key}`, country: 'PT', ...extra });
 
@@ -33,17 +33,19 @@ describe('groupVariants', () => {
     ch('a', 'RTP 1 SD'), ch('b', 'PT | RTP 1 FHD'), ch('c', 'RTP 1 HD'), ch('d', 'RTP 2 HD'),
     ch('e', 'RTP 1 HD', { country: 'BR' }), ch('f', 'SIC ²'), ch('g', 'SIC'),
   ];
-  it('groups variants of the same channel per country and picks the best quality', () => {
+  it('groups variants of the same channel per country, best quality first, and opens HD by default', () => {
     const groups = groupVariants(list);
     expect(groups).toHaveLength(2);
     const rtp = groups.find((g) => g.variants.some((c) => c.key === 'a'))!;
     expect(rtp.variants.map((c) => c.key)).toEqual(['b', 'c', 'a']);
-    expect(rtp.preferred.key).toBe('b');
+    expect(rtp.preferred.key).toBe('c');
+    expect(groups.find((g) => g.id === 'PT|sic')!.preferred.key).toBe('g'); // the plain name before its "²" copy
     expect(rtp.id).toBe('PT|rtp1');
   });
   it('honours the user preference and falls back when the chosen channel is gone', () => {
     expect(groupVariants(list, { preferred: { 'PT|rtp1': 'a' } })[0]!.preferred.key).toBe('a');
-    expect(groupVariants(list, { preferred: { 'PT|rtp1': 'zzz' } })[0]!.preferred.key).toBe('b');
+    expect(groupVariants(list, { preferred: { 'PT|rtp1': 'b' } })[0]!.preferred.key).toBe('b');
+    expect(groupVariants(list, { preferred: { 'PT|rtp1': 'zzz' } })[0]!.preferred.key).toBe('c');
   });
   it('split channels stand alone', () => {
     const g = groupVariants(list, { split: ['a'] }).find((x) => x.id === 'PT|rtp1')!;
@@ -58,15 +60,15 @@ describe('groupVariants', () => {
   it('collapseVariants keeps one per group with alternates, never mutating', () => {
     const groups = groupVariants(list);
     const out = collapseVariants(list, groups);
-    expect(out.map((c) => c.key)).toEqual(['b', 'd', 'e', 'f']);
-    expect(out[0]!.alternates).toEqual(['c', 'a']);
+    expect(out.map((c) => c.key)).toEqual(['c', 'd', 'e', 'g']);
+    expect(out[0]!.alternates).toEqual(['b', 'a']);
     expect(list).toHaveLength(7);
-    expect(variantIndex(groups).get('a')?.preferred.key).toBe('b');
+    expect(variantIndex(groups).get('a')?.preferred.key).toBe('c');
   });
   it('collapseVariants shows the version being played for its group, at the place of its first version', () => {
     const groups = groupVariants(list);
     const out = collapseVariants(list, groups, 'a');
-    expect(out.map((c) => c.key)).toEqual(['a', 'd', 'e', 'f']);
+    expect(out.map((c) => c.key)).toEqual(['a', 'd', 'e', 'g']);
     expect(out[0]!.alternates).toEqual(['b', 'c']);
   });
   it('joins exact copies (same address) only when asked', () => {
@@ -100,12 +102,15 @@ describe('variantView', () => {
   const groups = groupVariants(all);
   it('lists each channel once, with the preferred version, and maps keys to the listed one', () => {
     const v = variantView(all, groups, { preferred: { 'PT|rtp1': 'c' } });
-    expect(v.list.map((c) => c.key)).toEqual(['c', 'd', 'f']);
+    expect(v.list.map((c) => c.key)).toEqual(['c', 'd', 'g']);
     expect(v.groupOf('a')?.variants.map((c) => c.key)).toEqual(['b', 'c', 'a']);
     expect(v.groupOf('a')?.preferred.key).toBe('c');
     expect(v.shownKey('b')).toBe('c');
     expect(v.shownKey('d')).toBe('d');
-    expect(v.mapKeys(['a', 'd', 'b', 'g'])).toEqual(['c', 'd', 'f']);
+    expect(v.mapKeys(['a', 'd', 'b', 'f'])).toEqual(['c', 'd', 'g']);
+    // A remembered choice wins over HD.
+    const chosen = variantView(all, groups, { preferred: { 'PT|rtp1': 'b' } });
+    expect(chosen.list.map((c) => c.key)).toEqual(['b', 'd', 'g']);
   });
   it('never offers a version that is not on the screen, and shows the one being played', () => {
     const shown = all.filter((c) => c.key !== 'b'); // e.g. locked or of another profile
@@ -113,9 +118,26 @@ describe('variantView', () => {
     expect(v.groupOf('c')?.variants.map((c) => c.key)).toEqual(['c', 'a']);
     expect(v.groupOf('c')?.shown.key).toBe('a');
     expect(v.groupOf('c')?.preferred.key).toBe('c');
-    expect(v.list.map((c) => c.key)).toEqual(['a', 'd', 'f']);
+    expect(v.list.map((c) => c.key)).toEqual(['a', 'd', 'g']);
     // A group left with one version on screen is no group.
     const single = variantView(all.filter((c) => c.key !== 'g'), groups);
     expect(single.groupOf('f')).toBeUndefined();
+  });
+});
+
+describe('defaultVariant (never chosen: HD, then the viewer moves up)', () => {
+  const pick = (...names: string[]) => defaultVariant(names.map((n, i) => ch(String(i), n))).name;
+  it('opens HD when there is one, even next to FHD and 4K', () => {
+    expect(pick('ESPN 4K', 'ESPN FHD', 'ESPN HD', 'ESPN SD')).toBe('ESPN HD');
+  });
+  it('falls back to FHD, then SD, then UHD / 4K, then an unlabelled version', () => {
+    expect(pick('ESPN 4K', 'ESPN FHD', 'ESPN SD')).toBe('ESPN FHD');
+    expect(pick('ESPN 4K', 'ESPN SD')).toBe('ESPN SD');
+    expect(pick('ESPN 4K', 'ESPN UHD')).toBe('ESPN UHD');
+    expect(pick('ESPN ²', 'ESPN')).toBe('ESPN');
+  });
+  it('prefers the plain name over its copy ("HD" before "HD²")', () => {
+    expect(pick('ESPN HD²', 'ESPN HD', 'ESPN FHD')).toBe('ESPN HD');
+    expect(pick('ESPN HD (2)', 'ESPN FHD')).toBe('ESPN HD (2)');
   });
 });
