@@ -2,7 +2,8 @@ import type { Programme } from '@nexus/core';
 import {
   DAY, EventCollector, HOUR, MINUTE, applyTeamSports, calendarDays, classifyProgramme, crestSportOf, displayTitle, competitionBase, competitionCovers, competitionKey,
   eventStatus, eventsOnDay, featuredEvents, followTargets, heroEvent, isAthleteEvent, isFollowedEvent, isSportsChannel, matchesFilter, nowIndex, parseEventTitle,
-  competitionCountry, competitionNamesSport, qualityOf, recentlyFinished, shownStatus, sidesMatch, startOfDay, teamKey, teamSportCandidates, upcomingOf, type SportsEvent,
+  competitionCountry, competitionNamesSport, dominantLeague, qualityOf, recentlyFinished, sectionOf, sectionOrder, shownStatus, sidesMatch, startOfDay, teamKey,
+  teamSportCandidates, upcomingOf, type SportsEvent,
 } from './sportsModel';
 import { countryCodeOf, nationalFlags } from './sportsCountries';
 
@@ -505,7 +506,31 @@ describe('status and selections (time only, no scores)', () => {
     expect(recentlyFinished([live, done, old], T0).map((e) => e.id)).toEqual(['done']);
     expect(matchesFilter(later, 'formula1')).toBe(true);
     expect(matchesFilter(later, 'football')).toBe(false);
-    expect(matchesFilter({ sport: 'football', international: true }, 'international')).toBe(true);
+    expect(matchesFilter({ sport: 'football', discipline: 'football', international: true }, 'international')).toBe(true);
+  });
+
+  it('sections: the sports "other" holds that are named surely get their own; the order is the market\'s, then by events', () => {
+    const ev = (id: string, sport: SportsEvent['sport'], discipline: SportsEvent['discipline'], competition?: string) => mk(id, T0, HOUR, { sport, discipline, competition });
+    expect(sectionOf(ev('a', 'other', 'americanfootball'))).toBe('americanfootball');
+    expect(sectionOf(ev('b', 'other', 'icehockey'))).toBe('icehockey');
+    expect(sectionOf(ev('c', 'ufc', 'combat'))).toBe('ufc'); // MMA keeps its own chip
+    expect(sectionOf(ev('d', 'other', 'combat'))).toBe('combat'); // boxing, judo…
+    expect(sectionOf(ev('e', 'formula1', 'motorsport'))).toBe('formula1');
+    expect(sectionOf(ev('f', 'other', 'motorsport'))).toBe('motorsport'); // MotoGP, Stock Car…
+    expect(sectionOf(ev('g', 'other', 'esports'))).toBe('other');
+    expect(sectionOf(ev('h', 'other', 'other'))).toBe('other');
+    const events = [
+      ev('1', 'other', 'golf'), ev('2', 'other', 'rugby'), ev('3', 'other', 'rugby'), ev('4', 'other', 'handball'), ev('5', 'other', 'handball'),
+      ev('6', 'other', 'handball'), ev('7', 'other', 'baseball'), ev('8', 'other', 'americanfootball'), ev('9', 'tennis', 'tennis'),
+      ev('10', 'football', 'football'), ev('11', 'other', 'other'), ev('12', 'other', 'icehockey'),
+    ];
+    expect(sectionOrder(events)).toEqual(['football', 'tennis', 'americanfootball', 'icehockey', 'baseball', 'handball', 'rugby', 'golf', 'other']);
+    expect(matchesFilter(events[0]!, 'golf')).toBe(true);
+    expect(matchesFilter(events[0]!, 'other')).toBe(false);
+    // A league most of a section's events share (an acronym, 60% at least) names it.
+    expect(dominantLeague([ev('n1', 'other', 'americanfootball', 'NFL'), ev('n2', 'other', 'americanfootball', 'NFL'), ev('n3', 'other', 'americanfootball', 'NCAA')])).toBe('NFL');
+    expect(dominantLeague([ev('n1', 'other', 'americanfootball', 'NFL'), ev('n3', 'other', 'americanfootball', 'NCAA')])).toBeUndefined();
+    expect(dominantLeague([ev('l1', 'basketball', 'basketball', 'Liga Mock'), ev('l2', 'basketball', 'basketball', 'Liga Mock')])).toBeUndefined();
   });
 
   it('calendar days: today, the next days with events, past days only with catch-up', () => {

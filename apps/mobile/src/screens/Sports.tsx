@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { type Programme } from '@nexus/core';
 import { Badge, Button, ChannelLogo, Icon, PosterCard, Rail, SectionHeader, Sheet, Skeleton, StateView } from '@nexus/ui';
@@ -6,7 +6,7 @@ import { useEpg } from '../data/DataContext';
 import { useMinuteClock } from '../layout/AppHeader';
 import { DemoBadge } from '../layout/common';
 import { reveal } from '../layout/remoteNavigation';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { library, useLibrary } from '../state/library';
 import { setPlaybackList } from '../state/liveContext';
 import { followIndex, useSportsFollows } from '../state/sportsFollows';
@@ -17,8 +17,9 @@ import { guidePath } from './guide/guideScope';
 import type { LiveChannel } from './live/liveModel';
 import { useSportsData } from './sports/sportsData';
 import {
-  PAST_WINDOW, SPORTS, calendarDays, eventsOnDay, featuredEvents, heroEvent, isFollowedEvent, matchesFilter, recentlyFinished, startOfDay, upcomingOf,
-  type Sport, type SportFilter, type SportsEvent,
+  PAST_WINDOW, calendarDays, dominantLeague, eventsOnDay, featuredEvents, heroEvent, isFollowedEvent, matchesFilter, recentlyFinished, sectionOf, sectionOrder,
+  startOfDay, upcomingOf,
+  type SportFilter, type SportsEvent,
 } from './sports/sportsModel';
 import { rememberOpener, restoreSelector, sportsView, takeOpener } from './sports/sportsView';
 import { EventCard, eventChannels, useEventText, type CardActions } from './sports/SportsParts';
@@ -48,7 +49,6 @@ function useMatch(query: string): boolean {
 const unitFor = (w: number, h: number) => Math.min(2.4, Math.max(0.8, Math.min(w / 960, h / 540)));
 const RAIL = 20;
 /** The sport chips, in this order (each only when the guide has events of it). */
-const FILTERS: readonly SportFilter[] = ['football', 'basketball', 'volleyball', 'tennis', 'formula1', 'ufc', 'international', 'other'];
 const isDemoChannel = (c: LiveChannel) => !c.sourceId || c.sourceId === DEMO_SOURCE_ID;
 
 /**
@@ -98,10 +98,13 @@ export function Sports() {
   const index = useMemo(() => followIndex(follows), [follows]);
   const isFollowed = useCallback((e: SportsEvent) => isFollowedEvent(e, index), [index]);
   const followedIds = useMemo(() => new Set(events.filter(isFollowed).map((e) => e.id)), [events, isFollowed]);
-  // The sport chips: only sports with events not long over.
-  const present = useMemo(() => {
+  // The sport chips: only sections with events not long over, in the hub's order (sectionOrder), then international
+  // competitions, then "other".
+  const present = useMemo((): SportFilter[] => {
     const live = events.filter((e) => e.stop > now - PAST_WINDOW);
-    return FILTERS.filter((f) => live.some((e) => matchesFilter(e, f)));
+    const sections = sectionOrder(live);
+    const head = sections.filter((s) => s !== 'other');
+    return [...head, ...(live.some((e) => e.international) ? ['international' as const] : []), ...(sections.includes('other') ? ['other' as const] : [])];
   }, [events, now]);
   const activeFilter: SportFilter = filter === 'all' || present.includes(filter) ? filter : 'all';
   const filtered = useMemo(() => (activeFilter === 'all' ? events : events.filter((e) => matchesFilter(e, activeFilter))), [events, activeFilter]);
@@ -115,23 +118,20 @@ export function Sports() {
   const hero = useMemo(() => heroEvent(filtered, now, isFollowed), [filtered, now, isFollowed]);
   const featured = useMemo(() => featuredEvents(filtered, now, isFollowed, RAIL), [filtered, now, isFollowed]);
   const favouriteEvents = useMemo(() => upcomingOf(filtered, now, isFollowed, RAIL), [filtered, now, isFollowed]);
+  // One rail per section, in the chips' order (international competitions before "other sports"); a section most of
+  // whose events are one league names it ("Futebol americano · NFL").
   const sportRails = useMemo(() => {
     const out: { id: string; filter: SportFilter; title: string; items: SportsEvent[] }[] = [];
-    for (const s of SPORTS) {
+    for (const s of present) {
       if (activeFilter !== 'all' && activeFilter !== s) continue;
-      const items = upcomingOf(filtered, now, (e) => e.sport === s, RAIL);
-      if (items.length) out.push({ id: s, filter: s, title: t(`sports.rail.${s}` as 'sports.rail.other'), items });
-      if (s === 'ufc') { // international competitions come before "Other sports"
-        const intl = activeFilter === 'all' ? upcomingOf(filtered, now, (e) => e.international, RAIL) : [];
-        if (intl.length) out.push({ id: 'international', filter: 'international', title: t('sports.rail.international'), items: intl });
-      }
-    }
-    if (activeFilter === 'international') {
-      const intl = upcomingOf(filtered, now, (e) => e.international, RAIL);
-      if (intl.length && !out.some((r) => r.id === 'international')) out.push({ id: 'international', filter: 'international', title: t('sports.rail.international'), items: intl });
+      const items = upcomingOf(filtered, now, s === 'international' ? (e) => e.international : (e) => sectionOf(e) === s, RAIL);
+      if (!items.length) continue;
+      const base = t(`sports.rail.${s}` as MessageKey);
+      const league = s === 'international' || s === 'other' || s === 'football' ? undefined : dominantLeague(items);
+      out.push({ id: s, filter: s, title: league && !base.includes(league) ? `${base} · ${league}` : base, items });
     }
     return out;
-  }, [filtered, now, activeFilter, t]);
+  }, [filtered, now, activeFilter, t, present]);
   const finished = useMemo(() => recentlyFinished(filtered, now, PAST_WINDOW, RAIL), [filtered, now]);
 
   // ---------------------------------------------------------------- calendar
@@ -269,11 +269,20 @@ export function Sports() {
   }
 
   // ---------------------------------------------------------------- hub
+  // Many sports: the chips scroll sideways (TV: inside the toolbar); the one the remote reaches comes into view.
+  const chipInView = (ev: FocusEvent<HTMLButtonElement>) => {
+    const chip = ev.currentTarget;
+    const row = chip.parentElement;
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    const left = chip.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft) row.scrollLeft = Math.max(0, left - 24);
+    else if (left + chip.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left + chip.offsetWidth - row.clientWidth + 24;
+  };
   const chips = present.length > 0 && (
     <div className="sports-chips" role="group" aria-label={t('sports.filter')}>
-      <button type="button" className={`sports-chip-btn${activeFilter === 'all' ? ' is-active' : ''}`} aria-pressed={activeFilter === 'all'} onClick={() => setFilter('all')}>{text.sportLabel('all')}</button>
+      <button type="button" className={`sports-chip-btn${activeFilter === 'all' ? ' is-active' : ''}`} aria-pressed={activeFilter === 'all'} onClick={() => setFilter('all')} onFocus={chipInView}>{text.sportLabel('all')}</button>
       {present.map((f) => (
-        <button key={f} type="button" className={`sports-chip-btn${activeFilter === f ? ' is-active' : ''}`} aria-pressed={activeFilter === f} onClick={() => setFilter(f)}>{text.sportLabel(f as Sport | 'international')}</button>
+        <button key={f} type="button" className={`sports-chip-btn${activeFilter === f ? ' is-active' : ''}`} aria-pressed={activeFilter === f} onClick={() => setFilter(f)} onFocus={chipInView}>{text.sportLabel(f)}</button>
       ))}
     </div>
   );

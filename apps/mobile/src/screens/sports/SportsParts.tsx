@@ -8,7 +8,7 @@ import { formatDate, formatTime, useLocale, useT, type MessageKey } from '../../
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
 import { catchupAvailability, catchupUrl, type CrestSport, type Programme } from '@nexus/core';
-import { competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, shownStatus, type FollowKind, type Sport, type SportsEvent } from './sportsModel';
+import { competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, shownStatus, type FollowKind, type SportFilter, type SportsEvent } from './sportsModel';
 import { nationalFlags } from './sportsCountries';
 
 /**
@@ -83,7 +83,7 @@ export function useEventText() {
       if (s === 'finished') return `${dayName(e.start, now)} ${time(e.start)}–${time(e.stop)}`;
       return startLabel(e.start, now);
     };
-    const sportLabel = (s: Sport | 'international' | 'all') => (s === 'all' ? t('sports.filter.all') : t(`sports.sport.${s}` as MessageKey));
+    const sportLabel = (s: SportFilter) => (s === 'all' ? t('sports.filter.all') : t(`sports.sport.${s}` as MessageKey));
     const kindLabel = (k: FollowKind) => t(`sports.kind.${k}` as MessageKey);
     return { time, dayName, startLabel, replayLabel, kind, overline, when, metaTime, sportLabel, kindLabel };
   }, [t, locale]);

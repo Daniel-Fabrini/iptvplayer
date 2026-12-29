@@ -314,12 +314,14 @@
   .sports-toolbar .sports-chips { padding: 0; flex: 0 1 auto; }
   .sports-chips { gap: calc(6 * var(--u, 1px)); padding: 0 var(--g) calc(10 * var(--u, 1px)); }
   .sports-chip-btn { height: calc(32 * var(--u, 1px)); padding: 0 calc(11 * var(--u, 1px)); font-size: calc(12.5 * var(--u, 1px)); }
-  .sports-toolbar .sports-chips { overflow: visible; }
+  /* Many sports (every section present): the chips scroll sideways inside the toolbar (no scrollbar); the room around
+     them keeps a focused chip's ring and scale visible; the chip the remote reaches is brought into view. */
+  .sports-toolbar .sports-chips { overflow-x: auto; overflow-y: hidden; min-width: 0; padding: calc(6 * var(--u, 1px)) calc(8 * var(--u, 1px)); margin: calc(-6 * var(--u, 1px)) calc(-8 * var(--u, 1px)); }
   /* Many sport chips: "Gerir favoritos" as a star with its count (its name stays for screen readers). */
   .sports-toolbar.is-crowded .sports-tool--manage { padding: 0 calc(11 * var(--u, 1px)); }
   .sports-toolbar.is-crowded .sports-tool--manage .sports-tool__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  /* Every sport present (football, basketball, volleyball, tennis, F1, UFC, international, other): tighter chips, so
-     the whole row still fits beside the view switch and the star on a 960 px wide screen, in every language. */
+  /* Many sports present: tighter chips, so more of the row fits beside the view switch and the star on a 960 px wide
+     screen, in every language (the rest scrolls). */
   .sports-toolbar.is-packed { gap: calc(6 * var(--u, 1px)); }
   .sports-toolbar.is-packed .sports-switch__item { padding: 0 calc(10 * var(--u, 1px)); font-size: calc(12.5 * var(--u, 1px)); }
   .sports-toolbar.is-packed .sports-chips { gap: calc(4 * var(--u, 1px)); }

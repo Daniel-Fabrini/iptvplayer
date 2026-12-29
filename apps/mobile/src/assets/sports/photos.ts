@@ -10,17 +10,26 @@ import combat from './combat.webp';
 import tennis from './tennis.webp';
 import volleyball from './volleyball.webp';
 import other from './other.webp';
+import americanfootball from './americanfootball.webp';
+import icehockey from './icehockey.webp';
+import baseball from './baseball.webp';
+import handball from './handball.webp';
+import futsal from './futsal.webp';
+import rugby from './rugby.webp';
+import golf from './golf.webp';
+import cycling from './cycling.webp';
+import swimming from './swimming.webp';
 import type { Discipline } from '../../screens/sports/sportsModel';
 
 /**
- * The photograph of each discipline. Seven are bundled (CREDITS.md); every other sport — futsal, handball, hockey,
- * beach volleyball (the volleyball photo is an indoor hall)… — uses the neutral "other" one (an athletics track) rather
- * than another sport's picture: a stadium behind a volleyball match was exactly the device test's complaint.
+ * The photograph of each discipline (CREDITS.md). A sport without one of its own — roller hockey, beach volleyball (the
+ * volleyball photo is an indoor hall), esports — uses the neutral "other" one (an athletics track, also athletics' own)
+ * rather than another sport's picture: a stadium behind a volleyball match was exactly the device test's complaint.
  */
 export const SPORT_PHOTOS: Record<Discipline, string> = {
   football, basketball, volleyball, motorsport, combat, tennis, other,
-  futsal: other, beachvolleyball: other, handball: other, americanfootball: other, icehockey: other, rollerhockey: other,
-  baseball: other, rugby: other, golf: other, cycling: other, athletics: other, swimming: other, esports: other,
+  americanfootball, icehockey, baseball, handball, futsal, rugby, golf, cycling, swimming, athletics: other,
+  beachvolleyball: other, rollerhockey: other, esports: other,
 };
 
 export interface PhotoCredit { discipline: Discipline; author: string; licence: string; source: string }
@@ -34,4 +43,13 @@ export const SPORT_PHOTO_CREDITS: readonly PhotoCredit[] = [
   { discipline: 'combat', author: 'Richard Presley', licence: 'CC BY 2.0', source: 'Flickr' },
   { discipline: 'tennis', author: 'dcJohn', licence: 'CC BY 2.0', source: 'Flickr' },
   { discipline: 'other', author: 'Roy Harryman', licence: 'CC0 1.0', source: 'Flickr' },
+  { discipline: 'americanfootball', author: 'Giovanni Arteaga', licence: 'CC BY 2.0', source: 'Flickr' },
+  { discipline: 'icehockey', author: 'mark6mauno', licence: 'CC BY 2.0', source: 'Flickr' },
+  { discipline: 'baseball', author: 'Taber Andrew Bain', licence: 'CC BY 2.0', source: 'Flickr' },
+  { discipline: 'handball', author: 'Fimb', licence: 'CC BY 2.0', source: 'Flickr' },
+  { discipline: 'futsal', author: 'Mohd Fazlin Mohd Effendy Ooi', licence: 'CC BY 2.0', source: 'Flickr' },
+  { discipline: 'rugby', author: 'Roberto Costanzo', licence: 'CC BY 2.0', source: 'Flickr' },
+  { discipline: 'golf', author: 'WineCountry Media', licence: 'CC BY 2.0', source: 'Flickr' },
+  { discipline: 'cycling', author: 'TimothyJ', licence: 'CC BY 2.0', source: 'Flickr' },
+  { discipline: 'swimming', author: 'Brian Cantoni', licence: 'CC BY 2.0', source: 'Flickr' },
 ];

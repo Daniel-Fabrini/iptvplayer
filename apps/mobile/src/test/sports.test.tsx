@@ -338,6 +338,39 @@ describe('Sports hub', () => {
     expect(leaks).toEqual([]);
   });
 
+  it('sections: NFL, NHL, MLB and the other sports "other" held get their own chip and rail, in order, only with events', async () => {
+    const user = userEvent.setup();
+    renderApp('/sports', new Repo([
+      ...LIVE_MATCH,
+      p('two', 'NFL: Baltimore Ravens x Cleveland Browns', at(20), 3 * H, 'Futebol Americano', { live: true }),
+      p('two', 'NFL: Kansas City Chiefs x Buffalo Bills', at(23, 30), 3 * H, 'Futebol Americano'),
+      p('gen', 'NHL: Boston Bruins x Toronto Maple Leafs', at(21), 3 * H, 'Hóquei no gelo'),
+      p('gen', 'Râguebi: Taça Mock - Mock Leões XV vs Mock Lobos XV', at(22), 2 * H, 'Desporto'),
+      p('gen', 'Râguebi: Taça Mock - Mock Norte XV vs Mock Sul XV', at(14, 0, 1), 2 * H, 'Desporto'),
+      p('motor', 'Golfe: Mock Open — 3.ª volta', at(21), 4 * H, 'Golfe'),
+    ]));
+    const chips = await screen.findByRole('group', { name: 'Sport' });
+    // Football first, then the US leagues, then the rest by how many events they have (rugby 2, golf 1).
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Football', 'American football', 'Ice hockey', 'Rugby', 'Golf']);
+    expect(within(chips).queryByRole('button', { name: 'Baseball' })).toBeNull(); // no baseball in the guide: no chip
+    // Each has its rail; the NFL's names its league.
+    expect(screen.getByRole('list', { name: 'American football · NFL' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Rugby' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Other sports' })).toBeNull(); // nothing left in "other"
+    // A chip filters the hero and the rails to that sport.
+    await user.click(within(chips).getByRole('button', { name: 'Ice hockey' }));
+    expect(within(chips).getByRole('button', { name: 'Ice hockey' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('list', { name: 'Ice hockey' })).toBeInTheDocument(); // one NHL game: no league named on its own
+    expect(screen.queryByRole('list', { name: 'Rugby' })).toBeNull();
+  });
+
+  it('a remembered sport chip whose sport has no events now falls back to All', async () => {
+    sportsView.set({ filter: 'baseball' });
+    renderApp('/sports', full());
+    const chips = await screen.findByRole('group', { name: 'Sport' });
+    expect(within(chips).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('a finished event lists each channel\'s own airing: OK plays it from the archive; never what the channel shows now', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/sports?view=calendar', full());

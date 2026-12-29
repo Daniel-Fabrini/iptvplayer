@@ -20,7 +20,14 @@ export type Sport = 'football' | 'basketball' | 'volleyball' | 'tennis' | 'formu
 /** What the event's label says and which photograph is drawn when the guide has no image (sports without a photo use "other"'s). */
 export type Discipline = 'football' | 'futsal' | 'basketball' | 'volleyball' | 'beachvolleyball' | 'handball' | 'tennis' | 'motorsport' | 'combat'
   | 'americanfootball' | 'icehockey' | 'rollerhockey' | 'baseball' | 'rugby' | 'golf' | 'cycling' | 'athletics' | 'swimming' | 'esports' | 'other';
-export type SportFilter = 'all' | Sport | 'international';
+/**
+ * The hub's sections (its chips and rails): its sports — football … MMA, "other" — and the sports "other" holds that the
+ * guide names surely enough to get their own section (American football, hockey, baseball, handball, futsal, other
+ * motorsport, combat sports other than MMA, rugby, golf, cycling, athletics, swimming). "Other" keeps the rest.
+ */
+export type Section = Sport | 'americanfootball' | 'icehockey' | 'baseball' | 'rollerhockey' | 'handball' | 'futsal' | 'motorsport' | 'combat'
+  | 'rugby' | 'golf' | 'cycling' | 'athletics' | 'swimming';
+export type SportFilter = 'all' | Section | 'international';
 export type EventStatus = 'live' | 'upcoming' | 'finished';
 export type ReplayKind = 'replay' | 'highlights' | 'delayed';
 
@@ -983,10 +990,39 @@ export function isFollowedEvent(e: Pick<SportsEvent, 'competition' | 'participan
 
 // ---------------------------------------------------------------- selections (rails, hero, calendar)
 
-export function matchesFilter(e: Pick<SportsEvent, 'sport' | 'international'>, filter: SportFilter): boolean {
+const OWN_SECTION: ReadonlySet<Discipline> = new Set<Discipline>(['americanfootball', 'icehockey', 'baseball', 'rollerhockey', 'handball', 'futsal',
+  'motorsport', 'combat', 'rugby', 'golf', 'cycling', 'athletics', 'swimming']);
+/** An event's section: its sport, or — for "other" — the sport it is surely of when that one has a section. */
+export function sectionOf(e: Pick<SportsEvent, 'sport' | 'discipline'>): Section {
+  return e.sport === 'other' && OWN_SECTION.has(e.discipline) ? e.discipline as Section : e.sport;
+}
+/** The first sections, in this order (the owner's market): then the US leagues; the rest follow by how many events they have. */
+const SECTION_HEAD: readonly Section[] = ['football', 'basketball', 'volleyball', 'tennis', 'formula1', 'ufc', 'americanfootball', 'icehockey', 'baseball'];
+const SECTION_REST: readonly Section[] = ['handball', 'futsal', 'motorsport', 'combat', 'rugby', 'rollerhockey', 'golf', 'cycling', 'athletics', 'swimming'];
+/** Every section, in its fixed order ("other" last). */
+export const SECTIONS: readonly Section[] = [...SECTION_HEAD, ...SECTION_REST, 'other'];
+/**
+ * The sections the events have, in the hub's order: football, basketball, volleyball, tennis, F1, MMA, then American
+ * football, hockey and baseball, then the others by how many events they have (ties in the fixed order), "other" last.
+ */
+export function sectionOrder(events: readonly Pick<SportsEvent, 'sport' | 'discipline'>[]): Section[] {
+  const count = new Map<Section, number>();
+  for (const e of events) { const s = sectionOf(e); count.set(s, (count.get(s) ?? 0) + 1); }
+  const rest = SECTION_REST.filter((s) => count.has(s)).sort((a, b) => count.get(b)! - count.get(a)! || SECTION_REST.indexOf(a) - SECTION_REST.indexOf(b));
+  return [...SECTION_HEAD.filter((s) => count.has(s)), ...rest, ...(count.has('other') ? ['other' as const] : [])];
+}
+/** A league that most of a section's events share, to name beside it ("Futebol americano · NFL"): an acronym, 60% at least. */
+export function dominantLeague(events: readonly Pick<SportsEvent, 'competition'>[]): string | undefined {
+  const count = new Map<string, number>();
+  for (const e of events) if (e.competition && /^[A-Z][A-Z0-9]{1,4}$/.test(e.competition)) count.set(e.competition, (count.get(e.competition) ?? 0) + 1);
+  const [best] = [...count].sort((a, b) => b[1] - a[1]);
+  return best && events.length >= 2 && best[1] / events.length >= 0.6 ? best[0] : undefined;
+}
+
+export function matchesFilter(e: Pick<SportsEvent, 'sport' | 'discipline' | 'international'>, filter: SportFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'international') return e.international;
-  return e.sport === filter;
+  return sectionOf(e) === filter;
 }
 
 /** How much an event deserves the spotlight: followed, international, a named competition, carried by several channels. */

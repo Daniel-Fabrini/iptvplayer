@@ -86,6 +86,25 @@ describe('i18n catalogue', () => {
     expect([pt('sports.status.onAir'), br('sports.status.onAir')]).toEqual(['Em emissão', 'No ar']);
     expect([pt('sports.homeRail'), br('sports.homeRail')]).toEqual(['Desporto agora', 'Esportes agora']);
     expect([pt('sports.sport.ufc'), br('sports.sport.ufc'), t('sports.sport.ufc', undefined, 'es'), t('sports.sport.ufc', undefined, 'en')]).toEqual(['MMA', 'MMA', 'MMA', 'MMA']);
+    // The sections of their own (chips and rails), in each variant's words.
+    const both = (k: string) => [pt(`sports.sport.${k}`), br(`sports.sport.${k}`)];
+    expect(both('americanfootball')).toEqual(['Futebol americano', 'Futebol americano']);
+    expect(both('icehockey')).toEqual(['Hóquei no gelo', 'Hóquei']);
+    expect(both('baseball')).toEqual(['Basebol', 'Beisebol']);
+    expect(both('handball')).toEqual(['Andebol', 'Handebol']);
+    expect(both('futsal')).toEqual(['Futsal', 'Futsal']);
+    expect(both('motorsport')).toEqual(['Automobilismo', 'Automobilismo']);
+    expect(both('combat')).toEqual(['Desportos de combate', 'Lutas']);
+    expect(both('rugby')).toEqual(['Râguebi', 'Rúgbi']);
+    expect(both('golf')).toEqual(['Golfe', 'Golfe']);
+    expect(both('cycling')).toEqual(['Ciclismo', 'Ciclismo']);
+    expect([t('sports.sport.icehockey', undefined, 'es'), t('sports.sport.icehockey', undefined, 'en')]).toEqual(['Hockey sobre hielo', 'Ice hockey']);
+    for (const k of ['americanfootball', 'icehockey', 'baseball', 'handball', 'futsal', 'motorsport', 'combat', 'rugby', 'golf', 'cycling', 'athletics', 'swimming', 'rollerhockey']) {
+      for (const loc of ['en', 'pt-PT', 'pt-BR', 'es'] as const) {
+        expect(t(`sports.sport.${k}` as MessageKey, undefined, loc), `${loc} ${k}`).not.toBe(`sports.sport.${k}`);
+        expect(t(`sports.rail.${k}` as MessageKey, undefined, loc), `${loc} rail ${k}`).not.toBe(`sports.rail.${k}`);
+      }
+    }
     // European Portuguese addresses the viewer formally on these screens (o seu / a sua), never "tu".
     for (const k of ['welcome.text', 'welcome.private', 'loadError.title', 'loadError.safe']) expect(pt(k), k).not.toMatch(/\b(tua|teu|tuas|teus)\b/);
     // No European Portuguese left in the Brazilian catalogue (words and constructions only used in Portugal).
