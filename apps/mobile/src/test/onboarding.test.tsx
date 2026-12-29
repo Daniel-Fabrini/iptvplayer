@@ -189,7 +189,7 @@ describe('offline notice', () => {
     act(() => { window.dispatchEvent(new Event('offline')); });
     expect(screen.getByText('No internet connection')).toBeInTheDocument();
     expect(screen.getByText(/Your saved library is still here/)).toBeInTheDocument();
-    const live = screen.getByText('No internet connection').closest('[role="status"]')!;
+    const live = screen.getByText('No internet connection').closest('[aria-live]')!;
     expect(live).toHaveAttribute('aria-live', 'polite');
     expect(within(live as HTMLElement).queryByRole('button')).toBeNull(); // never a focus stop
     await act(() => vi.advanceTimersByTimeAsync(8100));

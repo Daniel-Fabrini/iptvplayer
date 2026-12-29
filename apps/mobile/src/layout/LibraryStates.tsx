@@ -227,7 +227,8 @@ export function OfflineBanner() {
     return () => window.clearTimeout(id);
   }, [online]);
   return (
-    <div className="offline-live" role="status" aria-live="polite">
+    // aria-live without role="status": announced the same, and not an always-present "status" role on every screen.
+    <div className="offline-live" aria-live="polite" aria-atomic="true">
       {(!online || back) && (
         <div className={`offline-banner${online ? ' is-back' : compact ? ' is-compact' : ''}`}>
           <Icon name={online ? 'check' : 'signalOff'} size={18} className="offline-banner__icon" />

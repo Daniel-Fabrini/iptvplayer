@@ -57,9 +57,10 @@ describe('TV onboarding: the phone (QR) is the primary way to add a list', () =>
   it('the welcome panel (no list yet) makes the QR option the first-focused primary action', async () => {
     shell();
     setup('/welcome');
-    const primary = await screen.findByRole('button', { name: 'Add with your phone (QR code)' });
+    // Module 10: one row per way to add a list; the phone (QR) row is the primary one, the typed-in ones are not.
+    const primary = await screen.findByRole('button', { name: /^Add with your phone \(QR code\)/ });
     expect(primary).toHaveAttribute('data-nav-primary');
-    expect(screen.getByRole('button', { name: 'Type it with the remote' })).not.toHaveAttribute('data-nav-primary');
+    expect(screen.getByRole('button', { name: /^Xtream Codes account/ })).not.toHaveAttribute('data-nav-primary');
   });
 
   it('phones keep the form', async () => {
