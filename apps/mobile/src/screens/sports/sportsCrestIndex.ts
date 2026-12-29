@@ -27,15 +27,19 @@ import { competitionKey, fold, type Discipline, type EventCrests, type SportsEve
 /** index.json as the generator writes it. */
 export interface CrestIndexData {
   v: number;
-  /** [full name, short name, ISO country, division (0 = first, -1 = none), Brazilian state, file, aliases?]. */
-  teams: ([string, string, string, number, string, string] | [string, string, string, number, string, string, string[]])[];
+  /** [full name, short name, ISO country, division (0 = first, -1 = none), Brazilian state, file, aliases?, "dark" (plate)?]. */
+  teams: ([string, string, string, number, string, string] | [string, string, string, number, string, string, string[]] | [string, string, string, number, string, string, string[], string])[];
   /** [key, ISO country, division, state, file, ...names]. */
   comps: (string | number)[][];
   /** The owner's league sets by league id (nba, nbb, mlb…): the sport they are for and their teams in the form of `teams`. */
   leagues?: Record<string, { sport: string; teams: CrestIndexData['teams'] }>;
 }
 
-export interface TeamEntry { full: string; short: string; country: string; level: number; state: string; file: string; fullKey: string; shortKey: string; aliasKeys: string[] }
+export interface TeamEntry {
+  full: string; short: string; country: string; level: number; state: string; file: string; fullKey: string; shortKey: string; aliasKeys: string[];
+  /** A mostly white logo: drawn on a dark plate (its URL carries "#dark" to the badge). */
+  plate?: 'dark';
+}
 export interface CompEntry { key: string; country: string; level: number; state: string; file: string; names: string[]; nameKeys: string[] }
 /** One sport's teams. */
 export interface TeamSet {
@@ -64,11 +68,12 @@ function buildTeamSet(rows: CrestIndexData['teams'] | undefined): TeamSet {
   const byKey = new Map<string, TeamEntry[]>();
   const byFirstWord = new Map<string, TeamEntry[]>();
   for (const row of rows ?? []) {
-    const [full, short, country, level, state, file, aliases] = row as [string, string, string, number, string, string, string[]?];
+    const [full, short, country, level, state, file, aliases, plate] = row as unknown as [string, string, string, number, string, string, string[]?, string?];
     if (typeof full !== 'string' || typeof file !== 'string') continue;
     const e: TeamEntry = {
       full, short: short || full, country: country || '', level: typeof level === 'number' ? level : -1, state: state || '', file,
       fullKey: teamNameKey(full), shortKey: teamNameKey(short || full), aliasKeys: (Array.isArray(aliases) ? aliases : []).map(teamNameKey).filter(Boolean),
+      ...(plate === 'dark' ? { plate: 'dark' as const } : {}),
     };
     teams.push(e);
     for (const k of new Set([e.fullKey, e.shortKey, ...e.aliasKeys])) {
@@ -202,7 +207,7 @@ export function eventCrests(index: CrestIndex, e: Pick<SportsEvent, 'participant
     if (e.participants.length !== 2 || !sets.length) return undefined;
     // Each side among the league sets left: one family only (its first set's logo); two families claiming it: neither.
     const [a, b] = e.participants.map((n) => {
-      const found = sets.flatMap((s) => { const t = matchTeam(s, n); return t ? [{ family: s.family, file: t.file }] : []; });
+      const found = sets.flatMap((s) => { const t = matchTeam(s, n); return t ? [{ family: s.family, file: t.file + (t.plate === 'dark' ? '#dark' : '') }] : []; });
       return found.length && found.every((f) => f.family === found[0]!.family) ? found[0]!.file : undefined;
     });
     return a || b ? { sides: [a && index.base + a, b && index.base + b] } : undefined;

@@ -72,6 +72,8 @@
 /* A round team logo (the NBA set) is already a disc: it fills the plate, leaving a thin ring. */
 .sports-badge img.is-round { inset: 5%; width: 90%; height: 90%; border-radius: 50%; }
 .sports-badge.has-crest { background: radial-gradient(circle, #f4f0e7 0%, #e9e2d2 70%); }
+/* A mostly white logo (Maple Leafs) would vanish on the light plate: the Carbon one instead. */
+.sports-badge.has-crest.is-dark-plate { background: radial-gradient(circle, #2c2923 0%, #14120f 75%); }
 .sports-badge.has-crest .sports-badge__mono { visibility: hidden; }
 /* A national team: its country's flag (the device's emoji) on the plate. */
 .sports-badge__flag { grid-area: 1 / 1; font-size: calc(var(--b) * .56); line-height: 1; letter-spacing: 0; font-family: 'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif; }

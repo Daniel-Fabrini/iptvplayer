@@ -1,0 +1,501 @@
+{
+ "_note": "NHL team logos the app owner supplied (one poster of all 32, coloured tiles with long flat shadows; trademarks of the teams, shown only to identify them). scripts/build-crests.py --nhl <poster> cuts each tile out, takes the tile colour and its shadow off (flood fill from the tile border, stopped by the logo outline), drops the \"TM\" / \"®\" marks and the fine print, trims and squares it, never enlarged. The poster is not kept in git. Aliases: nicknames unique in hockey, city forms; matched for ice hockey events only, never for another league of that sport. A logo that is mostly white is drawn on a dark plate. \"opaque\": points (fractions of the logo) that must stay opaque — white the logo encloses; checked on the written file.",
+ "league": "nhl",
+ "sport": "icehockey",
+ "folder": "hockey",
+ "tiles": {
+  "xs": [
+   0,
+   161,
+   330,
+   498,
+   662
+  ],
+  "ys": [
+   0,
+   118,
+   244,
+   369,
+   494,
+   618,
+   743,
+   869,
+   985
+  ]
+ },
+ "teams": [
+  {
+   "tile": [
+    1,
+    1
+   ],
+   "name": "Chicago Blackhawks",
+   "short": "Blackhawks",
+   "country": "US",
+   "file": "chicago-blackhawks",
+   "aliases": [
+    "Blackhawks"
+   ]
+  },
+  {
+   "tile": [
+    1,
+    2
+   ],
+   "name": "Anaheim Ducks",
+   "short": "Ducks",
+   "country": "US",
+   "file": "anaheim-ducks",
+   "aliases": [
+    "Ducks"
+   ]
+  },
+  {
+   "tile": [
+    1,
+    3
+   ],
+   "name": "Boston Bruins",
+   "short": "Bruins",
+   "country": "US",
+   "file": "boston-bruins",
+   "aliases": [
+    "Bruins"
+   ],
+   "opaque": [
+    [
+     0.2,
+     0.63
+    ]
+   ]
+  },
+  {
+   "tile": [
+    1,
+    4
+   ],
+   "name": "Carolina Hurricanes",
+   "short": "Hurricanes",
+   "country": "US",
+   "file": "carolina-hurricanes",
+   "aliases": [
+    "Hurricanes",
+    "Canes"
+   ]
+  },
+  {
+   "tile": [
+    2,
+    1
+   ],
+   "name": "Colorado Avalanche",
+   "short": "Avalanche",
+   "country": "US",
+   "file": "colorado-avalanche",
+   "aliases": [
+    "Avalanche",
+    "Avs"
+   ]
+  },
+  {
+   "tile": [
+    2,
+    2
+   ],
+   "name": "Calgary Flames",
+   "short": "Flames",
+   "country": "CA",
+   "file": "calgary-flames",
+   "aliases": [
+    "Flames"
+   ]
+  },
+  {
+   "tile": [
+    2,
+    3
+   ],
+   "name": "Buffalo Sabres",
+   "short": "Sabres",
+   "country": "US",
+   "file": "buffalo-sabres",
+   "aliases": [
+    "Sabres"
+   ]
+  },
+  {
+   "tile": [
+    2,
+    4
+   ],
+   "name": "Columbus Blue Jackets",
+   "short": "Blue Jackets",
+   "country": "US",
+   "file": "columbus-blue-jackets",
+   "aliases": [
+    "Blue Jackets"
+   ]
+  },
+  {
+   "tile": [
+    3,
+    1
+   ],
+   "name": "Dallas Stars",
+   "short": "Stars",
+   "country": "US",
+   "file": "dallas-stars",
+   "aliases": [
+    "Stars"
+   ]
+  },
+  {
+   "tile": [
+    3,
+    2
+   ],
+   "name": "Edmonton Oilers",
+   "short": "Oilers",
+   "country": "CA",
+   "file": "edmonton-oilers",
+   "aliases": [
+    "Oilers"
+   ],
+   "opaque": [
+    [
+     0.73,
+     0.28
+    ]
+   ]
+  },
+  {
+   "tile": [
+    3,
+    3
+   ],
+   "name": "Detroit Red Wings",
+   "short": "Red Wings",
+   "country": "US",
+   "file": "detroit-red-wings",
+   "aliases": [
+    "Red Wings"
+   ]
+  },
+  {
+   "tile": [
+    3,
+    4
+   ],
+   "name": "New Jersey Devils",
+   "short": "Devils",
+   "country": "US",
+   "file": "new-jersey-devils",
+   "aliases": [
+    "Devils",
+    "NJ Devils"
+   ]
+  },
+  {
+   "tile": [
+    4,
+    1
+   ],
+   "name": "Minnesota Wild",
+   "short": "Wild",
+   "country": "US",
+   "file": "minnesota-wild",
+   "aliases": [
+    "Wild"
+   ]
+  },
+  {
+   "tile": [
+    4,
+    2
+   ],
+   "name": "Los Angeles Kings",
+   "short": "Kings",
+   "country": "US",
+   "file": "los-angeles-kings",
+   "aliases": [
+    "Kings",
+    "LA Kings",
+    "L.A. Kings"
+   ]
+  },
+  {
+   "tile": [
+    4,
+    3
+   ],
+   "name": "Florida Panthers",
+   "short": "Panthers",
+   "country": "US",
+   "file": "florida-panthers",
+   "aliases": [
+    "Panthers"
+   ]
+  },
+  {
+   "tile": [
+    4,
+    4
+   ],
+   "name": "New York Islanders",
+   "short": "Islanders",
+   "country": "US",
+   "file": "new-york-islanders",
+   "aliases": [
+    "Islanders",
+    "NY Islanders",
+    "Isles"
+   ],
+   "opaque": [
+    [
+     0.31,
+     0.23
+    ]
+   ]
+  },
+  {
+   "tile": [
+    5,
+    1
+   ],
+   "name": "Nashville Predators",
+   "short": "Predators",
+   "country": "US",
+   "file": "nashville-predators",
+   "aliases": [
+    "Predators",
+    "Preds"
+   ]
+  },
+  {
+   "tile": [
+    5,
+    2
+   ],
+   "name": "San Jose Sharks",
+   "short": "Sharks",
+   "country": "US",
+   "file": "san-jose-sharks",
+   "aliases": [
+    "Sharks"
+   ]
+  },
+  {
+   "tile": [
+    5,
+    3
+   ],
+   "name": "Montréal Canadiens",
+   "short": "Canadiens",
+   "country": "CA",
+   "file": "montreal-canadiens",
+   "aliases": [
+    "Canadiens",
+    "Habs",
+    "Montreal Canadiens",
+    "Canadiens de Montréal"
+   ],
+   "opaque": [
+    [
+     0.67,
+     0.48
+    ]
+   ]
+  },
+  {
+   "tile": [
+    5,
+    4
+   ],
+   "name": "New York Rangers",
+   "short": "Rangers",
+   "country": "US",
+   "file": "new-york-rangers",
+   "aliases": [
+    "Rangers",
+    "NY Rangers"
+   ],
+   "opaque": [
+    [
+     0.27,
+     0.69
+    ]
+   ]
+  },
+  {
+   "tile": [
+    6,
+    1
+   ],
+   "name": "St. Louis Blues",
+   "short": "Blues",
+   "country": "US",
+   "file": "st-louis-blues",
+   "aliases": [
+    "Blues"
+   ]
+  },
+  {
+   "tile": [
+    6,
+    2
+   ],
+   "name": "Seattle Kraken",
+   "short": "Kraken",
+   "country": "US",
+   "file": "seattle-kraken",
+   "aliases": [
+    "Kraken"
+   ]
+  },
+  {
+   "tile": [
+    6,
+    3
+   ],
+   "name": "Ottawa Senators",
+   "short": "Senators",
+   "country": "CA",
+   "file": "ottawa-senators",
+   "aliases": [
+    "Senators",
+    "Sens"
+   ]
+  },
+  {
+   "tile": [
+    6,
+    4
+   ],
+   "name": "Philadelphia Flyers",
+   "short": "Flyers",
+   "country": "US",
+   "file": "philadelphia-flyers",
+   "aliases": [
+    "Flyers"
+   ]
+  },
+  {
+   "tile": [
+    7,
+    1
+   ],
+   "name": "Utah Mammoth",
+   "short": "Mammoth",
+   "country": "US",
+   "file": "utah-mammoth",
+   "aliases": [
+    "Mammoth",
+    "Utah Hockey Club",
+    "Utah",
+    "Utah HC"
+   ]
+  },
+  {
+   "tile": [
+    7,
+    2
+   ],
+   "name": "Vancouver Canucks",
+   "short": "Canucks",
+   "country": "CA",
+   "file": "vancouver-canucks",
+   "aliases": [
+    "Canucks"
+   ]
+  },
+  {
+   "tile": [
+    7,
+    3
+   ],
+   "name": "Tampa Bay Lightning",
+   "short": "Lightning",
+   "country": "US",
+   "file": "tampa-bay-lightning",
+   "aliases": [
+    "Lightning",
+    "Bolts"
+   ]
+  },
+  {
+   "tile": [
+    7,
+    4
+   ],
+   "name": "Pittsburgh Penguins",
+   "short": "Penguins",
+   "country": "US",
+   "file": "pittsburgh-penguins",
+   "aliases": [
+    "Penguins",
+    "Pens"
+   ]
+  },
+  {
+   "tile": [
+    8,
+    1
+   ],
+   "name": "Winnipeg Jets",
+   "short": "Jets",
+   "country": "CA",
+   "file": "winnipeg-jets",
+   "aliases": [
+    "Jets"
+   ],
+   "opaque": [
+    [
+     0.31,
+     0.32
+    ]
+   ]
+  },
+  {
+   "tile": [
+    8,
+    2
+   ],
+   "name": "Vegas Golden Knights",
+   "short": "Golden Knights",
+   "country": "US",
+   "file": "vegas-golden-knights",
+   "aliases": [
+    "Golden Knights",
+    "Vegas"
+   ]
+  },
+  {
+   "tile": [
+    8,
+    3
+   ],
+   "name": "Toronto Maple Leafs",
+   "short": "Maple Leafs",
+   "country": "CA",
+   "file": "toronto-maple-leafs",
+   "aliases": [
+    "Maple Leafs",
+    "Leafs"
+   ]
+  },
+  {
+   "tile": [
+    8,
+    4
+   ],
+   "name": "Washington Capitals",
+   "short": "Capitals",
+   "country": "US",
+   "file": "washington-capitals",
+   "aliases": [
+    "Capitals",
+    "Caps"
+   ]
+  }
+ ]
+}

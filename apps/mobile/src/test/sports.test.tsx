@@ -371,6 +371,27 @@ describe('Sports hub', () => {
     expect(within(chips).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('an NHL game: both logos from the first paint, a mostly white one on its dark plate', async () => {
+    setCrestIndexForTests(buildCrestIndex({
+      v: 2, teams: [], comps: [],
+      leagues: { nhl: { sport: 'icehockey', teams: [
+        ['Toronto Maple Leafs', 'Maple Leafs', 'CA', 0, '', 'hockey/toronto-maple-leafs.webp', ['Maple Leafs', 'Leafs'], 'dark'],
+        ['Montréal Canadiens', 'Canadiens', 'CA', 0, '', 'hockey/montreal-canadiens.webp', ['Canadiens', 'Habs']],
+      ] } },
+    }));
+    try {
+      renderApp('/sports', new Repo([p('one', '[Mock] NHL: Toronto Maple Leafs x Montréal Canadiens', at(20), 3 * H, 'Hóquei no gelo', { live: true })]));
+      await screen.findByRole('list', { name: 'Featured' });
+      const card = screen.getAllByRole('button', { name: /^Toronto Maple Leafs vs Montréal Canadiens/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      const badges = [...card.querySelectorAll('.sports-badge')];
+      expect(badges.map((b) => b.querySelector('img')?.getAttribute('src'))).toEqual(['./crests/hockey/toronto-maple-leafs.webp#dark', './crests/hockey/montreal-canadiens.webp']);
+      expect(badges.map((b) => b.classList.contains('is-dark-plate'))).toEqual([true, false]);
+      expect(card.querySelector('.sports-badge__mono')).toBeNull();
+    } finally {
+      setCrestIndexForTests(undefined);
+    }
+  });
+
   it('a finished event lists each channel\'s own airing: OK plays it from the archive; never what the channel shows now', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/sports?view=calendar', full());

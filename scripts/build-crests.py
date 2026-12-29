@@ -309,6 +309,91 @@ def cut_sheet_logo(sheet, box, white=245, marks='default', tm_area=60, tm_side=1
     return square_png(edge_alpha(rgb, keep))
 
 
+# ------------------------------------------------------------------ cut-outs from coloured tiles (posters)
+
+def seg_dist(px, a, b):
+    """Distance of colours (…, 3) to the colour segment a → b, and the nearest colour on it."""
+    ab = b - a
+    t = np.clip(((px - a) * ab).sum(-1) / max(float((ab * ab).sum()), 1.0), 0, 1)
+    near = a + t[..., None] * ab
+    return np.linalg.norm(px - near, axis=-1), near
+
+
+def cut_tile_logo(tile, thresh=38, inset=3, corner=8, marks='default', hull=False, shadow_corner='bl'):
+    """One logo of a poster of coloured tiles, each with a long flat shadow: the tile's colour (its top-left corner) and
+    the shadow's darker shade (the corner the shadow reaches) — and every blend between them, a little darker still —
+    connected to the tile's border are the ground; the logo's outline stops the flood. Small separate marks ("®", "™",
+    fine print) below / right of the logo are dropped ("none": keep every piece). `hull`: also keep what the logo's
+    outline encloses on each row (a logo whose own colour matches the tile inside it). Its edge turns into alpha against
+    the ground colour next to it (no coloured fringe)."""
+    a = np.asarray(tile.convert('RGB')).astype(float)[inset:-inset, inset:-inset]
+    bg = np.median(a[:corner, :corner].reshape(-1, 3), axis=0)
+    sc = {'bl': a[-corner:, :corner], 'br': a[-corner:, -corner:]}[shadow_corner]
+    sh = np.median(sc.reshape(-1, 3), axis=0)
+    if np.linalg.norm(sh - bg) < 6 or sh.sum() > bg.sum():
+        sh = bg * 0.8
+    d, ground = seg_dist(a, bg, bg + (sh - bg) * 1.25)
+    is_ground = d < thresh
+    # The shadow's own edge (JPEG ringing) leaves thin lines of colours near the ground's: thin and near → ground.
+    near = ~is_ground & (d < thresh * 2.2)
+    core = near & ~shift_max(~near, 1)
+    is_ground |= near & ~shift_max(core, 1)
+    keep = ~reach_border(is_ground)
+
+    def marks_out(mask, peel):
+        # Small separate pieces ("®", "™", fine print) below / right of the logo; `peel`: looked for one pixel in, so a
+        # mark touching the logo's outline comes apart (it is then removed with that pixel around it).
+        probe = mask & ~shift_max(~mask, 1) if peel else mask
+        lab, sizes = label(probe)
+        if len(sizes) < 2:
+            return mask
+        main = int(np.argmax(sizes))
+        ys, xs = np.nonzero(lab == main)
+        bottom, right, mid_y = ys.max(), xs.max(), (ys.min() + ys.max()) / 2
+        out = mask.copy()
+        for i, n in enumerate(sizes):
+            if not i or i == main:
+                continue
+            yy, xx = np.nonzero(lab == i)
+            small = n < 0.03 * sizes[main] and max(np.ptp(xx), np.ptp(yy)) + 1 <= 14
+            below = yy.min() > bottom - 2 and np.ptp(yy) + 1 <= 10          # fine print under the logo
+            if below or (small and (yy.mean() >= mid_y or xx.mean() > right - 4)):
+                piece = lab == i
+                out &= ~(shift_max(piece, 1) if peel else piece)
+        return out
+    if marks != 'none':
+        keep = marks_out(keep, False)
+        keep = marks_out(keep, True)
+        lab, sizes = label(keep)          # crumbs the marks left behind
+        big = max(sizes[1:], default=0)
+        for i, n in enumerate(sizes):
+            if i and n < 0.004 * big:
+                keep[lab == i] = False
+    if hull:
+        for y in range(keep.shape[0]):
+            row = np.nonzero(keep[y])[0]
+            if len(row):
+                keep[y, row.min():row.max() + 1] = True
+    # Edge: coverage from how far a pixel is from the ground towards the logo's colour nearby; that colour taken back.
+    band = keep & shift_max(~keep, 1)
+    local = shift_max(np.where(keep & ~band, d, 0), 2)
+    local = np.where(local > 0, local, shift_max(np.where(keep, d, 0), 2))
+    alpha = np.where(keep, 1.0, 0.0)
+    alpha[band] = np.clip(d[band] / np.maximum(local[band], 1), 0, 1)
+    colour = a.copy()
+    k = band & (alpha > 0.02)
+    colour[k] = ground[k] + (a[k] - ground[k]) / alpha[k][:, None]
+    out = np.dstack([np.clip(colour, 0, 255), alpha * 255]).round().astype(np.uint8)
+    return square_png(Image.fromarray(out, 'RGBA'))
+
+
+def mostly_white(path, share=0.6):
+    """Whether most of a logo's visible pixels are near-white (it would vanish on the light badge plate)."""
+    a = np.asarray(Image.open(path).convert('RGBA')).astype(int)
+    vis = a[..., 3] > 128
+    return bool(vis.any()) and float((vis & (a[..., :3].min(axis=2) > 215)).sum()) / float(vis.sum()) >= share
+
+
 def slug(s):
     return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
 
@@ -324,11 +409,12 @@ def main():
     ap.add_argument('--src', required=True, help='checkout of tactico-fc-app (read only)')
     ap.add_argument('--nba', help='folder of the owner\'s NBA logo images named in scripts/crests-nba.json (read only)')
     ap.add_argument('--mlb', help='the owner\'s sheet of the 30 MLB logos laid out as in scripts/crests-mlb.json (read only)')
+    ap.add_argument('--nhl', help='the owner\'s poster of the 32 NHL logos laid out as in scripts/crests-nhl.json (read only)')
     ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'apps', 'mobile', 'public', 'crests'))
     a = ap.parse_args()
     src, out = os.path.abspath(a.src), os.path.abspath(a.out)
     if out.startswith(src + os.sep) or (a.nba and out.startswith(os.path.abspath(a.nba) + os.sep)) \
-            or (a.mlb and out.startswith(os.path.dirname(os.path.abspath(a.mlb)) + os.sep)):
+            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl)):
         sys.exit('refusing to write inside a source folder')
     art = read_js_object(os.path.join(src, 'data', 'art.js'))
     db = read_js_object(os.path.join(src, 'data', 'db.js'))
@@ -380,31 +466,40 @@ def main():
     # their files are there.
     here = os.path.dirname(os.path.abspath(__file__))
     leagues = {}
-    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb)):
+    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb), ('crests-nhl.json', a.nhl)):
         manifest = json.load(open(os.path.join(here, manifest_file), encoding='utf-8'))
         folder = manifest['folder']
         os.makedirs(os.path.join(out, folder), exist_ok=True)
-        sheet = Image.open(source).convert('RGB') if source and 'grid' in manifest else None
+        sheet = Image.open(source).convert('RGB') if source and ('grid' in manifest or 'tiles' in manifest) else None
         rows = []
         for t in manifest['teams']:
             file = f"{folder}/{t['file']}.webp"
             if source and sheet is None:
                 save_crest(cut_round_logo(open(os.path.join(source, t['source']), 'rb').read()), os.path.join(out, file))
+            elif sheet is not None and 'tiles' in manifest:
+                g = manifest['tiles']
+                r, c = t['tile']
+                logo = cut_tile_logo(sheet.crop((g['xs'][c - 1], g['ys'][r - 1], g['xs'][c], g['ys'][r])), **t.get('cut', {}))
+                save_crest(logo, os.path.join(out, file))
             elif sheet is not None:
                 g = manifest['grid']
                 x, y = g['cols'][t['cell'][1] - 1], g['rows'][t['cell'][0] - 1]
                 hx, hy = g['half']
                 logo = cut_sheet_logo(sheet, (x - hx, y - hy, x + hx, y + hy), g.get('white', 245), t.get('marks', 'default'))
                 save_crest(logo, os.path.join(out, file))
+            if source and t.get('opaque'):
                 # White the logo encloses must have stayed: read the written file back and check its probe points.
                 written = Image.open(os.path.join(out, file)).convert('RGBA')
-                for fx, fy in t.get('opaque', []):
+                for fx, fy in t['opaque']:
                     alpha = written.getpixel((int(fx * written.width), int(fy * written.height)))[3]
                     if alpha < 200:
                         sys.exit(f"{t['name']}: the point ({fx}, {fy}) inside the logo came out transparent (alpha {alpha})")
             if os.path.exists(os.path.join(out, file)):
                 total += os.path.getsize(os.path.join(out, file))
-                rows.append([t['name'], t['short'], t['country'], 0, '', file, t['aliases']])
+                row = [t['name'], t['short'], t['country'], 0, '', file, t['aliases']]
+                if mostly_white(os.path.join(out, file)):
+                    row.append('dark')       # a mostly white logo (Maple Leafs) is drawn on a dark plate
+                rows.append(row)
         leagues[manifest['league']] = {'sport': manifest['sport'], 'teams': rows}
 
     try:

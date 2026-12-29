@@ -148,7 +148,7 @@ export function SideBadge({ name, src, flag, className = '' }: { name: string; s
   // plate keeps its size).
   const ready = !!crest && (loaded === crest || isDecoded(crest));
   return (
-    <span className={`sports-badge${crest ? ' has-crest' : ''} ${className}`} aria-hidden="true">
+    <span className={`sports-badge${crest ? ' has-crest' : ''}${crest?.endsWith('#dark') ? ' is-dark-plate' : ''} ${className}`} aria-hidden="true">
       {!crest && <span className="sports-badge__mono">{badgeInitials(name)}</span>}
       {crest && (
         <img key={crest} src={bundled ? crest : primaryImageSrc(crest)} alt="" decoding="async" referrerPolicy="no-referrer"
