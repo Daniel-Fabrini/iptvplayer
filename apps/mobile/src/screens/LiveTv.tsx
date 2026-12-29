@@ -465,9 +465,10 @@ export function LiveTv() {
           </button>
         </div>
       </div>
-      {/* Phone: the preview keeps its full size, pinned at the top with the chips; the toolbar scrolls away above it. */}
-      {previewOn && !split && <div className="live-preview-sticky"><LivePreview ctl={preview} guide={nowNextFor} now={now} />{phonePreviewOpen && chipsRow}</div>}
-      {!split && !phonePreviewOpen && <div className="live-chips">{chipsRow}</div>}
+      {/* Phone: the preview scrolls with the list like the rest of the screen (nothing passes under it — device test;
+          it stops once scrolled out of view); the category chips stay pinned at the top. */}
+      {previewOn && !split && <div className="live-preview-block"><LivePreview ctl={preview} guide={nowNextFor} now={now} /></div>}
+      {!split && <div className="live-chips">{chipsRow}</div>}
       <div className={`live-layout${ready && visible.length === 0 ? ' is-empty' : ''}${ready ? '' : ' is-loading'}`}>
         {ready ? (
           <aside className="live-category-rail" data-nav-zone="sidebar" aria-label={t('live.categories')}>

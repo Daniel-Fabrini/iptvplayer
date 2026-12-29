@@ -87,12 +87,13 @@ describe('Live TV preview keeps its size', () => {
       scroller.scrollTop = 1200;
       fireEvent.scroll(scroller);
       expect(preview.className).not.toContain('collapsed');
-      expect(preview.closest('.live-preview-sticky')).not.toBeNull();
-      expect(preview.closest('.sticky-top')).toBeNull();
-      // Category chips stay pinned with the video (inside its sticky block), once only.
+      // Device test: the list scrolled "under" a pinned preview. The preview is part of the page now (it scrolls away
+      // with the list); only the category chips stay pinned, once only.
+      expect(preview.closest('.live-preview-block')).not.toBeNull();
+      expect(preview.closest('.live-preview-sticky, .sticky-top, .live-chips')).toBeNull();
       const groups = screen.getAllByRole('group', { name: 'Categories' });
       expect(groups).toHaveLength(1);
-      expect(groups[0]!.closest('.live-preview-sticky')).not.toBeNull();
+      expect(groups[0]!.closest('.live-chips')).not.toBeNull();
       expect(document.querySelector('.screen--live')!.className).toContain('has-phone-preview');
     } finally {
       window.matchMedia = original;

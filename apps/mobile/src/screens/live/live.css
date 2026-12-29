@@ -201,10 +201,9 @@
 .live-preview__note svg { flex: none; color: var(--nx-color-semantic-accent); }
 .live-preview__bar { grid-area: bar; display: flex; align-items: center; gap: 2px; margin-top: 2px; }
 .live-preview__spacer { flex: 1; }
-.live-preview-sticky { position: sticky; top: 0; z-index: 6; padding-bottom: 8px; background: var(--nx-color-semantic-background); }
-.live-preview-sticky:empty { display: none; }
-.live-preview-sticky > .live-mobile-categories { margin-top: 4px; }
-.live-preview-sticky:has(> .live-mobile-categories) { box-shadow: 0 1px 0 var(--nx-color-semantic-border-subtle); }
+/* Phone preview: part of the page (it scrolls away with the list; only the chips below it stay pinned). */
+.live-preview-block { padding-bottom: 4px; }
+.live-preview-block:empty { display: none; }
 
 /* ---------- options sheet (hold OK / Menu / long-press) ---------- */
 .live-options__head { display: flex; align-items: center; gap: 12px; padding: 2px 0 10px; }

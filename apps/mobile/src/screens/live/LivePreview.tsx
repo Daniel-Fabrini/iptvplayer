@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { Channel, Programme } from '@nexus/core';
 import { Badge, ChannelLogo, Icon, IconButton, ProgressBar, Spinner } from '@nexus/ui';
 import { nativeBridge } from '../../native/bridge';
@@ -138,6 +138,24 @@ export function PreviewStage({ channel, status, statusText, boxRef, onOpen, clas
  * channel's name and programme over it, and its controls (sound, full screen, close). A second tap on the same
  * card or a tap on the video opens full screen. TV uses the preview hero (LiveHero.tsx) instead.
  */
+/**
+ * Phone: the preview scrolls with the list; once it has been out of view for a moment it stops (no sound from a video
+ * nobody sees). Coming back to it shows the stopped state with its resume button.
+ */
+function useStopWhenScrolledAway(section: React.RefObject<HTMLElement | null>, ctl: PreviewController<LivePreviewChannel>, running: boolean) {
+  useEffect(() => {
+    const el = section.current;
+    if (!running || !el || typeof IntersectionObserver !== 'function') return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const io = new IntersectionObserver(([e]) => {
+      if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+      if (e && !e.isIntersecting) timer = setTimeout(() => ctl.stop(), 800);
+    });
+    io.observe(el);
+    return () => { io.disconnect(); if (timer !== undefined) clearTimeout(timer); };
+  }, [section, ctl, running]);
+}
+
 export function LivePreview({ ctl, guide, now }: {
   ctl: PreviewController<LivePreviewChannel>;
   guide: (c: Channel) => NowNext | undefined;
@@ -152,6 +170,7 @@ export function LivePreview({ ctl, guide, now }: {
   const nn = c ? guide(c) : undefined;
   useRectReporting(box, !!snap.channel && ctl.hasNative, false, [snap.status, snap.channel?.key]);
   useKeepListPosition(section, !!snap.channel);
+  useStopWhenScrolledAway(section, ctl, snap.status === 'playing' || snap.status === 'loading');
   const statusText = useStatusText(snap.status, snap.error);
   if (!snap.channel || !c) return null;
   const canRetry = snap.status === 'error' || snap.status === 'stopped';
