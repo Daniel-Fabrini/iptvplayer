@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SourceRecord } from '@nexus/core';
 import { useSourceManager } from '../data/DataContext';
 
@@ -12,8 +12,17 @@ export interface SourcesState {
 export function useSources(): SourcesState {
   const manager = useSourceManager();
   const [state, setState] = useState<{ sources?: SourceRecord[]; error?: Error }>({});
+  // A read still pending when the hook unmounts must not set state (it may settle after the page is gone).
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const reload = useCallback(() => {
-    manager?.list().then((sources) => setState({ sources }), (error: Error) => setState((s) => ({ ...s, error })));
+    manager?.list().then(
+      (sources) => { if (mounted.current) setState({ sources }); },
+      (error: Error) => { if (mounted.current) setState((s) => ({ ...s, error })); },
+    );
   }, [manager]);
   useEffect(() => {
     if (!manager) return;
