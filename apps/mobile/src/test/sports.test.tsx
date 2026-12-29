@@ -250,11 +250,11 @@ describe('Sports hub', () => {
       v: 1,
       teams: [['Orlando City SC', 'Orlando City', 'US', 0, '', 'teams/orlando-city.webp']],
       comps: [],
-      basketball: [
+      leagues: { nba: { sport: 'basketball', teams: [
         ['Los Angeles Lakers', 'Lakers', 'US', 0, '', 'basketball/los-angeles-lakers.webp', ['Lakers', 'LA Lakers']],
         ['Boston Celtics', 'Celtics', 'US', 0, '', 'basketball/boston-celtics.webp', ['Celtics']],
         ['Orlando Magic', 'Magic', 'US', 0, '', 'basketball/orlando-magic.webp', ['Magic']],
-      ],
+      ] } },
     }));
     try {
       const initials: string[] = [];
@@ -281,6 +281,44 @@ describe('Sports hub', () => {
       const title = await screen.findByRole('heading', { level: 1, name: /LA Lakers.*Celtics/ });
       expect([...title.querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src'))).toEqual(['./crests/basketball/los-angeles-lakers.webp', './crests/basketball/boston-celtics.webp']);
       expect(screen.getByText(/trademarks of their owners/)).toBeInTheDocument();
+    } finally {
+      setCrestIndexForTests(undefined);
+    }
+  });
+
+  it('an MLB game: both logos from the first paint and on its page; a KBO game with the same nicknames gets none', async () => {
+    setCrestIndexForTests(buildCrestIndex({
+      v: 1, teams: [], comps: [],
+      leagues: { mlb: { sport: 'baseball', teams: [
+        ['New York Yankees', 'Yankees', 'US', 0, '', 'baseball/new-york-yankees.webp', ['Yankees']],
+        ['Boston Red Sox', 'Red Sox', 'US', 0, '', 'baseball/boston-red-sox.webp', ['Red Sox']],
+        ['Minnesota Twins', 'Twins', 'US', 0, '', 'baseball/minnesota-twins.webp', ['Twins']],
+        ['Detroit Tigers', 'Tigers', 'US', 0, '', 'baseball/detroit-tigers.webp', ['Tigers']],
+      ] } },
+    }));
+    try {
+      const initials: string[] = [];
+      const seen = new MutationObserver(() => document.querySelectorAll('.sports-card .sports-badge__mono').forEach((m) => {
+        if (m.closest('.sports-card')?.textContent?.includes('Red Sox')) initials.push(m.textContent ?? '');
+      }));
+      seen.observe(document.body, { childList: true, subtree: true });
+      const user = userEvent.setup();
+      renderApp('/sports', new Repo([
+        p('one', '[Mock] MLB: Yankees x Red Sox', at(20), 3 * H, 'Beisebol', { live: true }),
+        p('two', '[Mock] KBO: Twins x Tigers', at(22), 3 * H, 'Beisebol'),
+      ]));
+      await screen.findByRole('list', { name: 'Featured' });
+      seen.disconnect();
+      const card = screen.getAllByRole('button', { name: /^Yankees vs Red Sox/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      expect([...card.querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src'))).toEqual(['./crests/baseball/new-york-yankees.webp', './crests/baseball/boston-red-sox.webp']);
+      expect(card.querySelector('.sports-badge__mono')).toBeNull();
+      expect(initials).toEqual([]);
+      const kbo = screen.getAllByRole('button', { name: /^Twins vs Tigers/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      expect(kbo.querySelector('.sports-badge img')).toBeNull();
+      expect(kbo.querySelectorAll('.sports-badge__mono')).toHaveLength(2);
+      await user.click(card);
+      const title = await screen.findByRole('heading', { level: 1, name: /Yankees.*Red Sox/ });
+      expect([...title.querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src'))).toEqual(['./crests/baseball/new-york-yankees.webp', './crests/baseball/boston-red-sox.webp']);
     } finally {
       setCrestIndexForTests(undefined);
     }

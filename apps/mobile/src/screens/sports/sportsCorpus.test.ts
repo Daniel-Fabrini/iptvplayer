@@ -241,6 +241,15 @@ const CORPUS: Row[] = [
   ['NHL Hockey: Rangers at Bruins', { cat: 'Sports', ch: NHLN }, ev('other', { discipline: 'icehockey', sep: '@' })],
   ['MLB: New York Yankees x Boston Red Sox', { cat: 'Esportes', ch: ESPN2 }, ev('other', { discipline: 'baseball' })],
   ['MLB Baseball: Dodgers at Giants', { cat: 'Sports', ch: MLBN }, ev('other', { discipline: 'baseball', sides: ['Dodgers', 'Giants'] })],
+  // The baseball team called just "Athletics" is a side, not the sport (athletics); other leagues' names say baseball too.
+  ['MLB: Athletics x Texas Rangers', { cat: 'Esportes', ch: ESPN2 }, ev('other', { discipline: 'baseball', sides: ['Athletics', 'Texas Rangers'] })],
+  ['Beisebol: New York Yankees x Boston Red Sox', { cat: 'Esportes', ch: ESPN2 }, ev('other', { discipline: 'baseball', sides: ['New York Yankees', 'Boston Red Sox'] })],
+  ['Basebol: Los Angeles Dodgers vs San Francisco Giants', { cat: 'Desporto', ch: STV2 }, ev('other', { discipline: 'baseball', sides: ['Los Angeles Dodgers', 'San Francisco Giants'] })],
+  ['Grandes Ligas: Yanquis de Nueva York vs Medias Rojas de Boston', { cat: 'Deportes', ch: MDEPORTES }, ev('other', { discipline: 'baseball', sides: ['Yanquis de Nueva York', 'Medias Rojas de Boston'] })],
+  ['KBO: LG Twins x Kia Tigers', { cat: 'Esportes', ch: ESPN2 }, ev('other', { discipline: 'baseball', sides: ['LG Twins', 'Kia Tigers'] })],
+  ['MLB: Los Angeles Dodgers @ San Diego Padres', { cat: 'Sports', ch: MLBN }, ev('other', { discipline: 'baseball', sides: ['Los Angeles Dodgers', 'San Diego Padres'], sep: '@' })],
+  // "World Series" alone is also poker, darts, triathlon: two teams on a multi-sport channel stay "other".
+  ['World Series: Dodgers x Yankees - Jogo 1', { cat: 'Esportes', ch: ESPN }, ev('other', { discipline: 'other', guessed: true })],
 
   // ------------------------------------------------------------ tennis
   ['Tênis: ATP Finals - Sinner x Alcaraz', { cat: 'Esportes', ch: ESPN }, ev('tennis', { discipline: 'tennis', sides: ['Sinner', 'Alcaraz'] })],

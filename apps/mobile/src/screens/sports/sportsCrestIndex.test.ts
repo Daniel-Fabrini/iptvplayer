@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildCrestIndex, eventCrests, matchCompetition, matchTeam, type CrestIndexData } from './sportsCrestIndex';
+import { buildCrestIndex, eventCrests, leagueSet, matchCompetition, matchTeam, type CrestIndexData } from './sportsCrestIndex';
 import { loadCrestIndex, setCrestIndexForTests } from '../../data/crestIndex';
 
 /** A small index in the generator's shape, with clubs as the owner's game names them (namesakes on purpose). */
@@ -39,8 +39,24 @@ const DATA: CrestIndexData = {
     ['Atlanta United', 'Atlanta United', 'US', 0, '', 'teams/atlanta-united.webp'],
     ['FC Barcelona', 'Barcelona', 'ES', 0, '', 'teams/fc-barcelona.webp'],
     ['Tottenham Hotspur', 'Tottenham', 'GB', 0, '', 'teams/tottenham.webp', ['Spurs']],
+    ['Rangers FC', 'Rangers', 'GB', 0, '', 'teams/rangers.webp'],
   ],
-  basketball: [
+  leagues: { mlb: { sport: 'baseball', teams: [
+    ['New York Yankees', 'Yankees', 'US', 0, '', 'baseball/new-york-yankees.webp', ['Yankees', 'NY Yankees', 'Yanquis de Nueva York', 'Yanquis']],
+    ['New York Mets', 'Mets', 'US', 0, '', 'baseball/new-york-mets.webp', ['Mets', 'NY Mets']],
+    ['Boston Red Sox', 'Red Sox', 'US', 0, '', 'baseball/boston-red-sox.webp', ['Red Sox', 'Medias Rojas de Boston', 'Medias Rojas']],
+    ['Chicago White Sox', 'White Sox', 'US', 0, '', 'baseball/chicago-white-sox.webp', ['White Sox', 'Medias Blancas']],
+    ['Texas Rangers', 'Rangers', 'US', 0, '', 'baseball/texas-rangers.webp', ['Rangers', 'Rangers de Texas']],
+    ['San Francisco Giants', 'Giants', 'US', 0, '', 'baseball/san-francisco-giants.webp', ['Giants', 'SF Giants']],
+    ['St. Louis Cardinals', 'Cardinals', 'US', 0, '', 'baseball/st-louis-cardinals.webp', ['Cardinals', 'Cardenales de San Luis']],
+    ['Detroit Tigers', 'Tigers', 'US', 0, '', 'baseball/detroit-tigers.webp', ['Tigers', 'Tigres de Detroit']],
+    ['Minnesota Twins', 'Twins', 'US', 0, '', 'baseball/minnesota-twins.webp', ['Twins', 'Mellizos']],
+    ['Athletics', "A's", 'US', 0, '', 'baseball/athletics.webp', ["A's", 'Oakland Athletics', "Oakland A's"]],
+    ['Arizona Diamondbacks', 'Diamondbacks', 'US', 0, '', 'baseball/arizona-diamondbacks.webp', ['Diamondbacks', 'D-backs']],
+    ['Los Angeles Dodgers', 'Dodgers', 'US', 0, '', 'baseball/los-angeles-dodgers.webp', ['Dodgers', 'LA Dodgers']],
+    ['Los Angeles Angels', 'Angels', 'US', 0, '', 'baseball/los-angeles-angels.webp', ['Angels', 'LA Angels']],
+  ] },
+  nba: { sport: 'basketball', teams: [
     ['Los Angeles Lakers', 'Lakers', 'US', 0, '', 'basketball/los-angeles-lakers.webp', ['Lakers', 'LA Lakers', 'L.A. Lakers']],
     ['LA Clippers', 'Clippers', 'US', 0, '', 'basketball/la-clippers.webp', ['Clippers', 'Los Angeles Clippers', 'L.A. Clippers']],
     ['Boston Celtics', 'Celtics', 'US', 0, '', 'basketball/boston-celtics.webp', ['Celtics']],
@@ -53,7 +69,7 @@ const DATA: CrestIndexData = {
     ['San Antonio Spurs', 'Spurs', 'US', 0, '', 'basketball/san-antonio-spurs.webp', ['Spurs']],
     ['Toronto Raptors', 'Raptors', 'CA', 0, '', 'basketball/toronto-raptors.webp', ['Raptors']],
     ['Portland Trail Blazers', 'Trail Blazers', 'US', 0, '', 'basketball/portland-trail-blazers.webp', ['Trail Blazers', 'Blazers', 'Trailblazers']],
-  ],
+  ] } },
   comps: [
     ['L:BRA:0', 'BR', 0, '', 'comps/l-1-0_serie-a.webp', 'Brasileirão', 'Brasileirão Série A', 'Campeonato Brasileiro Série A', 'Série A'],
     ['L:ITA:0', 'IT', 0, '', 'comps/l-4-0_serie-a.webp', 'Serie A', 'Campeonato Italiano'],
@@ -146,7 +162,7 @@ describe('bundled crests: matching (a wrong crest is worse than initials)', () =
 });
 
 describe('bundled NBA logos: basketball only', () => {
-  const nba = (name: string) => matchTeam(index.basketball, name)?.full;
+  const nba = (name: string) => matchTeam(leagueSet(index, 'nba')!, name)?.full;
   const basket = (participants: [string, string], competition = 'NBA', country?: string) => eventCrests(index, { participants, competition, country, discipline: 'basketball' });
 
   it('full names, nicknames, city forms and pt / es spellings; no context needed', () => {
@@ -195,12 +211,61 @@ describe('bundled NBA logos: basketball only', () => {
   });
 });
 
+describe('bundled MLB logos: baseball only, never another league', () => {
+  const mlb = (name: string) => matchTeam(leagueSet(index, 'mlb')!, name)?.full;
+  const ball = (participants: [string, string], competition: string | undefined = 'MLB') => eventCrests(index, { participants, competition, discipline: 'baseball' });
+
+  it('full names, nicknames and the pt / es forms guides use; no context needed', () => {
+    expect(mlb('New York Yankees')).toBe('New York Yankees');
+    expect(mlb('Yankees')).toBe('New York Yankees');
+    expect(mlb('NY Yankees')).toBe('New York Yankees');
+    expect(mlb('Yanquis de Nueva York')).toBe('New York Yankees');
+    expect(mlb('Medias Rojas')).toBe('Boston Red Sox');
+    expect(mlb("A's")).toBe('Athletics');
+    expect(mlb('Oakland A’s')).toBe('Athletics');
+    expect(mlb('D-backs')).toBe('Arizona Diamondbacks');
+    expect(mlb('St Louis Cardinals')).toBe('St. Louis Cardinals');
+    expect(ball(['Yankees', 'Red Sox'])?.sides).toEqual(['./crests/baseball/new-york-yankees.webp', './crests/baseball/boston-red-sox.webp']);
+    expect(ball(['Dodgers', 'Giants'], undefined)?.sides).toEqual(['./crests/baseball/los-angeles-dodgers.webp', './crests/baseball/san-francisco-giants.webp']);
+  });
+
+  it('a city with two teams names neither; "Sox" alone is either', () => {
+    expect(mlb('New York')).toBeUndefined();
+    expect(mlb('Chicago')).toBeUndefined();
+    expect(mlb('Los Angeles')).toBeUndefined();
+    expect(mlb('Sox')).toBeUndefined();
+  });
+
+  it('never across sports: "Rangers", "Giants", "Cardinals" are baseball teams only in baseball', () => {
+    expect(eventCrests(index, { participants: ['Rangers', 'Celtic'], discipline: 'football' })?.sides).toEqual(['./crests/teams/rangers.webp', undefined]);
+    expect(ball(['Rangers', 'Astros'])?.sides).toEqual(['./crests/baseball/texas-rangers.webp', undefined]);
+    expect(eventCrests(index, { participants: ['Giants', 'Cowboys'], competition: 'NFL', discipline: 'americanfootball' })).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Rangers', 'Bruins'], competition: 'NHL', discipline: 'icehockey' })).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Cardinals', 'Rams'], competition: 'NFL', discipline: 'americanfootball' })).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Yankees', 'Mets'], discipline: 'basketball' })).toBeUndefined();
+    expect(matchTeam(index, 'Yankees')).toBeUndefined();
+    expect(matchTeam(leagueSet(index, 'nba')!, 'Giants')).toBeUndefined();
+  });
+
+  it('another league of the same sport gets none: KBO / NPB / college teams share the nicknames', () => {
+    expect(ball(['Twins', 'Tigers'], 'KBO')).toBeUndefined(); // LG Twins, Kia Tigers
+    // The league named only in the guide's title (not read as the competition).
+    expect(eventCrests(index, { participants: ['Twins', 'Tigers'], rawTitle: 'KBO: Twins x Tigers', discipline: 'baseball' })).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Twins', 'Tigers'], rawTitle: 'MLB: Twins x Tigers', discipline: 'baseball' })?.sides).toHaveLength(2);
+    expect(ball(['Giants', 'Tigers'], 'NPB')).toBeUndefined(); // Yomiuri Giants, Hanshin Tigers
+    expect(ball(['Tigres', 'Cardenales'], 'Liga Venezolana (LVBP)')).toBeUndefined();
+    expect(ball(['Cardinals', 'Tigers'], 'College World Series')).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Lakers', 'Celtics'], competition: 'WNBA', discipline: 'basketball' })).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Lakers', 'Celtics'], competition: 'NBA Finals', discipline: 'basketball' })?.sides).toHaveLength(2);
+  });
+});
+
 describe('the generator\'s output (public/crests, scripts/build-crests.py)', () => {
   const dir = resolve(__dirname, '../../../public/crests');
   const data = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8')) as CrestIndexData;
 
   it('index rows have the generator\'s shape and every file is there, a WebP of at most 128 px', () => {
-    expect(data.v).toBe(1);
+    expect(data.v).toBe(2);
     expect(data.teams.length).toBeGreaterThan(1000);
     expect(data.comps.length).toBeGreaterThan(90);
     for (const row of data.teams) {
@@ -228,19 +293,46 @@ describe('the generator\'s output (public/crests, scripts/build-crests.py)', () 
   it('the NBA set: 30 logos, WebP with transparency, at most 128 px, every alias of the manifest resolving to its team', () => {
     const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../../../scripts/crests-nba.json'), 'utf8')) as { teams: { name: string; file: string; aliases: string[] }[] };
     expect(manifest.teams).toHaveLength(30);
-    expect(data.basketball).toHaveLength(30);
+    expect(data.leagues?.nba?.teams).toHaveLength(30);
     const real = buildCrestIndex(data);
     for (const t of manifest.teams) {
       const file = `basketball/${t.file}.webp`;
-      expect(data.basketball!.some((r) => r[0] === t.name && r[5] === file), t.name).toBe(true);
+      expect(data.leagues!.nba!.teams.some((r) => r[0] === t.name && r[5] === file), t.name).toBe(true);
       const b = readFileSync(resolve(dir, file));
       expect(b.subarray(0, 4).toString()).toBe('RIFF');
       expect(b.subarray(12, 16).toString(), file).toBe('VP8X'); // extended WebP: carries the alpha flag
       expect(b[20]! & 0x10, `${file} alpha`).toBe(0x10);
       expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(128);
-      for (const n of [t.name, ...t.aliases]) expect(matchTeam(real.basketball, n)?.full, n).toBe(t.name);
+      for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, 'nba')!, n)?.full, n).toBe(t.name);
       expect(matchTeam(real, t.name), `${t.name} is not a football club`).toBeUndefined();
     }
+  });
+
+  it('the MLB set: 30 logos, WebP with transparency, at most 128 px, enclosed white kept, every alias resolving to its team', () => {
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../../../scripts/crests-mlb.json'), 'utf8')) as {
+      teams: { name: string; file: string; aliases: string[]; cell: [number, number]; opaque?: [number, number][] }[];
+    };
+    expect(manifest.teams).toHaveLength(30);
+    expect(new Set(manifest.teams.map((t) => t.cell.join(','))).size).toBe(30);
+    expect(data.leagues?.mlb?.teams).toHaveLength(30);
+    const real = buildCrestIndex(data);
+    for (const t of manifest.teams) {
+      const file = `baseball/${t.file}.webp`;
+      expect(data.leagues!.mlb!.teams.some((r) => r[0] === t.name && r[5] === file), t.name).toBe(true);
+      const b = readFileSync(resolve(dir, file));
+      expect(b.subarray(0, 4).toString()).toBe('RIFF');
+      expect(b.subarray(12, 16).toString(), file).toBe('VP8X');
+      expect(b[20]! & 0x10, `${file} alpha`).toBe(0x10);
+      expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(128);
+      for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, 'mlb')!, n)?.full, n).toBe(t.name);
+      expect(matchTeam(real, t.name), `${t.name} is not a football club`).toBeUndefined();
+      expect(matchTeam(leagueSet(real, 'nba')!, t.name), `${t.name} is not an NBA team`).toBeUndefined();
+    }
+    // The logos whose white is enclosed (roundels, shields) declare points that must stay opaque; the generator reads
+    // each written file back and stops if one is not (Node has no WebP decoder; the browser QA samples them as well).
+    const probed = manifest.teams.filter((t) => t.opaque?.length).map((t) => t.name);
+    expect(probed).toEqual(expect.arrayContaining(['Houston Astros', 'Seattle Mariners', 'New York Mets', 'Washington Nationals', 'Chicago Cubs', 'Cincinnati Reds', 'Milwaukee Brewers', 'New York Yankees']));
+    for (const t of manifest.teams) for (const [x, y] of t.opaque ?? []) expect(x > 0 && x < 1 && y > 0 && y < 1, t.name).toBe(true);
   });
 
   it('the real set: the big clubs resolve, namesakes stay strict', () => {

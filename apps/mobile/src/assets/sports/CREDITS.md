@@ -23,7 +23,9 @@ subject, and the wall banners and court sign are small).
 
 The football crests and competition logos bundled with the app come from the owner's own game data set
 (tactico-fc-app); the 30 NBA team logos (`basketball/`) from images the owner supplied (`scripts/crests-nba.json`; each
-round logo cut out of its picture, the caption and watermark left out). Both are converted by `scripts/build-crests.py`
+round logo cut out of its picture, the caption and watermark left out); the 30 MLB team logos (`baseball/`) from one
+sheet the owner supplied (`scripts/crests-mlb.json`; each cut out of its cell, the white around it made transparent, the
+"TM" marks left out). All are converted by `scripts/build-crests.py`
 (at most 128 px, WebP with transparency). They are the clubs', teams' and competitions' own marks, **trademarks of their
 respective owners, shown only to identify the teams and competitions** of the listings; they are not licensed by
 Wikimedia nor under a free licence, and the owner chose to bundle them. The

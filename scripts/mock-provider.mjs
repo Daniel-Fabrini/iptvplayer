@@ -465,6 +465,19 @@ function sportsGuide(now) {
     [1, 150, 100, 'Mock Serra x Mock Litoral', 'Desporto', { desc: 'Transmissão fictícia.' }],
     // On now without a live mark (the hub says "on air", never the red live badge).
     [5, -30, 90, 'MMA Mock: Mock Fighter Lima vs Mock Fighter Duarte', 'MMA', { desc: 'Combate de MMA fictício.' }],
+    // The sports with their own section: US leagues (one game live each), other motorsport and combat, rugby, golf,
+    // cycling.
+    [3, -20, 180, 'NFL Mock: Mock Harbor Hawks @ Mock Desert Rams', 'Futebol Americano', { live: true, desc: 'Jogo fictício da NFL Mock. Transmissão fictícia.' }],
+    [3, 330, 180, 'NFL Mock: Mock Lake Bears vs Mock Bay Pirates', 'Futebol Americano', { desc: 'Jogo fictício da NFL Mock.' }],
+    [7, -40, 150, 'NHL Mock: Mock North Wolves vs Mock Bay Sharks', 'Hóquei no gelo', { live: true, desc: 'Jogo fictício da NHL Mock. Transmissão fictícia.' }],
+    [7, 420, 150, 'NHL Mock: Mock River Kings vs Mock Lake Stars', 'Hóquei no gelo', { desc: 'Jogo fictício da NHL Mock.' }],
+    [2, -60, 180, 'MLB Mock: Mock City Clippers vs Mock Valley Miners', 'Beisebol', { live: true, desc: 'Jogo fictício da MLB Mock. Transmissão fictícia.' }],
+    [2, 200, 180, 'MLB Mock: Mock Harbor Pilots vs Mock Desert Suns', 'Beisebol', { desc: 'Jogo fictício da MLB Mock.' }],
+    [4, 360, 120, 'MotoGP: Grande Prémio Mock — Corrida', 'Motorsport', { desc: 'Corrida fictícia de MotoGP.' }],
+    [5, 480, 120, 'Boxe: Mock Boxer Ramos vs Mock Boxer Kane', 'Boxe', { desc: 'Combate de boxe fictício.' }],
+    [7, 600, 100, 'Râguebi: Taça Mock - Mock Leões XV vs Mock Lobos XV', 'Desporto', { desc: 'Jogo fictício de râguebi.' }],
+    [6, 720, 240, 'Golfe: Mock Open — 3.ª volta', 'Golfe', { desc: 'Torneio de golfe fictício.' }],
+    [4, 24 * 60 + 600, 240, 'Ciclismo: Volta Mock — Etapa 5', 'Ciclismo', { desc: 'Etapa fictícia de ciclismo.' }],
   ];
   const FILLERS = [
     ['Mock Futebol Total', 'Desporto', 'Magazine de futebol com os golos da semana. Programa fictício.'],

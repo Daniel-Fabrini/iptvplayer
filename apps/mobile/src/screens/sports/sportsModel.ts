@@ -111,7 +111,7 @@ const VOLLEYBALL = /\b(?:volei|voleibol|volleyball|voley|volley|vnl|volleyball n
 const HANDBALL = /\b(?:andebol|handebol|handball|balonmano|ehf|asobal)\b/;
 const ICE_HOCKEY = /\b(?:nhl|ice hockey|hoquei no gelo|hockey (?:sobre|en) hielo|hockey hielo|khl|stanley cup)\b/;
 const ROLLER_HOCKEY = /\b(?:hoquei em patins|hoquei sobre patins|hoquei patins|hockey (?:sobre|en) patines|hockey patines|roller hockey|rink hockey)\b/;
-const BASEBALL = /\b(?:mlb|baseball|beisebol|basebol|beisbol)\b/;
+const BASEBALL = /\b(?:mlb|baseball|beisebol|basebol|beisbol|grandes ligas|kbo|npb|nippon professional baseball|lmb|liga mexicana de beisbol|lvbp|lidom|cpbl|serie del caribe|caribbean series)\b/;
 const RUGBY = /\b(?:rugby|rugbi|raguebi|six nations|seis nacoes|seis naciones|super rugby|top 14)\b/;
 const GOLF = /\b(?:golfe?|pga|lpga|ryder cup|dp world tour|liv golf|masters de augusta|augusta masters)\b/;
 /** Sports that contain another sport's word: table tennis, beach soccer, water polo (before tennis, football, swimming). */
@@ -264,7 +264,8 @@ const plausibleSide = (s: string): boolean => {
   if (t.split(/\s+/).length > 6) return false;
   const f = fold(t);
   // "Sport" is a club (Sport Recife), not only a label.
-  return !MAGAZINE.test(f) && !KNOWN_SHOWS.test(f) && !HIGHLIGHTS.test(f) && !(GENERIC.test(f) && f !== 'sport');
+  // "Sport" (Recife) and "Athletics" (the baseball team) are names of teams, not only sport words.
+  return !MAGAZINE.test(f) && !KNOWN_SHOWS.test(f) && !HIGHLIGHTS.test(f) && !(GENERIC.test(f) && f !== 'sport' && f !== 'athletics');
 };
 const isPhase = (f: string) => SESSION.test(f) || UFC_CARD.test(f) || STAGE.test(f) || MATCHDAY.test(f) || ETAPA.test(f);
 /** A side separated only by a dash must also look like a team name: short, capitalised, no competition / stage words. */

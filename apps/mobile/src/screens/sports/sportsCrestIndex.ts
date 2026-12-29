@@ -1,5 +1,5 @@
 import { teamNameKey } from '@nexus/core';
-import { competitionKey, type EventCrests, type SportsEvent } from './sportsModel';
+import { competitionKey, fold, type Discipline, type EventCrests, type SportsEvent } from './sportsModel';
 
 /**
  * The bundled football crests (the owner's game set, scripts/build-crests.py → public/crests/index.json): the name
@@ -15,11 +15,13 @@ import { competitionKey, type EventCrests, type SportsEvent } from './sportsMode
  *    the context's country / state ("Botafogo" in the Campeonato Paulista is Botafogo-SP, not Botafogo RJ; "Inter"
  *    against a Brazilian side is not Inter de Milão), needs that context to agree;
  *  - a B team / youth / women's side never matches the first team (their marker stays in the key).
- * The football set is used for football only. The NBA logos the owner supplied are a separate set ("basketball"), used
- * for basketball events only and by the same rules — no football club can take an NBA logo ("Orlando City" is not
- * "Orlando Magic", "Inter Miami" not "Miami Heat") and no basketball team a football crest. Their nicknames ("Lakers",
- * "Sixers", "OKC") are unique among them, so they need no context; a city alone with two teams ("Los Angeles") is no
- * team's name.
+ * The football set is used for football only. The league logos the owner supplied are one set per league (NBA and
+ * NBB → basketball, MLB → baseball, the Superliga → volleyball…), each used for its sport's events only and by the same rules — no football club can take
+ * an NBA logo ("Orlando City" is not "Orlando Magic", "Inter Miami" not "Miami Heat"), "Giants" in baseball is never a
+ * football or hockey team, and no team of one set takes another's logo. Their nicknames ("Lakers", "Red Sox", "OKC")
+ * are unique within their league, so they need no context; a city alone with two teams ("Los Angeles", "New York") is
+ * no team's name. A listing of ANOTHER league of that sport (KBO, NBL, college…) gets none of them: its "Twins",
+ * "Tigers" or "Kings" are other teams.
  */
 
 /** index.json as the generator writes it. */
@@ -29,8 +31,8 @@ export interface CrestIndexData {
   teams: ([string, string, string, number, string, string] | [string, string, string, number, string, string, string[]])[];
   /** [key, ISO country, division, state, file, ...names]. */
   comps: (string | number)[][];
-  /** The NBA teams, in the form of `teams` (basketball events only). */
-  basketball?: CrestIndexData['teams'];
+  /** The owner's league sets by league id (nba, nbb, mlb…): the sport they are for and their teams in the form of `teams`. */
+  leagues?: Record<string, { sport: string; teams: CrestIndexData['teams'] }>;
 }
 
 export interface TeamEntry { full: string; short: string; country: string; level: number; state: string; file: string; fullKey: string; shortKey: string; aliasKeys: string[] }
@@ -43,9 +45,11 @@ export interface TeamSet {
   /** Teams by the first word of their keys (longer namesakes). */
   byFirstWord: Map<string, TeamEntry[]>;
 }
-/** The football set (its teams at the top level) and the basketball one. */
+/** One league's set (the owner's league logos): for its sport's events only, never for another league of that sport. */
+export interface LeagueSet extends TeamSet { id: string; sport: Discipline; other: RegExp; family: string }
+/** The football set (its teams at the top level) and the league sets. */
 export interface CrestIndex extends TeamSet {
-  basketball: TeamSet;
+  leagues: LeagueSet[];
   comps: CompEntry[];
   /** Base URL of the files ("./crests/"). */
   base: string;
@@ -82,7 +86,12 @@ export function buildCrestIndex(data: CrestIndexData, base = CRESTS_BASE): Crest
     if (typeof key !== 'string' || typeof file !== 'string') return [];
     return [{ key, country: country || '', level: typeof level === 'number' ? level : -1, state: state || '', file, names, nameKeys: names.map(competitionKey) }];
   });
-  return { ...buildTeamSet(data.teams), basketball: buildTeamSet(data.basketball), comps, base };
+  // Only the leagues this build knows (their sport, family and the leagues they must never be used for), in its order.
+  const leagues = Object.entries(LEAGUES).flatMap(([id, known]) => {
+    const l = data.leagues?.[id];
+    return l && known.sport === l.sport ? [{ id, family: id, ...known, ...buildTeamSet(l.teams) }] : [];
+  });
+  return { ...buildTeamSet(data.teams), leagues, comps, base };
 }
 
 /** Where an event is played, as far as its competition / other side tells. */
@@ -135,10 +144,39 @@ export function matchTeam(index: TeamSet, name: string, ctx: CrestContext = {}):
  */
 export const knowsTeam = (index: TeamSet, name: string): boolean => index.byKey.has(teamNameKey(name));
 
-/** The set of bundled crests for an event's sport (football, basketball), if there is one. */
-export function teamSetFor(index: CrestIndex, discipline: SportsEvent['discipline']): TeamSet | undefined {
-  return discipline === 'football' ? index : discipline === 'basketball' ? index.basketball : undefined;
+/**
+ * The league sets this build knows, in order: the sport each is for, and the other leagues of that sport (as
+ * competitions and guide titles name them, folded) whose teams share its names — a listing of one of those gets none
+ * of its logos. Sets of one `family` are the same clubs in two competitions (the Superliga's women's and men's): a
+ * club both have takes the first set's logo when the listing does not say which; across families a name two sets
+ * claim gets neither.
+ */
+const LEAGUES: Record<string, { sport: Discipline; other: RegExp; family?: string }> = {
+  nba: { sport: 'basketball', other: /\b(?:wnba|nbb|novo basquete|lbf|ncaa|college|universit\w*|euro ?(?:league|liga|cup|copa)|eurocup|acb|liga endesa|lnb|lba|lpb|bsl|nbl|g league|fiba|basketball champions|champions league|liga nacional|lnbp|bbl|vtb|aba|cbb)\b/ },
+  nbb: { sport: 'basketball', other: /\b(?:nba|wnba|lbf|feminin[oa]s?|women|ncaa|college|euro ?(?:league|liga|cup|copa)|eurocup|acb|liga endesa|nbl|g league)\b/ },
+  mlb: { sport: 'baseball', other: /\b(?:kbo|npb|lmb|lmp|lvbp|lidom|cpbl|abl|liga mexicana|serie del caribe|caribbean series|nippon|japao|japan|korea|coreia|venezuel\w*|dominican\w*|cuba\w*|ncaa|college|universit\w*|world baseball classic|classico mundial|clasico mundial|wbc)\b/ },
+  nhl: { sport: 'icehockey', other: /\b(?:khl|shl|liiga|ahl|echl|ohl|whl|qmjhl|chl|ncaa|college|universit\w*|pwhl|iihf|olymp\w*|extraliga|elitserien|deutsche eishockey|national league)\b/ },
+  nfl: { sport: 'americanfootball', other: /\b(?:ncaa|college|universit\w*|cfl|ufl|xfl|usfl|elf|european league of football|arena football|high school)\b/ },
+  // The Superliga's women's and men's clubs (Minas, Praia Clube, Sesi play both): a listing that says which uses its set.
+  'superliga-f': { sport: 'volleyball', family: 'superliga', other: /\b(?:masculin[oa]s?|men'?s|vnl|liga das nacoes|liga de las naciones|nations league|superlega|serie a1|ncaa|college)\b/ },
+  'superliga-m': { sport: 'volleyball', family: 'superliga', other: /\b(?:feminin[oa]s?|women'?s|vnl|liga das nacoes|liga de las naciones|nations league|superlega|serie a1|ncaa|college)\b/ },
+};
+
+/** Whether an event is of another league than a league set's (its competition, or the guide's title naming one). */
+export const otherLeague = (set: Pick<LeagueSet, 'other'>, ...names: (string | undefined)[]): boolean => names.some((n) => !!n && set.other.test(fold(n)));
+
+/**
+ * The sets of bundled crests an event may use: football's for football; for another sport, the league sets of that
+ * sport whose league the listing does not exclude ("KBO: Twins x Tigers" none of the MLB's; "NBB: …" not the NBA's).
+ */
+export function teamSetsFor(index: CrestIndex, e: Pick<SportsEvent, 'discipline' | 'competition'> & { rawTitle?: string }): TeamSet[] {
+  if (e.discipline === 'football') return [index];
+  return leagueSetsFor(index, e);
 }
+const leagueSetsFor = (index: CrestIndex, e: Pick<SportsEvent, 'discipline' | 'competition'> & { rawTitle?: string }): LeagueSet[] =>
+  index.leagues.filter((l) => l.sport === e.discipline && l.teams.length && !otherLeague(l, e.competition, e.rawTitle));
+/** A league set by its id (tests, tools). */
+export const leagueSet = (index: CrestIndex, id: string): LeagueSet | undefined => index.leagues.find((l) => l.id === id);
 
 /** The competition a guide's competition name stands for: its own name or a longer (sponsored) form of it; one only. */
 export function matchCompetition(index: CrestIndex, name: string | undefined, ctx: CrestContext = {}): CompEntry | undefined {
@@ -154,14 +192,20 @@ export function matchCompetition(index: CrestIndex, name: string | undefined, ct
 
 /**
  * The bundled crests of an event. Football: the competition first (it gives the context: country, state, division),
- * then each side, then a side still unresolved again with the other side's country. Basketball: each side among the
- * NBA logos (no context needed; the competition logos are football's).
+ * then each side, then a side still unresolved again with the other side's country. Another sport: each side among the
+ * logos of that sport's league sets (no context needed; never for a listing of another league; the competition logos
+ * are football's).
  */
-export function eventCrests(index: CrestIndex, e: Pick<SportsEvent, 'participants' | 'competition' | 'country' | 'discipline'>): EventCrests | undefined {
-  if (e.discipline === 'basketball') {
-    if (e.participants.length !== 2 || !index.basketball.teams.length) return undefined;
-    const [a, b] = e.participants.map((n) => matchTeam(index.basketball, n));
-    return a || b ? { sides: [a && index.base + a.file, b && index.base + b.file] } : undefined;
+export function eventCrests(index: CrestIndex, e: Pick<SportsEvent, 'participants' | 'competition' | 'country' | 'discipline'> & { rawTitle?: string }): EventCrests | undefined {
+  if (e.discipline !== 'football') {
+    const sets = leagueSetsFor(index, e);
+    if (e.participants.length !== 2 || !sets.length) return undefined;
+    // Each side among the league sets left: one family only (its first set's logo); two families claiming it: neither.
+    const [a, b] = e.participants.map((n) => {
+      const found = sets.flatMap((s) => { const t = matchTeam(s, n); return t ? [{ family: s.family, file: t.file }] : []; });
+      return found.length && found.every((f) => f.family === found[0]!.family) ? found[0]!.file : undefined;
+    });
+    return a || b ? { sides: [a && index.base + a, b && index.base + b] } : undefined;
   }
   if (e.discipline !== 'football') return undefined;
   const comp = matchCompetition(index, e.competition, { country: e.country });

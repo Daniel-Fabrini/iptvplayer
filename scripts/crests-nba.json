@@ -1,5 +1,8 @@
 {
  "_note": "NBA team logos supplied by the app owner (their own files; trademarks of the teams, shown only to identify them). scripts/build-crests.py --nba <folder> crops each circle out of its mock-up image; the source images are not kept in git. Aliases: how guides write the team (nickname alone, city forms that name one team only, pt/es spellings); matched for basketball events only.",
+ "league": "nba",
+ "sport": "basketball",
+ "folder": "basketball",
  "teams": [
   {
    "source": "2026-01-15_195caa5ce89b4.webp",

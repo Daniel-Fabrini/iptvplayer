@@ -3,7 +3,7 @@
 Builds the bundled football crests of the Sports hub from the owner's game data (tactico-fc-app), without touching
 that repository: it only READS from --src and WRITES into --out (apps/mobile/public/crests by default).
 
-    python3 scripts/build-crests.py --src ../tactico-fc-app [--nba <folder>] [--out apps/mobile/public/crests]
+    python3 scripts/build-crests.py --src ../tactico-fc-app [--nba <folder>] [--mlb <sheet>] [--out apps/mobile/public/crests]
 
 Needs Python 3 and Pillow (WebP support). Output:
   teams/<file>.webp   every club crest of data/art.js "c", at most 128 px on the long side, WebP with alpha;
@@ -13,9 +13,13 @@ Needs Python 3 and Pillow (WebP support). Output:
                       the circle is fitted to its right / top / bottom edges, cut out square, everything outside it made
                       transparent (an anti-aliased mask 1.5 px inside the edge, so no white halo), then sized as above.
                       Without --nba the files already there are kept and indexed;
+  baseball/<file>.webp  the MLB team logos (scripts/crests-mlb.json), only with --mlb <the owner's sheet of all 30>:
+                      each grid cell is cut out, the white around the logo made transparent (flood fill from the cell's
+                      border: white the logo encloses stays), its anti-aliased edge turned into alpha (no white fringe),
+                      the small "TM" marks dropped, then trimmed, squared and sized as above (never enlarged);
   index.json          the name index the app loads lazily: per team [full name, short name, ISO country, division
-                      (0 = first, -1 = none), Brazilian state, file, (aliases)]; "basketball": the NBA teams in the same
-                      form (matched for basketball events only); per competition [key, ISO country, division,
+                      (0 = first, -1 = none), Brazilian state, file, (aliases)]; "leagues": per league of the owner's sets
+                      (nba, mlb…) its sport and its teams in the same form (matched for that sport's events only); per competition [key, ISO country, division,
                       state, file, names...]. Matching keys are computed by the app (core teamNameKey), so the
                       normalisation lives in one place.
 The crests are the clubs' and competitions' own marks (trademarks of their owners), shown only to identify the
@@ -210,6 +214,101 @@ def cut_round_logo(data, inset=1.5, ss=4):
     return out.getvalue()
 
 
+# ------------------------------------------------------------------ cut-outs from a white sheet (numpy only)
+
+def label(mask):
+    """4-connected components of a boolean mask: (labels, sizes; label 0 = outside the mask)."""
+    h, w = mask.shape
+    lab = np.zeros((h, w), np.int32)
+    sizes = [0]
+    for y0, x0 in zip(*np.nonzero(mask)):
+        if lab[y0, x0]:
+            continue
+        n = len(sizes)
+        sizes.append(0)
+        lab[y0, x0] = n
+        stack = [(y0, x0)]
+        while stack:
+            y, x = stack.pop()
+            sizes[n] += 1
+            for yy, xx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if 0 <= yy < h and 0 <= xx < w and mask[yy, xx] and not lab[yy, xx]:
+                    lab[yy, xx] = n
+                    stack.append((yy, xx))
+    return lab, sizes
+
+
+def reach_border(mask):
+    """The parts of a mask connected to the image's border."""
+    lab, _ = label(mask)
+    edge = set(np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])) - {0}
+    return np.isin(lab, list(edge))
+
+
+def shift_max(a, r):
+    """Maximum over the (2r+1)² neighbourhood (a dilation for booleans)."""
+    h, w = a.shape
+    p = np.pad(a, r, mode='edge')
+    out = a.copy()
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            out = np.maximum(out, p[r + dy:r + dy + h, r + dx:r + dx + w])
+    return out
+
+
+def edge_alpha(rgb, keep, paper=255):
+    """RGBA from a logo on a light ground: `keep` opaque, the rest transparent; on its outer edge (pixels touching the
+    ground) the anti-aliasing becomes alpha — coverage from how far the pixel is from the ground towards the logo's own
+    colour nearby, and that colour taken back out of the blend — so no fringe of the ground shows on a dark plate."""
+    a = rgb.astype(float)
+    dark = paper - a.min(axis=2)
+    band = keep & shift_max(~keep, 1)
+    local = shift_max(np.where(keep & ~band, dark, 0), 2)
+    local = np.where(local > 0, local, shift_max(np.where(keep, dark, 0), 2))
+    alpha = np.where(keep, 1.0, 0.0)
+    cov = np.clip(dark / np.maximum(local, 1), 0, 1)
+    alpha[band] = cov[band]
+    colour = a.copy()
+    k = band & (alpha > 0.02)
+    colour[k] = paper - (paper - a[k]) / alpha[k][:, None]
+    out = np.dstack([np.clip(colour, 0, 255), alpha * 255]).round().astype(np.uint8)
+    return Image.fromarray(out, 'RGBA')
+
+
+def square_png(rgba, margin=2):
+    """Trimmed to what is visible, centred on a transparent square; PNG bytes."""
+    box = rgba.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox()
+    rgba = rgba.crop(box)
+    side = max(rgba.size) + 2 * margin
+    sq = Image.new('RGBA', (side, side), (0, 0, 0, 0))
+    sq.paste(rgba, ((side - rgba.width) // 2, (side - rgba.height) // 2))
+    out = io.BytesIO()
+    sq.save(out, 'PNG')
+    return out.getvalue()
+
+
+def cut_sheet_logo(sheet, box, white=245, marks='default', tm_area=60, tm_side=13):
+    """One logo of a white sheet: the white connected to the cell's border is the ground (white enclosed by the logo is
+    the logo's); small separate marks ("TM") below the logo's middle or right of it are dropped ("right": only right of
+    it; "none": keep every piece)."""
+    rgb = np.asarray(sheet.crop(box).convert('RGB')).astype(int)
+    keep = ~reach_border(rgb.min(axis=2) >= white)
+    lab, sizes = label(keep)
+    main = int(np.argmax(sizes))
+    ys, xs = np.nonzero(lab == main)
+    mid_y, right = (ys.min() + ys.max()) / 2, xs.max()
+    for i, n in enumerate(sizes):
+        if not i or i == main or marks == 'none' or n > tm_area:
+            continue
+        yy, xx = np.nonzero(lab == i)
+        if max(np.ptp(xx), np.ptp(yy)) + 1 > tm_side:
+            continue
+        lower, beyond = yy.mean() >= mid_y, xx.mean() > right - 4
+        if beyond or (marks == 'default' and lower):
+            keep[lab == i] = False
+    return square_png(edge_alpha(rgb, keep))
+
+
 def slug(s):
     return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
 
@@ -224,10 +323,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', required=True, help='checkout of tactico-fc-app (read only)')
     ap.add_argument('--nba', help='folder of the owner\'s NBA logo images named in scripts/crests-nba.json (read only)')
+    ap.add_argument('--mlb', help='the owner\'s sheet of the 30 MLB logos laid out as in scripts/crests-mlb.json (read only)')
     ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'apps', 'mobile', 'public', 'crests'))
     a = ap.parse_args()
     src, out = os.path.abspath(a.src), os.path.abspath(a.out)
-    if out.startswith(src + os.sep) or (a.nba and out.startswith(os.path.abspath(a.nba) + os.sep)):
+    if out.startswith(src + os.sep) or (a.nba and out.startswith(os.path.abspath(a.nba) + os.sep)) \
+            or (a.mlb and out.startswith(os.path.dirname(os.path.abspath(a.mlb)) + os.sep)):
         sys.exit('refusing to write inside a source folder')
     art = read_js_object(os.path.join(src, 'data', 'art.js'))
     db = read_js_object(os.path.join(src, 'data', 'db.js'))
@@ -274,18 +375,37 @@ def main():
         if names:
             comps.append([key, country, level, state, file] + names)
 
-    # NBA logos (basketball only): cut out of the owner's images with --nba; indexed whenever their files are there.
-    nba = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'crests-nba.json'), encoding='utf-8'))['teams']
-    os.makedirs(os.path.join(out, 'basketball'), exist_ok=True)
-    basketball = []
-    for t in nba:
-        file = f"basketball/{t['file']}.webp"
-        if a.nba:
-            logo = cut_round_logo(open(os.path.join(a.nba, t['source']), 'rb').read())
-            save_crest(logo, os.path.join(out, file))
-        if os.path.exists(os.path.join(out, file)):
-            total += os.path.getsize(os.path.join(out, file))
-            basketball.append([t['name'], t['short'], t['country'], 0, '', file, t['aliases']])
+    # League logos the owner supplied, one set per league (its manifest names the league, its sport and its folder;
+    # matched for that sport's events only): cut out of their images when the set's flag is given; indexed whenever
+    # their files are there.
+    here = os.path.dirname(os.path.abspath(__file__))
+    leagues = {}
+    for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb)):
+        manifest = json.load(open(os.path.join(here, manifest_file), encoding='utf-8'))
+        folder = manifest['folder']
+        os.makedirs(os.path.join(out, folder), exist_ok=True)
+        sheet = Image.open(source).convert('RGB') if source and 'grid' in manifest else None
+        rows = []
+        for t in manifest['teams']:
+            file = f"{folder}/{t['file']}.webp"
+            if source and sheet is None:
+                save_crest(cut_round_logo(open(os.path.join(source, t['source']), 'rb').read()), os.path.join(out, file))
+            elif sheet is not None:
+                g = manifest['grid']
+                x, y = g['cols'][t['cell'][1] - 1], g['rows'][t['cell'][0] - 1]
+                hx, hy = g['half']
+                logo = cut_sheet_logo(sheet, (x - hx, y - hy, x + hx, y + hy), g.get('white', 245), t.get('marks', 'default'))
+                save_crest(logo, os.path.join(out, file))
+                # White the logo encloses must have stayed: read the written file back and check its probe points.
+                written = Image.open(os.path.join(out, file)).convert('RGBA')
+                for fx, fy in t.get('opaque', []):
+                    alpha = written.getpixel((int(fx * written.width), int(fy * written.height)))[3]
+                    if alpha < 200:
+                        sys.exit(f"{t['name']}: the point ({fx}, {fy}) inside the logo came out transparent (alpha {alpha})")
+            if os.path.exists(os.path.join(out, file)):
+                total += os.path.getsize(os.path.join(out, file))
+                rows.append([t['name'], t['short'], t['country'], 0, '', file, t['aliases']])
+        leagues[manifest['league']] = {'sport': manifest['sport'], 'teams': rows}
 
     try:
         rev = subprocess.run(['git', '-C', src, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
@@ -294,11 +414,12 @@ def main():
     unknown = [n for n in TEAM_ALIASES if not any(t[0] == n for t in teams)]
     if unknown:
         print('aliases for teams not in the set:', ', '.join(unknown))
-    index = {'v': 1, 'source': f'tactico-fc-app {rev}'.strip(), 'date': db.get('date', ''), 'teams': teams, 'comps': comps, 'basketball': basketball}
+    index = {'v': 2, 'source': f'tactico-fc-app {rev}'.strip(), 'date': db.get('date', ''), 'teams': teams, 'comps': comps, 'leagues': leagues}
     with open(os.path.join(out, 'index.json'), 'w', encoding='utf-8') as f:
         json.dump(index, f, ensure_ascii=False, separators=(',', ':'))
     total += os.path.getsize(os.path.join(out, 'index.json'))
-    print(f'{len(teams)} team crests, {len(comps)} competition logos, {len(basketball)} NBA logos, {total / 1e6:.2f} MB written to {out}'
+    league_counts = ', '.join(f"{len(v['teams'])} {k}" for k, v in leagues.items())
+    print(f'{len(teams)} team crests, {len(comps)} competition logos, league logos: {league_counts}; {total / 1e6:.2f} MB written to {out}'
           + (f'; {len(missing)} teams without a crest file' if missing else ''))
 
 

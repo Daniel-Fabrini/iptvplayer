@@ -1,0 +1,544 @@
+{
+ "_note": "MLB team logos the app owner supplied (one sheet of all 30; trademarks of the teams, shown only to identify them). scripts/build-crests.py --mlb <sheet> cuts each grid cell out, makes the white around the logo transparent (white enclosed by the logo stays), drops the small \"TM\" marks (\"marks\": where; \"right\": only right of the logo, \"none\": keep every piece), trims and squares it. The sheet is not kept in git. Aliases: how guides write the team (nickname alone, pt / es forms); matched for baseball events only, never for another league of that sport. \"opaque\": points (fractions of the logo) that must stay opaque — white the logo encloses; checked on the written file.",
+ "league": "mlb",
+ "sport": "baseball",
+ "folder": "baseball",
+ "grid": {
+  "cols": [
+   150,
+   330,
+   510,
+   690,
+   870,
+   1050
+  ],
+  "rows": [
+   300,
+   450,
+   600,
+   750,
+   900,
+   1050
+  ],
+  "half": [
+   86,
+   72
+  ],
+  "white": 245
+ },
+ "teams": [
+  {
+   "cell": [
+    1,
+    1
+   ],
+   "name": "Baltimore Orioles",
+   "short": "Orioles",
+   "country": "US",
+   "file": "baltimore-orioles",
+   "aliases": [
+    "Orioles",
+    "Orioles de Baltimore"
+   ]
+  },
+  {
+   "cell": [
+    1,
+    2
+   ],
+   "name": "Boston Red Sox",
+   "short": "Red Sox",
+   "country": "US",
+   "file": "boston-red-sox",
+   "aliases": [
+    "Red Sox",
+    "Medias Rojas de Boston",
+    "Medias Rojas"
+   ]
+  },
+  {
+   "cell": [
+    1,
+    3
+   ],
+   "name": "New York Yankees",
+   "short": "Yankees",
+   "country": "US",
+   "file": "new-york-yankees",
+   "aliases": [
+    "Yankees",
+    "NY Yankees",
+    "Yanquis de Nueva York",
+    "Yanquis",
+    "Ianques de Nova York"
+   ],
+   "opaque": [
+    [
+     0.4,
+     0.17
+    ]
+   ]
+  },
+  {
+   "cell": [
+    1,
+    4
+   ],
+   "name": "Tampa Bay Rays",
+   "short": "Rays",
+   "country": "US",
+   "file": "tampa-bay-rays",
+   "aliases": [
+    "Rays",
+    "Rays de Tampa Bay",
+    "Mantarrayas de Tampa Bay"
+   ]
+  },
+  {
+   "cell": [
+    1,
+    5
+   ],
+   "name": "Toronto Blue Jays",
+   "short": "Blue Jays",
+   "country": "CA",
+   "file": "toronto-blue-jays",
+   "aliases": [
+    "Blue Jays",
+    "Azulejos de Toronto",
+    "Azulejos"
+   ]
+  },
+  {
+   "cell": [
+    1,
+    6
+   ],
+   "name": "Chicago White Sox",
+   "short": "White Sox",
+   "country": "US",
+   "file": "chicago-white-sox",
+   "aliases": [
+    "White Sox",
+    "Medias Blancas de Chicago",
+    "Medias Blancas"
+   ]
+  },
+  {
+   "cell": [
+    2,
+    1
+   ],
+   "name": "Cleveland Guardians",
+   "short": "Guardians",
+   "country": "US",
+   "file": "cleveland-guardians",
+   "aliases": [
+    "Guardians",
+    "Guardianes de Cleveland",
+    "Guardianes"
+   ]
+  },
+  {
+   "cell": [
+    2,
+    2
+   ],
+   "name": "Detroit Tigers",
+   "short": "Tigers",
+   "country": "US",
+   "file": "detroit-tigers",
+   "aliases": [
+    "Tigers",
+    "Tigres de Detroit"
+   ]
+  },
+  {
+   "cell": [
+    2,
+    5
+   ],
+   "name": "Kansas City Royals",
+   "short": "Royals",
+   "country": "US",
+   "file": "kansas-city-royals",
+   "aliases": [
+    "Royals",
+    "KC Royals",
+    "Reales de Kansas City"
+   ],
+   "opaque": [
+    [
+     0.34,
+     0.39
+    ]
+   ]
+  },
+  {
+   "cell": [
+    2,
+    6
+   ],
+   "name": "Minnesota Twins",
+   "short": "Twins",
+   "country": "US",
+   "file": "minnesota-twins",
+   "aliases": [
+    "Twins",
+    "Mellizos de Minnesota",
+    "Mellizos"
+   ]
+  },
+  {
+   "cell": [
+    3,
+    1
+   ],
+   "name": "Houston Astros",
+   "short": "Astros",
+   "country": "US",
+   "file": "houston-astros",
+   "aliases": [
+    "Astros",
+    "Astros de Houston"
+   ],
+   "opaque": [
+    [
+     0.4,
+     0.39
+    ]
+   ]
+  },
+  {
+   "cell": [
+    3,
+    2
+   ],
+   "name": "Los Angeles Angels",
+   "short": "Angels",
+   "country": "US",
+   "file": "los-angeles-angels",
+   "aliases": [
+    "Angels",
+    "LA Angels",
+    "L.A. Angels",
+    "Angelinos de Los Ángeles",
+    "Anaheim Angels",
+    "Los Angeles Angels of Anaheim"
+   ]
+  },
+  {
+   "cell": [
+    3,
+    5
+   ],
+   "name": "Athletics",
+   "short": "A's",
+   "country": "US",
+   "file": "athletics",
+   "aliases": [
+    "A's",
+    "Oakland Athletics",
+    "Oakland A's",
+    "Sacramento Athletics",
+    "Las Vegas Athletics",
+    "Atléticos de Oakland",
+    "Atléticos"
+   ]
+  },
+  {
+   "cell": [
+    3,
+    6
+   ],
+   "name": "Seattle Mariners",
+   "short": "Mariners",
+   "country": "US",
+   "file": "seattle-mariners",
+   "aliases": [
+    "Mariners",
+    "Marineros de Seattle"
+   ],
+   "opaque": [
+    [
+     0.43,
+     0.31
+    ]
+   ]
+  },
+  {
+   "cell": [
+    4,
+    1
+   ],
+   "name": "Texas Rangers",
+   "short": "Rangers",
+   "country": "US",
+   "file": "texas-rangers",
+   "aliases": [
+    "Rangers",
+    "Rangers de Texas"
+   ]
+  },
+  {
+   "cell": [
+    4,
+    2
+   ],
+   "name": "Atlanta Braves",
+   "short": "Braves",
+   "country": "US",
+   "file": "atlanta-braves",
+   "aliases": [
+    "Braves",
+    "Bravos de Atlanta"
+   ]
+  },
+  {
+   "cell": [
+    4,
+    5
+   ],
+   "name": "Miami Marlins",
+   "short": "Marlins",
+   "country": "US",
+   "file": "miami-marlins",
+   "aliases": [
+    "Marlins",
+    "Marlins de Miami"
+   ],
+   "marks": "none"
+  },
+  {
+   "cell": [
+    4,
+    6
+   ],
+   "name": "New York Mets",
+   "short": "Mets",
+   "country": "US",
+   "file": "new-york-mets",
+   "aliases": [
+    "Mets",
+    "NY Mets",
+    "Mets de Nueva York",
+    "Mets de Nova York"
+   ],
+   "opaque": [
+    [
+     0.33,
+     0.18
+    ]
+   ]
+  },
+  {
+   "cell": [
+    5,
+    1
+   ],
+   "name": "Philadelphia Phillies",
+   "short": "Phillies",
+   "country": "US",
+   "file": "philadelphia-phillies",
+   "aliases": [
+    "Phillies",
+    "Filis de Filadelfia",
+    "Filis"
+   ]
+  },
+  {
+   "cell": [
+    5,
+    2
+   ],
+   "name": "Washington Nationals",
+   "short": "Nationals",
+   "country": "US",
+   "file": "washington-nationals",
+   "aliases": [
+    "Nationals",
+    "Nacionales de Washington"
+   ],
+   "opaque": [
+    [
+     0.49,
+     0.27
+    ]
+   ]
+  },
+  {
+   "cell": [
+    5,
+    3
+   ],
+   "name": "Chicago Cubs",
+   "short": "Cubs",
+   "country": "US",
+   "file": "chicago-cubs",
+   "aliases": [
+    "Cubs",
+    "Cachorros de Chicago",
+    "Cachorros"
+   ],
+   "opaque": [
+    [
+     0.76,
+     0.36
+    ]
+   ]
+  },
+  {
+   "cell": [
+    5,
+    4
+   ],
+   "name": "Cincinnati Reds",
+   "short": "Reds",
+   "country": "US",
+   "file": "cincinnati-reds",
+   "aliases": [
+    "Reds",
+    "Rojos de Cincinnati"
+   ],
+   "opaque": [
+    [
+     0.19,
+     0.47
+    ]
+   ]
+  },
+  {
+   "cell": [
+    5,
+    5
+   ],
+   "name": "Milwaukee Brewers",
+   "short": "Brewers",
+   "country": "US",
+   "file": "milwaukee-brewers",
+   "aliases": [
+    "Brewers",
+    "Cerveceros de Milwaukee",
+    "Cerveceros"
+   ],
+   "opaque": [
+    [
+     0.5,
+     0.56
+    ]
+   ]
+  },
+  {
+   "cell": [
+    5,
+    6
+   ],
+   "name": "Pittsburgh Pirates",
+   "short": "Pirates",
+   "country": "US",
+   "file": "pittsburgh-pirates",
+   "aliases": [
+    "Pirates",
+    "Piratas de Pittsburgh"
+   ],
+   "opaque": [
+    [
+     0.47,
+     0.31
+    ]
+   ]
+  },
+  {
+   "cell": [
+    6,
+    1
+   ],
+   "name": "St. Louis Cardinals",
+   "short": "Cardinals",
+   "country": "US",
+   "file": "st-louis-cardinals",
+   "aliases": [
+    "Cardinals",
+    "Cardenales de San Luis",
+    "Cardenales de St. Louis"
+   ]
+  },
+  {
+   "cell": [
+    6,
+    2
+   ],
+   "name": "Arizona Diamondbacks",
+   "short": "Diamondbacks",
+   "country": "US",
+   "file": "arizona-diamondbacks",
+   "aliases": [
+    "Diamondbacks",
+    "D-backs",
+    "Dbacks",
+    "Diamondbacks de Arizona",
+    "Cascabeles de Arizona"
+   ]
+  },
+  {
+   "cell": [
+    6,
+    3
+   ],
+   "name": "Colorado Rockies",
+   "short": "Rockies",
+   "country": "US",
+   "file": "colorado-rockies",
+   "aliases": [
+    "Rockies",
+    "Rockies de Colorado"
+   ]
+  },
+  {
+   "cell": [
+    6,
+    4
+   ],
+   "name": "Los Angeles Dodgers",
+   "short": "Dodgers",
+   "country": "US",
+   "file": "los-angeles-dodgers",
+   "aliases": [
+    "Dodgers",
+    "LA Dodgers",
+    "L.A. Dodgers",
+    "Dodgers de Los Ángeles"
+   ],
+   "marks": "right"
+  },
+  {
+   "cell": [
+    6,
+    5
+   ],
+   "name": "San Diego Padres",
+   "short": "Padres",
+   "country": "US",
+   "file": "san-diego-padres",
+   "aliases": [
+    "Padres",
+    "Padres de San Diego"
+   ]
+  },
+  {
+   "cell": [
+    6,
+    6
+   ],
+   "name": "San Francisco Giants",
+   "short": "Giants",
+   "country": "US",
+   "file": "san-francisco-giants",
+   "aliases": [
+    "Giants",
+    "SF Giants",
+    "Gigantes de San Francisco"
+   ]
+  }
+ ]
+}
