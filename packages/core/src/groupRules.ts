@@ -1,6 +1,6 @@
 import type { Channel } from './types';
 import type { CanonicalCategory } from './organize';
-import { canonicalCategory } from './organize';
+import { channelCategory } from './organize';
 import { channelLanguage } from './catalog';
 import { variantQuality, type VariantQuality } from './variants';
 
@@ -33,7 +33,7 @@ const nameOf = (c: Channel, x: Ctx) => (x.name ??= fold(c.name));
 const groupOf = (c: Channel, x: Ctx) => (x.group ??= fold(c.group));
 const langOf = (c: Channel, x: Ctx) => (x.lang === undefined ? (x.lang = channelLanguage(c)?.code ?? null) : x.lang);
 const qualityOf = (c: Channel, x: Ctx) => (x.quality === undefined ? (x.quality = variantQuality(c.name).quality ?? null) : x.quality);
-const catOf = (c: Channel, x: Ctx) => (x.cat ??= c.category ?? canonicalCategory(c.group, c.name));
+const catOf = (c: Channel, x: Ctx) => (x.cat ??= channelCategory(c));
 
 function compileCriterion({ field, value }: RuleCriterion): ((c: Channel, x: Ctx) => boolean) | undefined {
   const v = fold(value);

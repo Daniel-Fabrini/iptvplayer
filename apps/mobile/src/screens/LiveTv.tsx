@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  CATEGORY_ORDER, catchupAvailability, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName,
+  CATEGORY_ORDER, catchupAvailability, catchupInfo, channelCategory, channelLanguage, countBy, countryFlagEmoji, countryName,
   languageName, type CanonicalCategory, type Channel, type Programme, type VariantView,
 } from '@nexus/core';
 import { Button, ChannelLogo, Chip, ChipRow, Icon, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
@@ -284,7 +284,7 @@ export function LiveTv() {
   const country$ = (code: string) => regionName(code, locale, countryName(code));
   const language$ = (code: string) => languageDisplayName(code, locale, languageName(code));
 
-  const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data]);
+  const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).map((c) => ({ ...c, cat: channelCategory(c) })), [channels.data]);
   const languages = useMemo(() => countBy(all, (c) => channelLanguage(c)?.code), [all]);
   const someLanguagesInferred = useMemo(() => all.some((c) => channelLanguage(c)?.inferred), [all]);
   const filteredAll = useMemo(() => all.filter((c) => !par.hidden(c)

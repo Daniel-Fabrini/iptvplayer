@@ -1,4 +1,4 @@
-import { CATEGORY_ORDER, canonicalCategory, normName, parseNames, type CanonicalCategory, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
+import { CATEGORY_ORDER, canonicalCategory, channelCategory, normName, parseNames, type CanonicalCategory, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
 import { fold } from '../../layout/searchSuggestions';
 import { buildIndex, searchIndex, type SearchIndex } from '../../layout/tvSearchIndex';
 import type { SearchCategory } from './searchSession';
@@ -200,7 +200,7 @@ export interface Browse { channel: BrowseEntry<CanonicalCategory>[]; movie: Brow
 export function browseCategories(channels: readonly Channel[], media: readonly MediaItem[], limit = 10): Browse {
   const chan = new Map<CanonicalCategory, number>();
   for (const c of channels) {
-    const cat = c.category ?? canonicalCategory(c.group, c.name);
+    const cat = channelCategory(c);
     if (cat === 'adult') continue;
     chan.set(cat, (chan.get(cat) ?? 0) + 1);
   }

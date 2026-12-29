@@ -111,9 +111,43 @@ const CATEGORY_KEYWORDS: [CanonicalCategory, RegExp][] = [
   ['entertainment', /\b(entertainment|entretenimento|entretenimiento|generalistas?|general|variety|comedy|reality|tv ?generalista)\b/],
 ];
 
+/**
+ * Channels whose name alone says sports, wherever the provider filed them ("SporTV 2" under "Globo", "Premiere Clubes"
+ * under "Canais Fechados", "CazéTV" under "Variedades"). Device test: SporTV 1/2/3, CazéTV, Premiere… were missing from
+ * Sports. A number may follow the name ("SporTV2", "ESPN 4", "Premiere 3"); "Sky Premiere" / "Premiere Filmes" are films.
+ */
+const SPORTS_CHANNEL_NAME = new RegExp(
+  '(?:^|[^a-z0-9])(?:' + [
+    'sportv', 'sport ?tv', '(?<!sky |cinema )premiere(?! ?(?:movies?|filmes?|cinema|series|max))', 'premiere ?(?:fc|clubes)', 'caze ?tv',
+    'espn', 'fox ?sports?', 'tnt ?sports?', 'band ?sports?', 'combate', 'x ?sports', 'dazn', 'eleven ?sports?', 'eurosport',
+    'bein(?: ?sports?)?', 'sky ?sports?', 'arena ?sports?', 'setanta(?: ?sports?)?', 'sport ?klub', 'premier ?sports?',
+    'nba ?tv', 'nfl ?network', 'mlb ?network', 'nhl ?network', 'golf ?channel', 'tennis ?channel', 'f1 ?tv', 'motorvision',
+    'benfica ?tv', 'sporting ?tv', 'porto ?canal', 'a bola ?tv', 'canal ?11(?!\\d)', 'laliga ?tv', 'movistar ?(?:deportes|laliga|liga de campeones|f1|golf)',
+    'gol ?tv', 'tyc ?sports?', 'directv ?sports?', 'claro ?sports?', 'win ?sports?', 'tudn', 'sportitalia', 'nosso ?futebol',
+    'canal ?goat', 'ufc(?: ?(?:tv|fight ?pass))?', 'fight ?pass',
+  ].join('|') + ')\\d*(?=$|[^a-z0-9])',
+);
+
+/** True when a channel's name alone says it is a sports channel (see SPORTS_CHANNEL_NAME). */
+export function isSportsChannelName(name: string): boolean {
+  return !!name && SPORTS_CHANNEL_NAME.test(fold(name));
+}
+
+/**
+ * A channel's category as shown: the one stored at import, except that a channel named as a sports channel is sports
+ * (lists imported before its name was known keep their old category until the next update).
+ */
+export function channelCategory(c: { category?: string; group: string; name: string }): CanonicalCategory {
+  const stored = (c.category as CanonicalCategory | undefined) ?? canonicalCategory(c.group, c.name);
+  return stored !== 'adult' && stored !== 'sports' && isSportsChannelName(c.name) ? 'sports' : stored;
+}
+
 export function canonicalCategory(group: string, name = ''): CanonicalCategory {
   const match = (text: string) => CATEGORY_KEYWORDS.find(([, re]) => re.test(text))?.[0];
   const fromGroup = match(fold(group));
+  if (fromGroup === 'adult') return fromGroup;
+  // A sports channel by name is sports wherever the provider filed it (see SPORTS_CHANNEL_NAME).
+  if (name && isSportsChannelName(name)) return 'sports';
   if (fromGroup && fromGroup !== 'entertainment') return fromGroup;
   const fromName = match(fold(name));
   if (fromName && fromName !== 'entertainment') return fromName;

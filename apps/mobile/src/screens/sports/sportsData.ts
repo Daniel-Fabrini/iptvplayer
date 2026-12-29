@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { canonicalCategory, catchupInfo, type CanonicalCategory, type Channel, type EpgIndex } from '@nexus/core';
+import { catchupInfo, channelCategory, type Channel, type EpgIndex } from '@nexus/core';
 import { useChannels, useEpg } from '../../data/DataContext';
 import { useParental } from '../../state/parentalPin';
 import { useSources } from '../../sources/useSources';
@@ -66,7 +66,7 @@ const defaultYield = () => new Promise<void>((r) => {
   waiting.push(r);
   channel.port2.postMessage(0);
 });
-const toLive = (c: Channel): LiveChannel => ({ ...c, cat: (c.category as CanonicalCategory | undefined) ?? canonicalCategory(c.group, c.name) });
+const toLive = (c: Channel): LiveChannel => ({ ...c, cat: channelCategory(c) });
 
 /**
  * Builds the hub's data. Pure apart from yielding: `yieldFn` is awaited whenever a slice of work took `sliceMs`, and

@@ -1,4 +1,4 @@
-import { isSportsCategory, teamNameKey, type Channel, type CrestSport, type Programme } from '@nexus/core';
+import { isSportsCategory, isSportsChannelName, teamNameKey, type Channel, type CrestSport, type Programme } from '@nexus/core';
 import { nationalTeams } from './sportsCountries';
 
 /**
@@ -244,7 +244,8 @@ const MIXED_GROUP = /\b(?:esportes?|desportos?|deportes?|sports?|outros|others|v
 /** True when a channel's name, group or canonical category says sports. */
 export function isSportsChannel(c: Pick<Channel, 'name' | 'group' | 'category'>): boolean {
   // A channel named after a football competition ("Brasileirão", "Premier League") is a sports channel too.
-  return c.category === 'sports' || SPORTS_CHANNEL.test(fold(`${c.group} ${c.name}`)) || FOOTBALL_COMP.test(fold(c.name));
+  // Or a sports channel by name wherever the provider filed it ("SporTV 2", "Premiere 3", "CazéTV"; device test).
+  return c.category === 'sports' || isSportsChannelName(c.name) || SPORTS_CHANNEL.test(fold(`${c.group} ${c.name}`)) || FOOTBALL_COMP.test(fold(c.name));
 }
 
 // ---------------------------------------------------------------- titles

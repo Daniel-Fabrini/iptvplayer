@@ -1,4 +1,4 @@
-import { canonicalCategory, cleanGroupLabel, countBy, countryFlagEmoji, detectCountry, normalizeChannels, parseM3U } from '../src';
+import { canonicalCategory, channelCategory, cleanGroupLabel, isSportsChannelName, countBy, countryFlagEmoji, detectCountry, normalizeChannels, parseM3U } from '../src';
 import { fixture } from './fixtures';
 
 describe('country detection', () => {
@@ -92,4 +92,30 @@ it2('detects Brazilian channels without country markers', () => {
   ex2(dc({ name: 'Canal X', group: 'Esportes' })).toBe('BR');
   ex2(dc({ name: 'SPORT TV+ HD', group: 'SPORTS WORLD' })).toBeUndefined();
   ex2(dc({ name: 'Sport TV 1', group: 'PT | Desporto' })).toBe('PT');
+});
+
+describe('sports channels by name, wherever the provider filed them (device test: SporTV, CazéTV, Premiere missing from Sports)', () => {
+  it('recognises the sports channel names, with or without a number', () => {
+    for (const n of ['SporTV', 'SPORTV 2', 'SporTV3 FHD', 'Sportv²', 'BR: SporTV 4K', 'CazéTV', 'Caze TV', 'CAZETV FHD', 'Premiere', 'Premiere Clubes',
+      'PREMIERE 2 HD', 'Premiere FC', 'ESPN', 'ESPN 4', 'ESPN2', 'Fox Sports 2', 'TNT Sports', 'BandSports', 'Band Sports', 'Combate', 'DAZN 1',
+      'Sport TV 1', 'Eleven Sports 2', 'Eurosport 1', 'beIN Sports 3', 'Sky Sports Main Event', 'Benfica TV', 'Canal 11', 'Xsports', 'Nosso Futebol',
+      'UFC Fight Pass', 'NBA TV']) expect(isSportsChannelName(n)).toBe(true);
+    for (const n of ['Globo SP', 'Telecine Premium', 'Sky Premiere', 'Premiere Filmes', 'Cinema Premiere', 'HBO', 'Discovery', 'Canal 110', 'Megapix', 'Combat Zone', ''])
+      expect(isSportsChannelName(n)).toBe(false);
+  });
+  it('a sports channel is sports whatever its group (an adult group stays adult)', () => {
+    expect(canonicalCategory('Canais Abertos', 'SporTV 2')).toBe('sports');
+    expect(canonicalCategory('Variedades', 'CazéTV')).toBe('sports');
+    expect(canonicalCategory('Filmes', 'Premiere 3')).toBe('sports');
+    expect(canonicalCategory('Filmes', 'Premiere Filmes')).toBe('movies');
+    expect(canonicalCategory('Adultos', 'ESPN')).toBe('adult');
+    expect(canonicalCategory('Notícias', 'CNN Brasil')).toBe('news');
+  });
+  it('a channel stored before keeps its category unless its name says sports', () => {
+    expect(channelCategory({ category: 'general', group: 'Globo', name: 'SporTV' })).toBe('sports');
+    expect(channelCategory({ category: 'entertainment', group: 'Variedades', name: 'Premiere Clubes' })).toBe('sports');
+    expect(channelCategory({ category: 'adult', group: 'XXX', name: 'ESPN XXX' })).toBe('adult');
+    expect(channelCategory({ category: 'news', group: 'Notícias', name: 'CNN' })).toBe('news');
+    expect(channelCategory({ group: 'Globo', name: 'Globo SP' })).toBe('general');
+  });
 });
