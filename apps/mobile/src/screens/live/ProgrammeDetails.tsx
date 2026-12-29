@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { catchupAvailability, findReminder, REMINDER_LEADS, type Channel, type Programme, type Reminder, type ReminderLead } from '@nexus/core';
 import { Button, OptionList, ProgressBar } from '@nexus/ui';
 import { formatTime, formatWeekday, useLocale, useT, type Locale } from '../../i18n';
@@ -36,12 +36,14 @@ export function LeadPicker({ value, onChange }: { value: ReminderLead; onChange:
 export function CancelReminder({ reminder, onDone }: { reminder: Reminder; onDone?: () => void }) {
   const t = useT();
   const [asking, setAsking] = useState(false);
-  if (!asking) return <Button variant="ghost" size="md" className="danger" onClick={() => setAsking(true)}>{t('reminders.cancel')}</Button>;
+  // "Keep" puts focus back on the Cancel button it replaced (the remote is never left with nothing focused).
+  const [kept, setKept] = useState(false);
+  if (!asking) return <Button variant="ghost" size="md" className="danger" autoFocus={kept} onClick={() => { setKept(false); setAsking(true); }}>{t('reminders.cancel')}</Button>;
   return (
     <div className="source-alert organize-confirm" role="alertdialog" aria-label={t('reminders.cancelConfirm', { title: reminder.title })}>
       <p>{t('reminders.cancelConfirm', { title: reminder.title })}</p>
       <div className="row">
-        <Button variant="secondary" onClick={() => setAsking(false)} autoFocus>{t('reminders.keep')}</Button>
+        <Button variant="secondary" onClick={() => { setKept(true); setAsking(false); }} autoFocus>{t('reminders.keep')}</Button>
         <Button variant="ghost" className="danger" onClick={() => { reminders.cancel(reminder.id); setAsking(false); onDone?.(); }}>{t('reminders.cancel')}</Button>
       </div>
     </div>
@@ -58,6 +60,21 @@ export function ReminderControl({ programme: p, channel, now, autoFocus = false 
   const existing = findReminder(list, channel.key, p.start);
   const [picking, setPicking] = useState(false);
   const [status, setStatus] = useState<NotificationStatus | undefined>();
+  // Each step (Remind me → the lead times → the reminder set, Cancel, a cancelled reminder) replaces the button that had
+  // focus: when focus was here, it moves to the new step's choice (the lead time in use, else its first button), so the
+  // remote is never left with nothing focused.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const refocus = useRef(false);
+  const keepFocus = () => { refocus.current = !!rootRef.current?.contains(document.activeElement); };
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    const root = rootRef.current;
+    if (!root) return;
+    refocus.current = false;
+    if (root.contains(document.activeElement)) return;
+    (root.querySelector<HTMLElement>('[aria-checked="true"]') ?? root.querySelector<HTMLElement>('button'))?.focus();
+  });
+  const pick = (on: boolean) => { keepFocus(); setPicking(on); };
   if (p.start <= now) return null;
 
   const create = (lead: ReminderLead) => {
@@ -69,27 +86,27 @@ export function ReminderControl({ programme: p, channel, now, autoFocus = false 
 
   if (picking) {
     return (
-      <div className="reminder-control">
+      <div className="reminder-control" ref={rootRef}>
         <p className="nx-overline">{t('reminders.leadTitle')}</p>
-        <LeadPicker value={existing?.leadMinutes ?? 5} onChange={(l) => (existing ? (reminders.setLead(existing.id, l), setPicking(false)) : create(l))} />
-        <Button variant="ghost" size="md" onClick={() => setPicking(false)}>{t('common.cancel')}</Button>
+        <LeadPicker value={existing?.leadMinutes ?? 5} onChange={(l) => { keepFocus(); if (existing) { reminders.setLead(existing.id, l); setPicking(false); } else create(l); }} />
+        <Button variant="ghost" size="md" onClick={() => pick(false)}>{t('common.cancel')}</Button>
       </div>
     );
   }
   if (!existing) {
     return (
-      <div className="reminder-control">
-        <Button block variant="secondary" icon="bell" data-autofocus={autoFocus ? '' : undefined} onClick={() => setPicking(true)}>{t('reminders.remindMe')}</Button>
+      <div className="reminder-control" ref={rootRef}>
+        <Button block variant="secondary" icon="bell" data-autofocus={autoFocus ? '' : undefined} onClick={() => pick(true)}>{t('reminders.remindMe')}</Button>
         <ReminderDeliveryNote status={status} />
       </div>
     );
   }
   return (
-    <div className="reminder-control">
+    <div className="reminder-control" ref={rootRef}>
       <p className="reminder-control__set" role="status">{t('reminders.setFor', { lead: leadLabel(t, existing.leadMinutes) })}</p>
       <div className="row reminder-control__actions">
-        <Button variant="ghost" size="md" data-autofocus={autoFocus ? '' : undefined} onClick={() => setPicking(true)}>{t('reminders.change')}</Button>
-        <CancelReminder reminder={existing} />
+        <Button variant="ghost" size="md" data-autofocus={autoFocus ? '' : undefined} onClick={() => pick(true)}>{t('reminders.change')}</Button>
+        <CancelReminder reminder={existing} onDone={keepFocus} />
       </div>
       <ReminderDeliveryNote status={status} />
     </div>

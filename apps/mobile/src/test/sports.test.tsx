@@ -138,6 +138,23 @@ describe('Sports hub', () => {
     expect(screen.getByRole('button', { name: 'Watch from the start (archive)' })).toBeInTheDocument();
     await user.click(within(rows[1]!).getAllByRole('button')[0]!);
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/live/s%3Atwo'));
+    // Back from the player lands on the row that started it (not the page's first action).
+    await router.navigate(-1);
+    const back = await screen.findByRole('list', { name: 'Where to watch' });
+    await waitFor(() => expect(document.activeElement).toBe(within(within(back).getAllByRole('listitem')[1]!).getAllByRole('button')[0]));
+  });
+
+  it('opening an event page focuses its first action; Back from "Watch now" returns to it', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/sports', full());
+    const hero = await screen.findByRole('region', { name: 'Mock FC Aurora vs Mock United' });
+    await user.click(within(hero).getByRole('button', { name: 'Details' }));
+    const watch = await screen.findByRole('button', { name: 'Watch now' });
+    expect(watch).toHaveFocus();
+    await user.click(watch);
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/player\/live\//));
+    await router.navigate(-1);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Watch now' })).toHaveFocus());
   });
 
   it('following a competition fills "My favourites" and is stored on the device', async () => {

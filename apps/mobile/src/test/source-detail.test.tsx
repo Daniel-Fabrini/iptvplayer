@@ -37,6 +37,28 @@ describe('Source page (/sources/:id)', () => {
     expect(within(facts).getByText(/Guide unavailable/)).toBeInTheDocument();
   });
 
+  it('keeps focus on the actions while a refresh runs (Cancel update) and gives it back to Update now after', async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let hold = false;
+    const fetch: FetchLike = async (url) => {
+      if (hold) await gate;
+      return url.includes('epg.test') ? new Response('', { status: 404 }) : new Response(PLAYLIST);
+    };
+    const { manager } = setup('/sources', fetch);
+    await manager.add({ type: 'm3u-url', name: 'Mine', url: 'https://p.test/l.m3u', declaredAuthorized: true });
+    await user.click(await screen.findByRole('button', { name: /^Mine,/ }));
+    const update = await screen.findByRole('button', { name: 'Update now' });
+    hold = true;
+    await user.click(update); // focused, as with the remote's OK
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel update' })).toHaveFocus());
+    expect(screen.getByRole('button', { name: 'Update now' })).toBeDisabled();
+    release();
+    expect(await screen.findByText('Updated: 2 channels.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update now' })).toHaveFocus());
+  });
+
   it('edits guide settings and the time correction in 30-minute steps, within ±12 h', async () => {
     const user = userEvent.setup();
     const { manager } = setup('/sources');

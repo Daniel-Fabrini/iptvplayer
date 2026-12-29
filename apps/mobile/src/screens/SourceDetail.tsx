@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { EPG_SHIFT_LIMIT_MINUTES, EPG_SHIFT_STEP_MINUTES, canSync, countryName, type GuideMode, type SourceRecord } from '@nexus/core';
 import { Badge, Button, CheckField, Icon, IconButton, OptionList, Spinner } from '@nexus/ui';
@@ -34,6 +34,20 @@ export function SourceDetail() {
   const [note, setNote] = useState<Note>();
   const [attest, setAttest] = useState(false);
   const s = sources?.find((x) => x.id === id);
+  // A refresh disables the update rows, and "Cancel" exists only while it runs, so the row the remote was on goes away
+  // at both ends: when focus was on one of these rows, it moves to Cancel while the refresh runs and back after.
+  const actionsFocus = useRef<string | null>(null);
+  const busy = !!s && ((progress.running && progress.currentId === s.id) || !!manager?.isSyncing(s.id));
+  useLayoutEffect(() => {
+    const from = actionsFocus.current;
+    if (!from) return;
+    const active = document.activeElement as HTMLButtonElement | null;
+    if (!active || active === document.body || !active.isConnected || active.disabled) {
+      const row = (a: string) => document.querySelector<HTMLElement>(`[data-sd-action="${a}"]:not(:disabled)`);
+      (busy ? row('cancel') : row(from) ?? row('update'))?.focus();
+    }
+    if (!busy) actionsFocus.current = null;
+  }, [busy]);
 
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/sources'));
   const page = (body: ReactNode, title?: string) => (
@@ -44,13 +58,14 @@ export function SourceDetail() {
   if (!sources) return page(<SettingsState kind="loading" />);
   if (!s) return page(<SettingsState kind="empty" title={t('detail.notFound')} action={<Button onClick={() => navigate('/sources', { replace: true })}>{t('sources.title')}</Button>} />);
 
-  const running = (progress.running && progress.currentId === s.id) || manager.isSyncing(s.id);
+  const running = busy;
   const runningGuideOnly = running && !!progress.guideOnly;
   const demo = s.type === 'demo';
   const syncable = canSync(s.authorization) && s.status !== 'needs-credentials';
   const name = mask(s.name);
 
   const update = async (guideOnly: boolean) => {
+    actionsFocus.current = (document.activeElement as HTMLElement | null)?.closest('[data-sd-action]')?.getAttribute('data-sd-action') ?? null;
     setNote(undefined);
     try {
       if (!scheduler) { await manager.sync(s.id, { guideOnly }); return; }
@@ -147,12 +162,12 @@ export function SourceDetail() {
         <SettingsSection title={t('detail.actions')} id="sd-actions">
           {!demo && (<>
             <SettingsRow icon="refresh" label={t('detail.updateNow')} ariaLabel={t('detail.updateNow')} disabled={!syncable || running} chevron={false}
-              value={running && !runningGuideOnly ? <Spinner size={16} /> : undefined} onClick={() => void update(false)} />
+              value={running && !runningGuideOnly ? <Spinner size={16} /> : undefined} onClick={() => void update(false)} data={{ 'data-sd-action': 'update' }} />
             {s.settings?.guideMode !== 'none' && (
               <SettingsRow icon="guide" label={t('detail.updateGuide')} ariaLabel={t('detail.updateGuide')} disabled={!syncable || running || !s.lastSyncAt} chevron={false}
-                value={runningGuideOnly ? <Spinner size={16} /> : undefined} onClick={() => void update(true)} />
+                value={runningGuideOnly ? <Spinner size={16} /> : undefined} onClick={() => void update(true)} data={{ 'data-sd-action': 'guide' }} />
             )}
-            {running && scheduler && <SettingsRow icon="close" label={t('detail.cancel')} ariaLabel={t('detail.cancel')} chevron={false} onClick={() => scheduler.cancel()} />}
+            {running && scheduler && <SettingsRow icon="close" label={t('detail.cancel')} ariaLabel={t('detail.cancel')} chevron={false} onClick={() => scheduler.cancel()} data={{ 'data-sd-action': 'cancel' }} />}
             <SettingsRow icon="sparkle" label={t('detail.test')} ariaLabel={t('detail.test')} onClick={() => navigate(`${path}/diagnostics`)} />
           </>)}
           <SettingsRow icon="grid" label={t('detail.manage')} ariaLabel={t('detail.manage')} onClick={() => navigate(`${path}/manage`)} />

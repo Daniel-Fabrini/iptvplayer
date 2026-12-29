@@ -1,8 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigationType } from 'react-router-dom';
 import { catchupAvailability, catchupUrl, findReminder, type EpgIndex, type Programme } from '@nexus/core';
 import { Badge, Button, Icon, ProgressBar, Rail, SectionHeader, Sheet } from '@nexus/ui';
 import { useT } from '../../i18n';
-import { remoteLikely } from '../../layout/remoteNavigation';
+import { remoteLikely, reveal } from '../../layout/remoteNavigation';
 import { library, useLibrary } from '../../state/library';
 import { useReminders } from '../../state/reminders';
 import { LiveRow, type RowActions } from '../live/LiveRow';
@@ -13,6 +14,12 @@ import { EventArt, EventCard, SideBadge, StatusChip, eventChannels, useEventText
 import { FollowButtons } from './SportsSheets';
 import { runtime } from '../vodModel';
 import '../live/live.css';
+
+/**
+ * The "Onde ver" row that started playback (memory only): Back from the player lands on that row, as Back does on the
+ * Live, Guide and Series rows, instead of the page's first action.
+ */
+let whereReturn: { eventId: string; channelKey: string; scrollTop: number } | null = null;
 
 /**
  * An event's page (`/sports?event=<id>`, Module 6), a full page like the Movies / Series details: the artwork (the
@@ -50,7 +57,11 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   const favourites = useMemo(() => new Set(lib.favoriteChannels), [lib.favoriteChannels]);
   const [selection] = useState(() => new Selection<LiveChannel>());
   const rowActions = useMemo<RowActions>(() => ({
-    activate: (c) => onWatch(event, c), focus: (c) => selection.set(c), options: onChannelOptions,
+    activate: (c) => {
+      whereReturn = { eventId: event.id, channelKey: c.key, scrollTop: document.getElementById('main')?.scrollTop ?? 0 };
+      onWatch(event, c);
+    },
+    focus: (c) => selection.set(c), options: onChannelOptions,
     toggleFavourite: (c) => library.toggleFavoriteChannel(c.key), guide: onGuide,
   }), [event, onWatch, onChannelOptions, onGuide, selection]);
   const cardActions = useMemo<CardActions>(() => ({ open: onOpen, options: onOptions }), [onOpen, onOptions]);
@@ -63,12 +74,19 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
     return events.filter((e) => e.id !== event.id && !skip.has(e.id) && e.stop > now && startOfDay(e.start) === day).slice(0, 16);
   }, [events, event.id, event.start, more, now]);
 
-  // Opening: the top of the page, its first action focused (remote).
+  // Opening: the top of the page, its first action focused (remote). Back from the player started on an "Onde ver"
+  // row: that row again, where it was.
+  const navType = useNavigationType();
   useLayoutEffect(() => {
     const main = document.getElementById('main');
-    if (main) main.scrollTop = 0;
+    const back = navType === 'POP' && whereReturn?.eventId === event.id ? whereReturn : null;
+    whereReturn = null;
+    const rows = back ? [...(rootRef.current?.querySelectorAll<HTMLElement>('.sports-where__row') ?? [])] : [];
+    const row = rows.find((r) => r.dataset.channelKey === back?.channelKey)?.querySelector<HTMLElement>('.nx-channel__main');
+    if (main) main.scrollTop = row ? back!.scrollTop : 0;
+    if (row && main) { row.focus({ preventScroll: true }); reveal(main, row); return; }
     rootRef.current?.querySelector<HTMLElement>('[data-nav-primary]')?.focus({ preventScroll: true });
-  }, [event.id]);
+  }, [event.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const duration = Math.round((event.stop - event.start) / 60_000);
   const until = Math.max(0, Math.ceil((event.start - now) / 60_000));
@@ -143,7 +161,7 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
             const p = airingOf(c);
             const q = qualityOf(c.name);
             return (
-              <div role="listitem" key={c.key} className="sports-where__row">
+              <div role="listitem" key={c.key} className="sports-where__row" data-channel-key={c.key}>
                 <LiveRow channel={c} epg={epg} now={now} variant={tv ? 'tv' : 'card'} favorite={favourites.has(c.key)} recent={false}
                   unavailable={false} locked={false} tag={[q, p && p.start !== event.start ? text.time(p.start) : ''].filter(Boolean).join(' · ') || undefined}
                   guideLoading={guideLoading} primary={false} selection={selection} actions={rowActions} />
