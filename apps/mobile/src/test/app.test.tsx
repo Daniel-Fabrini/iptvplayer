@@ -223,7 +223,10 @@ describe('Cinema → Player', () => {
     const page = await screen.findByRole('article', { name: 'Obsidian Coast' });
     await user.click(within(page).getByRole('button', { name: 'Play' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/movie/mv-obsidian-coast'));
-    expect(await screen.findByText('Obsidian Coast')).toBeInTheDocument();
+    // The router's location changes before React commits the player screen (a transition): find the player itself
+    // first, or the details page's title, still on screen for that moment, is the text matched (then removed).
+    expect(await screen.findByLabelText('Obsidian Coast video')).toBeInTheDocument();
+    expect(screen.getByText('Obsidian Coast')).toHaveClass('player__title');
 
     await user.click(screen.getByRole('button', { name: 'Playback settings' }));
     const settings = await screen.findByRole('dialog', { name: 'Playback settings' });
