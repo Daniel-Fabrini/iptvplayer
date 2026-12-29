@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VARIANT_AUTO_SWITCH_MS, collapseVariants, defaultVariant, distinctVariants, groupVariants, nextVariantToTry, variantFallbackOrder, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
+import { VARIANT_AUTO_SWITCH_MS, VARIANT_MAX_WAIT_MS, VARIANT_RECHECK_MS, variantKeepsWaiting, collapseVariants, defaultVariant, distinctVariants, groupVariants, nextVariantToTry, variantFallbackOrder, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
 
 const ch = (key: string, name: string, extra: Partial<Channel> = {}): Channel => ({ key, name, epgId: '', group: 'G', url: `http://x/${key}`, country: 'PT', ...extra });
 
@@ -160,5 +160,16 @@ describe('automatic switch when a version does not start (VARIANT_AUTO_SWITCH_MS
     expect(nextVariantToTry(order, '4k', new Set(['fhd', 'sd', '4k']))).toBe('hd');
     expect(nextVariantToTry(order, 'sd', new Set(order))).toBeUndefined();
     expect(nextVariantToTry(['only'], 'only', new Set())).toBeUndefined();
+  });
+});
+
+describe('a version still loading at the deadline gets more time (device test: slow channels were switched)', () => {
+  it('waits while data arrives, up to VARIANT_MAX_WAIT_MS; a stuck or failing version gives way', () => {
+    expect(VARIANT_RECHECK_MS).toBe(5_000);
+    expect(VARIANT_MAX_WAIT_MS).toBe(30_000);
+    expect(variantKeepsWaiting(true, VARIANT_AUTO_SWITCH_MS)).toBe(true);
+    expect(variantKeepsWaiting(true, VARIANT_MAX_WAIT_MS - 1)).toBe(true);
+    expect(variantKeepsWaiting(true, VARIANT_MAX_WAIT_MS)).toBe(false);
+    expect(variantKeepsWaiting(false, VARIANT_AUTO_SWITCH_MS)).toBe(false);
   });
 });

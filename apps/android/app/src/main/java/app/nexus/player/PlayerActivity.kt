@@ -222,6 +222,9 @@ class PlayerActivity : AppCompatActivity() {
     private val reconnectRunnable = Runnable { reconnect() }
     /** "Quality" rule: the version being opened did not start in time (VariantFallback). */
     private val fallback = VariantFallback()
+    /** When the version being watched for was opened, and how much media it had buffered at the last deadline check. */
+    private var fallbackArmedAt = 0L
+    private var fallbackBufferedMs = 0L
     private val fallbackRunnable = Runnable { onFallbackTimeout() }
     // Online subtitles, this player session only.
     private var subtitleRows: List<SubRow> = emptyList()
@@ -650,7 +653,12 @@ class PlayerActivity : AppCompatActivity() {
         val item = request.items.getOrNull(index) ?: return
         currentIndex = index
         when (fallback.onStart(item, request.live, request.catchup, automatic)) {
-            VariantFallback.Start.ARM -> { main.removeCallbacks(fallbackRunnable); main.postDelayed(fallbackRunnable, VariantFallback.AUTO_SWITCH_MS) }
+            VariantFallback.Start.ARM -> {
+                main.removeCallbacks(fallbackRunnable)
+                fallbackArmedAt = SystemClock.elapsedRealtime()
+                fallbackBufferedMs = 0L
+                main.postDelayed(fallbackRunnable, VariantFallback.AUTO_SWITCH_MS)
+            }
             VariantFallback.Start.OFF -> main.removeCallbacks(fallbackRunnable)
             VariantFallback.Start.KEEP -> Unit
         }
@@ -1424,7 +1432,19 @@ class PlayerActivity : AppCompatActivity() {
      */
     private fun onFallbackTimeout() {
         val item = request.items.getOrNull(currentIndex) ?: return
-        if (firstFrameShown || player?.isPlaying == true) { settleFallback(); return }
+        val p = player
+        if (firstFrameShown || p?.isPlaying == true) { settleFallback(); return }
+        if (!fallback.watching(item.key)) return
+        // Still loading (media arriving, no error or reconnect): more time, up to VariantFallback.MAX_WAIT_MS. Only a version
+        // that is stuck or failing gives way (device test: slow channels were switched before their first frame).
+        val buffered = p?.totalBufferedDuration ?: 0L
+        val failing = statusKind == StatusKind.RECONNECTING || statusKind == StatusKind.RECOVERING || statusKind == StatusKind.OFFLINE
+        val loading = p != null && p.playbackState == Player.STATE_BUFFERING && !failing && buffered > 0L && buffered != fallbackBufferedMs
+        fallbackBufferedMs = buffered
+        if (VariantFallback.keepsWaiting(loading, SystemClock.elapsedRealtime() - fallbackArmedAt)) {
+            main.postDelayed(fallbackRunnable, VariantFallback.RECHECK_MS)
+            return
+        }
         val next = fallback.onTimeout(item) ?: return
         val index = currentIndex
         val nextRequest = request.withVariantAt(index, next)

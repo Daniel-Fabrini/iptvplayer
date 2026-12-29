@@ -289,6 +289,36 @@ describe('web player: a version that does not start gives way to the next one', 
     expect(organize.get().preferredVariant[GROUP]).toBeUndefined();
   });
 
+  it('a version still loading at the deadline gets more time; it gives way only once it is stuck (device test)', async () => {
+    const { router } = await open('espn-fhd2');
+    let end = 0;
+    Object.defineProperty(video(), 'buffered', { configurable: true, get: () => ({ length: end > 0 ? 1 : 0, start: () => 0, end: () => end }) });
+    const arrive = (s: number) => act(async () => { end = s; fireEvent(video(), new Event('progress')); });
+    await arrive(1);
+    await wait(VARIANT_AUTO_SWITCH_MS + 100);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2'); // data arriving: not switched
+    await arrive(2);
+    await wait(5_000);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
+    // Nothing more arrives: stuck, so the next version opens at the following check.
+    await wait(5_100);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
+  });
+
+  it('a version that keeps loading without starting gives way after 30 s at most', async () => {
+    const { router } = await open('espn-fhd2');
+    let end = 0;
+    Object.defineProperty(video(), 'buffered', { configurable: true, get: () => ({ length: end > 0 ? 1 : 0, start: () => 0, end: () => end }) });
+    for (let s = 1; s <= 5; s++) { // checks at 10, 15, 20 and 25 s: still loading, more time
+      await act(async () => { end = s; fireEvent(video(), new Event('progress')); });
+      await wait(5_000);
+    }
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
+    await act(async () => { end = 6; fireEvent(video(), new Event('progress')); });
+    await wait(5_100); // the check at 30 s: the maximum, so the next version opens even though data still arrives
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
+  });
+
   it('a choice in "Quality" cancels the countdown of the version it replaces', async () => {
     const { router } = await open('espn-hd');
     await wait(VARIANT_AUTO_SWITCH_MS / 2);

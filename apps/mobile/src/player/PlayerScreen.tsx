@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, nextVariantToTry, srtToVtt, subtitleLanguages, subtitleSearchParams, variantFallbackOrder, variantIndex, variantView, VARIANT_AUTO_SWITCH_MS, type AspectMode, type Channel, type EpgIndex, type Episode, type MediaItem, type SubtitleFacts, type SubtitleResult } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, nextVariantToTry, srtToVtt, subtitleLanguages, subtitleSearchParams, variantFallbackOrder, variantIndex, variantView, variantKeepsWaiting, VARIANT_AUTO_SWITCH_MS, VARIANT_RECHECK_MS, type AspectMode, type Channel, type EpgIndex, type Episode, type MediaItem, type SubtitleFacts, type SubtitleResult } from '@nexus/core';
 import { Badge, Button, ChannelLogo, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -384,14 +384,22 @@ export function PlayerScreen() {
     f.tried.add(key);
     f.auto = automatic ? key : undefined;
     const choices = qualityChoices;
-    f.timer = setTimeout(() => {
-      if (engine.getSnapshot().status === 'playing') return;
+    const openedAt = Date.now();
+    let lastBuffered = 0;
+    const check = () => {
+      const s = engine.getSnapshot();
+      if (s.status === 'playing' || s.status === 'paused') return;
+      // Still loading (data arriving, no error): more time, up to VARIANT_MAX_WAIT_MS (device test: slow channels switched).
+      const loading = (s.status === 'loading' || s.status === 'buffering') && s.bufferedAhead > 0 && s.bufferedAhead !== lastBuffered;
+      lastBuffered = s.bufferedAhead;
+      if (variantKeepsWaiting(loading, Date.now() - openedAt)) { f.timer = setTimeout(check, VARIANT_RECHECK_MS); return; }
       const next = nextVariantToTry(variantFallbackOrder(choices.map((c) => c.channel)).map((c) => c.key), key, f.tried);
       if (!next) return; // every version tried: the usual reconnect / error states stay
       showNotice(t('player.openingVersion', { label: choices.find((c) => c.channel.key === next)?.label ?? '' }));
       autoNext.current = next;
       navigate(`/player/live/${encodeURIComponent(next)}`, { replace: true });
-    }, VARIANT_AUTO_SWITCH_MS);
+    };
+    f.timer = setTimeout(check, VARIANT_AUTO_SWITCH_MS);
     return () => clearTimeout(f.timer);
   }, [engine, playable?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

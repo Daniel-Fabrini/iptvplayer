@@ -1,6 +1,7 @@
 package app.nexus.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,6 +72,25 @@ class VariantFallbackTest {
         assertEquals(VariantFallback.Start.OFF, f.onStart(hd, live = true, catchup = true, automatic = false))
         assertEquals(VariantFallback.Start.OFF, f.onStart(PlayItem("x", "X", "https://x/x", 1), live = true, catchup = false, automatic = false))
         assertNull(f.onTimeout(hd))
+    }
+
+    @Test fun aVersionStillLoadingGetsMoreTimeUpToTheMaximum() {
+        // Device test (TV, APK 8): slow channels were switched before their first frame.
+        assertTrue(VariantFallback.keepsWaiting(loading = true, waitedMs = VariantFallback.AUTO_SWITCH_MS))
+        assertTrue(VariantFallback.keepsWaiting(loading = true, waitedMs = VariantFallback.MAX_WAIT_MS - 1))
+        assertFalse(VariantFallback.keepsWaiting(loading = true, waitedMs = VariantFallback.MAX_WAIT_MS))
+        assertFalse(VariantFallback.keepsWaiting(loading = false, waitedMs = VariantFallback.AUTO_SWITCH_MS)) // stuck or failing
+        assertEquals(30_000L, VariantFallback.MAX_WAIT_MS)
+        assertEquals(5_000L, VariantFallback.RECHECK_MS)
+    }
+
+    @Test fun watchingOnlyTheVersionOpenedAndNotStarted() {
+        val f = VariantFallback()
+        assertFalse(f.watching(hd.key))
+        f.onStart(hd, live = true, catchup = false, automatic = false)
+        assertTrue(f.watching(hd.key))
+        f.onPlaying(hd.key)
+        assertFalse(f.watching(hd.key)) // started: never switched afterwards
     }
 
     @Test fun nextUntriedFollowsTheOrderFromTheFailedVersionAndWraps() {

@@ -67,6 +67,9 @@ class VariantFallback {
         return item.variants.firstOrNull { it.key == next }
     }
 
+    /** Whether [key] is the version being watched for (opened, not started yet). */
+    fun watching(key: String): Boolean = key == armedKey
+
     /** The player stopped (left, backgrounded, new request): the next start is a new opening. */
     fun cancel() = reset()
 
@@ -80,6 +83,18 @@ class VariantFallback {
     companion object {
         /** Same value as VARIANT_AUTO_SWITCH_MS in packages/core/src/variants.ts. */
         const val AUTO_SWITCH_MS = 10_000L
+
+        /**
+         * Device test (TV, APK 8): channels that were only slow to start were switched before their first frame, again and
+         * again. At the deadline a version that is visibly loading (data still arriving, no error or reconnect) gets more
+         * time, checked every [RECHECK_MS], up to [MAX_WAIT_MS] after it was opened; only one stuck or failing gives way.
+         * Same values as VARIANT_RECHECK_MS / VARIANT_MAX_WAIT_MS in packages/core/src/variants.ts.
+         */
+        const val RECHECK_MS = 5_000L
+        const val MAX_WAIT_MS = 30_000L
+
+        /** At a deadline: whether a version that has not started yet gets more time. */
+        fun keepsWaiting(loading: Boolean, waitedMs: Long): Boolean = loading && waitedMs < MAX_WAIT_MS
 
         /** Following [order] from [current] (wrapping), the first key not tried yet; null when there is none. */
         fun nextUntried(order: List<String>, current: String, tried: Set<String>): String? {

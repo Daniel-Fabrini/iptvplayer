@@ -430,13 +430,9 @@ export class WebPlayerEngine implements PlayerEngine {
       // A live stream has no end: treat it as a drop and reconnect.
       ['ended', () => { if (this.snap.isLive && this.url) this.recover('stream-ended', 'live stream ended'); else this.update({ status: 'ended' }); }],
       ['durationchange', () => this.update({ duration: v.duration, isLive: this.snap.isLive || v.duration === Infinity })],
-      ['timeupdate', () => {
-        let ahead = 0;
-        for (let i = 0; i < v.buffered.length; i++) {
-          if (v.buffered.start(i) <= v.currentTime && v.currentTime <= v.buffered.end(i)) ahead = v.buffered.end(i) - v.currentTime;
-        }
-        this.update({ currentTime: v.currentTime, bufferedAhead: ahead });
-      }],
+      ['timeupdate', () => this.update({ currentTime: v.currentTime, bufferedAhead: bufferedAheadOf(v) })],
+      // Media arriving before the first frame too (the channel-version rule tells a slow start from a stuck one).
+      ['progress', () => { const ahead = bufferedAheadOf(v); if (ahead !== this.snap.bufferedAhead) this.update({ bufferedAhead: ahead }); }],
       ['error', () => {
         if (this.hls || this.ts) return; // hls.js / mpegts.js report their own errors
         const code = v.error?.code;
@@ -447,4 +443,13 @@ export class WebPlayerEngine implements PlayerEngine {
     on.forEach(([e, h]) => v.addEventListener(e, h));
     return () => on.forEach(([e, h]) => v.removeEventListener(e, h));
   }
+}
+
+/** Seconds buffered past the current position (0 when the position is outside every buffered range). */
+function bufferedAheadOf(v: HTMLVideoElement): number {
+  let ahead = 0;
+  for (let i = 0; i < v.buffered.length; i++) {
+    if (v.buffered.start(i) <= v.currentTime && v.currentTime <= v.buffered.end(i)) ahead = v.buffered.end(i) - v.currentTime;
+  }
+  return ahead;
 }

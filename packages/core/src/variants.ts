@@ -54,6 +54,19 @@ export function defaultVariant<T extends Channel>(variants: readonly T[]): T {
 
 /** A version that has not started within this time is replaced by the next one of the same channel (owner's rule). */
 export const VARIANT_AUTO_SWITCH_MS = 10_000;
+/**
+ * Device test (TV, APK 8): channels that were only slow to start were switched before their first frame, again and again.
+ * At the deadline a version that is visibly loading (data still arriving, no error or reconnect) is given more time,
+ * checked every VARIANT_RECHECK_MS, up to VARIANT_MAX_WAIT_MS after it was opened; only a version that is stuck or failing
+ * gives way.
+ */
+export const VARIANT_RECHECK_MS = 5_000;
+export const VARIANT_MAX_WAIT_MS = 30_000;
+
+/** At a deadline: whether a version that has not started yet gets more time (see VARIANT_RECHECK_MS). */
+export function variantKeepsWaiting(loading: boolean, waitedMs: number): boolean {
+  return loading && waitedMs < VARIANT_MAX_WAIT_MS;
+}
 
 /**
  * The next version to try after `current` did not start: following `order` from `current` (wrapping), the first one
