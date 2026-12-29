@@ -31,6 +31,7 @@ import app.nexus.player.InfoBarText
 import app.nexus.player.PlayItem
 import app.nexus.player.PlayVariant
 import app.nexus.player.R
+import app.nexus.player.SubtitleResult
 import app.nexus.player.guideAt
 import app.nexus.player.infoBarFor
 import org.junit.Test
@@ -47,7 +48,8 @@ import java.time.Duration
  * Module 8 layout renders (CI only, `-PnexusRenders`; not part of the normal unit tests and not in the APK).
  *
  * Inflates the REAL player layouts (activity_player, nexus_player_controls inside a real Media3 PlayerView,
- * nx_info_bar, item_nx_channel / item_nx_guide, the "Quality" panel and button (channel versions), the Media3 settings rows the app overrides, nx_preview) with the
+ * nx_info_bar, item_nx_channel / item_nx_guide, the "Quality" panel and button (channel versions), the subtitles panel with online results
+ * (OpenSubtitles.com) and the app's CC button, the Media3 settings rows the app overrides, nx_preview) with the
  * app's theme and resources under Robolectric's native graphics, fills them with sample data the way
  * PlayerActivity binds them (the info bar through the real infoBarFor / guideAt logic), and saves PNGs at TV
  * (1920×1080, xhdpi, television) and phone-landscape (420dpi) sizes. There is no ExoPlayer and no video: a dark
@@ -98,6 +100,15 @@ class PlayerLayoutRenderTest {
         PlayVariant("v3", "PT: Mock Lumen News 1 SD", "http://mock/v3.ts", "SD"),
     )
 
+    /** Online subtitles as the player ranks them (PlayerActivity's subtitles panel, search page). Mock data. */
+    private val subtitleResults = listOf(
+        SubtitleResult(1003L, "pt-br", "Mock.Aurora.Drama.1990.1080p.BluRay", 5_400L, hearingImpaired = false, machineTranslated = false),
+        SubtitleResult(1002L, "pt-br", "Mock.Aurora.Drama.1990.720p.WEB", 5_400L, hearingImpaired = true, machineTranslated = false),
+        SubtitleResult(1004L, "pt-br", "Mock.Aurora.Drama.1990.AI", 900_000L, hearingImpaired = false, machineTranslated = true),
+        SubtitleResult(1005L, "pt-pt", "Mock.Aurora.Drama.1990.PT", 70L, hearingImpaired = false, machineTranslated = false),
+        SubtitleResult(1001L, "en", "Mock.Aurora.Drama.1990.1080p.BluRay.x264", 120_345L, hearingImpaired = false, machineTranslated = false),
+    )
+
     // ---------------- scenarios ----------------
 
     @Test @Config(qualifiers = TV) fun tv_live_controls() = render("tv-live-controls") { liveControls(false); focus(androidx.media3.ui.R.id.exo_play_pause) }
@@ -117,6 +128,8 @@ class PlayerLayoutRenderTest {
     @Test @Config(qualifiers = TV) fun tv_quality_list() = render("tv-quality-list") { qualityPanel(playing = 0, focusRow = 2) }
     @Test @Config(qualifiers = TV) fun tv_error_other_quality() = render("tv-error-other-quality") { error(otherQuality = true) }
     @Test @Config(qualifiers = TV) fun tv_opening_variant() = render("tv-opening-variant") { loading(openingVariant = "FHD") }
+    @Test @Config(qualifiers = TV) fun tv_vod_controls_online_cc() = render("tv-vod-controls-online-cc") { vodControls(false, onlineCc = true); focus(R.id.nx_subtitles) }
+    @Test @Config(qualifiers = TV) fun tv_online_subtitles() = render("tv-online-subtitles") { subtitlesPanel(focusRow = 1) }
 
     @Test @Config(qualifiers = PHONE) fun phone_live_controls() = render("phone-live-controls") { liveControls(true) }
     @Test @Config(qualifiers = PHONE) fun phone_vod_controls() = render("phone-vod-controls") { vodControls(true) }
@@ -125,6 +138,8 @@ class PlayerLayoutRenderTest {
     @Test @Config(qualifiers = PHONE) fun phone_preview() = renderPreview("phone-live-preview", 1000, 562)
     @Test @Config(qualifiers = PHONE) fun phone_live_controls_quality() = render("phone-live-controls-quality") { liveControls(true, quality = "FHD") }
     @Test @Config(qualifiers = PHONE) fun phone_quality_list() = render("phone-quality-list") { qualityPanel(playing = 0, focusRow = 1) }
+    @Test @Config(qualifiers = PHONE) fun phone_vod_controls_online_cc() = render("phone-vod-controls-online-cc") { vodControls(true, onlineCc = true) }
+    @Test @Config(qualifiers = PHONE) fun phone_online_subtitles() = render("phone-online-subtitles") { subtitlesPanel(focusRow = 0) }
 
     // ---------------- binding (mirrors PlayerActivity) ----------------
 
@@ -140,12 +155,14 @@ class PlayerLayoutRenderTest {
         showControls(pv)
     }
 
-    private fun RenderActivity.vodControls(phone: Boolean) {
+    private fun RenderActivity.vodControls(phone: Boolean, onlineCc: Boolean = false) {
         val pv = find<PlayerView>(R.id.player_view)
         if (phone) compactControlsForPhone(pv)
         configureControls(pv, live = false, zappable = false, seekable = true)
         pv.findViewById<TextView>(R.id.nx_title).text = "Mock Aurora Drama 1"
-        pv.findViewById<TextView>(R.id.nx_subtitle).text = "1990 · Drama"
+        pv.findViewById<TextView>(R.id.nx_subtitle).text = if (onlineCc) "Legendado" else "1990 · Drama"
+        // PlayerActivity.onTracksChanged / updateSubtitlesButton: with online subtitles the app's CC replaces Media3's.
+        if (onlineCc) { pv.setShowSubtitleButton(false); pv.findViewById<View>(R.id.nx_subtitles).visibility = View.VISIBLE }
         showControls(pv)
         // After show(): what PlayerControlView would show for a 1:39:00 film at 39:36 with a minute buffered.
         pv.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress).apply { setDuration(5_940_000); setPosition(2_376_000); setBufferedPosition(2_460_000) }
@@ -203,6 +220,40 @@ class PlayerLayoutRenderTest {
         }
         find<View>(R.id.quality_scrim).visibility = View.VISIBLE
         list.setItemChecked(playing, true)
+        list.requestFocus()
+        list.setSelectionFromTop(focusRow, (focusRow * 72 * resources.displayMetrics.density).toInt())
+    }
+
+    /** PlayerActivity.searchSubtitles + SubtitlesAdapter: the search page of the subtitles panel, with ranked results. */
+    private fun RenderActivity.subtitlesPanel(focusRow: Int) {
+        find<PlayerView>(R.id.player_view).hideController()
+        find<TextView>(R.id.subtitles_title).setText(R.string.player_subs_online_title)
+        find<TextView>(R.id.subtitles_list_name).setText(R.string.player_subs_attribution)
+        fun language(code: String) = when (code) {
+            "pt-br" -> getString(R.string.player_subs_lang_pt_br)
+            "pt-pt" -> getString(R.string.player_subs_lang_pt_pt)
+            "en" -> getString(R.string.player_subs_lang_en)
+            else -> getString(R.string.player_subs_lang_es)
+        }
+        val list = find<ListView>(R.id.subtitles_list)
+        list.adapter = object : BaseAdapter() {
+            override fun getCount() = subtitleResults.size
+            override fun getItem(position: Int) = subtitleResults[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = convertView ?: android.view.LayoutInflater.from(parent.context).inflate(R.layout.item_nx_channel, parent, false)
+                val r = subtitleResults[position]
+                row.findViewById<TextView>(R.id.nx_row_number).visibility = View.GONE
+                row.findViewById<TextView>(R.id.nx_row_name).apply { text = "${language(r.language)} · ${r.release}"; setTextColor(getColor(R.color.ivory)) }
+                val parts = mutableListOf(resources.getQuantityString(R.plurals.player_subs_downloads, r.downloads.toInt(), java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("pt-PT")).format(r.downloads)))
+                if (r.hearingImpaired) parts += getString(R.string.player_subs_hearing_impaired)
+                if (r.machineTranslated) parts += getString(R.string.player_subs_machine)
+                row.findViewById<TextView>(R.id.nx_row_now).apply { text = parts.joinToString(" · "); visibility = View.VISIBLE }
+                row.findViewById<View>(R.id.nx_row_playing).visibility = View.GONE
+                return row
+            }
+        }
+        find<View>(R.id.subtitles_scrim).visibility = View.VISIBLE
         list.requestFocus()
         list.setSelectionFromTop(focusRow, (focusRow * 72 * resources.displayMetrics.density).toInt())
     }
@@ -389,7 +440,7 @@ class PlayerLayoutRenderTest {
         pv.showController()
         val ids = listOf(androidx.media3.ui.R.id.exo_play_pause, androidx.media3.ui.R.id.exo_rew, androidx.media3.ui.R.id.exo_ffwd,
             androidx.media3.ui.R.id.exo_subtitle, androidx.media3.ui.R.id.exo_settings, androidx.media3.ui.R.id.exo_progress,
-            R.id.nx_prev, R.id.nx_next, R.id.nx_quality, R.id.nx_aspect, R.id.nx_external)
+            R.id.nx_prev, R.id.nx_next, R.id.nx_quality, R.id.nx_aspect, R.id.nx_external, R.id.nx_subtitles)
         for (id in ids) pv.findViewById<View>(id)?.let { it.isEnabled = true; it.alpha = 1f }
         pv.findViewById<ImageButton>(androidx.media3.ui.R.id.exo_play_pause)?.setImageResource(androidx.media3.ui.R.drawable.exo_styled_controls_pause)
     }

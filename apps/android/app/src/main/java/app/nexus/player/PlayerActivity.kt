@@ -65,6 +65,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.dash.manifest.DashManifest
@@ -74,9 +75,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
+import java.io.File
+import java.text.NumberFormat
 import java.util.Date
+import java.util.Locale
 
 /**
  * Native player (Media3 ExoPlayer): HLS, DASH, MPEG-TS and progressive files, adaptive bitrate, manual
@@ -86,7 +91,9 @@ import java.util.Date
  * entry limited to the list the web app sent, mini-guide, timeshift controls only for a real DVR window,
  * "Quality" for a channel with several versions (FHD / HD / SD…, sent by the web app): another version plays
  * through the zap path (switchTo) and the choice goes back to the web app, which remembers it.
- * VOD: seek bar, progress reported back to the web app, autoplay of the next episode.
+ * VOD: seek bar, progress reported back to the web app, autoplay of the next episode. When the build has an
+ * OpenSubtitles.com key, the app's own CC (subtitles panel: the file's subtitles, Off, "Search subtitles online") can add
+ * a subtitle found online as a side-loaded track (see "online subtitles" below).
  * Reliability: classified errors (provider / network / player), bounded reconnects with visible
  * attempts, start timeout, live-edge recovery, decoder re-prepare then decoder fallback, offline
  * detection with automatic resume. Picture-in-picture hides every overlay.
@@ -136,6 +143,14 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var qualityClose: View
     private lateinit var qualityAdapter: QualityAdapter
     private lateinit var variantsButton: Button
+    /** Online subtitles (OpenSubtitles.com): the app's CC for VOD and its side panel (the options, then the search results). */
+    private lateinit var subtitlesButton: View
+    private lateinit var subtitlesScrim: View
+    private lateinit var subtitlesList: ListView
+    private lateinit var subtitlesClose: View
+    private lateinit var subtitlesTitle: TextView
+    private lateinit var subtitlesListName: TextView
+    private lateinit var subtitlesAdapter: SubtitlesAdapter
 
     private var player: ExoPlayer? = null
     private lateinit var request: PlayRequest
@@ -208,6 +223,21 @@ class PlayerActivity : AppCompatActivity() {
     /** "Quality" rule: the version being opened did not start in time (VariantFallback). */
     private val fallback = VariantFallback()
     private val fallbackRunnable = Runnable { onFallbackTimeout() }
+    // Online subtitles, this player session only.
+    private var subtitleRows: List<SubRow> = emptyList()
+    private var subtitleResultsMode = false
+    /** Item key with a search or a download running (one at a time). */
+    private var subtitleBusy: String? = null
+    /** Ranked results per item key: reopening the panel does not search again. */
+    private val subtitleResults = HashMap<String, List<SubtitleResult>>()
+    /** The online subtitle side-loaded per item key (picked now, or remembered and still cached). */
+    private val onlineSubs = HashMap<String, OnlineSub>()
+    /** File id the web app remembers per item key (0 = none) as far as this session knows: a change is reported once. */
+    private val rememberedOnline = HashMap<String, Long>()
+    /** Item whose side-loaded subtitle is selected as soon as its track appears. */
+    private var onlineSelectKey: String? = null
+    /** This player's NexusHttp factory (initPlayer), for an item that also reads a subtitle file from the cache. */
+    private var streamHttp: HttpDataSource.Factory? = null
     private val watchdogRunnable = Runnable {
         val p = player
         if (p != null && p.playbackState != Player.STATE_READY && p.playbackState != Player.STATE_IDLE) handleFailure(PlaybackCause.SLOW_START)
@@ -258,6 +288,8 @@ class PlayerActivity : AppCompatActivity() {
         current = WeakReference(this)
         currentIndex = request.index
         seriesPref = request.series
+        // Incognito subtitles of an earlier player (closed abnormally) never outlive it.
+        if (OpenSubtitles.available) OpenSubtitles.client(this).cache.clearSession()
         if (savedInstanceState != null) {
             currentIndex = resumeIndex(savedInstanceState.getInt(STATE_INDEX, request.index), request.index, request.items.size)
             savedPositionMs = savedInstanceState.getLong(STATE_POSITION, C.TIME_UNSET)
@@ -280,6 +312,7 @@ class PlayerActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when {
                     numberEntry.isOpen -> numberBackspace()
+                    subtitlesScrim.visibility == View.VISIBLE -> if (subtitleResultsMode) showSubtitleOptions() else hideSubtitlesPanel()
                     qualityScrim.visibility == View.VISIBLE -> hideQualityPanel()
                     guideScrim.visibility == View.VISIBLE -> hideGuide()
                     channelScrim.visibility == View.VISIBLE -> hideChannelPanel()
@@ -398,6 +431,19 @@ class PlayerActivity : AppCompatActivity() {
         qualityScrim.setOnClickListener { hideQualityPanel() }
         qualityClose = findViewById(R.id.quality_close)
         qualityClose.setOnClickListener { hideQualityPanel() }
+
+        subtitlesButton = view.findViewById(R.id.nx_subtitles)
+        subtitlesButton.setOnClickListener { showSubtitlesPanel(it) }
+        subtitlesScrim = findViewById(R.id.subtitles_scrim)
+        subtitlesTitle = findViewById(R.id.subtitles_title)
+        subtitlesListName = findViewById(R.id.subtitles_list_name)
+        subtitlesList = findViewById(R.id.subtitles_list)
+        subtitlesAdapter = SubtitlesAdapter()
+        subtitlesList.adapter = subtitlesAdapter
+        subtitlesList.setOnItemClickListener { _, _, position, _ -> onSubtitleRow(subtitleRows.getOrNull(position)) }
+        subtitlesScrim.setOnClickListener { hideSubtitlesPanel() }
+        subtitlesClose = findViewById(R.id.subtitles_close)
+        subtitlesClose.setOnClickListener { hideSubtitlesPanel() }
     }
 
     /**
@@ -435,6 +481,7 @@ class PlayerActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.guide_list_name).text = listName
         channelAdapter.notifyDataSetChanged()
         updateVariantsButton()
+        updateSubtitlesButton()
         updateGoLive()
     }
 
@@ -520,6 +567,12 @@ class PlayerActivity : AppCompatActivity() {
         hideChannelPanel()
         hideGuide()
         hideQualityPanel()
+        hideSubtitlesPanel()
+        subtitleBusy = null
+        subtitleResults.clear()
+        onlineSubs.clear()
+        rememberedOnline.clear()
+        onlineSelectKey = null
         stopFallback()
         releasePlayer()
         configureControls()
@@ -533,6 +586,7 @@ class PlayerActivity : AppCompatActivity() {
         // Shared across zaps and with the preview (NexusHttp): no factory rebuilt per channel, sockets reused.
         // Settings override > provider hint (#EXTVLCOPT) > NEXUS default.
         val http = NexusHttp.factory(prefs.userAgent ?: request.userAgent ?: "NEXUS/${BuildConfig.VERSION_NAME} (Android; Media3)", headers)
+        streamHttp = http
 
         val b = prefs.bufferFor(request.live)
         val loadControl = DefaultLoadControl.Builder()
@@ -627,7 +681,13 @@ class PlayerActivity : AppCompatActivity() {
             resolvedUrl = null
             if (tapAt == 0L) tapAt = SystemClock.elapsedRealtime()
             prepareAt = SystemClock.elapsedRealtime()
-            p.setMediaItem(toMediaItem(item, url, cached?.kind), startMs)
+            // An online subtitle chosen for this film / episode joins its MediaItem (side-loaded track); such an item is
+            // loaded through sideLoadingSourceFactory, every other one through setMediaItem as always.
+            val sub = onlineSubtitleFor(item)
+            val sideLoad = if (sub != null) sideLoadingSourceFactory() else null
+            val mediaItem = toMediaItem(item, url, cached?.kind, if (sideLoad != null) sub else null)
+            onlineSelectKey = if (sideLoad != null) item.key else null
+            if (sideLoad == null) p.setMediaItem(mediaItem, startMs) else p.setMediaSource(sideLoad.createMediaSource(mediaItem), startMs)
             p.prepare()
         } else {
             infoKey = null
@@ -657,11 +717,24 @@ class PlayerActivity : AppCompatActivity() {
         playItem(index, C.TIME_UNSET, status, automatic = automatic)
     }
 
-    private fun toMediaItem(item: PlayItem, url: String = item.url, knownKind: StreamKind? = null): MediaItem {
+    private fun toMediaItem(item: PlayItem, url: String = item.url, knownKind: StreamKind? = null, sub: OnlineSub? = null): MediaItem {
         val b = MediaItem.Builder()
             .setUri(url)
             .setMediaId(item.key)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).build())
+        // The online subtitle file (cacheDir), its MIME type from the file (SubRip / WebVTT), language and label.
+        if (sub != null) {
+            b.setSubtitleConfigurations(
+                listOf(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(sub.file))
+                        .setMimeType(sub.spec.mimeType)
+                        .setLanguage(sub.spec.language)
+                        .setLabel(sub.spec.label)
+                        .setId(sub.spec.id)
+                        .build(),
+                ),
+            )
+        }
         when (knownKind ?: detectStreamKind(item.url)) {
             StreamKind.HLS -> b.setMimeType(MimeTypes.APPLICATION_M3U8)
             StreamKind.DASH -> b.setMimeType(MimeTypes.APPLICATION_MPD)
@@ -711,12 +784,16 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = updateGoLive()
 
-        // Subtitles / quality buttons only when the stream offers a choice (no dead buttons).
+        // Subtitles / quality buttons only when the stream offers a choice (no dead buttons). VOD with online subtitles: the
+        // app's CC (nx_subtitles) instead of Media3's, even when the file has no subtitle track.
         override fun onTracksChanged(tracks: Tracks) {
-            view.setShowSubtitleButton(tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.length > 0 })
+            val online = onlineSubtitlesOffered()
+            view.setShowSubtitleButton(!online && tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.length > 0 })
+            updateSubtitlesButton()
             val hasVideoChoice = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.length > 1 }
             view.findViewById<View>(R.id.nx_quality)?.visibility = if (hasVideoChoice) View.VISIBLE else View.GONE
             onSeriesTracks(tracks)
+            selectOnlineSubtitle(tracks)
             applyFrameRate(tracks)
         }
 
@@ -853,7 +930,7 @@ class PlayerActivity : AppCompatActivity() {
         val item = request.items.getOrNull(currentIndex) ?: return
         title.text = item.title.ifBlank { getString(R.string.player_channel_fallback, currentIndex + 1) }
         val now = if (request.live) guideAt(item.programmes, System.currentTimeMillis()).now else null
-        subtitle.text = listOfNotNull(item.number?.let { getString(R.string.player_channel_number, it) }, now?.title).joinToString(" · ")
+        subtitle.text = listOfNotNull(item.number?.let { getString(R.string.player_channel_number, it) }, now?.title, item.detail?.takeIf { !request.live }).joinToString(" · ")
         subtitle.visibility = if (subtitle.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         val logos = listOf(infoCtrl, infoOverlay).map { it.findViewById<ImageView>(R.id.nx_info_logo) }
         (logos + logo).forEach { it.visibility = View.GONE; it.setImageDrawable(null) }
@@ -868,6 +945,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         updateInfoBars()
         updateVariantsButton()
+        updateSubtitlesButton()
         channelAdapter.notifyDataSetChanged()
         guideAdapter.notifyDataSetChanged()
     }
@@ -1237,7 +1315,8 @@ class PlayerActivity : AppCompatActivity() {
     private fun zapAllowed() = request.live && request.items.size > 1 && !view.isControllerFullyVisible && !panelOpen() &&
         !numberEntry.isOpen && messagePanel.visibility != View.VISIBLE
 
-    private fun panelOpen() = channelScrim.visibility == View.VISIBLE || guideScrim.visibility == View.VISIBLE || qualityScrim.visibility == View.VISIBLE
+    private fun panelOpen() = channelScrim.visibility == View.VISIBLE || guideScrim.visibility == View.VISIBLE || qualityScrim.visibility == View.VISIBLE ||
+        subtitlesPanelOpen()
 
     private fun pressDigit(digit: Int) {
         if (!numberEntry.press(digit)) return
@@ -1443,13 +1522,18 @@ class PlayerActivity : AppCompatActivity() {
      */
     private fun handlePanelKey(event: KeyEvent): Boolean? {
         val (list, close) = when {
+            subtitlesScrim.visibility == View.VISIBLE -> subtitlesList to subtitlesClose
             qualityScrim.visibility == View.VISIBLE -> qualityList to qualityClose
             guideScrim.visibility == View.VISIBLE -> guideList to guideClose
             channelScrim.visibility == View.VISIBLE -> channelList to channelClose
             else -> return null
         }
-        // The row "playing" in this list: the channel, or (Quality) the version.
-        val playingRow = if (list === qualityList) request.items.getOrNull(currentIndex)?.currentVariantIndex() ?: 0 else currentIndex
+        // The row "playing" in this list: the channel, (Quality) the version, or (Subtitles) the subtitle on.
+        val playingRow = when {
+            list === qualityList -> request.items.getOrNull(currentIndex)?.currentVariantIndex() ?: 0
+            list === subtitlesList -> selectedSubtitleRow()
+            else -> currentIndex
+        }
         val key = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> PanelKey.UP
             KeyEvent.KEYCODE_DPAD_DOWN -> PanelKey.DOWN
@@ -1583,6 +1667,338 @@ class PlayerActivity : AppCompatActivity() {
             val later = if (playing) g.later.take(4) else emptyList()
             laterView.visibility = if (later.isEmpty()) View.GONE else View.VISIBLE
             laterView.text = if (later.isEmpty()) "" else (listOf(getString(R.string.player_guide_later)) + later.map { formatSlot(it) }).joinToString("\n")
+            return row
+        }
+    }
+
+    // ---------- online subtitles (OpenSubtitles.com) ----------
+    //
+    // VOD only, when the build has an OpenSubtitles key (OpenSubtitles.available) and the web app sent what to search
+    // (PlayItem.subtitleSearch). The app's CC opens a side panel like "Quality": "Off", the subtitles the player has, and
+    // "Search subtitles online", which lists the results (language · release · downloads, "via OpenSubtitles.com"). A
+    // result is downloaded off the main thread (OpenSubtitlesClient: cached by file id, so the daily quota is spent once
+    // per file), added to the playing item as a side-loaded track through playItem at the current position, and selected
+    // with the subtitle list's own selection code. The choice goes to the web app (per profile; never in incognito), which
+    // sends it back with the item so it is applied at start when the file is still cached — never downloaded at start.
+
+    /** A subtitle file side-loaded into an item, and its track. */
+    private class OnlineSub(val chosen: ChosenSubtitle, val file: File, val spec: SubtitleTrackSpec)
+
+    /** Rows of the subtitles panel: the options page, then the search page (status, results, "Try again"). */
+    private sealed class SubRow {
+        class Off(val selected: Boolean) : SubRow()
+        class Track(val group: Tracks.Group, val index: Int, val name: String, val selected: Boolean) : SubRow()
+        object Search : SubRow()
+        class Status(val text: String) : SubRow()
+        class Result(val result: SubtitleResult) : SubRow()
+        object Retry : SubRow()
+    }
+
+    /** VOD with online subtitles: the app's CC (nx_subtitles) is offered, even when the file has no subtitles. Live never. */
+    private fun onlineSubtitlesOffered(): Boolean =
+        OpenSubtitles.available && !request.live && !request.catchup && request.items.getOrNull(currentIndex)?.subtitleSearch != null
+
+    private fun updateSubtitlesButton() {
+        if (!::subtitlesButton.isInitialized) return
+        subtitlesButton.visibility = if (onlineSubtitlesOffered()) View.VISIBLE else View.GONE
+    }
+
+    private fun subtitlesPanelOpen() = ::subtitlesScrim.isInitialized && subtitlesScrim.visibility == View.VISIBLE
+
+    private fun showSubtitlesPanel(opener: View?) {
+        if (!onlineSubtitlesOffered()) return
+        hideInfoOverlay()
+        panelOpener = opener
+        view.hideController()
+        setOverlay(subtitlesScrim, true)
+        trapPanelFocus(true)
+        showSubtitleOptions()
+    }
+
+    private fun hideSubtitlesPanel(restoreFocus: Boolean = true) {
+        if (!subtitlesPanelOpen()) return
+        setOverlay(subtitlesScrim, false)
+        subtitleResultsMode = false
+        if (!panelOpen()) trapPanelFocus(false)
+        if (restoreFocus) restoreFocus()
+    }
+
+    /** The options page: "Off", the subtitles the player has (the file's and one added online), "Search subtitles online". */
+    private fun showSubtitleOptions() {
+        subtitleResultsMode = false
+        subtitlesTitle.setText(R.string.player_subtitles)
+        subtitlesListName.text = request.items.getOrNull(currentIndex)?.title.orEmpty()
+        val rows = subtitleOptionRows()
+        setSubtitleRows(rows, rows.indexOfFirst { isSelectedRow(it) }.coerceAtLeast(0), checked = true)
+    }
+
+    private fun isSelectedRow(row: SubRow) = (row is SubRow.Off && row.selected) || (row is SubRow.Track && row.selected)
+
+    private fun subtitleOptionRows(): List<SubRow> {
+        val tracks = player?.currentTracks
+        // As Media3's own subtitle list: the supported text tracks, forced ones left out (they cannot be turned off).
+        val refs = if (tracks == null) emptyList() else trackRefs(tracks, C.TRACK_TYPE_TEXT).filter { (it.group.getTrackFormat(it.index).selectionFlags and C.SELECTION_FLAG_FORCED) == 0 }
+        val names = DefaultTrackNameProvider(resources)
+        val rows = ArrayList<SubRow>()
+        rows += SubRow.Off(refs.none { it.group.isTrackSelected(it.index) })
+        for (r in refs) rows += SubRow.Track(r.group, r.index, names.getTrackName(r.group.getTrackFormat(r.index)), r.group.isTrackSelected(r.index))
+        rows += SubRow.Search
+        return rows
+    }
+
+    private fun setSubtitleRows(rows: List<SubRow>, focus: Int, checked: Boolean = false) {
+        subtitleRows = rows
+        subtitlesAdapter.notifyDataSetChanged()
+        subtitlesList.clearChoices()
+        if (checked && focus in rows.indices) subtitlesList.setItemChecked(focus, true)
+        focusPanelRow(subtitlesList, panelInitialRow(focus, rows.size), initial = true)
+    }
+
+    /** The row D-pad starts from: the subtitle on (options) or the first result (search). */
+    private fun selectedSubtitleRow(): Int =
+        if (subtitleResultsMode) subtitleRows.indexOfFirst { it is SubRow.Result || it is SubRow.Retry }.coerceAtLeast(0)
+        else subtitleRows.indexOfFirst { isSelectedRow(it) }.coerceAtLeast(0)
+
+    private fun onSubtitleRow(row: SubRow?) {
+        val p = player ?: return
+        when (row) {
+            is SubRow.Off -> {
+                // Subtitles off as the per-series memory turns them off (onSeriesTracks).
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+                rememberOnlineChoice(null)
+                hideSubtitlesPanel()
+            }
+            is SubRow.Track -> {
+                // Media3's own track choice (PlayerControlView's subtitle list).
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(row.group.mediaTrackGroup, row.index))
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .build()
+                val f = row.group.getTrackFormat(row.index)
+                val sub = request.items.getOrNull(currentIndex)?.key?.let { onlineSubs[it] }
+                rememberOnlineChoice(sub?.takeIf { OpenSubtitlesLogic.matchesTrack(f.id, f.label, it.spec) }?.chosen)
+                hideSubtitlesPanel()
+            }
+            SubRow.Search -> searchSubtitles(force = false)
+            SubRow.Retry -> searchSubtitles(force = true)
+            is SubRow.Result -> downloadSubtitle(row.result)
+            is SubRow.Status, null -> Unit
+        }
+    }
+
+    /** The search page: the results for this film / episode (searched once per player session), "via OpenSubtitles.com". */
+    private fun searchSubtitles(force: Boolean) {
+        val item = request.items.getOrNull(currentIndex) ?: return
+        val search = item.subtitleSearch ?: return
+        val key = item.key
+        subtitleResultsMode = true
+        subtitlesTitle.setText(R.string.player_subs_online_title)
+        subtitlesListName.setText(R.string.player_subs_attribution)
+        val known = subtitleResults[key]
+        if (known != null && !force) { showSubtitleResults(known, null); return }
+        setSubtitleRows(listOf(SubRow.Status(getString(R.string.player_subs_searching))), 0)
+        if (subtitleBusy != null) return
+        subtitleBusy = key
+        val client = OpenSubtitles.client(this)
+        OpenSubtitles.background {
+            val outcome = client.search(search)
+            main.post {
+                if (isDestroyed) return@post
+                subtitleBusy = null
+                when (outcome) {
+                    is SearchOutcome.Found -> {
+                        val ranked = OpenSubtitlesLogic.rank(outcome.results, search.languages)
+                        subtitleResults[key] = ranked
+                        if (showingResultsFor(key)) showSubtitleResults(ranked, null)
+                    }
+                    is SearchOutcome.Failed -> if (showingResultsFor(key)) showSubtitleResults(emptyList(), outcome.failure)
+                }
+            }
+        }
+    }
+
+    private fun showingResultsFor(key: String) = subtitlesPanelOpen() && subtitleResultsMode && request.items.getOrNull(currentIndex)?.key == key
+
+    /** The results, after a status row when something went wrong ("Try again" when there is nothing else to pick). */
+    private fun showSubtitleResults(results: List<SubtitleResult>, failure: SubtitleFailure?) {
+        val rows = ArrayList<SubRow>()
+        if (failure != null) rows += SubRow.Status(subtitleFailureText(failure))
+        for (r in results) rows += SubRow.Result(r)
+        if (results.isEmpty() && failure != null && failure.kind != SubtitleErrorKind.INVALID_KEY) rows += SubRow.Retry
+        setSubtitleRows(rows, rows.indexOfFirst { it is SubRow.Result || it is SubRow.Retry }.coerceAtLeast(0))
+    }
+
+    private fun downloadSubtitle(r: SubtitleResult) {
+        val item = request.items.getOrNull(currentIndex) ?: return
+        if (subtitleBusy != null) return
+        val key = item.key
+        subtitleBusy = key
+        setSubtitleRows(listOf(SubRow.Status(getString(R.string.player_subs_downloading))), 0)
+        // Cached by file id; incognito keeps it for this player session only.
+        val keep = if (request.incognito) SubtitleKeep.SESSION else SubtitleKeep.CACHE
+        val client = OpenSubtitles.client(this)
+        OpenSubtitles.background {
+            val outcome = client.download(r.fileId, keep)
+            main.post {
+                if (isDestroyed) return@post
+                subtitleBusy = null
+                when (outcome) {
+                    is DownloadOutcome.Saved -> {
+                        val file = outcome.file
+                        if (file == null || request.items.getOrNull(currentIndex)?.key != key) return@post
+                        hideSubtitlesPanel()
+                        applyOnlineSubtitle(key, ChosenSubtitle(r.fileId, r.language, r.release.ifBlank { null }, outcome.format), file)
+                    }
+                    is DownloadOutcome.Failed -> if (showingResultsFor(key)) showSubtitleResults(subtitleResults[key].orEmpty(), outcome.failure)
+                }
+            }
+        }
+    }
+
+    /**
+     * The downloaded subtitle joins the playing film / episode as a side-loaded track: the item is loaded again at the
+     * current position through playItem (the path the stale stream-info retry takes), with the subtitle in its MediaItem
+     * (toMediaItem), and the track is selected as soon as it appears (selectOnlineSubtitle).
+     */
+    private fun applyOnlineSubtitle(key: String, chosen: ChosenSubtitle, file: File) {
+        if (request.items.getOrNull(currentIndex)?.key != key) return
+        onlineSubs[key] = OnlineSub(chosen, file, OpenSubtitlesLogic.trackSpec(chosen.fileId, chosen.format, chosen.language, subtitleLanguageName(chosen.language)))
+        rememberOnlineChoice(chosen)
+        // In the background (player released): initPlayer adds it when playback comes back.
+        val p = player ?: return
+        val position = if (p.playbackState != Player.STATE_IDLE) p.currentPosition else savedPositionMs
+        savedPositionMs = position
+        playItem(currentIndex, position)
+    }
+
+    /**
+     * The online subtitle of [item]: the one picked in this session, else the one this profile chose before when its file
+     * is still cached. Never downloaded here: no quota is spent when playback starts.
+     */
+    private fun onlineSubtitleFor(item: PlayItem): OnlineSub? {
+        if (request.live || request.catchup || !OpenSubtitles.available) return null
+        onlineSubs[item.key]?.let { if (it.file.isFile) return it }
+        val chosen = item.subtitleSearch?.chosen ?: return null
+        val known = rememberedOnline[item.key]
+        if (known != null && known != chosen.fileId) return null // turned off or changed in this session
+        val file = OpenSubtitles.client(this).cache.cached(chosen.fileId) ?: return null
+        val format = SubtitleCache.formatOf(file)
+        val sub = OnlineSub(chosen.copy(format = format), file, OpenSubtitlesLogic.trackSpec(chosen.fileId, format, chosen.language, subtitleLanguageName(chosen.language)))
+        onlineSubs[item.key] = sub
+        return sub
+    }
+
+    /**
+     * Media source factory for an item with a side-loaded subtitle: the same DefaultMediaSourceFactory over the same NexusHttp
+     * factory as the player's own, which can also read the subtitle file from the app's cache (DefaultDataSource: file://
+     * here, http(s) still through NexusHttp). Items without one keep setMediaItem and the player's factory.
+     */
+    private fun sideLoadingSourceFactory(): DefaultMediaSourceFactory? =
+        streamHttp?.let { DefaultMediaSourceFactory(DefaultDataSource.Factory(this, it)) }
+
+    /** After playItem: selects the side-loaded subtitle once its track is known, with the subtitle list's own selection code. */
+    private fun selectOnlineSubtitle(tracks: Tracks) {
+        val key = onlineSelectKey ?: return
+        val p = player ?: return
+        val sub = onlineSubs[key]
+        if (sub == null || request.items.getOrNull(currentIndex)?.key != key) { onlineSelectKey = null; return }
+        val ref = trackRefs(tracks, C.TRACK_TYPE_TEXT).firstOrNull { r ->
+            val f = r.group.getTrackFormat(r.index)
+            OpenSubtitlesLogic.matchesTrack(f.id, f.label, sub.spec)
+        } ?: return
+        onlineSelectKey = null
+        val params = p.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(ref.group.mediaTrackGroup, ref.index))
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .build()
+        ownTrackParams = params
+        p.trackSelectionParameters = params
+    }
+
+    /** Tells the web app (per profile) which online subtitle this item has now, once per change. Never in incognito. */
+    private fun rememberOnlineChoice(chosen: ChosenSubtitle?) {
+        val item = request.items.getOrNull(currentIndex) ?: return
+        val search = item.subtitleSearch ?: return
+        val now = rememberedOnline[item.key] ?: (search.chosen?.fileId ?: 0L)
+        val next = chosen?.fileId ?: 0L
+        if (next == 0L) onlineSubs.remove(item.key)
+        if (next == now) return
+        rememberedOnline[item.key] = next
+        if (!request.incognito) PlayerEvents.subtitle(item.key, chosen)?.let { PlayerSettingsStore.queueEvent(this, it) }
+    }
+
+    private fun subtitleFailureText(f: SubtitleFailure): String = when (f.kind) {
+        SubtitleErrorKind.NO_RESULTS -> getString(R.string.player_subs_none, searchLanguagesText())
+        SubtitleErrorKind.QUOTA -> f.resetAtMs?.let { getString(R.string.player_subs_quota_reset, timeFormat.format(Date(it))) } ?: getString(R.string.player_subs_quota)
+        SubtitleErrorKind.NETWORK -> getString(R.string.player_subs_network)
+        SubtitleErrorKind.INVALID_KEY -> getString(R.string.player_subs_invalid_key)
+        SubtitleErrorKind.SERVER -> getString(R.string.player_subs_server)
+        SubtitleErrorKind.BAD_FILE -> getString(R.string.player_subs_bad_file)
+    }
+
+    private fun searchLanguagesText(): String =
+        request.items.getOrNull(currentIndex)?.subtitleSearch?.languages.orEmpty().joinToString(", ") { subtitleLanguageName(it) }
+
+    private fun uiLocale(): Locale = resources.configuration.locales[0] ?: Locale.getDefault()
+
+    /** "Português (BR)", "Inglês"…; other codes by the system's language names. */
+    private fun subtitleLanguageName(code: String): String = when (code.lowercase(Locale.ROOT)) {
+        "pt-br" -> getString(R.string.player_subs_lang_pt_br)
+        "pt-pt" -> getString(R.string.player_subs_lang_pt_pt)
+        "en" -> getString(R.string.player_subs_lang_en)
+        "es" -> getString(R.string.player_subs_lang_es)
+        else -> {
+            val locale = uiLocale()
+            Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }.ifBlank { code }
+        }
+    }
+
+    /** "1 234 downloads · Hearing impaired · Machine-translated". */
+    private fun subtitleResultDetail(r: SubtitleResult): String {
+        val count = r.downloads.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val parts = mutableListOf(resources.getQuantityString(R.plurals.player_subs_downloads, count, NumberFormat.getIntegerInstance(uiLocale()).format(r.downloads)))
+        if (r.hearingImpaired) parts += getString(R.string.player_subs_hearing_impaired)
+        if (r.machineTranslated) parts += getString(R.string.player_subs_machine)
+        return parts.joinToString(" · ")
+    }
+
+    /** Subtitles panel rows (the channel list's row layout): the subtitle on in Champagne with the "on" tag. */
+    private inner class SubtitlesAdapter : BaseAdapter() {
+        override fun getCount() = subtitleRows.size
+        override fun getItem(position: Int): Any = subtitleRows[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView ?: layoutInflater.inflate(R.layout.item_nx_channel, parent, false)
+            val name = row.findViewById<TextView>(R.id.nx_row_name)
+            val detail = row.findViewById<TextView>(R.id.nx_row_now)
+            var text = ""
+            var sub: String? = null
+            var active = false
+            var status = false
+            when (val r = subtitleRows[position]) {
+                is SubRow.Off -> { text = getString(R.string.player_subs_off); active = r.selected }
+                is SubRow.Track -> { text = r.name; active = r.selected }
+                SubRow.Search -> { text = getString(R.string.player_subs_search_online); sub = getString(R.string.player_subs_attribution) }
+                is SubRow.Status -> { text = r.text; status = true }
+                is SubRow.Result -> {
+                    text = "${subtitleLanguageName(r.result.language)} · ${r.result.release.ifBlank { r.result.fileName ?: r.result.fileId.toString() }}"
+                    sub = subtitleResultDetail(r.result)
+                }
+                SubRow.Retry -> text = getString(R.string.player_subs_retry)
+            }
+            row.findViewById<TextView>(R.id.nx_row_number).visibility = View.GONE
+            name.text = text
+            name.maxLines = if (status) 8 else 2
+            name.setTextColor(getColor(if (active) R.color.champagne else if (status) R.color.muted else R.color.ivory))
+            detail.text = sub.orEmpty()
+            detail.visibility = if (sub == null) View.GONE else View.VISIBLE
+            row.findViewById<TextView>(R.id.nx_row_playing).apply {
+                setText(R.string.player_subs_active)
+                visibility = if (active) View.VISIBLE else View.GONE
+            }
             return row
         }
     }
@@ -1804,6 +2220,7 @@ class PlayerActivity : AppCompatActivity() {
             hideChannelPanel(restoreFocus = false)
             hideGuide(restoreFocus = false)
             hideQualityPanel(restoreFocus = false)
+            hideSubtitlesPanel(restoreFocus = false)
             pipHidden.clear()
             listOf(statusPanel, statusChip, messagePanel, upNext).forEach { if (it.visibility == View.VISIBLE) { pipHidden.add(it); it.visibility = View.GONE } }
             inPip = true
@@ -1991,6 +2408,7 @@ class PlayerActivity : AppCompatActivity() {
         (::guideScrim.isInitialized && guideScrim.visibility == View.VISIBLE) ||
             (::channelScrim.isInitialized && channelScrim.visibility == View.VISIBLE) ||
             (::qualityScrim.isInitialized && qualityScrim.visibility == View.VISIBLE) ||
+            subtitlesPanelOpen() ||
             (::messagePanel.isInitialized && messagePanel.visibility == View.VISIBLE)
 
     private fun audio() = getSystemService(AUDIO_SERVICE) as? AudioManager
@@ -2067,6 +2485,8 @@ class PlayerActivity : AppCompatActivity() {
             NexusHttp.onOpened = null
             // The stream list (URLs may carry credentials) is only kept to survive process death.
             if (isFinishing) PlayRequestStore.clear(this, intent.getStringExtra(EXTRA_TOKEN))
+            // Incognito: subtitles downloaded in this player are not kept.
+            if (isFinishing && OpenSubtitles.available) OpenSubtitles.client(this).cache.clearSession()
         }
         restoreFrameRate()
         releasePlayer()

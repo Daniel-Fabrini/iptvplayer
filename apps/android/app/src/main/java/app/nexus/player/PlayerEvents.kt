@@ -12,6 +12,9 @@ import org.json.JSONObject
  * - variant: {type:"variant", key:group, group, channel} → window.__nexusVariantChoice (the version chosen under "Quality");
  *   {…, key:"auto:"+group, auto:true} for a version that opened by itself after the chosen one did not start (kept
  *   by the web app for its session only, in its own queue slot so it never replaces a choice made in "Quality")
+ * - subtitle: {type:"subtitle", key:item, item, fileId, language, release?, format} → window.__nexusSubtitleChoice (the online
+ *   subtitle chosen for a film / episode, remembered per profile); {…, off:true} when the viewer turned subtitles off
+ *   or picked another track
  * Stored as a JSON array string; pure helpers so the queue logic is unit-tested.
  */
 object PlayerEvents {
@@ -21,6 +24,7 @@ object PlayerEvents {
     const val TYPE_TRACK = "track"
     const val TYPE_ZAP = "zap"
     const val TYPE_VARIANT = "variant"
+    const val TYPE_SUBTITLE = "subtitle"
     /** Slower than this is a stall or timeout, not a zap time (same bound as core MAX_ZAP_MS). */
     const val MAX_ZAP_MS = 120_000L
 
@@ -56,6 +60,16 @@ object PlayerEvents {
         return if (automatic) o.put("auto", true) else o
     }
 
+    /** The online subtitle chosen for item [itemKey], or ([chosen] null) none any more; null when there is nothing valid to report. */
+    fun subtitle(itemKey: String, chosen: ChosenSubtitle?): JSONObject? {
+        if (itemKey.isBlank() || itemKey.length > 512) return null
+        val o = JSONObject().put("type", TYPE_SUBTITLE).put("key", itemKey).put("item", itemKey)
+        if (chosen == null) return o.put("off", true)
+        o.put("fileId", chosen.fileId).put("language", chosen.language).put("format", chosen.format)
+        chosen.release?.let { o.put("release", it) }
+        return o
+    }
+
     fun parse(queue: String?): List<JSONObject> {
         if (queue.isNullOrBlank()) return emptyList()
         val arr = runCatching { JSONArray(queue) }.getOrNull() ?: return emptyList()
@@ -80,6 +94,7 @@ object PlayerEvents {
             TYPE_TRACK -> "__nexusTrackChoice"
             TYPE_ZAP -> "__nexusZap"
             TYPE_VARIANT -> "__nexusVariantChoice"
+            TYPE_SUBTITLE -> "__nexusSubtitleChoice"
             else -> return null
         }
         val arg = JSONObject.quote(event.toString())

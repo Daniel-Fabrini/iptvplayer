@@ -4,8 +4,8 @@
   overlays below sit on top of it and are all hidden in picture-in-picture:
   status (centred loader before the first frame; a top chip for buffering / reconnecting / offline /
   paused once playback started), definitive error, channel switch card, live EPG info bar,
-  numeric entry box, next-episode countdown, channel panel, mini-guide panel and the "Quality" panel (versions of
-  the playing channel).
+  numeric entry box, next-episode countdown, channel panel, mini-guide panel, the "Quality" panel (versions of
+  the playing channel) and the subtitles panel (VOD with online subtitles from OpenSubtitles.com).
   Module 8 look (presentation only; ids, order and focus are unchanged): Carbon cards with a subtle hairline
   (drawable/bg_nx_card.xml), Inter, Ivory text with #A9A39A secondary text, Champagne for numbers and the primary
   action, the Ivory focus ring with a 1.04 lift, side panels with the Live module's rows.
@@ -421,6 +421,62 @@
                 android:background="@color/nx_hairline" />
             <ListView
                 android:id="@+id/quality_list"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:choiceMode="singleChoice"
+                android:divider="@null"
+                android:listSelector="@drawable/bg_nx_row"
+                android:drawSelectorOnTop="true"
+                android:paddingTop="8dp" android:paddingBottom="16dp"
+                android:scrollbarStyle="outsideOverlay" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Subtitles (VOD, online subtitles available): Off, the subtitles the player has and "Search subtitles online"; then the
+         OpenSubtitles.com results (language · release · downloads, "via OpenSubtitles.com"). Same panel as "Quality". -->
+    <FrameLayout
+        android:id="@+id/subtitles_scrim"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#99000000"
+        android:clickable="true" android:focusable="false"
+        android:visibility="gone">
+        <LinearLayout
+            android:id="@+id/subtitles_panel"
+            android:layout_width="@dimen/nx_panel_width" android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="@drawable/bg_nx_panel"
+            android:clickable="true"
+            android:orientation="vertical">
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="24dp" android:paddingTop="24dp" android:paddingEnd="16dp" android:paddingBottom="14dp">
+                <LinearLayout
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/subtitles_title"
+                        style="@style/NexusText.PanelTitle"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/player_subtitles" />
+                    <TextView
+                        android:id="@+id/subtitles_list_name"
+                        style="@style/NexusText.Secondary"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:ellipsize="end" android:maxLines="1" />
+                </LinearLayout>
+                <ImageButton
+                    android:id="@+id/subtitles_close"
+                    style="@style/NexusPlayerIcon"
+                    android:contentDescription="@string/player_close"
+                    android:src="@drawable/ic_nx_close" />
+            </LinearLayout>
+            <View
+                android:layout_width="match_parent" android:layout_height="1dp"
+                android:layout_marginStart="24dp" android:layout_marginEnd="16dp"
+                android:background="@color/nx_hairline" />
+            <ListView
+                android:id="@+id/subtitles_list"
                 android:layout_width="match_parent" android:layout_height="match_parent"
                 android:choiceMode="singleChoice"
                 android:divider="@null"

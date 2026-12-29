@@ -20,6 +20,14 @@ require(nexusTrialUrl.isEmpty() || nexusTrialUrl.startsWith("https://")) { "nexu
 val nexusPlayLicenseKey = (findProperty("nexusPlayLicenseKey") as String?)?.replace(Regex("\\s"), "") ?: ""
 require(nexusPlayLicenseKey.isEmpty() || Regex("^[A-Za-z0-9+/]{200,}={0,2}$").matches(nexusPlayLicenseKey)) { "nexusPlayLicenseKey must be the base64 RSA public key from Play Console" }
 require(nexusChannel == "closed" || nexusChannel == "production") { "nexusChannel must be \"closed\" or \"production\", got \"$nexusChannel\"" }
+// OpenSubtitles.com API key for the player's online subtitles: from the environment only — the CI secret
+// OPENSUBTITLES_API_KEY, given to the steps that build the APKs / bundles (.github/workflows/ci.yml). Never in git and
+// never printed. Absent (local builds, forks, pull requests from forks) or malformed: empty, and the app hides the feature.
+// It stays native (BuildConfig): the web layer only learns whether the feature is available (NexusBridge.subtitlesAvailable).
+val openSubtitlesKey = (System.getenv("OPENSUBTITLES_API_KEY") ?: "").trim().let { key ->
+    if (key.isEmpty() || Regex("^[A-Za-z0-9_-]{8,128}$").matches(key)) key
+    else { logger.warn("OPENSUBTITLES_API_KEY ignored (unexpected characters): online subtitles are off in this build."); "" }
+}
 // Player layout renders (src/testRender: PlayerLayoutRenderTest, Robolectric native graphics), CI only, with
 // -PnexusRenders. Without the property none of it is compiled, resolved or run; with it, it is still test code only
 // and never reaches an APK or bundle.
@@ -39,6 +47,7 @@ android {
         buildConfigField("String", "NEXUS_CHANNEL", "\"$nexusChannel\"")
         buildConfigField("String", "NEXUS_TRIAL_URL", "\"$nexusTrialUrl\"")
         buildConfigField("String", "NEXUS_PLAY_LICENSE_KEY", "\"$nexusPlayLicenseKey\"")
+        buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"$openSubtitlesKey\"")
     }
 
     signingConfigs {

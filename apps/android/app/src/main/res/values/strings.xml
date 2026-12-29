@@ -113,4 +113,30 @@
     <string name="player_try_variant">Try another quality</string>
     <!-- The version being opened did not start within 10 s: the next one of the channel opens. -->
     <string name="player_opening_variant">Opening in %1$s…</string>
+    <!-- Online subtitles (OpenSubtitles.com): VOD only, in builds with an OpenSubtitles API key. -->
+    <string name="player_subs_search_online">Search subtitles online</string>
+    <string name="player_subs_online_title">Online subtitles</string>
+    <string name="player_subs_attribution" translatable="false">via OpenSubtitles.com</string>
+    <string name="player_subs_off">Off</string>
+    <string name="player_subs_active">ON</string>
+    <string name="player_subs_searching">Searching for subtitles…</string>
+    <string name="player_subs_downloading">Downloading the subtitle…</string>
+    <string name="player_subs_retry">Try again</string>
+    <string name="player_subs_none">No subtitles found for this title in %1$s.</string>
+    <string name="player_subs_quota">Daily download limit reached: without an account, OpenSubtitles.com allows 5 downloads per day per network. Try again later.</string>
+    <string name="player_subs_quota_reset">Daily download limit reached: without an account, OpenSubtitles.com allows 5 downloads per day per network. It resets at %1$s.</string>
+    <string name="player_subs_network">Couldn\'t reach OpenSubtitles.com. Check the connection and try again.</string>
+    <string name="player_subs_invalid_key">OpenSubtitles.com refused this version of PIPO. Online subtitles are unavailable for now.</string>
+    <string name="player_subs_server">OpenSubtitles.com isn\'t answering properly right now. Try again later.</string>
+    <string name="player_subs_bad_file">This subtitle file couldn\'t be read. Try another one.</string>
+    <string name="player_subs_hearing_impaired">Hearing impaired</string>
+    <string name="player_subs_machine">Machine-translated</string>
+    <string name="player_subs_lang_pt_br">Portuguese (BR)</string>
+    <string name="player_subs_lang_pt_pt">Portuguese (PT)</string>
+    <string name="player_subs_lang_en">English</string>
+    <string name="player_subs_lang_es">Spanish</string>
+    <plurals name="player_subs_downloads">
+        <item quantity="one">%1$s download</item>
+        <item quantity="other">%1$s downloads</item>
+    </plurals>
 </resources>

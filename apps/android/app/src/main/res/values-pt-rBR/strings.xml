@@ -103,4 +103,30 @@
     <string name="player_try_variant">Tentar outra qualidade</string>
     <!-- The version being opened did not start within 10 s: the next one of the channel opens. -->
     <string name="player_opening_variant">Abrindo em %1$s…</string>
+    <!-- Online subtitles (OpenSubtitles.com): VOD only, in builds with an OpenSubtitles API key. -->
+    <string name="player_subs_search_online">Buscar legendas online</string>
+    <string name="player_subs_online_title">Legendas online</string>
+    <string name="player_subs_off">Desativadas</string>
+    <string name="player_subs_active">ATIVA</string>
+    <string name="player_subs_searching">Buscando legendas…</string>
+    <string name="player_subs_downloading">Baixando a legenda…</string>
+    <string name="player_subs_retry">Tentar de novo</string>
+    <string name="player_subs_none">Nenhuma legenda encontrada para este título em %1$s.</string>
+    <string name="player_subs_quota">Limite diário de downloads atingido: sem conta, o OpenSubtitles.com permite 5 downloads por dia por rede. Tente mais tarde.</string>
+    <string name="player_subs_quota_reset">Limite diário de downloads atingido: sem conta, o OpenSubtitles.com permite 5 downloads por dia por rede. Renova às %1$s.</string>
+    <string name="player_subs_network">Não foi possível acessar o OpenSubtitles.com. Verifique a conexão e tente de novo.</string>
+    <string name="player_subs_invalid_key">O OpenSubtitles.com recusou esta versão do PIPO. As legendas online não estão disponíveis no momento.</string>
+    <string name="player_subs_server">O OpenSubtitles.com não está respondendo corretamente. Tente mais tarde.</string>
+    <string name="player_subs_bad_file">Não foi possível ler este arquivo de legenda. Tente outro.</string>
+    <string name="player_subs_hearing_impaired">Para surdos</string>
+    <string name="player_subs_machine">Tradução automática</string>
+    <string name="player_subs_lang_pt_br">Português (BR)</string>
+    <string name="player_subs_lang_pt_pt">Português (PT)</string>
+    <string name="player_subs_lang_en">Inglês</string>
+    <string name="player_subs_lang_es">Espanhol</string>
+    <plurals name="player_subs_downloads">
+        <item quantity="one">%1$s download</item>
+        <item quantity="many">%1$s downloads</item>
+        <item quantity="other">%1$s downloads</item>
+    </plurals>
 </resources>

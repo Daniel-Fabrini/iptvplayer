@@ -8,7 +8,8 @@
   Module 8 look: Obsidian scrims, Inter, Ivory focus ring + 1.04 lift on every control, Champagne play/pause and
   VOD progress with an Ivory playhead, the red LIVE badge. Ids, order and focus behaviour are unchanged.
   nx_variants ("Qualidade · FHD", live channels with several versions only) sits before the tool buttons, a text
-  button like Go live, reached with the remote like every control of the row.
+  button like Go live, reached with the remote like every control of the row. nx_subtitles (VOD, online subtitles
+  available) takes exo_subtitle's place.
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
@@ -210,6 +211,14 @@
                 style="@style/NexusPlayerIcon"
                 android:contentDescription="@string/player_subtitles"
                 android:src="@drawable/ic_nx_subtitles" />
+            <!-- VOD with online subtitles (OpenSubtitles.com key in the build): the app's own CC, shown instead of exo_subtitle,
+                 even when the file has no subtitles; it opens the subtitles side panel (PlayerActivity.showSubtitlesPanel). -->
+            <ImageButton
+                android:id="@+id/nx_subtitles"
+                style="@style/NexusPlayerIcon"
+                android:contentDescription="@string/player_subtitles"
+                android:src="@drawable/ic_nx_subtitles"
+                android:visibility="gone" />
             <ImageButton
                 android:id="@id/exo_settings"
                 style="@style/NexusPlayerIcon"

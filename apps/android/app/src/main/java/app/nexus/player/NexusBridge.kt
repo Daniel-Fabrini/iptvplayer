@@ -2,6 +2,7 @@ package app.nexus.player
 
 import android.content.Intent
 import android.webkit.JavascriptInterface
+import org.json.JSONObject
 
 /**
  * JavaScript interface exposed as `window.NexusAndroid` (see apps/mobile/src/native/bridge.ts).
@@ -186,10 +187,69 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
     @JavascriptInterface
     fun secureRemove(key: String?): Boolean = key != null && SecureStore.isAllowedKey(key) && secure.remove(key)
 
+    /**
+     * Online subtitles (OpenSubtitles.com): true only when this build has the API key (BuildConfig, CI secret). The key
+     * itself never crosses this interface: the page gets this flag, the results and the subtitle text.
+     */
+    @JavascriptInterface
+    fun subtitlesAvailable(): Boolean = OpenSubtitles.available
+
+    /**
+     * Searches subtitles for the page (web player). JSON {id, params, languages} (validated like PlayItem.subtitleSearch).
+     * Runs off this thread; the answer arrives through window.__nexusSubtitles({id, ok, results | error}). False when
+     * the feature is off or the request is invalid.
+     */
+    @JavascriptInterface
+    fun subtitlesSearch(json: String?): Boolean {
+        if (json == null || json.length > MAX_SUBTITLE_REQUEST || !OpenSubtitles.available) return false
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return false
+        val id = o.optString("id", "").takeIf { SUBTITLE_ID.matches(it) } ?: return false
+        val search = SubtitleSearch.parse(o) ?: return false
+        val client = OpenSubtitles.client(activity)
+        OpenSubtitles.background {
+            val answer = when (val r = client.search(search)) {
+                is SearchOutcome.Found -> OpenSubtitlesLogic.searchAnswer(id, OpenSubtitlesLogic.rank(r.results, search.languages))
+                is SearchOutcome.Failed -> OpenSubtitlesLogic.failureAnswer(id, r.failure)
+            }
+            deliverSubtitles(answer)
+        }
+        return true
+    }
+
+    /**
+     * Downloads one subtitle for the page. JSON {id, fileId, incognito?}: the cached copy is reused (the daily quota is
+     * spent once per file); incognito keeps no copy. Answer {id, ok, file: {fileId, text, format}} or {id, ok:false, error}.
+     */
+    @JavascriptInterface
+    fun subtitlesDownload(json: String?): Boolean {
+        if (json == null || json.length > MAX_SUBTITLE_REQUEST || !OpenSubtitles.available) return false
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return false
+        val id = o.optString("id", "").takeIf { SUBTITLE_ID.matches(it) } ?: return false
+        val fileId = o.optLong("fileId", 0L).takeIf { it > 0L } ?: return false
+        val keep = if (o.optBoolean("incognito", false)) SubtitleKeep.NONE else SubtitleKeep.CACHE
+        val client = OpenSubtitles.client(activity)
+        OpenSubtitles.background {
+            val answer = when (val r = client.download(fileId, keep)) {
+                is DownloadOutcome.Saved -> runCatching { OpenSubtitlesLogic.fileAnswer(id, fileId, r.text(), r.format) }
+                    .getOrElse { OpenSubtitlesLogic.failureAnswer(id, SubtitleFailure(SubtitleErrorKind.BAD_FILE)) }
+                is DownloadOutcome.Failed -> OpenSubtitlesLogic.failureAnswer(id, r.failure)
+            }
+            deliverSubtitles(answer)
+        }
+        return true
+    }
+
+    private fun deliverSubtitles(answer: JSONObject) {
+        val script = "window.__nexusSubtitles && window.__nexusSubtitles(${JSONObject.quote(answer.toString())})"
+        activity.runOnUiThread { if (!activity.isDestroyed) activity.evaluateScript(script) }
+    }
+
     private companion object {
         const val MAX_VALUE = 256 * 1024
         const val MAX_TAG = 16
         const val MAX_DOCUMENT = 50 * 1024 * 1024
         val FILE_NAME = Regex("^[A-Za-z0-9._-]{1,80}\\.json$")
+        const val MAX_SUBTITLE_REQUEST = 8 * 1024
+        val SUBTITLE_ID = Regex("^[A-Za-z0-9_-]{1,40}$")
     }
 }

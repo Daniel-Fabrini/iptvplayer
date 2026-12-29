@@ -31,6 +31,10 @@ data class PlayItem(
     val variantGroup: String? = null,
     /** The versions' keys in the order they are opened (default first; see [fallbackOrder]); empty = list order. */
     val variantOrder: List<String> = emptyList(),
+    /** VOD: the line under the title (the language version, "Dublado", "Legendado"…, already translated). */
+    val detail: String? = null,
+    /** VOD: what to search on OpenSubtitles.com ("Procurar legendas online"); null when the web app sent nothing. */
+    val subtitleSearch: SubtitleSearch? = null,
 )
 
 /** The versions' keys in the order they are tried when one does not start: the web app's order, then any it left out. */
@@ -134,6 +138,8 @@ data class PlayRequest(
                 variants = variants,
                 variantGroup = if (variants.isEmpty()) null else it.optString("variantGroup", "").take(1024).ifBlank { null },
                 variantOrder = if (variants.isEmpty()) emptyList() else parseKeys(it.optJSONArray("variantOrder")),
+                detail = it.optString("detail", "").trim().take(80).ifBlank { null },
+                subtitleSearch = runCatching { SubtitleSearch.parse(it.optJSONObject("subtitleSearch")) }.getOrNull(),
             )
         }
 
