@@ -125,7 +125,16 @@ function visibleFocusables(main: HTMLElement): HTMLElement[] {
 }
 
 /** Android shell or a device with no pointer (TV): arrows are for focus, not page scrolling. */
-export const remoteLikely = () => !!window.NexusAndroid || (typeof matchMedia === 'function' && matchMedia('(pointer: none)').matches);
+/**
+ * A remote (TV) is likely: the Android shell, or `pointer: none` — but never on a touch screen. The shell's bridge is in
+ * the phone app too, and some Android WebViews report `pointer: none` on phones (same rule as Live TV's compact rows):
+ * treating a phone as a TV gave it the TV search keyboard, auto-focus on every screen and a hero that never turned
+ * (device test).
+ */
+export const remoteLikely = () => {
+  if (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0) return false;
+  return !!window.NexusAndroid || (typeof matchMedia === 'function' && matchMedia('(pointer: none)').matches);
+};
 
 /** The top-most open dialog / sheet, if any: navigation is trapped inside it. */
 function openDialog(): HTMLElement | null {
