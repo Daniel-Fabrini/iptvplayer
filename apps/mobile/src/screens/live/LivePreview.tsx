@@ -44,11 +44,27 @@ export function useRectReporting(box: React.RefObject<HTMLElement | null>, activ
   useLayoutEffect(() => {
     if (!active || !bridge?.previewRect) return;
     const reporter = rectReporter(bridge, () => previewRect(box.current));
-    const schedule = () => reporter.schedule();
+    let at: { top: number; left: number } | undefined;
+    const schedule = () => {
+      const r = box.current?.getBoundingClientRect();
+      at = r ? { top: r.top, left: r.left } : undefined;
+      reporter.schedule();
+    };
     schedule();
-    // Phone: the preview is pinned (sticky at the top) and does not move while the list scrolls; the TV hero
-    // never scrolls either. Scrolling then sends nothing (a per-frame update made the native video trail the box).
-    if (followScroll) window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    // The phone preview is pinned (sticky) once the list scrolls, and the TV hero never scrolls: scrolling a list
+    // then sends nothing. But the box does move until it is pinned (the toolbar above scrolls away first): while it
+    // moves the native video is hidden (a per-frame update made it trail the box), and it comes back at the box's
+    // new place once scrolling stops (device test: the list scrolled "under" a video left where the box had been).
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      const r = box.current?.getBoundingClientRect();
+      if (!r || (at && Math.abs(r.top - at.top) < 1 && Math.abs(r.left - at.left) < 1)) return; // the box did not move
+      reporter.hide();
+      at = { top: r.top, left: r.left };
+      if (settle !== undefined) clearTimeout(settle);
+      settle = setTimeout(() => { settle = undefined; schedule(); }, 140);
+    };
+    window.addEventListener('scroll', followScroll ? schedule : onScroll, { capture: true, passive: true });
     window.addEventListener('resize', schedule);
     document.addEventListener('visibilitychange', schedule);
     const mo = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : undefined;
@@ -56,7 +72,8 @@ export function useRectReporting(box: React.RefObject<HTMLElement | null>, activ
     const ro = typeof ResizeObserver === 'function' && box.current ? new ResizeObserver(schedule) : undefined;
     if (box.current) ro?.observe(box.current);
     return () => {
-      window.removeEventListener('scroll', schedule, { capture: true });
+      if (settle !== undefined) clearTimeout(settle);
+      window.removeEventListener('scroll', followScroll ? schedule : onScroll, { capture: true });
       window.removeEventListener('resize', schedule);
       document.removeEventListener('visibilitychange', schedule);
       mo?.disconnect();

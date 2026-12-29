@@ -190,7 +190,16 @@ export function previewRect(el: Element | null, doc: Document = document, win: W
   const rect = { x: r.left * dpr, y: r.top * dpr, w: r.width * dpr, h: r.height * dpr };
   const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < win.innerHeight && r.left < win.innerWidth;
   const covered = !!doc.querySelector('dialog[open]') || doc.visibilityState === 'hidden';
-  return { ...rect, visible: onScreen && !covered };
+  // The native view is drawn above the whole page: if the box reaches under the app header or the bottom tab bar,
+  // the video would cover them, so it is hidden until the box is clear of both.
+  const overlaps = (sel: string) => {
+    const bar = doc.querySelector(sel);
+    if (!bar) return false;
+    const b = bar.getBoundingClientRect();
+    return b.height > 0 && b.width > 0 && r.top < b.bottom - 1 && r.bottom > b.top + 1 && r.left < b.right && r.right > b.left;
+  };
+  const underBars = overlaps('header.app-header') || overlaps('.nx-tabbar');
+  return { ...rect, visible: onScreen && !covered && !underBars };
 }
 
 /** Reports the rect to the shell at most once per animation frame, and only when it changed. */

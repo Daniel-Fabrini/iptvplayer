@@ -235,6 +235,21 @@ describe('rect reporting', () => {
     expect(previewRect(el, document, win).visible).toBe(false);
   });
 
+  it('device test: hidden while the box reaches under the app header or the bottom tab bar (the video would cover them)', () => {
+    const header = document.createElement('header');
+    header.className = 'app-header';
+    header.getBoundingClientRect = () => ({ left: 0, top: 0, width: 412, height: 60, right: 412, bottom: 60, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    const tabbar = document.createElement('nav');
+    tabbar.className = 'nx-tabbar';
+    tabbar.getBoundingClientRect = () => ({ left: 0, top: 835, width: 412, height: 80, right: 412, bottom: 915, x: 0, y: 835, toJSON() {} }) as DOMRect;
+    document.body.append(header, tabbar);
+    try {
+      expect(previewRect(box({ left: 16, top: 70, width: 380, height: 214, right: 396, bottom: 284 }), document, win).visible).toBe(true); // clear of both
+      expect(previewRect(box({ left: 16, top: 30, width: 380, height: 214, right: 396, bottom: 244 }), document, win).visible).toBe(false); // under the header
+      expect(previewRect(box({ left: 16, top: 700, width: 380, height: 214, right: 396, bottom: 914 }), document, win).visible).toBe(false); // under the tab bar
+    } finally { header.remove(); tabbar.remove(); }
+  });
+
   it('sends at most once per frame and only on change; hide() reports invisible', () => {
     const bridge = nativeBridge();
     const frames: (() => void)[] = [];
