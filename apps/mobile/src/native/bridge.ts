@@ -6,6 +6,8 @@ import { receiveTrackChoice, receiveZapTime } from '../state/playbackMemory';
 import type { TrackChoice } from '@nexus/core';
 import { remoteBack } from '../layout/remoteNavigation';
 import { receiveVariantChoice } from '../state/variantChoice';
+import { receiveSubtitleChoice } from '../state/onlineSubtitles';
+import { receiveSubtitlesResult } from './subtitles';
 
 /**
  * Bridge to the PIPO Android shell (apps/android). The shell injects `window.NexusAndroid`
@@ -82,6 +84,15 @@ export interface NexusAndroidBridge {
   billingBuy?(): boolean;
   /** "Restaurar compra": asks Play again for owned purchases. */
   billingRestore?(): boolean;
+  /**
+   * Online subtitles from OpenSubtitles.com (see native/subtitles.ts): true only when this shell was built with an
+   * API key. The key stays in the shell; the page only ever sees this flag, the results and the subtitle text.
+   */
+  subtitlesAvailable?(): boolean;
+  /** JSON {id, params, languages} (core subtitleSearchParams / subtitleLanguages). Result via window.__nexusSubtitles. */
+  subtitlesSearch?(request: string): boolean;
+  /** JSON {id, fileId, incognito?}. Result (the subtitle's text) via window.__nexusSubtitles. */
+  subtitlesDownload?(request: string): boolean;
 }
 
 /** One channel for the native Live TV preview. */
@@ -117,10 +128,33 @@ export interface NativeVariant {
   label: string;
 }
 
+/** A subtitle found online that the viewer chose for an item before (this profile; state/onlineSubtitles.ts). */
+export interface NativeChosenSubtitle {
+  fileId: number;
+  /** OpenSubtitles language code ("pt-br"). */
+  language: string;
+  release?: string;
+  format: 'srt' | 'vtt';
+}
+
+/** VOD: what the native player searches on OpenSubtitles.com for one item ("Procurar legendas online"). */
+export interface NativeSubtitleSearch {
+  /** Search parameters without `languages` (core subtitleSearchParams). */
+  params: Record<string, string>;
+  /** OpenSubtitles language codes in the viewer's order of preference (core subtitleLanguages). */
+  languages: string[];
+  /** Applied when playback starts if the shell still has that file cached (it never downloads at start). */
+  chosen?: NativeChosenSubtitle;
+}
+
 export interface NativePlayItem {
   key: string;
   title: string;
   url: string;
+  /** VOD: the line under the title in the native player (the language version: "Dublado", "Legendado"…). */
+  detail?: string;
+  /** VOD, only when the shell offers online subtitles (subtitlesAvailable): what to search for this item. */
+  subtitleSearch?: NativeSubtitleSearch;
   number?: number;
   /** Channel logo (http/https), shown in the player's top bar. */
   logo?: string;
@@ -194,6 +228,10 @@ declare global {
     __nexusPreview?: (json: string) => void;
     /** Called by the Android shell whenever the licence / trial / purchase state changes (JSON, see state/license.ts). */
     __nexusLicense?: (json: string) => void;
+    /** Called by the Android shell with the answer to subtitlesSearch / subtitlesDownload (JSON {id, ok, …}). */
+    __nexusSubtitles?: (json: string) => void;
+    /** Called by the Android shell when the viewer picks (or turns off) an online subtitle for an item (JSON {item, …}). */
+    __nexusSubtitleChoice?: (json: string) => void;
   }
 }
 
@@ -238,6 +276,8 @@ export function buildPlayRequest(
       const order = (own?.order ?? x.variantOrder)?.filter((k) => variants?.some((v) => v.key === k));
       return {
         key: x.key, title: x.title, url: x.url, number: x.number,
+        ...(x.detail ? { detail: x.detail } : {}),
+        ...(x.subtitleSearch ? { subtitleSearch: x.subtitleSearch } : {}),
         ...(x.logo && /^https?:\/\//i.test(x.logo) ? { logo: x.logo } : {}),
         ...(programmes?.length ? { programmes: programmes.map((p) => ({ title: p.title, start: p.start, stop: p.stop })) } : {}),
         ...(variants && variants.length > 1 && group && variants.some((v) => v.key === x.key)
@@ -351,6 +391,8 @@ export function installNativeHooks(): void {
   window.__nexusTrackChoice = (json) => { receiveTrackChoice(json); };
   window.__nexusZap = (json) => { receiveZapTime(json); };
   window.__nexusVariantChoice = (json) => { receiveVariantChoice(json); };
+  window.__nexusSubtitleChoice = (json) => { receiveSubtitleChoice(json); };
+  window.__nexusSubtitles = (json) => { receiveSubtitlesResult(json); };
   syncNativeLocale();
 }
 

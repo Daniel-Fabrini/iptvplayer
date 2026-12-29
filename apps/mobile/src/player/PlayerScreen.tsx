@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, nextVariantToTry, variantFallbackOrder, variantIndex, variantView, VARIANT_AUTO_SWITCH_MS, type AspectMode, type Channel, type EpgIndex, type Episode, type MediaItem } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, nextVariantToTry, srtToVtt, subtitleLanguages, subtitleSearchParams, variantFallbackOrder, variantIndex, variantView, VARIANT_AUTO_SWITCH_MS, type AspectMode, type Channel, type EpgIndex, type Episode, type MediaItem, type SubtitleFacts, type SubtitleResult } from '@nexus/core';
 import { Badge, Button, ChannelLogo, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -13,7 +13,9 @@ import { ChannelRow } from '@nexus/ui';
 import { STREAM_BY_URL } from '../data/demo';
 import { useNow } from '../layout/common';
 import { FAILURE_SOURCE, WebPlayerEngine, type FailureCause, type WebPlayerSnapshot } from './WebPlayerEngine';
-import { MAX_PROGRAMMES, buildPlayRequest, nativeBridge, type NativePlayItem } from '../native/bridge';
+import { MAX_PROGRAMMES, buildPlayRequest, nativeBridge, type NativePlayItem, type NativeSubtitleSearch } from '../native/bridge';
+import { downloadOnlineSubtitle, onlineSubtitlesAvailable, searchOnlineSubtitles, subtitleLanguageLabel, type SubtitleFailure } from '../native/subtitles';
+import { onlineSubtitleChoices } from '../state/onlineSubtitles';
 import { rememberVariant, rememberVariantForSession, usePreferredVariants, useVariantGroups, variantChoices, variantLabelOf } from '../state/channelVariants';
 import { grantChannelPass, unlockAdult, useParental, type ParentalSnapshot } from '../state/parentalPin';
 import { playbackList } from '../state/liveContext';
@@ -24,6 +26,7 @@ import { localeStore, useT, type MessageKey } from '../i18n';
 import { backspaceDigit, commitDigits, findByNumber, isTypingTarget, pressDigit as addDigit, zapTarget } from './channelEntry';
 import { isAdultMedia, runtime } from '../screens/vodModel';
 import { ownEpisodeTitle } from '../screens/series/seriesModel';
+import { playerTitle } from '../screens/titleVersions';
 import { playerOverlay } from './overlayState';
 import { liveInfo, vodTimes } from './infoBar';
 import './player.css';
@@ -42,7 +45,9 @@ interface Playable {
   /** The film / series played (profile rules: blocked categories and groups). */
   media?: MediaItem;
   /** Episodes: this one and the ones after it, in season / episode order. */
-  episodes?: { id: string; title: string; url: string }[];
+  episodes?: { id: string; title: string; url: string; season: number; episode: number }[];
+  /** A language version of a film / series ("Dublado", "Legendado"…): shown under the clean title (also natively). */
+  version?: string;
   /** Episodes: the series, for the per-series audio / subtitle memory. */
   seriesId?: string;
 }
@@ -83,6 +88,7 @@ const profileBlocked = (par: ParentalSnapshot, c: Channel) => par.blocked(c);
 
 function usePlayable(kind?: string, id?: string, start?: number, stop?: number): { playable?: Playable; loading: boolean; notFound: boolean; channels: Channel[] } {
   const channels = useChannels();
+  const t = useT();
   // Every title, also those the active profile may not see: a deep link to one gets the profile refusal, not "not found".
   const media = useAllMedia();
   const epg = useEpg();
@@ -117,7 +123,14 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
     let p: Playable | undefined;
     if (kind === 'movie') {
       const m = all.find((x) => x.id === decoded);
-      if (m?.url) p = { id: m.id, title: m.title, subtitle: `${m.year} · ${m.genres.join(' · ')}`, url: m.url, live: false, adult: isAdultMedia(m), media: m };
+      // A language version ("Filme (Dublado)") shows its clean title, with "Dublado" in the line under it.
+      const shown = m?.url ? playerTitle(m, t) : undefined;
+      if (m?.url && shown) {
+        p = {
+          id: m.id, title: shown.title, version: shown.version, subtitle: [shown.version, `${m.year} · ${m.genres.join(' · ')}`].filter(Boolean).join(' · '),
+          url: m.url, live: false, adult: isAdultMedia(m), media: m,
+        };
+      }
     } else if (kind === 'episode') {
       for (const s of all) {
         const e = s.episodes?.find((x) => x.id === decoded);
@@ -126,15 +139,44 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
         const from = ordered.findIndex((x) => x.id === e.id);
         // The episode's own title only when it says more than its code (device test: "S1 · E1 — S01E01").
         const named = (x: Episode) => { const own = ownEpisodeTitle(x); return own ? ` — ${own}` : ''; };
+        const shown = playerTitle(s, t);
         p = {
-          id: e.id, seriesId: s.id, title: s.title, subtitle: `S${e.season} · E${e.episode}${named(e)}`, url: e.url, live: false, adult: isAdultMedia(s), media: s,
-          episodes: ordered.slice(Math.max(0, from)).map((x) => ({ id: x.id, title: `${s.title} · S${x.season} · E${x.episode}${named(x)}`, url: x.url })),
+          id: e.id, seriesId: s.id, title: shown.title, version: shown.version, subtitle: `${shown.version ? `${shown.version} · ` : ''}S${e.season} · E${e.episode}${named(e)}`,
+          url: e.url, live: false, adult: isAdultMedia(s), media: s,
+          episodes: ordered.slice(Math.max(0, from)).map((x) => ({ id: x.id, title: `${shown.title} · S${x.season} · E${x.episode}${named(x)}`, url: x.url, season: x.season, episode: x.episode })),
         };
       }
     }
     return { playable: p, loading: !media.data && media.status !== 'error', notFound: !!media.data && !p, channels: [] };
-  }, [kind, id, start, stop, catchupNow, channels.data, channels.status, media.data, media.status, epg.data]);
+  }, [kind, id, start, stop, catchupNow, channels.data, channels.status, media.data, media.status, epg.data, t]);
 }
+
+/** What OpenSubtitles.com is searched with for one film or episode of the playable (undefined: live, catch-up, unknown). */
+function subtitleFactsFor(p: Playable, itemId: string): SubtitleFacts | undefined {
+  const m = p.media;
+  if (!m || p.live || p.catchup) return undefined;
+  if (m.kind === 'movie') return { kind: 'movie', title: m.title, year: m.year, ...(m.tmdbId ? { tmdbId: m.tmdbId } : {}) };
+  const e = m.episodes?.find((x) => x.id === itemId);
+  return e ? { kind: 'episode', title: m.title, ...(m.tmdbId ? { tmdbId: m.tmdbId } : {}), season: e.season, episode: e.episode } : undefined;
+}
+
+/**
+ * The online subtitle search for one film / episode (core subtitleSearchParams + subtitleLanguages), with the subtitle
+ * this profile chose for it before (`chosen`, for the native player to apply at start when it still has the file).
+ */
+function subtitleSearchFor(p: Playable, itemId: string, subtitlePref: string, withChoice = true): NativeSubtitleSearch | undefined {
+  const facts = subtitleFactsFor(p, itemId);
+  const params = facts ? subtitleSearchParams(facts) : undefined;
+  if (!params) return undefined;
+  const c = withChoice ? onlineSubtitleChoices.get(itemId) : undefined;
+  return {
+    params, languages: subtitleLanguages(subtitlePref, localeStore.get()),
+    ...(c ? { chosen: { fileId: c.fileId, language: c.language, format: c.format, ...(c.release ? { release: c.release } : {}) } } : {}),
+  };
+}
+
+/** Value of the online subtitle in the web player's subtitle list. */
+const ONLINE_TRACK = -2;
 
 /** The series memory sent to the native player (it reports new choices back via __nexusTrackChoice). */
 export function seriesRequest(seriesId: string) {
@@ -238,6 +280,11 @@ export function PlayerScreen() {
     return kind === 'live' ? prefs.live.aspect : prefs.vod.aspect;
   });
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Online subtitles (OpenSubtitles.com, searched and downloaded by the shell): the results sheet and the subtitle added
+  // to the <video> as a WebVTT <track> (Blob URL). Offered only when the shell reports the capability.
+  const [onlineOpen, setOnlineOpen] = useState(false);
+  const [online, setOnline] = useState<{ for?: string; busy?: 'searching' | 'downloading'; results?: SubtitleResult[]; failure?: SubtitleFailure }>({});
+  const [onlineTrack, setOnlineTrack] = useState<{ for: string; url: string; label: string; language: string }>();
 
   const back = useCallback(() => (window.history.length > 1 ? navigate(-1) : navigate(playable?.live ? '/live' : '/cinema')), [navigate, playable?.live]);
 
@@ -257,8 +304,17 @@ export function PlayerScreen() {
     let items: (NativePlayItem & { epgId?: string })[];
     if (playable.catchup) items = [{ key: playable.id, title: `${playable.subtitle} · ${playable.title}`, url: playable.url, number: playable.channel?.number, logo: playable.channel?.logo }];
     else if (playable.channel) items = channels.map((c) => ({ key: c.key, title: c.name, url: c.url, number: c.number, logo: c.logo, epgId: c.epgId }));
-    else if (playable.episodes?.length) items = playable.episodes.map((e) => ({ key: e.id, title: e.title, url: e.url }));
-    else items = [{ key: playable.id, title: playable.title, url: playable.url }];
+    else {
+      // VOD: the version label under the title, and (when the shell offers it) the online subtitle search per item.
+      const offersSubtitles = onlineSubtitlesAvailable(native);
+      const vod = (key: string) => {
+        const search = offersSubtitles ? subtitleSearchFor(playable, key, prefs.subtitleLanguage) : undefined;
+        return { ...(playable.version ? { detail: playable.version } : {}), ...(search ? { subtitleSearch: search } : {}) };
+      };
+      items = playable.episodes?.length
+        ? playable.episodes.map((e) => ({ key: e.id, title: e.title, url: e.url, ...vod(e.id) }))
+        : [{ key: playable.id, title: playable.title, url: playable.url, ...vod(playable.id) }];
+    }
     const saved = !playable.live ? library.get().progress[playable.id] : undefined;
     const request = buildPlayRequest(items, playable.id, {
       live: playable.live, startAt: saved?.position, hints: playable.channel?.hints, listName: playable.channel && !playable.catchup ? scope?.label : undefined,
@@ -388,6 +444,7 @@ export function PlayerScreen() {
     if (playable?.seriesId) seriesTracks.remember(playable.seriesId, 'audio', choiceOf(snap.audioTracks, id));
   };
   const chooseSubtitle = (id: number) => {
+    setOnlineTrack(undefined); // one subtitle at a time
     engine?.setSubtitleTrack(id);
     if (playable?.seriesId) seriesTracks.remember(playable.seriesId, 'subtitle', choiceOf(snap.subtitleTracks, id));
   };
@@ -480,6 +537,61 @@ export function PlayerScreen() {
   }, [currentGroup, goToChannel]);
   const nextVersion = qualityChoices.length > 1 ? qualityChoices[(qualityChoices.findIndex((c) => c.channel.key === playable?.id) + 1) % qualityChoices.length]?.channel : undefined;
 
+  // Online subtitles: search (the shell has the key), pick, add as a WebVTT <track>. Results belong to one item.
+  const webOnline = !!playable?.media && !playable.live && !playable.catchup && onlineSubtitlesAvailable();
+  const searchOnline = useCallback(async () => {
+    if (!playable) return;
+    const id = playable.id;
+    const search = subtitleSearchFor(playable, id, prefs.subtitleLanguage, false);
+    if (!search) { setOnline({ for: id, failure: { ok: false, error: 'no-results' } }); return; }
+    setOnline({ for: id, busy: 'searching' });
+    const out = await searchOnlineSubtitles(search);
+    setOnline((cur) => (cur.for !== id ? cur : out.ok ? { for: id, results: out.results } : { for: id, failure: out }));
+  }, [playable, prefs.subtitleLanguage]);
+  const openOnline = useCallback(() => {
+    setSettingsOpen(false);
+    setOnlineOpen(true);
+    if (online.for !== playable?.id || (!online.busy && !online.results?.length)) void searchOnline();
+  }, [online, playable?.id, searchOnline]);
+  const pickOnline = useCallback(async (r: SubtitleResult) => {
+    if (!playable) return;
+    const id = playable.id;
+    setOnline((cur) => ({ ...cur, busy: 'downloading', failure: undefined }));
+    const out = await downloadOnlineSubtitle(r.fileId, { incognito: isIncognito() });
+    if (!out.ok) { setOnline((cur) => (cur.for !== id ? cur : { ...cur, busy: undefined, failure: out })); return; }
+    const language = subtitleLanguageLabel(r.language, t);
+    const url = URL.createObjectURL(new Blob([srtToVtt(out.text)], { type: 'text/vtt' }));
+    engine?.setSubtitleTrack(-1); // the stream's own subtitles off: one subtitle at a time
+    setOnlineTrack({ for: id, url, label: `${language} · OpenSubtitles.com`, language: r.language });
+    setOnline((cur) => ({ ...cur, busy: undefined }));
+    setOnlineOpen(false);
+    showNotice(t('subtitles.added', { label: language }));
+  }, [playable, engine, t, showNotice]);
+  // Another film / episode: its own search; the subtitle added to the previous one goes.
+  useEffect(() => { setOnline({}); setOnlineOpen(false); setOnlineTrack(undefined); }, [playable?.id]);
+  // The added subtitle shows at once (a <track> added later is not shown by itself); its Blob URL is released after.
+  useEffect(() => {
+    if (!onlineTrack) return;
+    const el = videoRef.current?.querySelector<HTMLTrackElement>('track[data-online]');
+    const show = () => { if (el?.track) el.track.mode = 'showing'; };
+    show();
+    el?.addEventListener('load', show);
+    return () => { el?.removeEventListener('load', show); URL.revokeObjectURL?.(onlineTrack.url); };
+  }, [onlineTrack]);
+  const onlineFailure = (f: SubtitleFailure): string => {
+    switch (f.error) {
+      case 'no-results': {
+        const langs = subtitleLanguages(prefs.subtitleLanguage, localeStore.get()).map((code) => subtitleLanguageLabel(code, t));
+        return t('subtitles.error.noResults', { languages: langs.join(', ') });
+      }
+      case 'quota': return f.resetAt ? t('subtitles.error.quotaReset', { time: formatTimeOfDay(f.resetAt) }) : t('subtitles.error.quota');
+      case 'invalid-key': return t('subtitles.error.invalidKey');
+      case 'network': case 'unavailable': return t('subtitles.error.network');
+      case 'bad-file': return t('subtitles.error.badFile');
+      default: return t('subtitles.error.server');
+    }
+  };
+
   // Numeric entry (remote keypads, keyboards): 1–99999, tunes after the configured pause or on Enter.
   const commitNumber = useCallback((entered: string) => {
     clearTimeout(digitTimer.current);
@@ -522,7 +634,7 @@ export function PlayerScreen() {
   // Keyboard / remote shortcuts (desktop, TV remotes). Keys typed into text fields are never shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (settingsOpen || listOpen || guideOpen || qualityOpen || !engine || isTypingTarget(e.target)) return;
+      if (settingsOpen || listOpen || guideOpen || qualityOpen || onlineOpen || !engine || isTypingTarget(e.target)) return;
       poke();
       if (isChannel && /^[0-9]$/.test(e.key)) { e.preventDefault(); typeDigit(e.key); return; }
       if (digits) {
@@ -545,7 +657,7 @@ export function PlayerScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [engine, snap, settingsOpen, listOpen, guideOpen, qualityOpen, isChannel, channels.length, togglePlay, zap, toggleFullscreen, back, poke,
+  }, [engine, snap, settingsOpen, listOpen, guideOpen, qualityOpen, onlineOpen, isChannel, channels.length, togglePlay, zap, toggleFullscreen, back, poke,
     typeDigit, eraseDigit, commitNumber, previousChannel, goToChannel, digits]);
 
   const setAspectMode = (m: AspectMode) => { setAspect(m); try { localStorage.setItem('nexus.player.aspect', m); } catch { /* ignore */ } };
@@ -615,7 +727,11 @@ export function PlayerScreen() {
     <div ref={rootRef} className={`player${controlsVisible ? ' controls-visible' : ''}`}
       onPointerMove={poke} onClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('player__tap')) { if (controlsVisible && snap.status === 'playing') setControlsVisible(false); else poke(); } }}>
       <div className={`player__video aspect-${aspect.replace(':', 'x')}`}>
-        <video ref={videoRef} playsInline aria-label={t('player.videoLabel', { title: playable.title })} />
+        <video ref={videoRef} playsInline aria-label={t('player.videoLabel', { title: playable.title })}>
+          {onlineTrack?.for === playable.id && (
+            <track key={onlineTrack.url} data-online="" kind="subtitles" src={onlineTrack.url} srcLang={onlineTrack.language} label={onlineTrack.label} default />
+          )}
+        </video>
       </div>
       <div className="player__tap" aria-hidden="true" />
 
@@ -825,6 +941,31 @@ export function PlayerScreen() {
         </div>
       </Sheet>
 
+      <Sheet open={onlineOpen} title={t('subtitles.onlineTitle')} onClose={() => setOnlineOpen(false)} closeLabel={t('common.close')} className="player-sheet player-sheet--end">
+        <div className="settings">
+          <p className="nx-caption nx-muted">{t('subtitles.via')}</p>
+          {online.for === playable.id && online.busy && (
+            <p className="row" role="status"><Spinner size={16} /> {t(online.busy === 'searching' ? 'subtitles.searching' : 'subtitles.downloading')}</p>
+          )}
+          {online.for === playable.id && online.failure && <p className="nx-caption" role="alert">{onlineFailure(online.failure)}</p>}
+          {online.for === playable.id && online.failure && !online.results?.length && online.failure.error !== 'invalid-key' && (
+            <Button variant="secondary" icon="refresh" onClick={() => void searchOnline()}>{t('subtitles.retry')}</Button>
+          )}
+          {online.for === playable.id && !!online.results?.length && (
+            <OptionList label={t('subtitles.onlineTitle')} value={0} onChange={(fileId: number) => {
+              const r = online.results?.find((x) => x.fileId === fileId);
+              if (r && !online.busy) void pickOnline(r);
+            }}
+              options={online.results.map((r) => ({
+                value: r.fileId,
+                label: `${subtitleLanguageLabel(r.language, t)} · ${r.release || r.fileName || r.fileId}`,
+                detail: [t('subtitles.downloads', { count: r.downloads }), r.hearingImpaired ? t('subtitles.hearingImpaired') : '',
+                  r.machineTranslated ? t('subtitles.machineTranslated') : ''].filter(Boolean).join(' · '),
+              }))} />
+          )}
+        </div>
+      </Sheet>
+
       <Sheet open={settingsOpen} title={t('player.settings')} onClose={() => setSettingsOpen(false)} closeLabel={t('common.close')} className="player-sheet player-sheet--end">
         <div className="settings">
           {qualityChoices.length > 1 && (
@@ -851,10 +992,12 @@ export function PlayerScreen() {
           </section>
           <section>
             <h3 className="nx-overline">{t('player.subtitles')}</h3>
-            {snap.subtitleTracks.length ? (
-              <OptionList label={t('player.subtitles')} value={snap.subtitleTrack} onChange={chooseSubtitle}
-                options={[{ value: -1, label: t('common.off') }, ...snap.subtitleTracks.map((tr) => ({ value: tr.id, label: tr.label }))]} />
+            {snap.subtitleTracks.length || onlineTrack ? (
+              <OptionList label={t('player.subtitles')} value={onlineTrack ? ONLINE_TRACK : snap.subtitleTrack} onChange={(v) => { if (v !== ONLINE_TRACK) chooseSubtitle(v); }}
+                options={[{ value: -1, label: t('common.off') }, ...snap.subtitleTracks.map((tr) => ({ value: tr.id, label: tr.label })),
+                  ...(onlineTrack ? [{ value: ONLINE_TRACK, label: onlineTrack.label }] : [])]} />
             ) : <p className="nx-muted settings__empty">{t('player.noSubtitles')}</p>}
+            {webOnline && <Button variant="secondary" icon="subtitles" onClick={openOnline}>{t('subtitles.searchOnline')}</Button>}
           </section>
           <section>
             <h3 className="nx-overline">{t('player.aspect')}</h3>

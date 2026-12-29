@@ -4,6 +4,7 @@ import type { MediaList } from '../state/mediaLists';
 import {
   activeItem, activeVersion, chosenVersion, hasVersions, inAnyList, isFavouriteTitle, markTitleWatched, titleIds, titleIndex, titleProgress,
   titlesOf, titleWatched, titleWatchedMap, toggleFavouriteTitle, versionActivity, versionDetails, versionLabels,
+  playerTitle,
 } from './titleVersions';
 import { ALL, FAVOURITES, filterMedia } from './vodModel';
 import { continueWatching, viewHistory } from './home/homeModel';
@@ -157,5 +158,18 @@ describe('labels and details', () => {
     expect(versionDetails(own, best)).toEqual({ synopsis: 'best plot', cast: 'A, B', backdrop: 'http://b.jpg', quality: '720p · H.264', durationSec: 100, trailer: 'aaaaaaaaaaa' });
     expect(versionDetails({}, best)).toEqual({ synopsis: 'best plot', cast: 'A, B', backdrop: 'http://b.jpg', durationSec: 200, trailer: 'bbbbbbbbbbb' });
     expect(versionDetails(own, own)).toBe(own);
+  });
+});
+
+describe('playerTitle: the player shows the clean title and the version under it', () => {
+  const m = (title: string, genres: string[] = []): MediaItem => ({ id: 'x', kind: 'movie', title, year: 2019, genres, synopsis: '' });
+  it('a language version reads as its title plus the details pages\' label', () => {
+    expect(playerTitle(m('Filme (Dublado)'), t)).toEqual({ title: 'Filme', version: 'Dubbed' });
+    expect(playerTitle(m('Filme - LEG 4K'), t)).toEqual({ title: 'Filme', version: 'Subtitled · 4K' });
+    expect(playerTitle(m('Filme', ['Filmes Legendados']), t)).toEqual({ title: 'Filme', version: 'Subtitled' });
+  });
+  it('a title that names no version stays as the provider wrote it', () => {
+    expect(playerTitle(m('Filme (2019) 1080p'), t)).toEqual({ title: 'Filme (2019) 1080p' });
+    expect(playerTitle(m('Dual'), t)).toEqual({ title: 'Dual' });
   });
 });

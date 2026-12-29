@@ -1,4 +1,4 @@
-import { collapseLanguageVersions, defaultVersion, type LanguageVersion, type MediaDetails, type MediaItem, type MediaVersion } from '@nexus/core';
+import { collapseLanguageVersions, defaultVersion, detectLanguageVersion, type LanguageVersion, type MediaDetails, type MediaItem, type MediaVersion } from '@nexus/core';
 import type { MessageKey } from '../i18n';
 import { library, type LibraryState, type ProgressEntry } from '../state/library';
 import type { MediaList } from '../state/mediaLists';
@@ -139,6 +139,17 @@ const LABEL: Record<LanguageVersion, MessageKey> = {
   national: 'movies.versionNational', unknown: 'movies.versionOther',
 };
 export const versionLabelKey = (lang: LanguageVersion): MessageKey => LABEL[lang];
+
+/**
+ * The player's title for one provider entry: a language version ("Filme (Dublado)", "Filme - LEG", or a title in a
+ * "Filmes Legendados" category) shows the clean title, and its version label goes under it ("Dublado", "Legendado ·
+ * 4K"…, the details pages' labels). An entry that names no version keeps the provider's title as it is.
+ */
+export function playerTitle(m: Pick<MediaItem, 'title' | 'genres'>, t: (key: MessageKey) => string): { title: string; version?: string } {
+  const info = detectLanguageVersion(m);
+  if (info.lang === 'unknown') return { title: m.title };
+  return { title: info.base || m.title, version: [t(LABEL[info.lang]), info.quality].filter(Boolean).join(' · ') };
+}
 
 /**
  * Readable names of a title's versions, in their order: "Dublado", "Legendado", "Dual áudio"…; a claimed quality is

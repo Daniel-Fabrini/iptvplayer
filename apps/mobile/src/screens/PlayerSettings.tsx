@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, OptionList, TextArea, TextField } from '@nexus/ui';
-import { formatTimeOfDay, zapStats } from '@nexus/core';
-import { formatNumber, useT, type MessageKey } from '../i18n';
+import { formatTimeOfDay, subtitleLanguages, zapStats } from '@nexus/core';
+import { formatNumber, localeStore, useT, type MessageKey } from '../i18n';
 import { autoFrameRateOptions, nativeBridge } from '../native/bridge';
+import { onlineSubtitlesAvailable, subtitleLanguageLabel } from '../native/subtitles';
 import { useZapTimes, zapTimes } from '../state/playbackMemory';
 import {
   BUFFER_LIMITS, BUFFER_PROFILES, MAX_HEADERS, NUMBER_TIMEOUT, clampBuffer, headersToLines, isValidLanguage, isValidUserAgent,
@@ -26,6 +27,8 @@ export function PlayerSettings() {
   const [status, setStatus] = useState<string>();
   // Only offered when the device can really switch its refresh rate (no control that does nothing).
   const [afr] = useState(() => autoFrameRateOptions());
+  // Online subtitles (OpenSubtitles.com) exist only in a shell built with the API key: then the languages they are searched in.
+  const [onlineSubtitles] = useState(() => onlineSubtitlesAvailable());
 
   const reset = () => { playerPrefs.reset(); setStatus(t('playerSettings.resetDone')); };
 
@@ -60,6 +63,11 @@ export function PlayerSettings() {
           <LanguageField label={t('playerSettings.subtitleLanguage')} value={prefs.subtitleLanguage} onSave={(subtitleLanguage) => playerPrefs.update({ subtitleLanguage })} />
         </div>
         <ToggleRow icon="subtitles" label={t('playerSettings.subtitles')} checked={prefs.subtitles} onChange={(subtitles) => playerPrefs.update({ subtitles })} />
+        {onlineSubtitles && (
+          <p className="set-pad nx-caption nx-muted">
+            {t('subtitles.settingsLanguages', { languages: subtitleLanguages(prefs.subtitleLanguage, localeStore.get()).map((code) => subtitleLanguageLabel(code, t)).join(', ') })}
+          </p>
+        )}
       </SettingsSection>
 
       {/* Stacked, not side by side: beside the Series toggle the delay slider (under its label) was skipped going Down
