@@ -10,7 +10,7 @@ describe('Settings and language', () => {
     await user.click(await screen.findByRole('button', { name: /^Language: Automatic/ }));
     await user.click(await screen.findByRole('radio', { name: 'Português (Portugal)' }));
     const nav = screen.getByRole('navigation', { name: 'Principal' });
-    expect(within(nav).getByText('Definições')).toBeInTheDocument();
+    expect(within(nav).getByText('Desporto')).toBeInTheDocument();
     expect(within(nav).getByText('Em direto')).toBeInTheDocument();
     expect(within(nav).getByText('Para si')).toBeInTheDocument();
     // The app header (TV) follows too: tabs, icon tabs (accessible names) and its actions.
@@ -22,7 +22,7 @@ describe('Settings and language', () => {
     await user.click(screen.getByRole('button', { name: 'Idioma: Português (Portugal)' }));
     expect(await screen.findByRole('radio', { name: 'Português (Portugal)' })).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('radio', { name: 'Português (Brasil)' }));
-    expect(within(nav).getByText('Configurações')).toBeInTheDocument();
+    expect(within(nav).getByText('Esportes')).toBeInTheDocument();
     expect(within(nav).getByText('Ao vivo')).toBeInTheDocument();
     for (const name of ['Para você', 'Ao vivo', 'Filmes', 'Séries', 'Guia', 'Esportes']) expect(within(header).getByRole('link', { name })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir busca' })).toBeInTheDocument();

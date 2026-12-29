@@ -19,10 +19,10 @@ export const HEADER_TABS: readonly ShellTab[] = [
   { key: 'sports', label: 'shell.sports', icon: 'sports', href: '#/sports', iconOnly: true },
 ];
 
-/** Phone bottom tab bar: the four sections and Settings. */
+/** Phone bottom tab bar: the four sections and Sports (Settings is the header's gear, as on TV, and in the profile panel). */
 export const BOTTOM_TABS: readonly ShellTab[] = [
   ...HEADER_TABS.slice(0, 4),
-  { key: 'settings', label: 'nav.settings', icon: 'settings', href: '#/settings' },
+  { key: 'sports', label: 'shell.sports', icon: 'sports', href: '#/sports' },
 ];
 
 const SECTIONS = ['home', 'live', 'cinema', 'series', 'guide', 'sports', 'settings', 'search'] as const;

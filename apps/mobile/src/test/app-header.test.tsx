@@ -99,10 +99,19 @@ describe('app header tabs and routes', () => {
     expect(router.state.location.pathname).toBe('/live');
   });
 
-  it('the bottom tab bar (phones) keeps For you, Live, Movies, Series and Settings', () => {
-    renderApp('/home');
-    const tabs = within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link');
-    expect(tabs.map((a) => a.textContent)).toEqual(['For you', 'Live', 'Movies', 'Series', 'Settings']);
+  it('the bottom tab bar (phones): For you, Live, Movies, Series and Sports; Settings is the header\'s gear', async () => {
+    const { router } = renderApp('/home');
+    const user = userEvent.setup();
+    const bar = screen.getByRole('navigation', { name: 'Main' });
+    const tabs = within(bar).getAllByRole('link');
+    expect(tabs.map((a) => a.textContent)).toEqual(['For you', 'Live', 'Movies', 'Series', 'Sports']);
+    await user.click(within(bar).getByRole('link', { name: 'Sports' }));
+    expect(router.state.location.pathname).toBe('/sports');
+    expect(within(bar).getByRole('link', { name: 'Sports' })).toHaveAttribute('aria-current', 'page');
+    // Settings: the gear in the header (on phones too) and the profile panel.
+    const header = screen.getByRole('banner');
+    await user.click(within(header).getByRole('link', { name: 'Settings' }));
+    expect(router.state.location.pathname).toBe('/settings');
   });
 });
 
