@@ -8,6 +8,7 @@ import { registerSourceBackupParts } from '../state/backupSources';
 import { loadLogoDirectory, withDirectoryLogos } from './logoDirectory';
 import { whenIdle } from '../state/playbackGate';
 import { useParental } from '../state/parentalPin';
+import { profileCatalogue } from '../state/mediaFilter';
 
 const DIRECTORY_DOWNLOAD_DELAY_MS = 8000;
 
@@ -105,7 +106,8 @@ export const useAllMedia = () => useResource(useResources().media);
 export function useMedia(): Loaded<MediaItem[]> {
   const r = useAllMedia();
   const par = useParental();
-  const data = useMemo(() => (r.data && par.profile.kind !== 'adult' ? r.data.filter((m) => !par.mediaBlocked(m)) : r.data), [r.data, par]);
+  // One array per catalogue snapshot and profile (state/mediaFilter): what screens derive from it is computed once.
+  const data = r.data ? profileCatalogue(r.data, par) : r.data;
   return data === r.data ? r : { ...r, data } as Loaded<MediaItem[]>;
 }
 /** The refresh scheduler (Update now / Update all / progress / cancel), or undefined in demo-only builds. */

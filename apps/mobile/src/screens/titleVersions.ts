@@ -1,8 +1,9 @@
 import { collapseLanguageVersions, defaultVersion, detectLanguageVersion, type LanguageVersion, type MediaDetails, type MediaItem, type MediaVersion } from '@nexus/core';
 import type { MessageKey } from '../i18n';
+import { perList } from '../data/memo';
 import { library, type LibraryState, type ProgressEntry } from '../state/library';
 import type { MediaList } from '../state/mediaLists';
-import { isAdultMediaItem } from '../state/parentalPin';
+import { isAdultMediaCached } from '../state/mediaFilter';
 import type { VersionChoice, VersionChoices } from '../state/versionChoice';
 
 /**
@@ -28,29 +29,48 @@ export const titleIds = (m: MediaItem): string[] => (m.versions?.length ? m.vers
 /** True when the title has more than one version to choose from. */
 export const hasVersions = (m: MediaItem): boolean => (m.versions?.length ?? 0) > 1;
 
-const collapsed = new WeakMap<readonly MediaItem[], MediaItem[]>();
 /**
  * The catalogue as titles: each title's language versions gathered into one item (core `collapseLanguageVersions`),
- * adult entries kept apart. Memoised per list (the screens pass memoised lists), so Home, Movies and Search share it.
+ * adult entries kept apart. Memoised per list: screens pass the profile's catalogue itself (`useMedia`, one array per
+ * snapshot and profile) and filter the titles afterwards (`visibleTitles`), so the catalogue is gathered once, not on
+ * every visit of Home, Movies, Series or Search.
  */
-export function titlesOf(items: readonly MediaItem[]): MediaItem[] {
-  let out = collapsed.get(items);
+export const titlesOf: (items: readonly MediaItem[]) => MediaItem[] = perList((items: readonly MediaItem[]) =>
+  collapseLanguageVersions(items, { partition: (m) => (isAdultMediaCached(m) ? 'adult' : '') }));
+
+const views = new WeakMap<readonly MediaItem[], Map<string, MediaItem[]>>();
+/**
+ * The titles a screen lists: the catalogue as titles (`titlesOf`), then the screen's filters: one kind, adult titles
+ * only once the PIN unlocked them, and the fictional demo left out once the viewer has a source of their own
+ * (`hideDemo`; vodModel `isDemoMedia`: demo entries have no source). The same titles as gathering the filtered
+ * entries, since a title's versions are all adult or all not (`titlesOf` keeps them apart), of one kind and from one
+ * source. One array per catalogue and filter, shared by every screen and visit.
+ */
+export function visibleTitles(items: readonly MediaItem[], opts: { kind?: MediaItem['kind']; adultUnlocked: boolean; hideDemo?: boolean }): MediaItem[] {
+  const titles = titlesOf(items);
+  const key = `${opts.kind ?? ''}|${opts.adultUnlocked ? 1 : 0}|${opts.hideDemo ? 1 : 0}`;
+  let byFilter = views.get(titles);
+  if (!byFilter) views.set(titles, (byFilter = new Map()));
+  let out = byFilter.get(key);
   if (!out) {
-    out = collapseLanguageVersions(items, { partition: (m) => (isAdultMediaItem(m) ? 'adult' : '') });
-    collapsed.set(items, out);
+    out = titles.filter((m) => (!opts.kind || m.kind === opts.kind) && (opts.adultUnlocked || !isAdultMediaCached(m)) && (!opts.hideDemo || !!m.sourceId));
+    byFilter.set(key, out);
   }
   return out;
 }
 
-/** Every provider id of the titles → its title, so a link, a favourite or a list entry of any version finds it. */
-export function titleIndex(titles: readonly MediaItem[]): Map<string, MediaItem> {
+/**
+ * Every provider id of the titles → its title, so a link, a favourite or a list entry of any version finds it.
+ * Memoised per list (read-only).
+ */
+export const titleIndex: (titles: readonly MediaItem[]) => ReadonlyMap<string, MediaItem> = perList((titles: readonly MediaItem[]) => {
   const byId = new Map<string, MediaItem>();
   for (const m of titles) {
     byId.set(m.id, m);
     if (m.versions) for (const v of m.versions) if (!byId.has(v.item.id)) byId.set(v.item.id, m);
   }
   return byId;
-}
+});
 
 /** When the viewer last watched this version: its resume point or watched mark (an episode's, for a series). 0: never. */
 export function versionActivity(item: MediaItem, lib: Lib): number {

@@ -68,14 +68,22 @@ export const cardMeta = (m: MediaItem) => [m.year > 0 ? String(m.year) : '', m.g
 /** A score worth showing: above 0 and below a perfect 10 (an out-of-scale value or a placeholder 10 is no score). */
 const realScore = (n: number) => n > 0 && n < 9.95;
 
+const scores = new Map<string, number | undefined>();
 /**
  * Numeric score of a provider rating ("★ 7.4"); age certificates ("12", "All") are not scores, and neither is a
  * value above 10 or a perfect 10 (panels give new, unrated releases "10"), possibly cached before the provider fix.
  */
 export function ratingScore(m: MediaItem): number | undefined {
-  const r = m.rating?.match(/^★\s*(\d+(?:\.\d+)?)/);
+  const rating = m.rating;
+  if (!rating) return undefined;
+  // Read once per rating text: rankings score every title several times, and a catalogue has few distinct ratings.
+  if (scores.has(rating)) return scores.get(rating);
+  const r = rating.match(/^★\s*(\d+(?:\.\d+)?)/);
   const n = r ? Number(r[1]) : NaN;
-  return realScore(n) ? n : undefined;
+  const out = realScore(n) ? n : undefined;
+  if (scores.size >= 5_000) scores.clear();
+  scores.set(rating, out);
+  return out;
 }
 
 /**

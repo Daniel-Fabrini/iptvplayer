@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useNavigationType, useSearchParams } from 'react
 import type { Channel, MediaItem } from '@nexus/core';
 import { AppBar, Badge, Button, IconButton, PosterCard, Rail, SectionHeader, Skeleton, StateView } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
+import { sharedMemo } from '../data/memo';
 import { library, progressRatio, useLibrary } from '../state/library';
 import { toggleFavouriteChannel, useVariantView } from '../state/channelVariants';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
@@ -15,8 +16,8 @@ import { useT } from '../i18n';
 import { LicenseCard } from '../layout/License';
 import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
 import { reveal } from '../layout/remoteNavigation';
-import { cardMeta, cardScore, isAdultMedia, isDemoMedia, runtime } from './vodModel';
-import { titleIds, titleProgress, titlesOf, titleWatched, titleWatchedMap } from './titleVersions';
+import { cardMeta, cardScore, isDemoMedia, runtime } from './vodModel';
+import { titleIds, titleProgress, titleWatched, titleWatchedMap, visibleTitles } from './titleVersions';
 import { HomeHero } from './home/HomeHero';
 import { SportsHomeRail } from './sports/SportsHomeRail';
 import {
@@ -26,6 +27,9 @@ import './vod.css';
 import './home/home.css';
 
 const RAIL_SIZE = 16;
+const NONE: MediaItem[] = [];
+const HOUR = 3_600_000;
+const NO_HISTORY: ReturnType<typeof viewHistory> = [];
 
 /**
  * The control that opened a title's details page (which lives in Movies / Series): Back to Home puts focus on it again.
@@ -89,14 +93,12 @@ export function Home() {
     || !!media.data?.some((m) => !isDemoMedia(m))
     || !!channels.data?.some((c) => !isDemoChannel(c));
 
-  const entries = useMemo(
-    () => (media.data ?? []).filter((m) => (!ownSource || !isDemoMedia(m)) && (par.adultUnlocked || !isAdultMedia(m))),
-    [media.data, ownSource, par.adultUnlocked],
-  );
-  // One item per title: language versions ("Filme (Dublado)" / "(Legendado)") gathered, after the parental filter.
-  const catalogue = useMemo(() => titlesOf(entries), [entries]);
-  const movies = useMemo(() => catalogue.filter((m) => m.kind === 'movie'), [catalogue]);
-  const series = useMemo(() => catalogue.filter((m) => m.kind === 'series'), [catalogue]);
+  // One item per title: language versions ("Filme (Dublado)" / "(Legendado)") gathered in the profile's catalogue
+  // (adult entries kept apart and hidden until unlocked). Gathered once per catalogue, shared with Movies, Series and
+  // Search (titleVersions `visibleTitles`), so coming back to Home does not gather it again.
+  const catalogue = useMemo(() => visibleTitles(media.data ?? NONE, { adultUnlocked: par.adultUnlocked, hideDemo: ownSource }), [media.data, ownSource, par.adultUnlocked]);
+  const movies = useMemo(() => visibleTitles(media.data ?? NONE, { kind: 'movie', adultUnlocked: par.adultUnlocked, hideDemo: ownSource }), [media.data, ownSource, par.adultUnlocked]);
+  const series = useMemo(() => visibleTitles(media.data ?? NONE, { kind: 'series', adultUnlocked: par.adultUnlocked, hideDemo: ownSource }), [media.data, ownSource, par.adultUnlocked]);
   // Adult channels (until unlocked) and channels locked with the parental PIN never appear on Home.
   const liveChannels = useMemo(
     () => (channels.data ?? []).filter((c) => (!ownSource || !isDemoChannel(c)) && !par.restricted(c)),
@@ -104,20 +106,23 @@ export function Home() {
   );
   const demoShown = catalogue.some(isDemoMedia) || liveChannels.some(isDemoChannel);
 
+  // Passes over the whole catalogue are kept across visits (data/memo), with everything they read as dependencies.
   // "Finished titles last", whichever version of a title was watched.
-  const watchedTitles = useMemo(() => titleWatchedMap(lib.watched, catalogue), [lib.watched, catalogue]);
-  const slides = useMemo(() => heroSlides(movies, series, { watched: watchedTitles }), [movies, series, watchedTitles]);
-  const continuing = useMemo(() => continueWatching(catalogue, lib), [catalogue, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
+  const watchedTitles = sharedMemo('home:watched', [lib.watched, catalogue], () => titleWatchedMap(lib.watched, catalogue));
+  const slides = sharedMemo('home:hero', [movies, series, watchedTitles], () => heroSlides(movies, series, { watched: watchedTitles }));
+  const continuing = sharedMemo('home:continuing', [catalogue, lib.progress, lib.watched], () => continueWatching(catalogue, { progress: lib.progress, watched: lib.watched }));
   // "Hide duplicate channels": a channel favourited (or watched) in several versions shows once, as its listed version.
   const channelView = useVariantView(liveChannels);
   const favouriteChannels = useMemo(() => channelsByKeys(channelView.list, channelView.mapKeys(lib.favoriteChannels)), [channelView, lib.favoriteChannels]);
   // The rails list the featured titles in full (the hero only showcases a few of them).
-  const featuredMovies = useMemo(() => topFeatured(movies, RAIL_SIZE, { watched: watchedTitles }), [movies, watchedTitles]);
-  const featuredSeries = useMemo(() => topFeatured(series, RAIL_SIZE, { watched: watchedTitles }), [series, watchedTitles]);
-  // Recommendations: from the viewer's own history only (no history → no rail), after the first paint.
-  const history = useMemo(() => (ready ? viewHistory(catalogue, lib) : []), [ready, catalogue, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
-  const because = useMemo(() => (history.length ? becauseYouWatched(history, catalogue, { now, limit: RAIL_SIZE }) : undefined), [history, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
-  const forYou = useMemo(() => (history.length ? recommendedForYou(history, catalogue, { now, limit: RAIL_SIZE, skip: new Set(because?.items.map((m) => m.id)) }) : []), [history, catalogue, because]); // eslint-disable-line react-hooks/exhaustive-deps
+  const featuredMovies = sharedMemo('home:featuredMovies', [movies, watchedTitles], () => topFeatured(movies, RAIL_SIZE, { watched: watchedTitles }));
+  const featuredSeries = sharedMemo('home:featuredSeries', [series, watchedTitles], () => topFeatured(series, RAIL_SIZE, { watched: watchedTitles }));
+  // Recommendations: from the viewer's own history only (no history → no rail), after the first paint. They weigh the
+  // time of day: kept across visits within the same hour (a screen kept them for its whole visit before).
+  const history = ready ? sharedMemo('home:history', [catalogue, lib.progress, lib.watched], () => viewHistory(catalogue, { progress: lib.progress, watched: lib.watched })) : NO_HISTORY;
+  const hour = Math.floor(now / HOUR);
+  const because = useMemo(() => (history.length ? sharedMemo('home:because', [history, catalogue, hour], () => becauseYouWatched(history, catalogue, { now, limit: RAIL_SIZE })) : undefined), [history, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
+  const forYou = useMemo(() => (history.length ? sharedMemo('home:forYou', [history, catalogue, because, hour], () => recommendedForYou(history, catalogue, { now, limit: RAIL_SIZE, skip: new Set(because?.items.map((m) => m.id)) })) : []), [history, catalogue, because]); // eslint-disable-line react-hooks/exhaustive-deps
   const recentChannels = useMemo(() => (ready ? channelsByKeys(channelView.list, channelView.mapKeys(lib.recentChannels)).slice(0, RAIL_SIZE) : []), [ready, channelView, lib.recentChannels]);
 
   // A title opens its full details page (films in Movies, Module 3; series in Series, Module 4). Back returns here,

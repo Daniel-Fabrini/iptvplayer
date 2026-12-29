@@ -15,8 +15,8 @@ import { useSources } from '../../sources/useSources';
 import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { armTextField, remoteLikely, reveal, sameLine } from '../../layout/remoteNavigation';
 import { GUIDE_WINDOW_MS } from '../guideLayout';
-import { isAdultMedia, isDemoMedia } from '../vodModel';
-import { titlesOf } from '../titleVersions';
+import { isDemoMedia } from '../vodModel';
+import { visibleTitles } from '../titleVersions';
 import { MovieCard } from '../movies/MovieCard';
 import { CastPhoto } from '../CastRow';
 import { freshMoviesView, moviesView, seriesView } from '../movies/moviesView';
@@ -109,8 +109,9 @@ function useSearchData(profileId: string, par: ParentalSnapshot) {
     const v = {
       key: listKey,
       visibleChannels: variantView((channels.data ?? []).filter((c) => (!ownSource || !isDemoChannel(c)) && !par.restricted(c)), variantGroups, { preferred: preferredVariants }).list,
-      // A title in several language versions is found once (titleVersions `titlesOf`, after the parental filter).
-      catalogue: titlesOf((media.data ?? []).filter((m) => (!ownSource || !isDemoMedia(m)) && (par.adultUnlocked || !isAdultMedia(m)))),
+      // A title in several language versions is found once (titleVersions `visibleTitles`: adult entries kept apart and
+      // hidden until unlocked; the same titles as Home's, gathered once per catalogue).
+      catalogue: visibleTitles(media.data ?? [], { adultUnlocked: par.adultUnlocked, hideDemo: ownSource }),
     };
     if (loaded) lastLists = v;
     return v;
@@ -643,7 +644,7 @@ function PersonView({ name, onOpen, onBack }: { name: string; onOpen: Openers['m
   const photo = usePersonPhoto(name);
   const par = useParental();
   const person = useMemo(() => {
-    const catalogue = titlesOf((media.data ?? []).filter((m) => par.adultUnlocked || !isAdultMedia(m)));
+    const catalogue = visibleTitles(media.data ?? [], { adultUnlocked: par.adultUnlocked });
     const key = normName(name);
     return buildPeople(catalogue, credits).find((p) => p.key === key);
   }, [media.data, credits, name, par.adultUnlocked]);
