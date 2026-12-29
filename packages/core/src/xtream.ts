@@ -310,6 +310,9 @@ export interface XtreamVodStream {
   release_date?: string;
   genre?: string;
   plot?: string;
+  /** TMDB id, sent in the list by some panels (XUI: `tmdb`; others `tmdb_id`). */
+  tmdb?: string | number;
+  tmdb_id?: string | number;
 }
 
 export interface XtreamSeries {
@@ -323,6 +326,17 @@ export interface XtreamSeries {
   release_date?: string;
   rating?: string | number;
   cast?: string;
+  tmdb?: string | number;
+  tmdb_id?: string | number;
+}
+
+/** A TMDB id as panels write it (number or digits); anything else (empty, "0", "null", text) is left out. */
+function tmdbOf(v: unknown, w?: unknown): { tmdbId: string } | Record<string, never> {
+  for (const x of [v, w]) {
+    const s = typeof x === 'number' && Number.isFinite(x) ? String(x) : typeof x === 'string' ? x.trim() : '';
+    if (/^\d{1,10}$/.test(s) && Number(s) > 0) return { tmdbId: String(Number(s)) };
+  }
+  return {};
 }
 
 export interface XtreamEpisode {
@@ -508,6 +522,7 @@ export function xtreamVodToMedia(creds: XtreamCredentials, streams: readonly Xtr
         rating: ratingOf(s.rating),
         poster: s.stream_icon || undefined,
         url: xtreamMovieUrl(creds, s.stream_id, ext),
+        ...tmdbOf(s.tmdb, s.tmdb_id),
       };
     });
 }
@@ -526,6 +541,7 @@ export function xtreamSeriesToMedia(series: readonly XtreamSeries[], categories:
       rating: ratingOf(s.rating),
       poster: s.cover || undefined,
       credits: s.cast?.trim() || undefined,
+      ...tmdbOf(s.tmdb, s.tmdb_id),
     }));
 }
 

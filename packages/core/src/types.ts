@@ -131,4 +131,29 @@ export interface MediaItem {
   poster?: string;
   /** Owning source; absent for the fictional demo catalogue. */
   sourceId?: string;
+  /** The Movie Database id, when the provider's list carries one (Xtream `tmdb` / `tmdb_id`). */
+  tmdbId?: string;
+  /**
+   * The language versions of one title ("Filme (Dublado)", "Filme (Legendado)"…), set only on the single item that
+   * stands for them in a catalogue view (langVersions.ts `collapseLanguageVersions`). Never stored.
+   */
+  versions?: MediaVersion[];
+  /** Identity of the title across its versions (kind, normalised title, year or TMDB id), set with `versions`. */
+  versionKey?: string;
+}
+
+/**
+ * Language version of a film or series as the provider labels it: dubbed, subtitled, dual audio, original audio, a
+ * national (Brazilian / Portuguese) production, or not said.
+ */
+export type LanguageVersion = 'dub' | 'sub' | 'dual' | 'original' | 'national' | 'unknown';
+
+/** One version of a title: the provider's own catalogue item and what its title / category says about it. */
+export interface MediaVersion {
+  item: MediaItem;
+  lang: LanguageVersion;
+  /** Language of a dub when the word says it ("Dublado" / "Dobrado" / "[PT-BR]": pt; "Doblado": es). */
+  dubLang?: 'pt' | 'es';
+  /** Quality claimed by the title ("4K", "FHD", "HD", "SD"): never a language version of its own. */
+  quality?: string;
 }
