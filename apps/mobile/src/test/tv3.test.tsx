@@ -98,11 +98,12 @@ describe('series detail (#5)', () => {
     expect(await within(page).findByText('E1 · Piloto')).toBeInTheDocument();
   });
 
+  // Titles that say more than the episode number ("Capítulo 3" alone is only a code since the device test of APK 6).
   it('a long season (120 episodes) is revealed in steps as focus moves down, with counts on the season tabs', async () => {
-    const many = Array.from({ length: 120 }, (_, i) => ep(`e${i}`, 1, i + 1, `Capítulo ${i + 1}`)).concat([ep('s2', 2, 1, 'Outro')]);
+    const many = Array.from({ length: 120 }, (_, i) => ep(`e${i}`, 1, i + 1, `Noite ${i + 1}`)).concat([ep('s2', 2, 1, 'Outro')]);
     renderApp('/series?item=xtseries%3A1', seriesRepo(async () => many));
     const page = await screen.findByRole('article', { name: 'A Garota da Moto' });
-    expect(await within(page).findByText('E1 · Capítulo 1')).toBeInTheDocument();
+    expect(await within(page).findByText('E1 · Noite 1')).toBeInTheDocument();
     const list = within(page).getByRole('list', { name: 'Season 1' });
     const rows = () => within(list).getAllByRole('listitem');
     expect(rows()).toHaveLength(24);
@@ -112,7 +113,7 @@ describe('series detail (#5)', () => {
       act(() => last.focus());
     }
     expect(rows()).toHaveLength(120);
-    expect(within(page).getByText('E120 · Capítulo 120')).toBeInTheDocument();
+    expect(within(page).getByText('E120 · Noite 120')).toBeInTheDocument();
     expect(within(page).getByRole('tab', { name: 'Season 1, 120 episodes' }).textContent).toContain('120');
   });
 });
