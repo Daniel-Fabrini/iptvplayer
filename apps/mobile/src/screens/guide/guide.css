@@ -92,7 +92,9 @@
 }
 /* Rows: absolutely placed (virtualised); the channel column is sticky at the left. */
 .guide-row { position: absolute; top: 0; left: 0; right: 0; }
-.guide-row__now { position: absolute; top: 0; bottom: 0; z-index: 1; width: 2px; margin-left: -1px; background: var(--nx-color-functional-live); pointer-events: none; }
+/* The now line runs behind the programme cards (drawn before them, same layer): it shows between the cards and in
+   the outlined "no information" cells, never over a title; the on-air card shows "now" with its own progress line. */
+.guide-row__now { position: absolute; top: 0; bottom: 0; z-index: 0; width: 2px; margin-left: -1px; background: var(--nx-color-functional-live); pointer-events: none; }
 .guide-chan {
   position: sticky; left: 0; z-index: 5; display: flex; align-items: center; gap: 8px; width: var(--col); height: 100%; min-width: 0; margin: 0; padding: 0 8px 0 10px;
   border: 0; border-right: 1px solid var(--nx-color-semantic-border-subtle); background: var(--nx-color-semantic-background); color: inherit; font: inherit; text-align: left; cursor: pointer;

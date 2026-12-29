@@ -62,22 +62,22 @@ export function PlayerSettings() {
         <ToggleRow icon="subtitles" label={t('playerSettings.subtitles')} checked={prefs.subtitles} onChange={(subtitles) => playerPrefs.update({ subtitles })} />
       </SettingsSection>
 
-      <div className="set-columns">
-        <SettingsSection id="ps-channels" title={t('playerSettings.channels')}>
-          <label className="player-settings__range set-pad">
-            <span>{t('playerSettings.numberTimeout')}</span>
-            <input type="range" min={NUMBER_TIMEOUT.low} max={NUMBER_TIMEOUT.high} step={NUMBER_TIMEOUT.step} value={prefs.numberTimeoutMs}
-              aria-valuetext={t('playerSettings.seconds', { seconds: prefs.numberTimeoutMs / 1000 })}
-              onChange={(e) => playerPrefs.update({ numberTimeoutMs: Number(e.target.value) })} />
-            <output>{t('playerSettings.seconds', { seconds: prefs.numberTimeoutMs / 1000 })}</output>
-          </label>
-          <ToggleRow icon="live" label={t('playerSettings.channelPreview')} description={t('playerSettings.channelPreviewHint')}
-            checked={prefs.channelPreview} onChange={(channelPreview) => playerPrefs.update({ channelPreview })} />
-        </SettingsSection>
-        <SettingsSection id="ps-series" title={t('playerSettings.series')}>
-          <ToggleRow icon="next" label={t('playerSettings.autoNext')} checked={prefs.autoNext} onChange={(autoNext) => playerPrefs.update({ autoNext })} />
-        </SettingsSection>
-      </div>
+      {/* Stacked, not side by side: beside the Series toggle the delay slider (under its label) was skipped going Down
+          (Down from "Show subtitles" took the toggle in the other column, and from there the slider counted as above). */}
+      <SettingsSection id="ps-channels" title={t('playerSettings.channels')}>
+        <label className="player-settings__range set-pad">
+          <span>{t('playerSettings.numberTimeout')}</span>
+          <input type="range" min={NUMBER_TIMEOUT.low} max={NUMBER_TIMEOUT.high} step={NUMBER_TIMEOUT.step} value={prefs.numberTimeoutMs}
+            aria-valuetext={t('playerSettings.seconds', { seconds: prefs.numberTimeoutMs / 1000 })}
+            onChange={(e) => playerPrefs.update({ numberTimeoutMs: Number(e.target.value) })} />
+          <output>{t('playerSettings.seconds', { seconds: prefs.numberTimeoutMs / 1000 })}</output>
+        </label>
+        <ToggleRow icon="live" label={t('playerSettings.channelPreview')} description={t('playerSettings.channelPreviewHint')}
+          checked={prefs.channelPreview} onChange={(channelPreview) => playerPrefs.update({ channelPreview })} />
+      </SettingsSection>
+      <SettingsSection id="ps-series" title={t('playerSettings.series')}>
+        <ToggleRow icon="next" label={t('playerSettings.autoNext')} checked={prefs.autoNext} onChange={(autoNext) => playerPrefs.update({ autoNext })} />
+      </SettingsSection>
 
       <SettingsSection id="ps-network" title={t('playerSettings.network')}>
         <NativeOnly native={native}>

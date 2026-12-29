@@ -81,11 +81,15 @@
             android:src="@drawable/ic_nx_list" />
     </LinearLayout>
 
+    <!-- Vertical padding: PlayerControlView (the merge parent, not settable here) clips this row to its bounds, and the
+         row is exactly as tall as play / pause, so the lifted (1.04) focus ring lost its top and bottom. 6dp leaves room
+         for the lift; the row stays centred and its controls do not move. -->
     <LinearLayout
         android:id="@id/exo_center_controls"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:clipChildren="false" android:clipToPadding="false"
+        android:paddingTop="6dp" android:paddingBottom="6dp"
         android:gravity="center" android:orientation="horizontal">
 
         <ImageButton

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import type { Channel, MediaItem } from '@nexus/core';
 import { AppBar, Badge, Button, IconButton, PosterCard, Rail, SectionHeader, Skeleton, StateView } from '@nexus/ui';
@@ -117,7 +117,11 @@ export function Home() {
   const selectedId = params.get('item');
   const selected = selectedId ? catalogue.find((m) => m.id === selectedId) : undefined;
   const detailsRoute = (m: MediaItem) => `${m.kind === 'movie' ? '/cinema' : '/series'}?item=${encodeURIComponent(m.id)}`;
-  const openDetails = (m: MediaItem) => { homeReturn = openerOf(document.activeElement); navigate(detailsRoute(m)); };
+  // Set by this Home when it opens a title: the restore below belongs to the Home that Back brings, never to this
+  // one on its way out (its first load is a POP too, and a late re-render — the rails after the first paint — used
+  // to consume the opener before the details page replaced it, so Back found nothing to restore).
+  const leaving = useRef(false);
+  const openDetails = (m: MediaItem) => { homeReturn = openerOf(document.activeElement); leaving.current = true; navigate(detailsRoute(m)); };
 
   const playChannel = (c: Channel) => { setPlaybackList(null); navigate(`/player/live/${encodeURIComponent(c.key)}`); };
 
@@ -125,7 +129,7 @@ export function Home() {
   const navType = useNavigationType();
   useLayoutEffect(() => {
     const r = homeReturn;
-    if (!r || navType !== 'POP' || !media.data) return;
+    if (!r || navType !== 'POP' || !media.data || leaving.current) return;
     const el = findOpener(r);
     if (!el && !ready) return;
     homeReturn = undefined;

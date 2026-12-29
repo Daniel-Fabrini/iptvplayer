@@ -53,6 +53,23 @@ let currentChannelKey: string | undefined;
 onIncognitoEnd(() => { lastChannelKey = undefined; currentChannelKey = undefined; });
 onProfileChange(() => { lastChannelKey = undefined; currentChannelKey = undefined; });
 
+/**
+ * Presentation only, on a source change (channel zap, next episode): the subtitle / caption lines the previous stream
+ * left on the <video> element's text tracks are removed, so none stays on screen over the new channel (a track the
+ * new stream does not use would otherwise keep showing its last line). Runs right after `load()` tore the previous
+ * stream down and before the new one has delivered any cue; the engine and its tracks are left as they are.
+ */
+export function clearStaleCues(video: HTMLVideoElement): void {
+  const tracks = video.textTracks;
+  if (!tracks) return;
+  for (let i = 0; i < tracks.length; i++) {
+    const track = tracks[i]!;
+    const cues = track.cues;
+    if (!cues) continue; // a disabled track exposes no cues (and shows none)
+    for (const cue of Array.from(cues)) { try { track.removeCue(cue); } catch { /* not removable: left to the browser */ } }
+  }
+}
+
 /** Zapping waits this long after the last press so quick CH+ CH+ CH+ starts one stream, not three. */
 export const ZAP_DEBOUNCE_MS = 400;
 const NOTICE_MS = 2500;
@@ -255,6 +272,7 @@ export function PlayerScreen() {
       live: playable.live, startAt: saved?.position,
       audioLanguage: prefs.audioLanguage || undefined, subtitleLanguage: prefs.subtitles ? prefs.subtitleLanguage || undefined : undefined,
     });
+    if (videoRef.current) clearStaleCues(videoRef.current);
     setUpNext(undefined);
     if (playable.live) {
       library.markChannelWatched(playable.id);

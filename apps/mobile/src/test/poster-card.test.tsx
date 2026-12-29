@@ -87,6 +87,16 @@ describe('initials fallback', () => {
     expect(container.querySelector('.nx-logo__mono')?.textContent).toBe('SP');
   });
 
+  it('a loaded channel logo hides the initials (never seen through a transparent logo); a failed one keeps them', () => {
+    const { container } = render(<ChannelLogo name="Sport Prime" src="https://img.example/transparent-logo.png" />);
+    const mono = () => container.querySelector('.nx-logo__mono')!;
+    expect(mono()).not.toHaveClass('is-covered'); // while loading: the initials hold the tile
+    fireEvent.load(container.querySelector('img')!);
+    expect(container.querySelector('img')).toHaveClass('is-loaded');
+    expect(mono()).toHaveClass('is-covered');
+    expect(mono().textContent).toBe('SP');
+  });
+
   it('channel logo initials ignore the country prefix and quality tag ("PT: Mock Aurora … HD" → MA, not PM)', () => {
     const { container } = render(<ChannelLogo name="PT: Mock Aurora Generalistas 1 HD" />);
     expect(container.querySelector('.nx-logo__mono')?.textContent).toBe('MA');

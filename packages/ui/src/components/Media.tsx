@@ -177,13 +177,16 @@ export function ChannelLogo({ name, src, size = 44 }: { name: string; src?: stri
   const mono = initials(name);
   // A logo URL that fails to load shows the initials, never the browser's broken-image icon. Failures are
   // remembered for the session (lazyImage), so a dead logo is not requested again on every scroll.
-  // The initials are always drawn; the logo covers them only once it has loaded (no empty tile while waiting).
+  // The initials are drawn while the logo loads (no empty tile while waiting) and whenever it fails; once it has
+  // loaded they are hidden, so a logo with transparent parts never shows them through it (plates that are
+  // themselves translucent, e.g. over Sports artwork).
   const [, setFailed] = useState<string | undefined>();
   const [shown, setShown] = useState<string | undefined>();
   const lazy = useLazySrc<HTMLSpanElement>(src, { small: true });
+  const covered = !!src && !lazy.failed && !!lazy.src && shown === lazy.src;
   return (
     <span ref={lazy.ref} className="nx-logo" style={{ width: size, height: size }} aria-hidden="true">
-      <span className="nx-logo__mono">{mono}</span>
+      <span className={covered ? 'nx-logo__mono is-covered' : 'nx-logo__mono'}>{mono}</span>
       {src && !lazy.failed && lazy.src && (
         <img key={lazy.src} className={shown === lazy.src ? 'is-loaded' : undefined} src={primaryImageSrc(lazy.src)} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer"
           onLoad={() => { lazy.done(); setShown(lazy.src); }}
