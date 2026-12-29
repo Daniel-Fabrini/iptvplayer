@@ -776,13 +776,22 @@ export class EventCollector {
     const groups = new Map<string, SportsEvent[]>();
     for (const e of this.events) { const l = groups.get(e.key); if (l) l.push(e); else groups.set(e.key, [e]); }
     const out: SportsEvent[] = [];
+    const ids = new Set<string>();
     for (const list of groups.values()) {
       list.sort((a, b) => a.start - b.start);
       const first = list[0]!;
       list.forEach((e, i) => {
         if (i > 0 && !e.replay && !e.liveFlag && e.start >= first.stop && e.start - first.stop <= 36 * HOUR) e.replay = 'replay';
         e.airings.sort((a, b) => a.programme.start - b.programme.start);
-        e.id = `e${hash36(e.key)}${Math.round(e.start / MINUTE).toString(36)}`;
+        // The id comes from the sides (or the name) and the start, not the sport: a match read as "other" in the first
+        // pass keeps its page when a later pass or its teams give it a sport. The same sides at the same minute in two
+        // sports (rare) keep apart by their sport.
+        const sides = this.sides.get(e);
+        const minute = Math.round(e.start / MINUTE).toString(36);
+        let id = `e${hash36(sides ? [...sides].sort().join('|') : e.key)}${minute}`;
+        if (ids.has(id)) id = `e${hash36(e.key)}${minute}`;
+        ids.add(id);
+        e.id = id;
         out.push(e);
       });
     }

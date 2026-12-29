@@ -311,6 +311,25 @@ describe('names and airings (device report: names of archived matches read wrong
     expect(events.find((e) => e.start === T0 + 3 * HOUR)!.sport).toBe('other');
   });
 
+  it('an event keeps its id when a later pass gives it a sport (its page stays open)', () => {
+    const quick = new EventCollector();
+    add(quick, ['sportv'], 'Grêmio x Internacional', 'Esportes', T0, {}, 'sportv');
+    const [early] = quick.finish();
+    expect(early!.sport).toBe('other');
+    const full = new EventCollector();
+    add(full, ['sportv'], 'Grêmio x Internacional', 'Esportes', T0, {}, 'sportv');
+    add(full, ['premiere'], 'Brasileirão: Grêmio x Internacional (VT)', 'Esportes', T0 + 8 * HOUR, {}, 'premiere');
+    const later = full.finish().find((e) => e.start === T0)!;
+    expect(later.sport).toBe('football');
+    expect(later.id).toBe(early!.id);
+    // The same sides at the same minute in two sports: two ids.
+    const two = new EventCollector();
+    add(two, ['v'], 'Superliga Masculina: Benfica x Porto', 'Vôlei', T0);
+    add(two, ['f'], 'Liga Portugal: Benfica x Porto', 'Futebol', T0);
+    const ids = two.finish().map((e) => e.id);
+    expect(new Set(ids).size).toBe(2);
+  });
+
   it('two sports for the same teams around it: the replay takes neither', () => {
     const col = new EventCollector();
     add(col, ['v'], 'Superliga Masculina: Minas x Sesi', 'Esportes', T0, {}, 'sportv');
