@@ -6,12 +6,15 @@ import { useCrest } from '../../data/sportsCrests';
 import { formatDate, formatTime, useLocale, useT, type MessageKey } from '../../i18n';
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
-import { competitionBase, dayOffset, eventProgress, eventStatus, normWords, type FollowKind, type Sport, type SportsEvent } from './sportsModel';
+import type { CrestSport } from '@nexus/core';
+import { competitionBase, competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, normWords, type FollowKind, type Sport, type SportsEvent } from './sportsModel';
+import { nationalFlags } from './sportsCountries';
 
 /**
  * Pieces shared by the Sports hub, its calendar, an event's page and Home's "Desporto em direto" rail (Module 6):
  * the event's artwork (the guide's image, else our sport photograph, else the Carbon plate), the sides' badges
- * (initials, or a free crest from Wikimedia Commons for football / basketball when one is found), the status chip
+ * (initials; a free crest from Wikimedia Commons for a team sport's club or competition when one is found; the
+ * country's flag for national teams), the status chip
  * (DIRETO in red, "Hoje 20:45", "Terminado", "Repetição") and the landscape event card.
  */
 
@@ -52,10 +55,19 @@ export function useEventText() {
       return t('sports.status.day', { day: dayName(ms, now), time: time(ms) });
     };
     const replayLabel = (e: SportsEvent) => (e.replay === 'highlights' ? t('sports.status.highlights') : e.replay === 'delayed' ? t('sports.status.delayed') : t('sports.status.replay'));
-    /** The competition line: the guide's competition, else the sport. */
-    const kind = (e: SportsEvent) => (e.sport === 'formula1' ? t('sports.formula1') : e.sport === 'ufc' ? 'UFC' : t(`sports.discipline.${e.discipline}` as MessageKey));
-    /** The competition line: the guide's competition (unless the title already starts with it), else the sport. */
-    const overline = (e: SportsEvent) => (e.competition && !e.title.startsWith(e.competition) ? e.competition : kind(e));
+    /** The event's sport, in words ("Fórmula 1", "UFC" / "MMA", "Voleibol", "Hóquei em patins"…). */
+    const kind = (e: Pick<SportsEvent, 'sport' | 'discipline' | 'competition' | 'rawTitle'>) => (e.sport === 'formula1' ? t('sports.formula1')
+      : e.sport === 'ufc' ? (/\bufc\b/i.test(`${e.competition ?? ''} ${e.rawTitle}`) ? 'UFC' : t('sports.discipline.mma'))
+        : t(`sports.discipline.${e.discipline}` as MessageKey));
+    /**
+     * The competition line: the guide's competition (unless the title already starts with it), else the sport. A sport
+     * other than football goes in front of a competition whose name does not say it ("Andebol · Taça de Portugal",
+     * "Futsal · Liga Placard", "Ténis · Roland Garros"), so every card says which sport it is.
+     */
+    const overline = (e: SportsEvent) => {
+      if (!e.competition || e.title.startsWith(e.competition)) return kind(e);
+      return e.sport !== 'football' && e.discipline !== 'other' && !competitionNamesSport(e) ? `${kind(e)} · ${e.competition}` : e.competition;
+    };
     /** When, in words, for a card's meta line / an accessible name. */
     const when = (e: SportsEvent, now: number) => {
       const s = eventStatus(e, now);
@@ -72,7 +84,7 @@ export function useEventText() {
     };
     const sportLabel = (s: Sport | 'international' | 'all') => (s === 'all' ? t('sports.filter.all') : t(`sports.sport.${s}` as MessageKey));
     const kindLabel = (k: FollowKind) => t(`sports.kind.${k}` as MessageKey);
-    return { time, dayName, startLabel, replayLabel, overline, when, metaTime, sportLabel, kindLabel };
+    return { time, dayName, startLabel, replayLabel, kind, overline, when, metaTime, sportLabel, kindLabel };
   }, [t, locale]);
 }
 
@@ -108,21 +120,28 @@ export function EventArt({ event, className = '' }: { event: Pick<SportsEvent, '
   );
 }
 
-const crestSport = (s: Sport): 'football' | 'basketball' | undefined => (s === 'football' || s === 'basketball' ? s : undefined);
-
 /**
- * A team's, athlete's or competition's round badge: its initials on the Champagne-on-Carbon plate; for football and
- * basketball teams and competitions, a free crest from Wikimedia Commons fades in over them once one is found
- * (looked up only when the badge comes into view). `onCrest`: a crest was shown (the page credits Commons then).
+ * A team's, athlete's or competition's round badge: its initials on the Champagne-on-Carbon plate; for a team sport's
+ * club or competition (`sport`: which sport's crests), a free crest from Wikimedia Commons fades in over them once one
+ * is found (looked up only when the badge comes into view); for a national team, its country's flag (`flag`: the
+ * device's emoji, nothing looked up). `onCrest`: a crest was shown (the page credits Commons then).
  */
-export function SideBadge({ name, kind, sport, className = '', onCrest }: { name: string; kind: 'team' | 'competition' | 'athlete'; sport: Sport; className?: string; onCrest?: () => void }) {
+export function SideBadge({ name, kind, sport, flag, className = '', onCrest }: {
+  name: string; kind: 'team' | 'competition' | 'athlete'; sport?: CrestSport; flag?: string; className?: string; onCrest?: () => void;
+}) {
   const locale = useLocale();
   const [ref, seen] = useSeen<HTMLSpanElement>();
-  const cs = crestSport(sport);
-  const query = useMemo(() => (cs && kind !== 'athlete' ? { sport: cs, kind: kind === 'competition' ? 'competition' as const : 'team' as const, name: kind === 'competition' ? competitionBase(name) : name } : undefined), [cs, kind, name]);
+  const query = useMemo(() => (sport && !flag && kind !== 'athlete' ? { sport, kind: kind === 'competition' ? 'competition' as const : 'team' as const, name: kind === 'competition' ? competitionBase(name) : name } : undefined), [sport, flag, kind, name]);
   const url = useCrest(query, seen, locale);
   const [shown, setShown] = useState<string | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
+  if (flag) {
+    return (
+      <span ref={ref} className={`sports-badge has-flag ${className}`} aria-hidden="true">
+        <span className="sports-badge__flag">{flag}</span>
+      </span>
+    );
+  }
   return (
     <span ref={ref} className={`sports-badge ${shown && shown === url ? 'has-crest ' : ''}${className}`} aria-hidden="true">
       <span className="sports-badge__mono">{badgeInitials(name)}</span>
@@ -134,22 +153,27 @@ export function SideBadge({ name, kind, sport, className = '', onCrest }: { name
   );
 }
 
+/** How an event's sides are drawn: athletes or teams, the team sport of their crests, and national teams' flags. */
+export function sideLook(event: Pick<SportsEvent, 'sport' | 'discipline' | 'participants'>): { kind: 'team' | 'athlete'; sport?: CrestSport; flags?: [string, string] } {
+  return { kind: isAthleteEvent(event) ? 'athlete' : 'team', sport: crestSportOf(event), flags: nationalFlags(event.participants) };
+}
+
 /** The sides of an event as badges ("vs" between two), or the competition's badge for an event without sides. */
 export function EventSides({ event, className = '', onCrest }: { event: SportsEvent; className?: string; onCrest?: () => void }) {
-  const athletes = event.sport === 'ufc' || event.discipline === 'combat' || event.discipline === 'tennis';
+  const look = sideLook(event);
   if (event.participants.length === 2) {
     return (
       <span className={`sports-sides ${className}`} aria-hidden="true">
-        <SideBadge name={event.participants[0]!} kind={athletes ? 'athlete' : 'team'} sport={event.sport} onCrest={onCrest} />
+        <SideBadge name={event.participants[0]!} kind={look.kind} sport={look.sport} flag={look.flags?.[0]} onCrest={onCrest} />
         <span className="sports-sides__vs">{event.separator === '@' ? '@' : 'vs'}</span>
-        <SideBadge name={event.participants[1]!} kind={athletes ? 'athlete' : 'team'} sport={event.sport} onCrest={onCrest} />
+        <SideBadge name={event.participants[1]!} kind={look.kind} sport={look.sport} flag={look.flags?.[1]} onCrest={onCrest} />
       </span>
     );
   }
   const name = event.competition ?? event.title;
   return (
     <span className={`sports-sides sports-sides--single ${className}`} aria-hidden="true">
-      <SideBadge name={name} kind="competition" sport={event.sport} onCrest={onCrest} />
+      <SideBadge name={name} kind="competition" sport={crestSportOf({ ...event, participants: [] })} onCrest={onCrest} />
     </span>
   );
 }

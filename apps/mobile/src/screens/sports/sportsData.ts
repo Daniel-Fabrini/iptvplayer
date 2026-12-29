@@ -4,8 +4,10 @@ import { useChannels, useEpg } from '../../data/DataContext';
 import { useParental } from '../../state/parentalPin';
 import { useSources } from '../../sources/useSources';
 import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
+import { lookupTeamSports, sportOfTeam } from '../../data/teamSports';
+import { localeStore } from '../../i18n';
 import type { LiveChannel } from '../live/liveModel';
-import { DAY, EventCollector, MAX_PAST_DAYS, PAST_WINDOW, classifyProgramme, fold, isSportsChannel, type SportsEvent } from './sportsModel';
+import { DAY, EventCollector, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, channelHints, classifyProgramme, isSportsChannel, teamSportCandidates, type SportsEvent } from './sportsModel';
 
 /**
  * The Sports hub's events, built from the channel list and the guide only when Sports (or Home's "Desporto em direto"
@@ -13,6 +15,10 @@ import { DAY, EventCollector, MAX_PAST_DAYS, PAST_WINDOW, classifyProgramme, fol
  * of a few milliseconds (the TV never freezes), from 6 hours ago (3 days on channels with catch-up) to the end of the
  * guide. Channels whose name / group / category is not sports only have their listings with a sports category or an
  * event-shaped title looked at. One result per guide / channel list / parental state, shared by every screen.
+ *
+ * Once the whole guide is read, matches whose sport nobody named (`guessedSport`, shown as "other") get the sport their
+ * two teams play when Wikidata names the same single team sport for both (data/teamSports.ts: only team names are
+ * sent, results kept 30 days, nothing changes offline). The hub, its filters and the photos follow.
  */
 
 export interface SportsData {
@@ -94,7 +100,7 @@ export async function buildSportsData(
     const sports = group.some((c) => sportsKeys.has(c.key));
     const archive = Math.min(MAX_PAST_DAYS, group.reduce((m, c) => Math.max(m, catchupInfo(c)?.days ?? 0), 0));
     const from = around ? at - around.before : at - Math.max(PAST_WINDOW, archive * DAY);
-    const channelText = sports ? fold(group.map((c) => `${c.name} ${c.group}`).join(' ')) : '';
+    const channelText = sports ? channelHints(group) : '';
     const keys = group.map((c) => c.key);
     for (const p of epg.range(id, from, to)) {
       const c = classifyProgramme(p, sports, channelText);
@@ -161,11 +167,26 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
     if (!data || entry?.token !== mine) return;
     entry = { ...entry, state: { status: 'ready', data, progress: 1 } };
     emit();
+    enrich(mine, data);
   }, () => {
     if (entry?.token !== mine) return;
     entry = { ...entry, state: { status: 'ready', data: previous ?? { events: [], channels: new Map(), sportsChannels: [], programming: 0, catchupDays: 0 }, progress: 1 } };
     emit();
   });
+}
+
+/** The teams' sports (Wikidata) for the matches whose sport nobody named; applied to the shared data when found. */
+function enrich(mine: number, data: SportsData): void {
+  const names = teamSportCandidates(data.events, Date.now());
+  if (!names.length) return;
+  void lookupTeamSports(names, localeStore.get()).then((found) => {
+    if (!found.size || entry?.token !== mine || entry.state.status !== 'ready') return;
+    const current = entry.state.data;
+    const events = applyTeamSports(current.events, sportOfTeam(found));
+    if (events === current.events) return;
+    entry = { ...entry, state: { ...entry.state, data: { ...current, events: [...events] } } };
+    emit();
+  }, () => undefined);
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };

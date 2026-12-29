@@ -47,13 +47,15 @@ function useMatch(query: string): boolean {
 }
 const unitFor = (w: number, h: number) => Math.min(2.4, Math.max(0.8, Math.min(w / 960, h / 540)));
 const RAIL = 20;
-const FILTERS: readonly SportFilter[] = ['football', 'basketball', 'formula1', 'ufc', 'international', 'other'];
+/** The sport chips, in this order (each only when the guide has events of it). */
+const FILTERS: readonly SportFilter[] = ['football', 'basketball', 'volleyball', 'tennis', 'formula1', 'ufc', 'international', 'other'];
 const isDemoChannel = (c: LiveChannel) => !c.sourceId || c.sourceId === DEMO_SOURCE_ID;
 
 /**
  * Sports ("Desporto", Module 6; header tab). Everything comes from the list's own guide and channels: no external
  * sports service, no scores, no standings. Views (`?view=`): Destaques (default: the hero, "Em destaque", "Os meus
- * favoritos", one rail per sport — Futebol, Basquetebol, Fórmula 1, UFC, Competições internacionais, Outros desportos —,
+ * favoritos", one rail per sport — Futebol, Basquetebol, Voleibol, Ténis, Fórmula 1, UFC, Competições internacionais,
+ * Outros desportos —,
  * "Terminados recentemente" (time only) and "Canais de desporto") and Calendário (day chips and the day's agenda).
  * An event opens its page (`?event=<id>`; Back closes it and focus returns to what opened it). Toolbar: the view
  * switch, the sport chips (only sports that have events) and "Gerir favoritos". Adult / PIN-locked channels never
@@ -275,7 +277,7 @@ export function Sports() {
     </div>
   );
   const toolbar = (
-    <div className={`sports-toolbar${tv && present.length > 4 ? ' is-crowded' : ''}`} role="group" aria-label={t('sports.toolbar')} data-nav-scroll-top="">
+    <div className={`sports-toolbar${tv && present.length > 4 ? ' is-crowded' : ''}${tv && present.length > 6 ? ' is-packed' : ''}`} role="group" aria-label={t('sports.toolbar')} data-nav-scroll-top="">
       <div className="sports-switch" role="group" aria-label={t('sports.view')}>
         <button type="button" className={`sports-switch__item${view === 'highlights' ? ' is-active' : ''}`} aria-pressed={view === 'highlights'} onClick={() => setView('highlights')}>
           <Icon name="sparkle" size={17} /><span>{t('sports.viewHighlights')}</span>

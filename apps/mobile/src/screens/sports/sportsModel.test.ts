@@ -1,9 +1,10 @@
 import type { Programme } from '@nexus/core';
 import {
-  DAY, EventCollector, HOUR, MINUTE, calendarDays, classifyProgramme, displayTitle, competitionBase, competitionCovers, competitionKey, eventStatus, eventsOnDay,
-  featuredEvents, followTargets, heroEvent, isFollowedEvent, isSportsChannel, matchesFilter, nowIndex, parseEventTitle, qualityOf, recentlyFinished,
-  startOfDay, teamKey, upcomingOf, type SportsEvent,
+  DAY, EventCollector, HOUR, MINUTE, applyTeamSports, calendarDays, classifyProgramme, crestSportOf, displayTitle, competitionBase, competitionCovers, competitionKey,
+  eventStatus, eventsOnDay, featuredEvents, followTargets, heroEvent, isAthleteEvent, isFollowedEvent, isSportsChannel, matchesFilter, nowIndex, parseEventTitle,
+  competitionNamesSport, qualityOf, recentlyFinished, sidesMatch, startOfDay, teamKey, teamSportCandidates, upcomingOf, type SportsEvent,
 } from './sportsModel';
+import { countryCodeOf, nationalFlags } from './sportsCountries';
 
 const T0 = Date.UTC(2026, 11, 28, 20, 0);
 const prog = (title: string, extra: Partial<Programme> = {}): Programme => ({ channelId: 'c', title, start: T0, stop: T0 + 2 * HOUR, ...extra });
@@ -34,7 +35,8 @@ describe('parseEventTitle', () => {
     const p = parseEventTitle('Benfica - Porto');
     expect(p.participants).toEqual(['Benfica', 'Porto']);
     expect(p.dashVersus).toBe(true);
-    expect(parseEventTitle('Telejornal - Edição da Noite').participants).toEqual(['Telejornal', 'Edição da Noite']); // decided by the classifier
+    expect(parseEventTitle('Telejornal - Última Hora').participants).toEqual(['Telejornal', 'Última Hora']); // decided by the classifier
+    expect(parseEventTitle('Telejornal - Edição da Noite').participants).toEqual([]); // a magazine word is never a side
     expect(parseEventTitle('Liga Portugal - Jornada 12').participants).toEqual([]);
   });
 
@@ -84,17 +86,19 @@ describe('classifyProgramme (conservative)', () => {
     // Two teams and nothing saying which sport: not taken for football on a multi-sport channel ("other", guessed)…
     expect(cls('Benfica vs Porto', 'Sports')).toMatchObject({ kind: 'event', sport: 'other', discipline: 'other', guessedSport: true });
     expect(cls('São José x Suzano', 'Esportes', true, 'sportv 2 fhd esportes')).toMatchObject({ sport: 'other', guessedSport: true });
+    // …nor on a club's channel (BTV, Sporting TV also show their volleyball, futsal, handball, roller hockey)…
+    expect(cls('Benfica vs Porto', 'Sports', true, 'benfica tv')).toMatchObject({ sport: 'other', guessedSport: true });
     // …but a football channel, a football competition or the word say so.
-    expect(cls('Benfica vs Porto', 'Sports', true, 'benfica tv').sport).toBe('football');
+    expect(cls('Benfica vs Porto', 'Sports', true, 'premiere clubes')).toMatchObject({ sport: 'football' });
     expect(cls('Flamengo x Palmeiras', 'Esportes', true, 'premiere 2 hd').sport).toBe('football');
     expect(cls('Brasileirão: Flamengo x Palmeiras', 'Esportes', true, 'sportv').sport).toBe('football');
   });
 
   it('the description names the sport when the title does not (device test: a volleyball match shown as football)', () => {
     const vb = classifyProgramme({ title: 'São José x Suzano', category: 'Esportes', description: 'Superliga Masculina de Vôlei 26/27, 11ª rodada. São José recebe o Suzano.' }, true, 'sportv 2');
-    expect(vb).toMatchObject({ kind: 'event', sport: 'other', discipline: 'other' });
+    expect(vb).toMatchObject({ kind: 'event', sport: 'volleyball', discipline: 'volleyball' });
     expect(vb.guessedSport).toBeUndefined();
-    expect(classifyProgramme({ title: 'Minas x Sesi', category: 'Esportes', description: 'Superliga Feminina: Minas recebe o Sesi.' }, true, 'sportv').sport).toBe('other');
+    expect(classifyProgramme({ title: 'Minas x Sesi', category: 'Esportes', description: 'Superliga Feminina: Minas recebe o Sesi.' }, true, 'sportv').sport).toBe('volleyball');
     expect(classifyProgramme({ title: 'Franca x Flamengo', category: 'Esportes', description: 'NBB: Franca recebe o Flamengo.' }, true, 'sportv').sport).toBe('basketball');
     expect(classifyProgramme({ title: 'Santos x Atlético-MG', category: 'Esportes', description: 'Futebol ao vivo, Série A.' }, true, 'sportv').sport).toBe('football');
     // The title's own sign comes first: a football title whose description mentions another sport stays football.
@@ -137,10 +141,14 @@ describe('classifyProgramme (conservative)', () => {
     expect(cls('UFC 999: Prelims', 'MMA')).toMatchObject({ kind: 'event', sport: 'ufc' });
     expect(cls('Liga Mock de Basquetebol: Mock City Hoopers vs Mock Bay Dunkers', 'Basquetebol')).toMatchObject({ sport: 'basketball', discipline: 'basketball' });
     expect(cls('Lakers vs Celtics', 'Sports', true, 'nba tv')).toMatchObject({ sport: 'basketball' });
-    expect(cls('Ténis: M. Mockova vs J. Mockson', 'Ténis')).toMatchObject({ sport: 'other', discipline: 'tennis' });
-    expect(cls('C. Alcaraz vs J. Sinner', 'Sports')).toMatchObject({ sport: 'other', discipline: 'tennis' });
+    expect(cls('Ténis: M. Mockova vs J. Mockson', 'Ténis')).toMatchObject({ sport: 'tennis', discipline: 'tennis' });
+    // Initials alone do not say tennis (a boxing card is written the same way): guessed, until a channel / word says so.
+    expect(cls('C. Alcaraz vs J. Sinner', 'Sports')).toMatchObject({ sport: 'other', discipline: 'other', guessedSport: true });
+    expect(cls('C. Alcaraz vs J. Sinner', 'Sports', true, 'tennis channel')).toMatchObject({ sport: 'tennis', discipline: 'tennis' });
     expect(cls('Boxe: Silva vs Costa', 'Desporto')).toMatchObject({ sport: 'other', discipline: 'combat' });
-    expect(cls('Andebol: Benfica vs Porto', 'Desporto')).toMatchObject({ sport: 'other' });
+    expect(cls('Andebol: Benfica vs Porto', 'Desporto')).toMatchObject({ sport: 'other', discipline: 'handball' });
+    expect(cls('Superliga Feminina: Minas x Praia Clube', 'Esportes')).toMatchObject({ sport: 'volleyball', discipline: 'volleyball' });
+    expect(cls('Futsal: Magnus x Corinthians', 'Esportes')).toMatchObject({ sport: 'other', discipline: 'futsal' });
   });
 
   it('marks international competitions and national teams', () => {
@@ -225,7 +233,7 @@ describe('EventCollector (dedupe across channels)', () => {
     const two = new EventCollector();
     add(two, ['v'], 'Superliga Masculina: Benfica x Porto', 'Vôlei', T0);
     add(two, ['f'], 'Liga Portugal: Benfica x Porto', 'Futebol', T0);
-    expect(two.finish().map((e) => e.sport).sort()).toEqual(['football', 'other']);
+    expect(two.finish().map((e) => e.sport).sort()).toEqual(['football', 'volleyball']);
   });
 
   it('a later broadcast is a separate event, a replay (flagged, or inferred within 36 h)', () => {
@@ -249,6 +257,156 @@ describe('EventCollector (dedupe across channels)', () => {
     const col = new EventCollector();
     add(col, ['a'], 'Benfica vs Porto', 'Futebol', T0, { rerun: true });
     expect(col.finish()[0]!.replay).toBe('replay');
+  });
+});
+
+describe('names and airings (device report: names of archived matches read wrongly)', () => {
+  const add = (col: EventCollector, keys: string[], title: string, category: string, start: number, extra: Partial<Programme> = {}, channelText = '') => {
+    const p = prog(title, { category, start, stop: start + 2 * HOUR, ...extra });
+    col.add(keys, p, classifyProgramme(p, true, channelText));
+  };
+
+  it('two channels with the same generic round title at the same time are not merged into one match', () => {
+    // Before: "Brasileirão 2026 - 11ª Rodada" on Premiere 2 and Premiere 3 became ONE event listing both channels,
+    // although each showed another match. A round alone is not an event; with the match in the description, two events.
+    expect(cls('Brasileirão 2026 - 11ª Rodada', 'Futebol', true, 'premiere 2').kind).toBe('programming');
+    const col = new EventCollector();
+    add(col, ['p2'], 'Brasileirão 2026 - 11ª Rodada', 'Futebol', T0, { description: 'Flamengo x Palmeiras, no Maracanã.' }, 'premiere 2');
+    add(col, ['p3'], 'Brasileirão 2026 - 11ª Rodada', 'Futebol', T0, { description: 'Santos x Grêmio, na Vila Belmiro.' }, 'premiere 3');
+    const events = col.finish();
+    expect(events.map((e) => e.title).sort()).toEqual(['Flamengo vs Palmeiras', 'Santos vs Grêmio']);
+    expect(events.every((e) => e.airings.length === 1 && e.phase === '11ª Rodada' && e.sport === 'football')).toBe(true);
+  });
+
+  it('one match under several spellings is one event; a B team or a youth side is another match', () => {
+    const col = new EventCollector();
+    add(col, ['a'], 'Brasileirão: Atlético-MG x Cruzeiro', 'Futebol', T0);
+    add(col, ['b'], 'Atlético Mineiro x Cruzeiro', 'Futebol', T0 + 5 * MINUTE);
+    add(col, ['c'], 'Atl. Mineiro x Cruzeiro (AO VIVO)', 'Futebol', T0);
+    add(col, ['d'], 'Vasco x Botafogo', 'Futebol', T0);
+    add(col, ['e'], 'Vasco da Gama x Botafogo SAF', 'Futebol', T0 + MINUTE);
+    add(col, ['f'], 'Benfica x Porto', 'Futebol', T0);
+    add(col, ['g'], 'Benfica B x Porto B', 'Futebol', T0);
+    const events = col.finish();
+    const of = (ch: string) => events.find((e) => e.airings.some((a) => a.channelKey === ch))!;
+    expect(of('a')).toBe(of('b'));
+    expect(of('a')).toBe(of('c'));
+    expect(of('a').title).toBe('Atlético-MG vs Cruzeiro');
+    expect(of('d')).toBe(of('e'));
+    expect(of('f')).not.toBe(of('g'));
+    expect(sidesMatch(['vasco', 'botafogo'], ['botafogo', 'vasco da gama'])).toBe(true);
+    expect(sidesMatch(['brasil', 'argentina'], ['brasil sub 20', 'argentina sub 20'])).toBe(false);
+  });
+
+  it('a replay whose channel names no sport takes the sport of the match it repeats (and is a replay)', () => {
+    const col = new EventCollector();
+    add(col, ['premiere'], 'Brasileirão: Grêmio x Internacional', 'Esportes', T0, {}, 'premiere');
+    add(col, ['sportv'], 'Grêmio x Internacional (VT)', 'Esportes', T0 + 7 * HOUR, {}, 'sportv');
+    add(col, ['sportv'], 'Melhores Momentos: Grêmio x Inter', 'Esportes', T0 + 3 * HOUR, {}, 'sportv');
+    const events = col.finish();
+    const vt = events.find((e) => e.start === T0 + 7 * HOUR)!;
+    expect(vt).toMatchObject({ sport: 'football', discipline: 'football', replay: 'replay' });
+    expect(vt.guessedSport).toBeUndefined();
+    // "Inter" is not "Internacional" (another team's short name): that one stays as it was.
+    expect(events.find((e) => e.start === T0 + 3 * HOUR)!.sport).toBe('other');
+  });
+
+  it('two sports for the same teams around it: the replay takes neither', () => {
+    const col = new EventCollector();
+    add(col, ['v'], 'Superliga Masculina: Minas x Sesi', 'Esportes', T0, {}, 'sportv');
+    add(col, ['b'], 'NBB: Minas x Sesi', 'Esportes', T0 + 3 * HOUR, {}, 'sportv');
+    add(col, ['x'], 'Minas x Sesi (VT)', 'Esportes', T0 + 8 * HOUR, {}, 'sportv');
+    expect(col.finish().find((e) => e.start === T0 + 8 * HOUR)).toMatchObject({ sport: 'other', guessedSport: true });
+  });
+
+  it('titles in capitals read as names; markers and emoji never end up in a name', () => {
+    expect(displayTitle(parseEventTitle('SÃO PAULO X CORINTHIANS - BRASILEIRÃO SÉRIE A (AO VIVO)'))).toBe('São Paulo vs Corinthians');
+    expect(parseEventTitle('VASCO DA GAMA X RED BULL BRAGANTINO').participants).toEqual(['Vasco da Gama', 'Red Bull Bragantino']);
+    expect(parseEventTitle('NBB CAIXA - Final: Franca x Minas').competition).toBe('NBB CAIXA'); // mixed case: as written
+    expect(parseEventTitle('⚽ Flamengo x Palmeiras 🔴').participants).toEqual(['Flamengo', 'Palmeiras']);
+    expect(parseEventTitle('Flamengo x Palmeiras AO VIVO')).toMatchObject({ participants: ['Flamengo', 'Palmeiras'], live: true });
+    expect(parseEventTitle('Futebol: Vasco x Botafogo - Campeonato Carioca (VT)')).toMatchObject({ competition: 'Campeonato Carioca', replay: 'replay' });
+    expect(displayTitle(parseEventTitle('Ciclismo: Tour de France - 15.ª Etapa'))).toBe('Tour de France — 15.ª Etapa'); // was "Tour de France vs 15.ª Etapa"
+  });
+
+  it('team keys: one key for "Atlético-MG", "Atlético Mineiro", "Atl. Mineiro"; follows recomputed from the name', () => {
+    expect(teamKey('Atlético-MG')).toBe(teamKey('Atlético Mineiro'));
+    expect(teamKey('Atl. Mineiro')).toBe(teamKey('Atlético (MG)'));
+    expect(teamKey('Man. City')).toBe(teamKey('Manchester City'));
+    expect(teamKey('Atlético-GO')).not.toBe(teamKey('Atlético-MG'));
+    expect(isFollowedEvent({ participants: ['Atlético Mineiro', 'Cruzeiro'] }, { teams: new Set([teamKey('Atlético-MG')]), competitions: [] })).toBe(true);
+  });
+});
+
+describe('national teams, crests and the teams\' sports', () => {
+  const ev = (over: Partial<SportsEvent>): SportsEvent => ({
+    id: 'x', key: 'x', sport: 'other', discipline: 'other', international: false, title: 'A vs B', participants: ['Minas', 'Sesi'], separator: 'vs',
+    start: T0, stop: T0 + 2 * HOUR, rawTitle: 'A x B', liveFlag: false, airings: [], ...over,
+  });
+
+  it('countries in pt-PT / pt-BR / es / en, with age and gender marks; both sides needed for flags', () => {
+    expect(countryCodeOf('Brasil')).toBe('BR');
+    expect(countryCodeOf('Países Baixos')).toBe('NL');
+    expect(countryCodeOf('Holanda')).toBe('NL');
+    expect(countryCodeOf('EUA')).toBe('US');
+    expect(countryCodeOf('Brasil Sub-20')).toBe('BR');
+    expect(countryCodeOf('Portugal (F)')).toBe('PT');
+    expect(countryCodeOf('Inglaterra')).toBe('');
+    expect(countryCodeOf('Flamengo')).toBeUndefined();
+    expect(nationalFlags(['Brasil', 'Argentina'])).toEqual(['🇧🇷', '🇦🇷']);
+    expect(nationalFlags(['Alabama', 'Georgia'])).toBeUndefined(); // a US state's college team is no country
+    expect(nationalFlags(['Inglaterra', 'Brasil'])).toBeUndefined(); // no emoji flag for England: initials for both
+    expect(cls('Amistoso: Inglaterra x Brasil', 'Esportes').international).toBe(true);
+  });
+
+  it('whether a competition\'s name already says its sport (cards then do not repeat the sport)', () => {
+    expect(competitionNamesSport({ competition: 'Superliga Feminina', sport: 'volleyball', discipline: 'volleyball' })).toBe(true);
+    expect(competitionNamesSport({ competition: 'NBA', sport: 'basketball', discipline: 'basketball' })).toBe(true);
+    expect(competitionNamesSport({ competition: 'Liga Placard', sport: 'other', discipline: 'futsal' })).toBe(false);
+    expect(competitionNamesSport({ competition: 'Roland Garros', sport: 'tennis', discipline: 'tennis' })).toBe(true);
+    expect(competitionNamesSport({ competition: 'Taça de Portugal', sport: 'other', discipline: 'handball' })).toBe(false);
+  });
+
+  it('crests by team sport; none for athletes', () => {
+    expect(crestSportOf(ev({ sport: 'volleyball', discipline: 'volleyball' }))).toBe('volleyball');
+    expect(crestSportOf(ev({ discipline: 'futsal' }))).toBe('futsal');
+    expect(crestSportOf(ev({ discipline: 'rollerhockey' }))).toBe('rollerhockey');
+    expect(crestSportOf(ev({ sport: 'tennis', discipline: 'tennis' }))).toBeUndefined();
+    expect(crestSportOf(ev({ discipline: 'other' }))).toBeUndefined();
+    expect(isAthleteEvent(ev({ sport: 'volleyball', discipline: 'beachvolleyball' }))).toBe(true);
+    expect(isAthleteEvent(ev({ sport: 'ufc', discipline: 'combat' }))).toBe(true);
+    expect(followTargets(ev({ sport: 'tennis', discipline: 'tennis', participants: ['Sinner', 'Alcaraz'] })).map((x) => x.kind)).toEqual(['athlete', 'athlete']);
+  });
+
+  it('which teams to ask about: guessed matches on air or coming up, not countries, not athletes, the soonest first', () => {
+    const events = [
+      ev({ guessedSport: true, participants: ['Minas', 'Sesi'], start: T0 + 3 * HOUR }),
+      ev({ guessedSport: true, participants: ['São José', 'Suzano'], start: T0 + HOUR }),
+      ev({ guessedSport: true, participants: ['Brasil', 'Japão'], start: T0 + HOUR }),
+      ev({ guessedSport: true, participants: ['C. Alcaraz', 'J. Sinner'], start: T0 + HOUR }),
+      ev({ guessedSport: true, participants: ['Old', 'Match'], start: T0 - 10 * HOUR, stop: T0 - 8 * HOUR }),
+      ev({ guessedSport: true, participants: ['Far', 'Away'], start: T0 + 3 * DAY }),
+      ev({ sport: 'football', discipline: 'football', participants: ['Flamengo', 'Palmeiras'] }),
+    ];
+    expect(teamSportCandidates(events, T0)).toEqual(['São José', 'Suzano', 'Minas', 'Sesi']);
+    expect(teamSportCandidates(events, T0, 3)).toEqual(['São José', 'Suzano', 'Minas']);
+  });
+
+  it('a guessed match takes its teams\' sport only when both name the same one; ids and keys stay', () => {
+    const a = ev({ id: 'a', key: 'ka', guessedSport: true, participants: ['São José', 'Suzano'] });
+    const b = ev({ id: 'b', key: 'kb', guessedSport: true, participants: ['Minas', 'Sesi'] });
+    const c = ev({ id: 'c', key: 'kc', guessedSport: true, participants: ['Brasil', 'Japão'] });
+    const known = ev({ id: 'd', key: 'kd', sport: 'football', discipline: 'football', participants: ['Flamengo', 'Palmeiras'] });
+    const sports: Record<string, 'volleyball' | 'basketball'> = { 'São José': 'volleyball', Suzano: 'volleyball', Minas: 'volleyball', Sesi: 'basketball', Brasil: 'volleyball', Japão: 'volleyball' };
+    const out = applyTeamSports([a, b, c, known], (t) => sports[t]);
+    expect(out[0]).toMatchObject({ id: 'a', key: 'ka', sport: 'volleyball', discipline: 'volleyball' });
+    expect(out[0]!.guessedSport).toBeUndefined();
+    expect(out[1]).toBe(b); // two different sports: as it was
+    expect(out[2]).toBe(c); // national teams play every sport: never
+    expect(out[3]).toBe(known);
+    expect(a.sport).toBe('other'); // the input is not changed
+    const none = [b, c];
+    expect(applyTeamSports(none, () => undefined)).toBe(none); // nothing found (offline): the same array
   });
 });
 

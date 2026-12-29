@@ -57,7 +57,8 @@
  *   earlier ids never move) with a sports guide for the Sports hub (Module 6): football ("Liga Mock: Mock FC Aurora vs
  *   Mock United", live now on three channels under three spellings), basketball ("Liga Mock de Basquetebol: Mock City
  *   Hoopers vs Mock Bay Dunkers", on two channels), a Grand Prix weekend ("Fórmula 1: Grande Prémio Mock — Qualificação"),
- *   a fight card ("UFC Mock 999: …"), a national-teams cup ("Taça Mock das Nações"), tennis, events later today, in the
+ *   a fight card ("UFC Mock 999: …"), a national-teams cup ("Taça Mock das Nações"), tennis, volleyball ("Superliga Mock
+ *   de Voleibol"), futsal, handball, a match whose listing names no sport (shown as "other"), events later today, in the
  *   next days and finished a moment ago (one channel keeps a 3-day archive), a replay "(R)", highlights ("Resumo"), and
  *   sports magazines / previews that are NOT events. A few listings carry a programme image (/art/sport/<n>.svg).
  *   Every team, competition and athlete name is invented and contains "Mock".
@@ -456,6 +457,12 @@ function sportsGuide(now) {
     [5, 24 * 60 + 420, 150, 'UFC Fight Night Mock: Mock Fighter Costa vs Mock Fighter Reyes', 'MMA', {}],
     // Tennis.
     [3, 150, 120, 'Ténis: M. Mockova vs J. Mockson', 'Ténis', { desc: 'Fictional tennis match. Fictional listing.' }],
+    // Volleyball (named by the competition), futsal and handball (named by the sport), and a match whose listing names
+    // no sport at all (the hub keeps it under "other" rather than guessing football).
+    [7, 60, 120, 'Superliga Mock de Voleibol: Mock Minas vs Mock Praia', 'Desporto', { desc: 'Jogo da Superliga Mock de Voleibol. Transmissão fictícia.' }],
+    [6, 120, 90, 'Futsal: Liga Mock - Mock Leões vs Mock Águias', 'Desporto', { desc: 'Jogo da Liga Mock de futsal. Transmissão fictícia.' }],
+    [5, 60, 100, 'Andebol: Taça Mock - Mock Norte vs Mock Sul', 'Desporto', { desc: 'Jogo da Taça Mock de andebol. Transmissão fictícia.' }],
+    [1, 150, 100, 'Mock Serra x Mock Litoral', 'Desporto', { desc: 'Transmissão fictícia.' }],
   ];
   const FILLERS = [
     ['Mock Futebol Total', 'Desporto', 'Magazine de futebol com os golos da semana. Programa fictício.'],

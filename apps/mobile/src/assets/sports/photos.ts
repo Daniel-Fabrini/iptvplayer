@@ -11,7 +11,16 @@ import tennis from './tennis.webp';
 import other from './other.webp';
 import type { Discipline } from '../../screens/sports/sportsModel';
 
-export const SPORT_PHOTOS: Record<Discipline, string> = { football, basketball, motorsport, combat, tennis, other };
+/**
+ * The photograph of each discipline. Only six are bundled (CREDITS.md); every other sport — volleyball, futsal,
+ * handball, hockey… — uses the neutral "other" one (an athletics track) rather than another sport's picture: a stadium
+ * behind a volleyball match was exactly the device test's complaint. A real, free-licensed photo can be added here.
+ */
+export const SPORT_PHOTOS: Record<Discipline, string> = {
+  football, basketball, motorsport, combat, tennis, other,
+  futsal: other, volleyball: other, beachvolleyball: other, handball: other, americanfootball: other, icehockey: other, rollerhockey: other,
+  baseball: other, rugby: other, golf: other, cycling: other, athletics: other, swimming: other, esports: other,
+};
 
 export interface PhotoCredit { discipline: Discipline; author: string; licence: string; source: string }
 

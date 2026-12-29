@@ -71,6 +71,8 @@
 .sports-badge img.is-loaded { opacity: 1; }
 .sports-badge.has-crest { background: radial-gradient(circle, #f4f0e7 0%, #e9e2d2 70%); }
 .sports-badge.has-crest .sports-badge__mono { visibility: hidden; }
+/* A national team: its country's flag (the device's emoji) on the plate. */
+.sports-badge__flag { grid-area: 1 / 1; font-size: calc(var(--b) * .56); line-height: 1; letter-spacing: 0; font-family: 'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif; }
 .sports-sides { display: inline-flex; align-items: center; gap: 10px; }
 .sports-sides__vs { color: var(--nx-color-semantic-text-secondary); font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
 
@@ -304,6 +306,12 @@
   /* Many sport chips: "Gerir favoritos" as a star with its count (its name stays for screen readers). */
   .sports-toolbar.is-crowded .sports-tool--manage { padding: 0 calc(11 * var(--u, 1px)); }
   .sports-toolbar.is-crowded .sports-tool--manage .sports-tool__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Every sport present (football, basketball, volleyball, tennis, F1, UFC, international, other): tighter chips, so
+     the whole row still fits beside the view switch and the star on a 960 px wide screen, in every language. */
+  .sports-toolbar.is-packed { gap: calc(6 * var(--u, 1px)); }
+  .sports-toolbar.is-packed .sports-switch__item { padding: 0 calc(10 * var(--u, 1px)); font-size: calc(12.5 * var(--u, 1px)); }
+  .sports-toolbar.is-packed .sports-chips { gap: calc(4 * var(--u, 1px)); }
+  .sports-toolbar.is-packed .sports-chip-btn { padding: 0 calc(8 * var(--u, 1px)); font-size: calc(11.5 * var(--u, 1px)); }
   .sports-toolbar .nx-badge { flex: none; }
   /* Badges (DIRETO…) grow with the unit (their base height is a fixed 22px). */
   .screen--sports .nx-badge, .sports-home-rail .nx-badge { height: calc(22 * var(--u, 1px)); padding: 0 calc(8 * var(--u, 1px)); gap: calc(6 * var(--u, 1px)); font-size: calc(10.5 * var(--u, 1px)); border-radius: calc(6 * var(--u, 1px)); }

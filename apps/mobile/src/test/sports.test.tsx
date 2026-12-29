@@ -99,9 +99,10 @@ describe('Sports hub', () => {
     expect(screen.queryByText(/latest results/i)).toBeNull();
     // A magazine on a sports channel is not an event.
     expect(screen.queryByRole('button', { name: /Mock Futebol Total/ })).toBeNull();
-    // The sport chips: only sports with events.
+    // The sport chips: only sports with events. "Taça Mock das Nações" on a general channel names no sport ("Taça" is
+    // every sport's word): international, and "Other" rather than a football guess.
     const chips = screen.getByRole('group', { name: 'Sport' });
-    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Football', 'Formula 1', 'International']);
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Football', 'Formula 1', 'International', 'Other']);
   });
 
   it('adult / locked channels never reach the hub (Live parental rules)', async () => {
@@ -119,6 +120,27 @@ describe('Sports hub', () => {
     expect(await screen.findByRole('region', { name: 'Grande Prémio Mock — Qualificação' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Football' })).toBeNull();
     expect(screen.getByRole('list', { name: 'Formula 1' })).toBeInTheDocument();
+  });
+
+  it('volleyball and tennis have their own chips and rails; a national teams\' match shows their flags', async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp('/sports', new Repo([
+      ...LIVE_MATCH,
+      p('two', '[Mock] Superliga Feminina: Mock Minas x Mock Praia', at(21), 2 * H, 'Esportes'),
+      p('one', '[Mock] Mock Vôlei Clube x Mock Suzano', at(22, 30), 2 * H, 'Esportes', { description: 'Superliga Masculina de Vôlei. Fictional listing.' }),
+      p('two', '[Mock] Ténis: M. Mockova vs J. Mockson', at(23), 2 * H, 'Ténis'),
+      p('gen', '[Mock] Amistoso: Brasil x Argentina', at(21), 2 * H, 'Futebol'),
+    ]));
+    await screen.findByRole('list', { name: 'Featured' });
+    const chips = screen.getByRole('group', { name: 'Sport' });
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Football', 'Volleyball', 'Tennis', 'International']);
+    expect(screen.getByRole('list', { name: 'Volleyball' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Tennis' })).toBeInTheDocument();
+    expect([...container.querySelectorAll('.sports-badge__flag')].map((f) => f.textContent)).toEqual(expect.arrayContaining(['🇧🇷', '🇦🇷']));
+    await user.click(within(chips).getByRole('button', { name: 'Volleyball' }));
+    const rail = await screen.findByRole('list', { name: 'Volleyball' });
+    expect(within(rail).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByRole('list', { name: 'Football' })).toBeNull();
   });
 
   it('the event page lists every channel carrying it (one event, two spellings); a channel row plays it', async () => {

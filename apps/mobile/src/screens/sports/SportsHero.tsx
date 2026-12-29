@@ -24,7 +24,7 @@ export function SportsHero({ event, now, channels, followed, onWatch, onRemind, 
   const first = channels[0];
   const reminder = first ? findReminder(reminders, first.key, event.airings.find((a) => a.channelKey === first.key)?.programme.start ?? event.start) : undefined;
   const intl = event.international ? t('sports.sport.international') : '';
-  const kind = event.sport === 'formula1' ? t('sports.formula1') : event.sport === 'ufc' ? 'UFC' : t(`sports.discipline.${event.discipline}`);
+  const kind = text.kind(event);
   const overline = [kind, event.competition && event.competition !== kind ? event.competition : '', intl].filter(Boolean);
   return (
     <section className={`home-hero sports-hero is-${s}`} aria-label={event.title} data-nav-scroll-top="" data-nav-entry="">

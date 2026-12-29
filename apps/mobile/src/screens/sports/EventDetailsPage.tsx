@@ -9,8 +9,8 @@ import { useReminders } from '../../state/reminders';
 import { LiveRow, type RowActions } from '../live/LiveRow';
 import { ReminderControl } from '../live/ProgrammeDetails';
 import { Selection, type LiveChannel } from '../live/liveModel';
-import { competitionKey, eventProgress, eventStatus, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
-import { EventArt, EventCard, SideBadge, StatusChip, eventChannels, useEventText, type CardActions } from './SportsParts';
+import { competitionKey, crestSportOf, eventProgress, eventStatus, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
+import { EventArt, EventCard, SideBadge, StatusChip, eventChannels, sideLook, useEventText, type CardActions } from './SportsParts';
 import { FollowButtons } from './SportsSheets';
 import { runtime } from '../vodModel';
 import '../live/live.css';
@@ -24,7 +24,7 @@ let whereReturn: { eventId: string; channelKey: string; scrollTop: number } | nu
 /**
  * An event's page (`/sports?event=<id>`, Module 6), a full page like the Movies / Series details: the artwork (the
  * guide's image, else our sport photograph) under the gradients; the competition, the sides with their badges (a free
- * crest for football / basketball when Commons has one), day, time, duration, DIRETO / when, replay or live flags, the
+ * crest for a team sport's club when Commons has one, a national team's flag), day, time, duration, DIRETO / when, replay or live flags, the
  * guide's description and its own title in small print when the hub reads it differently; then the actions (Ver agora on
  * air, Lembrar-me for what is still to come, Ver (arquivo) when the engine can replay it, exactly as the TV guide does),
  * the follow toggles, "Onde ver" (every channel carrying it, as Live's rows: OK plays) and the rails "Mais de
@@ -90,9 +90,9 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
 
   const duration = Math.round((event.stop - event.start) / 60_000);
   const until = Math.max(0, Math.ceil((event.start - now) / 60_000));
-  const kind = event.sport === 'formula1' ? t('sports.formula1') : event.sport === 'ufc' ? 'UFC' : t(`sports.discipline.${event.discipline}` as 'sports.discipline.other');
+  const kind = text.kind(event);
   const overline = [kind, event.competition && event.competition !== kind ? event.competition : '', event.international ? t('sports.sport.international') : ''].filter(Boolean);
-  const athletes = event.sport === 'ufc' || event.discipline === 'combat' || event.discipline === 'tennis';
+  const look = sideLook(event);
   const rawDiffers = event.rawTitle.trim() !== event.title.trim();
   const reminderProgramme = firstAiring;
 
@@ -106,15 +106,15 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
         <p className="sports-page__overline">{overline.join(' · ')}</p>
         {event.participants.length === 2 ? (
           <h1 id="sports-page-title" className="sports-page__title sports-page__title--duel">
-            <span className="sports-page__side"><SideBadge name={event.participants[0]!} kind={athletes ? 'athlete' : 'team'} sport={event.sport} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.participants[0]}</span></span>
+            <span className="sports-page__side"><SideBadge name={event.participants[0]!} kind={look.kind} sport={look.sport} flag={look.flags?.[0]} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.participants[0]}</span></span>
             <span className="sports-page__second">
               <span className="sports-page__vs">{event.separator === '@' ? '@' : 'vs'}</span>
-              <span className="sports-page__side"><SideBadge name={event.participants[1]!} kind={athletes ? 'athlete' : 'team'} sport={event.sport} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.participants[1]}</span></span>
+              <span className="sports-page__side"><SideBadge name={event.participants[1]!} kind={look.kind} sport={look.sport} flag={look.flags?.[1]} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.participants[1]}</span></span>
             </span>
           </h1>
         ) : (
           <h1 id="sports-page-title" className="sports-page__title">
-            <span className="sports-page__side"><SideBadge name={event.competition ?? event.title} kind="competition" sport={event.sport} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.title}</span></span>
+            <span className="sports-page__side"><SideBadge name={event.competition ?? event.title} kind="competition" sport={crestSportOf(event)} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.title}</span></span>
           </h1>
         )}
         <p className="sports-page__meta">
