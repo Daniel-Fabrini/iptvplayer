@@ -1,10 +1,11 @@
+import type { Programme } from '@nexus/core';
 import { Button, Icon, Sheet } from '@nexus/ui';
 import { useT, type MessageKey } from '../../i18n';
 import { sportsFollows, useSportsFollows, type Follow } from '../../state/sportsFollows';
 import { ReminderControl } from '../live/ProgrammeDetails';
 import type { LiveChannel } from '../live/liveModel';
 import { eventStatus, followTargets, type FollowKind, type FollowTarget, type SportsEvent } from './sportsModel';
-import { EventSides, StatusChip, eventChannels, useEventText } from './SportsParts';
+import { EventSides, StatusChip, archiveAiring, eventChannels, useEventText } from './SportsParts';
 
 /**
  * Sheets of the Sports hub (Module 6): an event's options (watch / remind, details, follow its competition and sides)
@@ -12,7 +13,11 @@ import { EventSides, StatusChip, eventChannels, useEventText } from './SportsPar
  */
 
 /** Toggle buttons that follow / unfollow an event's competition and each of its sides. */
-export function FollowButtons({ event, onNote, autoFocus = false, className = '' }: { event: SportsEvent; onNote?: (text: string) => void; autoFocus?: boolean; className?: string }) {
+export function FollowButtons({ event, onNote, autoFocus = false, primary = false, className = '' }: {
+  event: SportsEvent; onNote?: (text: string) => void; autoFocus?: boolean;
+  /** The page's first control (a finished event without an archive has no other action). */
+  primary?: boolean; className?: string;
+}) {
   const t = useT();
   const text = useEventText();
   useSportsFollows();
@@ -29,7 +34,7 @@ export function FollowButtons({ event, onNote, autoFocus = false, className = ''
         return (
           <button key={`${x.kind}:${x.key}`} type="button" className={`sports-follow__item${on ? ' is-on' : ''}`} aria-pressed={on}
             aria-label={on ? t('sports.unfollowAction', { name: x.name }) : t('sports.followAction', { name: x.name })}
-            data-autofocus={autoFocus && i === 0 ? '' : undefined} onClick={() => toggle(x)}>
+            data-autofocus={autoFocus && i === 0 ? '' : undefined} data-nav-primary={primary && i === 0 ? '' : undefined} onClick={() => toggle(x)}>
             <Icon name={on ? 'check' : 'star'} size={16} />
             <span className="sports-follow__name">{x.name}</span>
             <span className="sports-follow__kind">{text.kindLabel(x.kind)}</span>
@@ -41,12 +46,14 @@ export function FollowButtons({ event, onNote, autoFocus = false, className = ''
 }
 
 /**
- * An event's options (hold OK / Menu / long-press on a card, the hero's "Seguir"): what it is, then Watch now (on air)
- * or Remind me (still to come), Details, and the follow toggles. `followOnly`: just the follow toggles.
+ * An event's options (hold OK / Menu / long-press on a card, the hero's "Seguir"): what it is, then Watch now (on air),
+ * Remind me (still to come) or Watch (archive) (over, when a channel keeps it in its archive — never what the channel
+ * shows now), Details, and the follow toggles. `followOnly`: just the follow toggles.
  */
-export function EventSheet({ event, now, channels, followOnly, onClose, onWatch, onDetails, onNote }: {
+export function EventSheet({ event, now, channels, followOnly, onClose, onWatch, onArchive, onDetails, onNote }: {
   event: SportsEvent | null; now: number; channels: ReadonlyMap<string, LiveChannel>; followOnly?: boolean;
-  onClose: () => void; onWatch: (e: SportsEvent, c?: LiveChannel) => void; onDetails: (e: SportsEvent) => void; onNote: (text: string) => void;
+  onClose: () => void; onWatch: (e: SportsEvent, c?: LiveChannel) => void; onArchive: (c: LiveChannel, p: Programme) => void;
+  onDetails: (e: SportsEvent) => void; onNote: (text: string) => void;
 }) {
   const t = useT();
   const text = useEventText();
@@ -54,6 +61,7 @@ export function EventSheet({ event, now, channels, followOnly, onClose, onWatch,
   const s = event ? eventStatus(event, now) : 'upcoming';
   const first = list[0];
   const airing = event && first ? event.airings.find((a) => a.channelKey === first.key) : undefined;
+  const archive = event && s === 'finished' ? archiveAiring(event, list, now) : undefined;
   return (
     <Sheet open={!!event} title={event ? (followOnly ? t('sports.followTitle') : event.title) : ''} closeLabel={t('common.close')} onClose={onClose} className="sports-sheet">
       {event && (
@@ -70,8 +78,12 @@ export function EventSheet({ event, now, channels, followOnly, onClose, onWatch,
           {!followOnly && (
             <div className="sports-sheet__actions">
               {s === 'live' && first && <Button icon="play" data-autofocus="" onClick={() => onWatch(event, first)}>{t('live.watchNowShort')}</Button>}
-              <Button variant={s === 'live' ? 'secondary' : 'primary'} icon="info" data-autofocus={s === 'live' ? undefined : ''} onClick={() => onDetails(event)}>{t('home.details')}</Button>
+              {archive && <Button icon="rewind" data-autofocus="" onClick={() => onArchive(archive.c, archive.p)}>{t('guide.watchArchive')}</Button>}
+              <Button variant={s === 'live' || archive ? 'secondary' : 'primary'} icon="info" data-autofocus={s === 'live' || archive ? undefined : ''} onClick={() => onDetails(event)}>{t('home.details')}</Button>
             </div>
+          )}
+          {!followOnly && s === 'finished' && !archive && list.length > 0 && (
+            <p className="nx-caption nx-muted sports-sheet__note" role="note">{t('guide.notReplayable')} · {list.length > 1 ? t('sports.whereNoArchive') : t('live.noArchive')}</p>
           )}
           {!followOnly && s === 'upcoming' && first && airing && <ReminderControl programme={airing.programme} channel={first} now={now} />}
           <section className="sports-sheet__follow" aria-label={t('sports.followTitle')}>

@@ -83,6 +83,9 @@ describe('i18n catalogue', () => {
     expect([pt('sports.discipline.handball'), br('sports.discipline.handball')]).toEqual(['Andebol', 'Handebol']);
     expect([pt('sports.discipline.baseball'), br('sports.discipline.baseball')]).toEqual(['Basebol', 'Beisebol']);
     expect([pt('sports.discipline.rugby'), br('sports.discipline.rugby')]).toEqual(['Râguebi', 'Rúgbi']);
+    expect([pt('sports.status.onAir'), br('sports.status.onAir')]).toEqual(['Em emissão', 'No ar']);
+    expect([pt('sports.homeRail'), br('sports.homeRail')]).toEqual(['Desporto agora', 'Esportes agora']);
+    expect([pt('sports.sport.ufc'), br('sports.sport.ufc'), t('sports.sport.ufc', undefined, 'es'), t('sports.sport.ufc', undefined, 'en')]).toEqual(['MMA', 'MMA', 'MMA', 'MMA']);
     // European Portuguese addresses the viewer formally on these screens (o seu / a sua), never "tu".
     for (const k of ['welcome.text', 'welcome.private', 'loadError.title', 'loadError.safe']) expect(pt(k), k).not.toMatch(/\b(tua|teu|tuas|teus)\b/);
     // No European Portuguese left in the Brazilian catalogue (words and constructions only used in Portugal).

@@ -5,7 +5,7 @@ import { useT } from '../../i18n';
 import { whenIdle } from '../../state/playbackGate';
 import { followIndex, useSportsFollows } from '../../state/sportsFollows';
 import { useSportsData } from './sportsData';
-import { HOUR, eventStatus, importance, isFollowedEvent, type SportsEvent } from './sportsModel';
+import { HOUR, eventStatus, importance, isFollowedEvent, isMarkedLive, type SportsEvent } from './sportsModel';
 import { EventCard, eventChannels, type CardActions } from './SportsParts';
 import './sports.css';
 
@@ -15,8 +15,8 @@ const HOME_DELAY_MS = 2500;
 const SOON = 3 * HOUR;
 
 /**
- * Home's "Desporto em direto" rail (Module 6): sports events on air now (not replays) or starting in the next three
- * hours, from the list's guide. The guide is read for sports only once Home has been painted and the app is idle (never
+ * Home's "Desporto agora" rail (Module 6): sports events on now (not replays) or starting in the next three hours, from
+ * the list's guide — those the guide marks live first (only they wear the red live badge; the rest say "on air"). The guide is read for sports only once Home has been painted and the app is idle (never
  * on Home's start-up path), and the rail appears only when such events exist, after Home's own rails. Its cards are the
  * Sports hub's; OK opens the event's page in Sports.
  */
@@ -42,9 +42,11 @@ export function SportsHomeRail({ ready }: { ready: boolean }) {
     return data.events
       .filter((e) => !e.replay && e.stop > now && e.start - now <= SOON)
       .sort((a, b) => {
-        const la = eventStatus(a, now) === 'live', lb = eventStatus(b, now) === 'live';
-        if (la !== lb) return la ? -1 : 1;
-        return la ? importance(b, isFollowed(b)) - importance(a, isFollowed(a)) || a.start - b.start : a.start - b.start;
+        // What the guide marks live first, then the rest on now, then what starts soon (by time).
+        const rank = (e: SportsEvent) => (isMarkedLive(e, now) ? 0 : eventStatus(e, now) === 'live' ? 1 : 2);
+        const ra = rank(a), rb = rank(b);
+        if (ra !== rb) return ra - rb;
+        return ra < 2 ? importance(b, isFollowed(b)) - importance(a, isFollowed(a)) || a.start - b.start : a.start - b.start;
       })
       .slice(0, 16);
   }, [data, now, index]);

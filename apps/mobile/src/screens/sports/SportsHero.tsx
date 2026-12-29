@@ -3,7 +3,7 @@ import { useT } from '../../i18n';
 import { findReminder } from '@nexus/core';
 import { useReminders } from '../../state/reminders';
 import type { LiveChannel } from '../live/liveModel';
-import { eventProgress, eventStatus, type SportsEvent } from './sportsModel';
+import { eventProgress, eventStatus, isMarkedLive, type SportsEvent } from './sportsModel';
 import { ChannelStack, EventArt, EventSides, StatusChip, useEventText } from './SportsParts';
 
 /**
@@ -43,7 +43,7 @@ export function SportsHero({ event, now, channels, followed, onWatch, onRemind, 
           {event.phase && event.participants.length === 2 && <span className="sports-hero__fact">{event.phase}</span>}
           {first && <span className="sports-hero__fact sports-hero__channels">{first.name}{channels.length > 1 ? ` ${t('sports.moreChannels', { count: channels.length - 1 })}` : ''}</span>}
         </p>
-        {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone="live" className="sports-hero__progress" label={t('common.progress')} />}
+        {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone={isMarkedLive(event, now) ? 'live' : 'default'} className="sports-hero__progress" label={t('common.progress')} />}
         {event.description && <p className="home-hero__synopsis">{event.description}</p>}
         <div className="home-hero__actions sports-hero__actions">
           {s === 'live' ? (

@@ -4,7 +4,7 @@ import { formatDate, useLocale, useT } from '../../i18n';
 import { VirtualList } from '../../layout/VirtualList';
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
-import { eventStatus, nowIndex, type CalendarDay, type SportsEvent } from './sportsModel';
+import { nowIndex, shownStatus, type CalendarDay, type SportsEvent } from './sportsModel';
 import { eventChannels, useEventText, type CardActions } from './SportsParts';
 
 /**
@@ -117,13 +117,15 @@ const AgendaRow = memo(function AgendaRow({ event: e, prev, now, channels, follo
 }) {
   const t = useT();
   const text = useEventText();
-  const s = eventStatus(e, now);
+  const s = shownStatus(e, now);
   const open = useCallback(() => actions.options(e), [actions, e]);
   const handlers = useMemo(() => ({ ...longPress(open), ...remoteRowKeys(open, 'sports-row') }), [open]);
   const sameSlot = !!prev && text.time(prev.start) === text.time(e.start);
-  const status = e.replay ? <span className="sports-chip is-replay">{text.replayLabel(e)}</span>
+  // Red "live" only when the guide marks it live; on now without that mark: the neutral "on air".
+  const status = s === 'replay' ? <span className="sports-chip is-replay">{text.replayLabel(e)}</span>
     : s === 'live' ? <Badge tone="live">{t('home.live')}</Badge>
-      : s === 'finished' ? <span className="sports-chip is-finished">{t('sports.status.finished')}</span> : null;
+      : s === 'onair' ? <span className="sports-chip is-onair">{t('sports.status.onAir')}</span>
+        : s === 'finished' ? <span className="sports-chip is-finished">{t('sports.status.finished')}</span> : null;
   const label = t('sports.cardLabel', { title: e.title, competition: text.overline(e), when: text.when(e, now), channels: channels.map((c) => c.name).join(', ') });
   return (
     <div className={`sports-row-wrap is-${s}`} {...handlers}>

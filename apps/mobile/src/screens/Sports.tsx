@@ -54,7 +54,7 @@ const isDemoChannel = (c: LiveChannel) => !c.sourceId || c.sourceId === DEMO_SOU
 /**
  * Sports ("Desporto", Module 6; header tab). Everything comes from the list's own guide and channels: no external
  * sports service, no scores, no standings. Views (`?view=`): Destaques (default: the hero, "Em destaque", "Os meus
- * favoritos", one rail per sport — Futebol, Basquetebol, Voleibol, Ténis, Fórmula 1, UFC, Competições internacionais,
+ * favoritos", one rail per sport — Futebol, Basquetebol, Voleibol, Ténis, Fórmula 1, MMA (sport key `ufc`), Competições internacionais,
  * Outros desportos —,
  * "Terminados recentemente" (time only) and "Canais de desporto") and Calendário (day chips and the day's agenda).
  * An event opens its page (`?event=<id>`; Back closes it and focus returns to what opened it). Toolbar: the view
@@ -208,7 +208,8 @@ export function Sports() {
   const loading = !data && !noGuide && (channelsLoading || epg.status === 'loading' || sports.status !== 'ready');
   const sheets = (
     <>
-      <EventSheet event={sheet?.event ?? null} followOnly={sheet?.followOnly} now={now} channels={channels} onClose={() => setSheet(null)} onWatch={watch} onDetails={openEvent} onNote={setNote} />
+      <EventSheet event={sheet?.event ?? null} followOnly={sheet?.followOnly} now={now} channels={channels} onClose={() => setSheet(null)} onWatch={watch}
+        onArchive={(c, p) => { setSheet(null); archive(c, p); }} onDetails={openEvent} onNote={setNote} />
       <ManageFollowsSheet open={manage} onClose={() => setManage(false)} onNote={setNote} />
       <Sheet open={!!remindFor} title={remindFor?.title ?? ''} closeLabel={t('common.close')} onClose={() => setRemindFor(null)}>
         {remindFor && (() => {

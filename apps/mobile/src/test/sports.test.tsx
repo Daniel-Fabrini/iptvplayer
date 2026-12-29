@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EpgIndex, type Channel, type MediaItem, type Programme } from '@nexus/core';
 import { renderApp } from './renderApp';
@@ -92,7 +92,7 @@ describe('Sports hub', () => {
     expect(screen.getByRole('list', { name: 'Football' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Formula 1' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'International competitions' })).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'UFC' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'MMA' })).toBeNull();
     expect(screen.queryByRole('list', { name: 'Basketball' })).toBeNull();
     expect(screen.getByRole('list', { name: 'Recently finished' })).toBeInTheDocument();
     expect(screen.getByText('No scores: only that they ended.')).toBeInTheDocument();
@@ -130,10 +130,13 @@ describe('Sports hub', () => {
       p('one', '[Mock] Mock Vôlei Clube x Mock Suzano', at(22, 30), 2 * H, 'Esportes', { description: 'Superliga Masculina de Vôlei. Fictional listing.' }),
       p('two', '[Mock] Ténis: M. Mockova vs J. Mockson', at(23), 2 * H, 'Ténis'),
       p('gen', '[Mock] Amistoso: Brasil x Argentina', at(21), 2 * H, 'Futebol'),
+      p('gen', '[Mock] UFC Mock 999: Mock Fighter Silva vs Mock Fighter Novak', at(23, 30), 2 * H, 'MMA'),
     ]));
     await screen.findByRole('list', { name: 'Featured' });
     const chips = screen.getByRole('group', { name: 'Sport' });
-    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Football', 'Volleyball', 'Tennis', 'International']);
+    // UFC, Bellator, PFL… are one chip, "MMA".
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Football', 'Volleyball', 'Tennis', 'MMA', 'International']);
+    expect(screen.getByRole('list', { name: 'MMA' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Volleyball' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Tennis' })).toBeInTheDocument();
     expect([...container.querySelectorAll('.sports-badge__flag')].map((f) => f.textContent)).toEqual(expect.arrayContaining(['🇧🇷', '🇦🇷']));
@@ -164,6 +167,100 @@ describe('Sports hub', () => {
     await router.navigate(-1);
     const back = await screen.findByRole('list', { name: 'Where to watch' });
     await waitFor(() => expect(document.activeElement).toBe(within(within(back).getAllByRole('listitem')[1]!).getAllByRole('button')[0]));
+  });
+
+  it('red "Live" only for an airing the guide marks live; on now without that mark is "On air"; a replay says so', async () => {
+    renderApp('/sports?view=calendar', new Repo([
+      ...LIVE_MATCH, // <live/> on one of its channels
+      p('motor', '[Mock] Mock Riverside vs Mock Vertex', at(20), 2 * H, 'Futebol'), // on now, nothing says live
+      p('gen', '[Mock] Mock Cobalt vs Mock Ember (VT)', at(20, 15), 2 * H, 'Futebol'), // a replay on now
+    ]));
+    const row = async (name: RegExp) => (await screen.findByRole('button', { name })).closest('.sports-row') as HTMLElement;
+    expect(await row(/^Mock FC Aurora vs Mock United/)).toHaveTextContent('Live');
+    const onAir = await row(/^Mock Riverside vs Mock Vertex/);
+    expect(onAir).toHaveTextContent('On air');
+    expect(onAir).not.toHaveTextContent('Live');
+    expect(onAir.className).not.toMatch(/is-live/);
+    const replay = await row(/^Mock Cobalt vs Mock Ember/);
+    expect(replay).toHaveTextContent('Replay');
+    expect(replay).not.toHaveTextContent('Live');
+  });
+
+  it('badges only for team sports: a fight or a tennis match shows its photo and the names, no initials', async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp('/sports', new Repo([
+      ...LIVE_MATCH,
+      p('gen', '[Mock] UFC Mock 999: Mock Fighter Silva vs Mock Fighter Novak', at(21), 2 * H, 'MMA'),
+      p('two', '[Mock] Ténis: M. Mockova vs J. Mockson', at(22), 2 * H, 'Ténis'),
+    ]));
+    await screen.findByRole('list', { name: 'Featured' });
+    const card = (name: RegExp) => screen.getAllByRole('button', { name }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+    expect(card(/^Mock FC Aurora vs Mock United/).querySelectorAll('.sports-badge')).toHaveLength(2);
+    expect(card(/^Mock Fighter Silva vs Mock Fighter Novak/).querySelector('.sports-badge')).toBeNull();
+    expect(card(/^M\. Mockova vs J\. Mockson/).querySelector('.sports-badge')).toBeNull();
+    await user.click(card(/^Mock Fighter Silva vs Mock Fighter Novak/));
+    const title = await screen.findByRole('heading', { level: 1, name: /Mock Fighter Silva.*Mock Fighter Novak/ });
+    expect(title.querySelector('.sports-badge')).toBeNull();
+    expect(container.querySelector('.sports-page__overline')).toHaveTextContent(/^MMA/);
+  });
+
+  it('a finished event lists each channel\'s own airing: OK plays it from the archive; never what the channel shows now', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/sports?view=calendar', full());
+    await user.click(await screen.findByRole('button', { name: /^Mock Cobalt vs Mock Ember/ }));
+    const where = await screen.findByRole('list', { name: 'Where to watch' });
+    const [row] = within(where).getAllByRole('listitem');
+    expect(row).toHaveTextContent('Mock Desporto 1 HD');
+    expect(row).toHaveTextContent('[Mock] Liga Mock: Mock Cobalt vs Mock Ember'); // the airing's own title and time…
+    expect(row).toHaveTextContent(/Today (04:00 PM|16:00)/);
+    expect(row).toHaveTextContent('In the archive');
+    expect(row).not.toHaveTextContent('Mock FC Aurora'); // …not the match this channel shows now
+    expect(screen.getByText('OK plays it from that channel’s archive.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Watch channel now' })).toBeNull();
+    await user.click(within(row!).getByRole('button'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/player/catchup/s%3Aone'));
+    expect(router.state.location.search).toBe(`?start=${at(16)}&stop=${at(16) + 110 * M}`);
+  });
+
+  it('a finished event without an archive says so; its rows are not buttons and nothing offers "watch now"', async () => {
+    const user = userEvent.setup();
+    renderApp('/sports?view=calendar', new Repo([...LIVE_MATCH, ...OTHERS, p('two', '[Mock] Liga Mock: Mock Riverside vs Mock Vertex', at(14), 2 * H)]));
+    await user.click(await screen.findByRole('button', { name: /^Mock Riverside vs Mock Vertex/ }));
+    const where = await screen.findByRole('list', { name: 'Where to watch' });
+    const [row] = within(where).getAllByRole('listitem');
+    expect(row).toHaveTextContent('[Mock] Liga Mock: Mock Riverside vs Mock Vertex');
+    expect(row).toHaveTextContent('No archive on this channel');
+    expect(within(row!).queryByRole('button')).toBeNull();
+    expect(screen.getByRole('note')).toHaveTextContent(/Not available to replay/);
+    expect(screen.queryByRole('button', { name: 'Watch channel now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /archive/i })).toBeNull();
+    // The page's first control (TV focus) is then the first follow toggle.
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName('Follow Liga Mock'));
+  });
+
+  it('an upcoming event lists each channel\'s airing with its reminder; OK sets a reminder on that channel', async () => {
+    const user = userEvent.setup();
+    renderApp('/sports?view=calendar', full());
+    await user.click(await screen.findByRole('button', { name: /^Mock Portugal vs Mock Espanha/ }));
+    const where = await screen.findByRole('list', { name: 'Where to watch' });
+    const [row] = within(where).getAllByRole('listitem');
+    expect(row).toHaveTextContent('Mock Generalista');
+    expect(row).toHaveTextContent(/Today (09:00 PM|21:00)/);
+    expect(row).toHaveTextContent('Remind me');
+    await user.click(within(row!).getByRole('button'));
+    const sheet = await screen.findByRole('dialog');
+    expect(sheet).toHaveTextContent('Mock Generalista');
+  });
+
+  it('the event sheet of a finished event offers its archive, not the channel now', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/sports?view=calendar', full());
+    const row = await screen.findByRole('button', { name: /^Mock Cobalt vs Mock Ember/ });
+    fireEvent.contextMenu(row);
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).queryByRole('button', { name: /Watch now/ })).toBeNull();
+    await user.click(within(sheet).getByRole('button', { name: 'Watch (archive)' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/player/catchup/s%3Aone'));
   });
 
   it('opening an event page focuses its first action; Back from "Watch now" returns to it', async () => {

@@ -2,7 +2,7 @@ import type { Programme } from '@nexus/core';
 import {
   DAY, EventCollector, HOUR, MINUTE, applyTeamSports, calendarDays, classifyProgramme, crestSportOf, displayTitle, competitionBase, competitionCovers, competitionKey,
   eventStatus, eventsOnDay, featuredEvents, followTargets, heroEvent, isAthleteEvent, isFollowedEvent, isSportsChannel, matchesFilter, nowIndex, parseEventTitle,
-  competitionNamesSport, qualityOf, recentlyFinished, sidesMatch, startOfDay, teamKey, teamSportCandidates, upcomingOf, type SportsEvent,
+  competitionCountry, competitionNamesSport, qualityOf, recentlyFinished, shownStatus, sidesMatch, startOfDay, teamKey, teamSportCandidates, upcomingOf, type SportsEvent,
 } from './sportsModel';
 import { countryCodeOf, nationalFlags } from './sportsCountries';
 
@@ -378,6 +378,16 @@ describe('national teams, crests and the teams\' sports', () => {
     expect(cls('Amistoso: Inglaterra x Brasil', 'Esportes').international).toBe(true);
   });
 
+  it('the country of a competition, when its name says it (crests pick a club among namesakes by it)', () => {
+    expect(competitionCountry('Brasileirão Série A')).toBe('BR');
+    expect(competitionCountry('Campeonato Paulista')).toBe('BR');
+    expect(competitionCountry('Liga Portugal Betclic')).toBe('PT');
+    expect(competitionCountry('Premier League')).toBe('GB');
+    expect(competitionCountry('Série A')).toBeUndefined(); // Brazil or Italy
+    expect(competitionCountry('Copa Libertadores')).toBeUndefined(); // international
+    expect(competitionCountry(undefined)).toBeUndefined();
+  });
+
   it('whether a competition\'s name already says its sport (cards then do not repeat the sport)', () => {
     expect(competitionNamesSport({ competition: 'Superliga Feminina', sport: 'volleyball', discipline: 'volleyball' })).toBe(true);
     expect(competitionNamesSport({ competition: 'NBA', sport: 'basketball', discipline: 'basketball' })).toBe(true);
@@ -433,6 +443,30 @@ describe('status and selections (time only, no scores)', () => {
   const mk = (id: string, start: number, len: number, extra: Partial<SportsEvent> = {}): SportsEvent => ({
     id, key: id, sport: 'football', discipline: 'football', international: false, title: id, participants: ['A', 'B'], separator: 'vs',
     start, stop: start + len, rawTitle: id, liveFlag: false, airings: [{ channelKey: 'x', programme: prog(id) }], ...extra,
+  });
+
+  it('red "live" only when the guide marks the airing live; on now otherwise is "on air"; a replay is a replay', () => {
+    const on = { start: T0 - HOUR, stop: T0 + HOUR };
+    expect(shownStatus({ ...on, liveFlag: true }, T0)).toBe('live');
+    expect(shownStatus({ ...on, liveFlag: false }, T0)).toBe('onair'); // device report: an old match replayed, by time only
+    expect(shownStatus({ ...on, liveFlag: true, replay: 'replay' }, T0)).toBe('replay');
+    expect(shownStatus({ ...on, liveFlag: false, replay: 'highlights' }, T0)).toBe('replay');
+    expect(shownStatus({ start: T0 + HOUR, stop: T0 + 2 * HOUR, liveFlag: true }, T0)).toBe('upcoming');
+    expect(shownStatus({ start: T0 - 3 * HOUR, stop: T0 - HOUR, liveFlag: true }, T0)).toBe('finished');
+    // The guide's marks: <live/>, "AO VIVO", "(AO VIVO)", "EN VIVO", "LIVE", "🔴".
+    expect(parseEventTitle('🔴 Flamengo x Palmeiras').live).toBe(true);
+    expect(parseEventTitle('Flamengo x Palmeiras').live).toBe(false);
+    expect(parseEventTitle('Real Madrid x Barcelona (EN VIVO)').live).toBe(true);
+    expect(parseEventTitle('Arsenal v Chelsea LIVE').live).toBe(true);
+  });
+
+  it('a later airing is a replay, never live, even when the guide says nothing', () => {
+    const col = new EventCollector();
+    const add = (title: string, start: number, extra: Partial<Programme> = {}) => { const p = prog(title, { category: 'Futebol', start, stop: start + 2 * HOUR, ...extra }); col.add(['c'], p, classifyProgramme(p, true)); };
+    add('Flamengo x Palmeiras', T0 - 10 * HOUR, { live: true });
+    add('Flamengo x Palmeiras', T0 - HOUR);
+    const later = col.finish().find((e) => e.start === T0 - HOUR)!;
+    expect(shownStatus(later, T0)).toBe('replay');
   });
 
   it('status comes from the time', () => {

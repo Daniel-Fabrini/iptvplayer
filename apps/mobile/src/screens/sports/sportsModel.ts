@@ -15,7 +15,7 @@ import { nationalTeams } from './sportsCountries';
  * another airing of it, or the teams themselves (Wikidata, see data/teamSports.ts) may tell later.
  */
 
-/** The hub's sports (its filters and rails). */
+/** The hub's sports (its filters and rails). `ufc` is shown as "MMA" (UFC, Bellator, PFL, Jungle Fight…); the key stays. */
 export type Sport = 'football' | 'basketball' | 'volleyball' | 'tennis' | 'formula1' | 'ufc' | 'other';
 /** What the event's label says and which photograph is drawn when the guide has no image (sports without a photo use "other"'s). */
 export type Discipline = 'football' | 'futsal' | 'basketball' | 'volleyball' | 'beachvolleyball' | 'handball' | 'tennis' | 'motorsport' | 'combat'
@@ -65,6 +65,11 @@ const TRAIL_SYMBOLS = /[\p{Extended_Pictographic}\uFE0F\u200D\u20E3\s•●○�
 const HIGHLIGHTS = /\b(?:resumo|resumen|resumos|highlights|melhores momentos|mejores momentos|compacto|best of)\b/;
 /** Shows about a match rather than the match: previews, analysis, studio, news, documentaries, draws, ceremonies. */
 const MAGAZINE = /\b(?:antevisao|antevision|previa|preview|pre[- ]?jogo|pre[- ]?match|pre[- ]?partido|pos[- ]?jogo|pos[- ]?match|post[- ]?match|pos[- ]?partido|analise|analisis|analysis|debate|tertulia|magazine|revista|noticias|news|noticiario|reportagem|reportaje|documentario|documental|documentary|entrevista|interview|talk|show|programa|especial|special|countdown|build-?up|studio|estudio|retrospectiva|flashback|ultimate knockouts|embedded|edicao|edition|edicion|esquenta|aquecimento|bastidores|sorteio|draw|cerimonia|premiacao|awards|gala|mesa redonda|resenha|pre[- ]?corrida|pos[- ]?corrida|pre[- ]?race|post[- ]?race|pre[- ]?carrera|post[- ]?carrera|pre[- ]?gp)\b/;
+/**
+ * Sports programmes that guides list like matches ("Acesso Total vs Ippon", "Bate-Bola - 1ª Edição"): studio shows,
+ * documentaries, news and talk shows of BR / PT / ES / EN sports channels. A title or a side naming one is never an event.
+ */
+const KNOWN_SHOWS = /\b(?:acesso total|selecao sportv|troca de passes|redacao sportv|sportv news|ta na area|linha de passe|bate-?bola|sportscenter|jogo aberto|(?:os )?donos da bola|mais futebol|grande area|trio d.?ataque|trio de ataque|domingo desportivo|universo desportivo|globo esporte|esporte espetacular|bem,? amigos|arena sportv|grande circulo|planeta extremo|sportv reporter|espn fc|resenha espn|futebol no mundo|abre o jogo|cartao verde|fim de papo|show do esporte|mundo da bola|revista do esporte|esporte total|domingo esportivo|jogo limpo|central do apito|linha de fundo|conexao sportv|zona mista|bancada central|tribuna desportiva|el chiringuito|jugones|el partidazo|carrusel deportivo|tiempo de juego|el larguero|estudio estadio|deportes cuatro|el dia despues|futbol es radio|informe robinson|directo gol|match of the day|soccer saturday|football focus|final score|soccer am|good morning football|around the horn|first take|pardon the interruption|inside the nba|nba gametime|nfl gameday|the football show)\b/;
 /** Categories that are clearly not sport: a "vs" in a film or a cartoon is not a match. */
 const NON_SPORT_CATEGORY = /\b(?:movies?|films?|filmes?|peliculas?|cinema|series?|kids|children|infantil|animacao|animation|animacion|cartoons?|desenhos?(?: animados)?|novelas?|telenovelas?|soap|reality|music|musica|documentar\w*|comedy|comedia|drama|terror|horror|suspense|thriller|talk show|humor)\b/;
 /**
@@ -83,7 +88,7 @@ const VERSUS = /^(.*?\S)\s+(?:[Vv][Ss]\.?|v\.?|[xX×@]|versus|Versus|VERSUS|cont
 const AT = /^(.*?\S)\s+at\s+(\S.*)$/;
 const US_CONTEXT = /\b(?:nba|wnba|nfl|nhl|mlb|mls|ncaa|college|basketball|baseball|hockey|football)\b/;
 /** Between a competition and the match in a guide title ("Premier League: A x B", "Campeonato Inglês ‖ A x B"). */
-const PARTS = /\s*:\s+|\s+(?:\|\|?|‖|│|¦)\s+/;
+const PARTS = /\s*:\s+|\s*(?:\|\|?|‖|∥|ǁ|│|¦|｜)\s*/;
 const DASH = /\s+[-–—]\s+/;
 /** "Roland Garros. Final masculina", "GP Abu Dabi. Carrera" (Spanish guides): a full stop before a phase separates like a dash. */
 const DOT_PHASE = /\.\s+(?=(?:final|semi|cuartos|octavos|quartas|oitavas|carrera|clasificaci|entrenamientos|libres|sprint|qualif|corrida|treino|jornada|rodada|race|practice)\b)/gi;
@@ -95,28 +100,28 @@ const GP = /\b(?:gran(?:d|de)? pr(?:emio|ix)|grand prix|gp|e-?prix)\b/;
 const SESSION = /\b(?:qualificacao|classificacao|treino classificatorio|classificatorio|qualifying|clasificacion|corrida(?: sprint)?|race|carrera|treinos? livres?(?: \d)?|free practice(?: \d)?|practice \d|fp[123]|libres \d|entrenamientos libres|sprint(?: race| shootout| qualifying)?|shootout)\b/;
 const MOTOR = /\b(?:motor ?sports?|motorsport|automobilismo|automovilismo|motociclismo|motor|racing|corridas)\b/;
 const OTHER_MOTOR = /\b(?:motogp|moto ?gp|moto2|moto3|superbike|wsbk|wrc|rally|rali|nascar|indycar|indy ?car|indy ?500|formula indy|formula e|formula 2|formula 3|f2|f3|dakar|dtm|wec|le mans|karting|kart|stock car|porsche cup|tc2000|turismo carretera|imsa|supercars|motocross|supercross)\b/;
-const UFC = /\b(?:ufc|mma|bellator|pfl|cage warriors|ksw|one championship|one fc|artes marciais mistas|artes marciales mixtas|fight night|jungle fight|lfa|shooto)\b/;
+const UFC = /\b(?:ufc|mma|bellator|pfl|cage warriors|ksw|one championship|one fc|artes marciais mistas|artes marciales mixtas|jungle fight|lfa|shooto)\b/;
 const UFC_CARD = /\b(?:ufc \d{2,4}|ufc fight night|fight night|main card|early prelims|prelims|preliminares|card principal|card preliminar|main event|bellator \d+|pfl \d+)\b/;
 const COMBAT = /\b(?:boxe|boxing|boxeo|kickboxing|muay thai|judo|karate|taekwondo|wrestling|luta livre|lucha libre|luta olimpica|wwe|aew|jiu-?jitsu|bjj|grappling|sumo)\b/;
 const FUTSAL = /\b(?:futsal|futebol de salao|futbol sala|futbol de salon|lnf|lnfs|liga nacional de futsal)\b/;
 const BEACH_VOLLEY = /\b(?:volei de praia|voleibol de praia|voley playa|voleibol de playa|beach volley(?:ball)?)\b/;
-const AMERICAN_FOOTBALL = /\b(?:nfl|futebol americano|futbol americano|american football|college football|ncaa football|ncaaf|super bowl|(?:sunday|monday|thursday|friday|saturday) night football|cfl|xfl)\b/;
+const AMERICAN_FOOTBALL = /\b(?:nfl|futebol americano|futbol americano|american football|college football|ncaa football|ncaaf|super bowl|cfl|xfl)\b/;
 const BASKETBALL = /\b(?:basket\w*|basquet\w*|baloncesto|nba|wnba|g league|euroliga|euroleague|eurocup|eurobasket|liga endesa|acb|nbb|lpb|lbf|fiba|march madness)\b/;
 const VOLLEYBALL = /\b(?:volei|voleibol|volleyball|voley|volley|vnl|volleyball nations league|superliga (?:masculina|feminina|b|c)|superliga de volei|cev|superlega|plusliga)\b/;
 const HANDBALL = /\b(?:andebol|handebol|handball|balonmano|ehf|asobal)\b/;
 const ICE_HOCKEY = /\b(?:nhl|ice hockey|hoquei no gelo|hockey (?:sobre|en) hielo|hockey hielo|khl|stanley cup)\b/;
 const ROLLER_HOCKEY = /\b(?:hoquei em patins|hoquei sobre patins|hoquei patins|hockey (?:sobre|en) patines|hockey patines|roller hockey|rink hockey)\b/;
-const BASEBALL = /\b(?:mlb|baseball|beisebol|basebol|beisbol|world series)\b/;
+const BASEBALL = /\b(?:mlb|baseball|beisebol|basebol|beisbol)\b/;
 const RUGBY = /\b(?:rugby|rugbi|raguebi|six nations|seis nacoes|seis naciones|super rugby|top 14)\b/;
-const GOLF = /\b(?:golfe?|pga|lpga|ryder cup|dp world tour|liv golf|the masters|masters de augusta|open championship)\b/;
+const GOLF = /\b(?:golfe?|pga|lpga|ryder cup|dp world tour|liv golf|masters de augusta|augusta masters)\b/;
 /** Sports that contain another sport's word: table tennis, beach soccer, water polo (before tennis, football, swimming). */
 const LOOKALIKE = /\b(?:tenis de mesa|table tennis|ping[- ]pong|futebol de praia|futebol de areia|beach soccer|futbol playa|futbol de playa|polo aquatico|water ?polo|waterpolo)\b/;
-const TENNIS = /\b(?:tenis(?! clube| club)|tennis(?! club)|atp|wta|davis cup|copa davis|taca davis|billie jean king|wimbledon|roland garros|us open|australian open|aberto da australia|grand slam|masters 1000|laver cup)\b/;
+const TENNIS = /\b(?:tenis(?! clube| club)|tennis(?! club)|atp|wta|davis cup|copa davis|taca davis|billie jean king|wimbledon|roland garros|australian open|aberto da australia|masters 1000|laver cup)\b/;
 const CYCLING = /\b(?:ciclismo|cycling|tour de france|volta a (?:portugal|franca|espanha|italia|catalunha|catalunya|suica)|vuelta|giro d ?italia|paris-?roubaix|uci)\b/;
 const ATHLETICS = /\b(?:atletismo|athletics|diamond league|maratona|marathon|sao silvestre)\b/;
 const SWIMMING = /\b(?:natacao|swimming|natacion|esportes aquaticos|desportos aquaticos|deportes acuaticos|aquatics|saltos ornamentais)\b/;
 const ESPORTS = /\b(?:e-?sports?|cblol|league of legends|counter-?strike|cs2|csgo|valorant|dota ?2|free fire|fortnite|rainbow six)\b/;
-const OTHER_SPORT = /\b(?:cricket|snooker|sinuca|bilhar|darts|dardos|padel|equitacao|hipismo|surf|surfe|skate|skateboarding|ski|esqui|xadrez|chess|ginastica|gymnastics|badminton|triatlo|triathlon|bocha|bowling|softbol|softball|lacrosse|curling|biathlon|esgrima|fencing|canoagem|canoeing|levantamento de peso|weightlifting|hockey|hoquei|hoquei em campo|field hockey|afl|gaelic|poker)\b/;
+const OTHER_SPORT = /\b(?:cricket|icc|ipl|indian premier league|snooker|sinuca|bilhar|darts|dardos|padel|equitacao|hipismo|surf|surfe|skate|skateboarding|ski|esqui|xadrez|chess|ginastica|gymnastics|badminton|triatlo|triathlon|bocha|bowling|softbol|softball|lacrosse|curling|biathlon|esgrima|fencing|canoagem|canoeing|levantamento de peso|weightlifting|hockey|hoquei|hoquei em campo|field hockey|afl|gaelic|poker)\b/;
 const FOOTBALL = /\b(?:futebol|football|soccer|futbol|calcio|fussball|voetbal)\b/;
 const BR_STATES = 'paulista|carioca|mineiro|gaucho|paranaense|baiano|pernambucano|cearense|goiano|catarinense|brasiliense|potiguar|paraibano|alagoano|sergipano|maranhense|piauiense|paraense|amazonense|capixaba|mato-grossense|sul-mato-grossense|tocantinense|rondoniense|acreano|amapaense|roraimense';
 /**
@@ -131,7 +136,7 @@ const FOOTBALL_COMP = words([
   'premier league', 'laliga', 'la liga', 'copa del rey', 'supercopa de espana', 'supercopa do brasil', 'coppa italia', 'bundesliga', 'dfb-?pokal',
   'ligue [12]', 'coupe de france', 'eredivisie', 'liga portugal', 'primeira liga', 'i liga', 'ii liga', 'liga [23]', 'liga revelacao', 'liga bpi',
   'taca de portugal', 'taca da liga', 'allianz cup', 'supertaca candido de oliveira', 'campeonato de portugal', 'saudi pro league', 'liga profesional',
-  'liga mx', 'mls', 'major league soccer', 'champions(?: league)?', 'liga dos campeoes', 'liga de campeones', 'europa league', 'liga europa',
+  'liga mx', 'mls', 'major league soccer', 'champions league', 'champions(?! (?:trophy|tour|cup|series))', 'liga dos campeoes', 'liga de campeones', 'europa league', 'liga europa',
   'conference league', 'liga conferencia', 'eurocopa', 'euro \\d{4}', 'fa cup', 'efl', 'carabao', 'league cup', 'scottish premiership', 'spfl',
 ]);
 /** Channels that show football only (by name / group): two teams there are a football match. Club channels (BTV, Sporting TV…) also show their other sports. */
@@ -224,7 +229,8 @@ const MIXED_GROUP = /\b(?:esportes?|desportos?|deportes?|sports?|outros|others|v
 
 /** True when a channel's name, group or canonical category says sports. */
 export function isSportsChannel(c: Pick<Channel, 'name' | 'group' | 'category'>): boolean {
-  return c.category === 'sports' || SPORTS_CHANNEL.test(fold(`${c.group} ${c.name}`));
+  // A channel named after a football competition ("Brasileirão", "Premier League") is a sports channel too.
+  return c.category === 'sports' || SPORTS_CHANNEL.test(fold(`${c.group} ${c.name}`)) || FOOTBALL_COMP.test(fold(c.name));
 }
 
 // ---------------------------------------------------------------- titles
@@ -258,7 +264,7 @@ const plausibleSide = (s: string): boolean => {
   if (t.split(/\s+/).length > 6) return false;
   const f = fold(t);
   // "Sport" is a club (Sport Recife), not only a label.
-  return !MAGAZINE.test(f) && !HIGHLIGHTS.test(f) && !(GENERIC.test(f) && f !== 'sport');
+  return !MAGAZINE.test(f) && !KNOWN_SHOWS.test(f) && !HIGHLIGHTS.test(f) && !(GENERIC.test(f) && f !== 'sport');
 };
 const isPhase = (f: string) => SESSION.test(f) || UFC_CARD.test(f) || STAGE.test(f) || MATCHDAY.test(f) || ETAPA.test(f);
 /** A side separated only by a dash must also look like a team name: short, capitalised, no competition / stage words. */
@@ -270,7 +276,8 @@ const dashSide = (s: string): boolean => {
 };
 
 function stripMarkers(title: string): { s: string; live: boolean; replay?: ReplayKind } {
-  let live = false;
+  // "🔴" is how many providers write "live" in a title.
+  let live = /\u{1F534}/u.test(title);
   let replay: ReplayKind | undefined;
   let s = title.trim().replace(LEAD_SYMBOLS, '').replace(TRAIL_SYMBOLS, '').replace(/^(?:\s*\[[^\]]{1,24}\])+\s*/, (m) => {
     for (const tag of m.matchAll(/\[([^\]]{1,24})\]/g)) {
@@ -301,6 +308,11 @@ function stripMarkers(title: string): { s: string; live: boolean; replay?: Repla
   return { s: s.replace(/\s+/g, ' ').trim(), live, replay };
 }
 
+/** Title parts, trimmed, without empty ones or a piece repeated ("Tóquio, Japão — Finais ‖ Tóquio, Japão — Finais"). */
+function uniqueParts(parts: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return parts.map((x) => x.trim()).filter((x) => { const k = fold(x); if (!x || seen.has(k)) return false; seen.add(k); return true; });
+}
 /** Splits a title part on dashes, keeping only non-empty pieces. */
 const dashPieces = (s: string): string[] => s.split(DASH).map((x) => x.trim()).filter(Boolean);
 /** Whether a piece of text is the same match as the sides already read ("Crystal Palace x Arsenal" again, any separator). */
@@ -396,7 +408,7 @@ export function parseEventTitle(title: string, subtitle?: string, lead?: string)
   let replay = marked;
   const capitals = !/\p{Ll}/u.test(clean) && /\p{Lu}.*\p{Lu}/u.test(clean);
   const cleanFold = fold(clean);
-  const parts = clean.replace(DOT_PHASE, ' - ').split(PARTS).map((x) => x.trim()).filter(Boolean);
+  const parts = uniqueParts(clean.replace(DOT_PHASE, ' - ').split(PARTS));
   const us = US_CONTEXT.test(cleanFold);
   let { participants, separator, dashVersus, descriptors } = readSides(parts, us);
   // The sub-title: the match when the title has none ("Campeonato Brasileiro" / "Flamengo x Palmeiras"); otherwise its
@@ -406,7 +418,8 @@ export function parseEventTitle(title: string, subtitle?: string, lead?: string)
   const subText = subMarked?.s ?? '';
   if (subMarked) { live ||= subMarked.live; replay ??= subMarked.replay; }
   if (subText && subText.length <= 80 && fold(subText) !== cleanFold) {
-    const subParts = subText.replace(DOT_PHASE, ' - ').split(PARTS).map((x) => x.trim()).filter(Boolean);
+    const seen = new Set(parts.map(fold));
+    const subParts = uniqueParts(subText.replace(DOT_PHASE, ' - ').split(PARTS)).filter((x) => !seen.has(fold(x)));
     if (!participants.length) {
       const fromSub = readSides(subParts, us || US_CONTEXT.test(fold(subText)));
       if (fromSub.participants.length && !fromSub.dashVersus) ({ participants, separator } = fromSub);
@@ -443,9 +456,9 @@ export function parseEventTitle(title: string, subtitle?: string, lead?: string)
     name: tidy(participants.length ? undefined : nameIndex >= 0 ? all[nameIndex] : otherIndex >= 0 ? all[otherIndex] : undefined),
     live,
     replay,
-    magazine: MAGAZINE.test(magazineText),
+    magazine: MAGAZINE.test(magazineText) || KNOWN_SHOWS.test(magazineText),
     eventKeyword: UFC_CARD.test(cleanFold) || GP.test(cleanFold) || ((F1.test(cleanFold) || motor) && session),
-    stageKeyword: STAGE.test(cleanFold) || ETAPA.test(cleanFold),
+    stageKeyword: STAGE.test(cleanFold) || ETAPA.test(cleanFold) || STAGE.test(subFold) || ETAPA.test(subFold),
   };
 }
 
@@ -496,7 +509,7 @@ export function detectSport(text: string, channelText: string, participants: rea
   for (const [re, sport, discipline] of CHANNEL_SPORTS) if (re.test(channelText)) return { sport, discipline };
   // Football only from a channel's name ("Premiere", "Nosso Futebol", "M+ LaLiga") or a group that is only football.
   const [names = '', groups = ''] = channelText.split(' ¦ ');
-  const footballChannel = FOOTBALL_CHANNEL.test(names) || (FOOTBALL_CHANNEL.test(groups) && !MIXED_GROUP.test(groups));
+  const footballChannel = FOOTBALL_CHANNEL.test(names) || FOOTBALL_COMP.test(names) || (FOOTBALL_CHANNEL.test(groups) && !MIXED_GROUP.test(groups));
   if (participants.length === 2 && !individuals(participants) && footballChannel) return { sport: 'football', discipline: 'football' };
   return { sport: 'other', discipline: 'other', guessed: true };
 }
@@ -612,6 +625,8 @@ export interface SportsEvent {
   replay?: ReplayKind;
   /** Nothing in the guide said which sport ("other" until another airing or the teams tell). */
   guessedSport?: boolean;
+  /** The country of its competition (ISO code), when the competition's — or a channel's — name says it ("Brasileirão" → BR): picks a club among namesakes. */
+  country?: string;
   /** Every channel that carries it (first airing first). */
   airings: Airing[];
 }
@@ -799,6 +814,33 @@ export class EventCollector {
   }
 }
 
+// ---------------------------------------------------------------- the country of a competition
+
+/** Domestic football competitions whose name says their country (international ones and a bare "Série A" do not). */
+const COMPETITION_COUNTRIES: readonly [RegExp, string][] = [
+  [words(['brasileirao', 'campeonato brasileiro', 'copa do brasil', 'copa do nordeste', 'nordestao', 'copa verde', 'copinha', 'copa sao paulo', 'paulistao',
+    'cariocao', 'gauchao', 'baianao', 'goianao', `campeonato (?:${BR_STATES})`, 'supercopa do brasil']), 'BR'],
+  [words(['liga portugal', 'primeira liga', 'i liga', 'ii liga', 'liga revelacao', 'liga bpi', 'taca de portugal', 'taca da liga', 'allianz cup',
+    'supertaca candido de oliveira', 'campeonato de portugal', 'campeonato portugues']), 'PT'],
+  [words(['laliga', 'la liga', 'copa del rey', 'supercopa de espana', 'campeonato espanhol']), 'ES'],
+  [words(['premier league', 'fa cup', 'efl', 'carabao', 'campeonato ingles', 'scottish premiership', 'spfl']), 'GB'],
+  [words(['campeonato italiano', 'coppa italia']), 'IT'],
+  [words(['bundesliga', 'dfb-?pokal', 'campeonato alemao']), 'DE'],
+  [words(['ligue [12]', 'coupe de france', 'campeonato frances']), 'FR'],
+  [words(['eredivisie', 'campeonato holandes']), 'NL'],
+  [words(['mls', 'major league soccer']), 'US'],
+  [words(['liga mx', 'campeonato mexicano']), 'MX'],
+  [words(['saudi pro league', 'campeonato saudita']), 'SA'],
+  [words(['campeonato argentino', 'liga profesional']), 'AR'],
+];
+/** The country a competition's name says ("Brasileirão Série A" → BR, "Taça de Portugal" → PT), if any. */
+export function competitionCountry(name: string | undefined): string | undefined {
+  if (!name) return undefined;
+  const f = fold(name);
+  const hits = new Set(COMPETITION_COUNTRIES.filter(([re]) => re.test(f)).map(([, c]) => c));
+  return hits.size === 1 ? [...hits][0] : undefined;
+}
+
 // ---------------------------------------------------------------- sports of teams (Wikidata, data/teamSports.ts)
 
 /** The hub's sport and discipline of a team sport named by Wikidata. */
@@ -859,6 +901,23 @@ export function eventStatus(e: Pick<SportsEvent, 'start' | 'stop'>, now: number)
   if (e.stop <= now) return 'finished';
   return e.start <= now ? 'live' : 'upcoming';
 }
+
+/**
+ * What the hub may claim about an event's state. "live" only when the guide marks the airing live (XMLTV `<live/>`,
+ * "AO VIVO", "(Direto)", "EN VIVO", "LIVE", "🔴") and it is not a replay: an old match replayed now is not live just
+ * because it is on now. On now without such a mark: "onair". A replay (marked, `<previously-shown>` or inferred) is
+ * "replay" until it ends.
+ */
+export type ShownStatus = 'live' | 'onair' | 'replay' | 'upcoming' | 'finished';
+export function shownStatus(e: Pick<SportsEvent, 'start' | 'stop' | 'liveFlag' | 'replay'>, now: number): ShownStatus {
+  const s = eventStatus(e, now);
+  if (s === 'finished') return 'finished';
+  if (e.replay) return 'replay';
+  if (s === 'live') return e.liveFlag ? 'live' : 'onair';
+  return 'upcoming';
+}
+/** On now and marked live by the guide (the red live badge and progress). */
+export const isMarkedLive = (e: Pick<SportsEvent, 'start' | 'stop' | 'liveFlag' | 'replay'>, now: number): boolean => shownStatus(e, now) === 'live';
 
 /** 0..1 through an event on air. */
 export function eventProgress(e: Pick<SportsEvent, 'start' | 'stop'>, now: number): number {
@@ -922,13 +981,13 @@ export function featuredEvents(events: readonly SportsEvent[], now: number, isFo
   return [...live, ...next].slice(0, limit);
 }
 
-/** The hero: the most relevant live event, else the next featured one (within two days). */
+/** The hero: the most relevant event on now (one the guide marks live first), else the next featured one (within two days). */
 export function heroEvent(events: readonly SportsEvent[], now: number, isFollowed: (e: SportsEvent) => boolean): SportsEvent | undefined {
   const live = events.filter((e) => !e.replay && eventStatus(e, now) === 'live');
   const pool = live.length ? live : events.filter((e) => !e.replay && e.start > now && e.start - now <= 2 * DAY);
   let best: SportsEvent | undefined, score = -Infinity;
   for (const e of pool) {
-    const s = importance(e, isFollowed(e)) - (live.length ? 0 : (e.start - now) / (2 * HOUR));
+    const s = importance(e, isFollowed(e)) + (e.liveFlag ? 10 : 0) - (live.length ? 0 : (e.start - now) / (2 * HOUR));
     if (s > score) { best = e; score = s; }
   }
   return best;

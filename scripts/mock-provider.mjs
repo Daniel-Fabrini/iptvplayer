@@ -463,6 +463,8 @@ function sportsGuide(now) {
     [6, 120, 90, 'Futsal: Liga Mock - Mock Leões vs Mock Águias', 'Desporto', { desc: 'Jogo da Liga Mock de futsal. Transmissão fictícia.' }],
     [5, 60, 100, 'Andebol: Taça Mock - Mock Norte vs Mock Sul', 'Desporto', { desc: 'Jogo da Taça Mock de andebol. Transmissão fictícia.' }],
     [1, 150, 100, 'Mock Serra x Mock Litoral', 'Desporto', { desc: 'Transmissão fictícia.' }],
+    // On now without a live mark (the hub says "on air", never the red live badge).
+    [5, -30, 90, 'MMA Mock: Mock Fighter Lima vs Mock Fighter Duarte', 'MMA', { desc: 'Combate de MMA fictício.' }],
   ];
   const FILLERS = [
     ['Mock Futebol Total', 'Desporto', 'Magazine de futebol com os golos da semana. Programa fictício.'],

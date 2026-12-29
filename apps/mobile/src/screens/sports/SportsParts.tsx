@@ -6,8 +6,8 @@ import { useCrest } from '../../data/sportsCrests';
 import { formatDate, formatTime, useLocale, useT, type MessageKey } from '../../i18n';
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
-import type { CrestSport } from '@nexus/core';
-import { competitionBase, competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, normWords, type FollowKind, type Sport, type SportsEvent } from './sportsModel';
+import { catchupAvailability, catchupUrl, type CrestSport, type Programme } from '@nexus/core';
+import { competitionBase, competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, shownStatus, type FollowKind, type Sport, type SportsEvent } from './sportsModel';
 import { nationalFlags } from './sportsCountries';
 
 /**
@@ -55,10 +55,9 @@ export function useEventText() {
       return t('sports.status.day', { day: dayName(ms, now), time: time(ms) });
     };
     const replayLabel = (e: SportsEvent) => (e.replay === 'highlights' ? t('sports.status.highlights') : e.replay === 'delayed' ? t('sports.status.delayed') : t('sports.status.replay'));
-    /** The event's sport, in words ("Fórmula 1", "UFC" / "MMA", "Voleibol", "Hóquei em patins"…). */
-    const kind = (e: Pick<SportsEvent, 'sport' | 'discipline' | 'competition' | 'rawTitle'>) => (e.sport === 'formula1' ? t('sports.formula1')
-      : e.sport === 'ufc' ? (/\bufc\b/i.test(`${e.competition ?? ''} ${e.rawTitle}`) ? 'UFC' : t('sports.discipline.mma'))
-        : t(`sports.discipline.${e.discipline}` as MessageKey));
+    /** The event's sport, in words ("Fórmula 1", "MMA" — UFC, Bellator, PFL… —, "Voleibol", "Hóquei em patins"…). */
+    const kind = (e: Pick<SportsEvent, 'sport' | 'discipline'>) => (e.sport === 'formula1' ? t('sports.formula1')
+      : e.sport === 'ufc' ? t('sports.discipline.mma') : t(`sports.discipline.${e.discipline}` as MessageKey));
     /**
      * The competition line: the guide's competition (unless the title already starts with it), else the sport. A sport
      * other than football goes in front of a competition whose name does not say it ("Andebol · Taça de Portugal",
@@ -71,7 +70,8 @@ export function useEventText() {
     /** When, in words, for a card's meta line / an accessible name. */
     const when = (e: SportsEvent, now: number) => {
       const s = eventStatus(e, now);
-      if (s === 'live') return e.replay ? `${replayLabel(e)} · ${time(e.start)}–${time(e.stop)}` : `${t('home.live')} · ${time(e.start)}–${time(e.stop)}`;
+      const shown = shownStatus(e, now);
+      if (s === 'live') return `${shown === 'replay' ? replayLabel(e) : shown === 'live' ? t('home.live') : t('sports.status.onAir')} · ${time(e.start)}–${time(e.stop)}`;
       if (s === 'finished') return `${t('sports.status.finished')} · ${dayName(e.start, now)} ${time(e.start)}`;
       return e.replay ? `${replayLabel(e)} · ${startLabel(e.start, now)}` : startLabel(e.start, now);
     };
@@ -126,12 +126,16 @@ export function EventArt({ event, className = '' }: { event: Pick<SportsEvent, '
  * is found (looked up only when the badge comes into view); for a national team, its country's flag (`flag`: the
  * device's emoji, nothing looked up). `onCrest`: a crest was shown (the page credits Commons then).
  */
-export function SideBadge({ name, kind, sport, flag, className = '', onCrest }: {
-  name: string; kind: 'team' | 'competition' | 'athlete'; sport?: CrestSport; flag?: string; className?: string; onCrest?: () => void;
+export function SideBadge({ name, kind, sport, flag, country, className = '', onCrest }: {
+  name: string; kind: 'team' | 'competition' | 'athlete'; sport?: CrestSport; flag?: string;
+  /** The event's competition country: picks a club among namesakes. */
+  country?: string; className?: string; onCrest?: () => void;
 }) {
   const locale = useLocale();
   const [ref, seen] = useSeen<HTMLSpanElement>();
-  const query = useMemo(() => (sport && !flag && kind !== 'athlete' ? { sport, kind: kind === 'competition' ? 'competition' as const : 'team' as const, name: kind === 'competition' ? competitionBase(name) : name } : undefined), [sport, flag, kind, name]);
+  const query = useMemo(() => (sport && !flag && kind !== 'athlete'
+    ? { sport, kind: kind === 'competition' ? 'competition' as const : 'team' as const, name: kind === 'competition' ? competitionBase(name) : name, ...(country && kind !== 'competition' ? { country } : {}) }
+    : undefined), [sport, flag, kind, name, country]);
   const url = useCrest(query, seen, locale);
   const [shown, setShown] = useState<string | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
@@ -153,38 +157,51 @@ export function SideBadge({ name, kind, sport, flag, className = '', onCrest }: 
   );
 }
 
-/** How an event's sides are drawn: athletes or teams, the team sport of their crests, and national teams' flags. */
-export function sideLook(event: Pick<SportsEvent, 'sport' | 'discipline' | 'participants'>): { kind: 'team' | 'athlete'; sport?: CrestSport; flags?: [string, string] } {
-  return { kind: isAthleteEvent(event) ? 'athlete' : 'team', sport: crestSportOf(event), flags: nationalFlags(event.participants) };
+/**
+ * How an event's sides are drawn. Badges (crest, initials or a national team's flag) only for a team sport — football,
+ * futsal, basketball, volleyball, handball, hockey, American football, baseball, rugby; fights, tennis, motorsport,
+ * other individual sports and events whose sport is not known show only their photo (the names stay in the text; an
+ * athlete's country flag would be a guess).
+ */
+export function sideLook(event: Pick<SportsEvent, 'sport' | 'discipline' | 'participants'>): { badges: boolean; kind: 'team' | 'athlete'; sport?: CrestSport; flags?: [string, string] } {
+  const sport = crestSportOf(event);
+  return { badges: !!sport, kind: isAthleteEvent(event) ? 'athlete' : 'team', sport, flags: sport ? nationalFlags(event.participants) : undefined };
 }
 
-/** The sides of an event as badges ("vs" between two), or the competition's badge for an event without sides. */
+/** The sides of a team sport's event as badges ("vs" between two), or its competition's badge without sides; nothing otherwise. */
 export function EventSides({ event, className = '', onCrest }: { event: SportsEvent; className?: string; onCrest?: () => void }) {
   const look = sideLook(event);
   if (event.participants.length === 2) {
+    if (!look.badges) return null;
     return (
       <span className={`sports-sides ${className}`} aria-hidden="true">
-        <SideBadge name={event.participants[0]!} kind={look.kind} sport={look.sport} flag={look.flags?.[0]} onCrest={onCrest} />
+        <SideBadge name={event.participants[0]!} kind={look.kind} sport={look.sport} flag={look.flags?.[0]} country={event.country} onCrest={onCrest} />
         <span className="sports-sides__vs">{event.separator === '@' ? '@' : 'vs'}</span>
-        <SideBadge name={event.participants[1]!} kind={look.kind} sport={look.sport} flag={look.flags?.[1]} onCrest={onCrest} />
+        <SideBadge name={event.participants[1]!} kind={look.kind} sport={look.sport} flag={look.flags?.[1]} country={event.country} onCrest={onCrest} />
       </span>
     );
   }
+  const sport = crestSportOf({ ...event, participants: [] });
+  if (!sport) return null;
   const name = event.competition ?? event.title;
   return (
     <span className={`sports-sides sports-sides--single ${className}`} aria-hidden="true">
-      <SideBadge name={name} kind="competition" sport={crestSportOf({ ...event, participants: [] })} onCrest={onCrest} />
+      <SideBadge name={name} kind="competition" sport={sport} onCrest={onCrest} />
     </span>
   );
 }
 
-/** DIRETO (red, as in Live) / "Hoje 20:45" / "Terminado" / "Repetição". */
+/**
+ * DIRETO / AO VIVO (red, as in Live) only when the guide marks the airing live; "Em emissão" / "No ar" (neutral) when it
+ * is on now without that mark; "Repetição" / "Reprise" for a replay; "Hoje 20:45"; "Terminado".
+ */
 export function StatusChip({ event, now }: { event: SportsEvent; now: number }) {
   const t = useT();
   const text = useEventText();
-  const s = eventStatus(event, now);
-  if (event.replay && s !== 'finished') return <span className="sports-chip is-replay">{text.replayLabel(event)}</span>;
+  const s = shownStatus(event, now);
+  if (s === 'replay') return <span className="sports-chip is-replay">{text.replayLabel(event)}</span>;
   if (s === 'live') return <Badge tone="live">{t('home.live')}</Badge>;
+  if (s === 'onair') return <span className="sports-chip is-onair">{t('sports.status.onAir')}</span>;
   if (s === 'finished') return <span className="sports-chip is-finished">{t('sports.status.finished')}</span>;
   return <span className="sports-chip">{text.startLabel(event.start, now)}</span>;
 }
@@ -206,6 +223,30 @@ export function eventChannels(e: SportsEvent, byKey: ReadonlyMap<string, LiveCha
   const out: LiveChannel[] = [];
   for (const a of e.airings) { const c = byKey.get(a.channelKey); if (c && !out.includes(c)) out.push(c); }
   return out;
+}
+
+/** A channel's own airing of an event (its time and title in that channel's guide). */
+export const airingOf = (e: Pick<SportsEvent, 'airings'>, c: Pick<LiveChannel, 'key'>): Programme | undefined => e.airings.find((a) => a.channelKey === c.key)?.programme;
+
+/**
+ * What a channel can do with its airing of an event that has started: play it from the provider's archive (catch-up,
+ * the same check and address as the TV guide's "Ver (arquivo)"), or not — no archive on that channel, or the airing
+ * is older than the archive. Nothing is simulated: only the source's own catch-up.
+ */
+export type ArchiveState = { kind: 'archive' } | { kind: 'expired'; days: number } | { kind: 'none' };
+export function archiveState(c: LiveChannel, p: Programme, now: number): ArchiveState {
+  const a = catchupAvailability(c, p, now);
+  if (a.status === 'available') return catchupUrl(c, p, now) ? { kind: 'archive' } : { kind: 'none' };
+  return a.status === 'outside-window' ? { kind: 'expired', days: a.days } : { kind: 'none' };
+}
+
+/** The first channel (in airing order) whose archive can play its airing of the event, with that airing. */
+export function archiveAiring(e: SportsEvent, channels: readonly LiveChannel[], now: number): { c: LiveChannel; p: Programme } | undefined {
+  for (const c of channels) {
+    const p = airingOf(e, c);
+    if (p && p.start < now && archiveState(c, p, now).kind === 'archive') return { c, p };
+  }
+  return undefined;
 }
 
 // ---------------------------------------------------------------- card
@@ -240,7 +281,7 @@ export const EventCard = memo(function EventCard({ event, now, channels, followe
           <span className="sports-card__top"><StatusChip event={event} now={now} />{followed && <Icon name="star" size={14} filled className="sports-card__fav" />}</span>
           <EventSides event={event} className="sports-card__sides" />
           <ChannelStack channels={channels} className="sports-card__logos" />
-          {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone="live" className="sports-card__progress" label={t('common.progress')} />}
+          {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone={isMarkedLive(event, now) ? 'live' : 'default'} className="sports-card__progress" label={t('common.progress')} />}
         </span>
         <span className="sports-card__comp">{text.overline(event)}</span>
         <span className="sports-card__title">{event.title}</span>

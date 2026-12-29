@@ -12,8 +12,10 @@ import { getJson } from './castPhotos';
 
 const memory = new Map<string, { v?: string; t: number }>();
 const cache: CrestCache = {
-  get: async (key) => memory.get(key) ?? await idb.get<{ v?: string; t: number }>('meta', `sportsCrest.v1:${key}`).catch(() => undefined),
-  set: async (key, value) => { memory.set(key, value); await idb.set('meta', `sportsCrest.v1:${key}`, value).catch(() => undefined); },
+  // v2: namesakes are judged with or without an image, and the competition's country picks among them — answers cached
+  // by v1 (e.g. Botafogo-SP's crest for Botafogo RJ) are not reused.
+  get: async (key) => memory.get(key) ?? await idb.get<{ v?: string; t: number }>('meta', `sportsCrest.v2:${key}`).catch(() => undefined),
+  set: async (key, value) => { memory.set(key, value); await idb.set('meta', `sportsCrest.v2:${key}`, value).catch(() => undefined); },
 };
 
 const BATCH = 8;

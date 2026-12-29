@@ -1,9 +1,9 @@
 # Sports photographs (Sports hub, Module 6)
 
 Bundled backgrounds of the Sports hub's event cards and hero, used only when the provider's guide has no image for an
-event. Each licence was checked on the photo's own page (Flickr licence link and licence id) on 2026-12-28. Changes made
-for the app: cropped to 16:9, resized to 1024×576 and re-encoded as WebP (the football photo also very lightly
-smoothed). The CC BY photographs are credited in the app under Settings → Sobre → "Fotografias de desporto".
+event. Each licence was checked on the photo's own page (Flickr licence link and licence id) on 2026-12-28 (the
+volleyball photo on 2026-12-29). Changes made for the app: cropped to 16:9, resized to 1024×576 and re-encoded as WebP
+(the football and volleyball photos also very lightly smoothed). Sports without a photo of their own use `other.webp`. The CC BY photographs are credited in the app under Settings → Sobre → "Fotografias de desporto".
 
 | File | Subject | Source | Author | Licence |
 |---|---|---|---|---|
@@ -11,8 +11,10 @@ smoothed). The CC BY photographs are credited in the app under Settings → Sobr
 | `basketball.webp` | Basketball hoop | [Details of basketball hoop](https://www.flickr.com/photos/155403590@N07/41512057630/) | Dejan Krsmanovic | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `motorsport.webp` | Race track in the rain | [GT Race 2 - British GT Championship](https://www.flickr.com/photos/79478905@N04/51373082581/) | 35mmMan | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `combat.webp` | Empty boxing ring | [Boxing Ring](https://www.flickr.com/photos/184367221@N07/48711412483/) | Richard Presley | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| `volleyball.webp` | Indoor volleyball hall (warm-up) | [Warm-up](https://www.flickr.com/photos/45778851@N00/2328365920/) | Bugeater | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `tennis.webp` | Tennis net | [tennis](https://www.flickr.com/photos/34017702@N00/30515698/) | dcJohn | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `other.webp` | Athletics track | [Race to the Horizon](https://www.flickr.com/photos/35671753@N02/49778751582/) | Roy Harryman | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 None shows an identifiable person as its subject, and no crest, sponsor or livery is its focus (cars, crowd and boards
-are small, distant or blurred).
+are small, distant or blurred; in the volleyball hall the players are small and in the middle distance, the hall is the
+subject, and the wall banners and court sign are small).

@@ -7,7 +7,7 @@ import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { lookupTeamSports, sportOfTeam } from '../../data/teamSports';
 import { localeStore } from '../../i18n';
 import type { LiveChannel } from '../live/liveModel';
-import { DAY, EventCollector, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, channelHints, classifyProgramme, isSportsChannel, teamSportCandidates, type SportsEvent } from './sportsModel';
+import { DAY, EventCollector, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, channelHints, classifyProgramme, competitionCountry, isSportsChannel, teamSportCandidates, type SportsEvent } from './sportsModel';
 
 /**
  * The Sports hub's events, built from the channel list and the guide only when Sports (or Home's "Desporto em direto"
@@ -118,6 +118,12 @@ export async function buildSportsData(
   const events = collector.finish();
   const byKey = new Map<string, LiveChannel>();
   for (const c of channels) byKey.set(c.key, c);
+  // The competition's country (it picks a club among namesakes for crests): from the competition, else from a channel
+  // named after one ("Brasileirão"). Never the channel's own country (a Brazilian channel shows the Premier League).
+  for (const e of events) {
+    const country = competitionCountry(e.competition) ?? competitionCountry(e.airings.map((a) => byKey.get(a.channelKey)?.name ?? '').join(' · '));
+    if (country) e.country = country;
+  }
   const used = new Map<string, LiveChannel>();
   let catchupDays = 0;
   for (const e of events) {

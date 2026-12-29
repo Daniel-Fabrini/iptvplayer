@@ -392,6 +392,46 @@ const CORPUS: Row[] = [
   ['Sinuca: Mundial - Final', { cat: 'Esportes', ch: ESPN }, ev('other', { discipline: 'other', guessed: false })],
   ['Ginástica Artística: Final por Aparelhos', { cat: 'Esportes', ch: SPORTV }, 'programming'],
   ['Placar Esportivo', { cat: 'Esportes', ch: BAND }, 'programming'],
+
+  // ------------------------------------------------------------ third batch: a sport only when ~90% sure (owner's rule)
+  // A sport word always beats a competition name that several sports share ("Grand Slam": tennis, judo, darts, rugby;
+  // "US Open": tennis, golf; "Masters": tennis, golf, snooker; "World Series": baseball, poker, darts; "Fight Night":
+  // MMA and boxing; "Champions Trophy": cricket, hockey), and a sport named in the listing beats a one-sport channel.
+  // Device report: a judo final on Combate showed in the Tennis rail, its title repeated after a "‖".
+  ['Grand Slam de Judô: Tóquio, Japão — Finais ‖ Tóquio, Japão — Finais', { cat: 'Esportes', ch: ch('Combate FHD', 'ESPORTES') }, ev('other', { discipline: 'combat', comp: 'Grand Slam de Judô', title: 'Tóquio, Japão — Finais' })],
+  ['Grand Slam de Judô', { sub: 'Tóquio, Japão — Finais‖Tóquio, Japão — Finais', cat: 'Esportes', ch: ch('Combate FHD', 'ESPORTES') }, ev('other', { discipline: 'combat', title: 'Grand Slam de Judô — Finais' })],
+  ['Judô: Grand Slam de Paris - Final', { cat: 'Lutas', ch: COMBATE }, ev('other', { discipline: 'combat' })],
+  ['Taekwondo: Grand Prix de Roma - Finais', { cat: 'Esportes', ch: COMBATE }, ev('other', { discipline: 'combat' })],
+  ['Karatê: Liga Mundial - Final', { cat: 'Esportes', ch: COMBATE }, ev('other', { discipline: 'combat' })],
+  ['Boxe: Fight Night - Silva x Costa', { cat: 'Esportes', ch: COMBATE }, ev('other', { discipline: 'combat', sides: ['Silva', 'Costa'] })],
+  ['Fight Night: Silva x Costa', { cat: 'Esportes', ch: SPORTV }, ev('other', { guessed: true })],
+  ['US Open: Sinner x Alcaraz', { cat: 'Esportes', ch: ESPN }, ev('other', { guessed: true })],
+  ['US Open: Sinner x Alcaraz', { cat: 'Tênis', ch: ESPN }, ev('tennis')],
+  ['The Masters: Ronnie O\'Sullivan x Judd Trump', { cat: 'Snooker', ch: EUROSPORT }, ev('other', { discipline: 'other', guessed: false })],
+  ['Grand Slam of Darts: Littler x Humphries', { cat: 'Sports', ch: SKYMAIN }, ev('other', { discipline: 'other', guessed: false })],
+  ['World Series of Poker', { cat: 'Esportes', ch: ESPN }, 'programming'],
+  ['Champions Trophy: Índia x Austrália', { cat: 'Esportes', ch: ESPN }, ev('other', { guessed: true, intl: true })],
+  ['ICC Champions Trophy: Índia x Austrália', { cat: 'Esportes', ch: ESPN }, ev('other', { discipline: 'other', guessed: false })],
+  ['Monday Night Football: Arsenal v Chelsea', { cat: 'Football', ch: SKYMAIN }, ev('football', { sides: ['Arsenal', 'Chelsea'] })],
+
+  // ------------------------------------------------------------ live only when the guide says so; programmes are not matches
+  // Device report: "Paris Saint-Germain vs Mamelodi Sundowns" on a channel named "Brasileirão" (an old Club World Cup
+  // match replayed) wore the red live badge, and "Acesso Total vs Ippon" (a SporTV series) was a match.
+  ['Paris Saint-Germain vs Mamelodi Sundowns', { cat: 'Esportes', ch: ch('Brasileirão', 'Esportes') }, ev('football', { live: false, replay: null, sides: ['Paris Saint-Germain', 'Mamelodi Sundowns'] })],
+  ['Paris Saint-Germain vs Mamelodi Sundowns', { ch: ch('Brasileirão', 'Canais 24h') }, ev('football', { live: false })],
+  ['🔴 Flamengo x Palmeiras', { cat: 'Esportes', ch: PREMIERE }, ev('football', { live: true, sides: ['Flamengo', 'Palmeiras'] })],
+  ['Flamengo x Palmeiras - EN VIVO', { cat: 'Deportes', ch: PREMIERE }, ev('football', { live: true })],
+  ['Acesso Total vs Ippon', { cat: 'Esportes', ch: SPORTV3 }, 'programming'],
+  ['Acesso Total - Flamengo', { cat: 'Esportes', ch: SPORTV3 }, 'programming'],
+  ['Acesso Total: Os Bastidores do Palmeiras', { cat: 'Esportes', ch: SPORTV3 }, 'programming'],
+  ['Jogo Aberto: Corinthians x Palmeiras', { cat: 'Esportes', ch: BAND }, 'programming'],
+  ['Linha de Passe: Flamengo x Vasco', { cat: 'Esportes', ch: ESPN }, 'programming'],
+  ['Grande Área: Benfica x Porto', { cat: 'Desporto', ch: STV1 }, 'programming'],
+  ['Domingo Desportivo', { cat: 'Desporto', ch: RTP1 }, 'programming'],
+  ['El Chiringuito: Real Madrid x Barcelona', { cat: 'Deportes', ch: MDEPORTES }, 'programming'],
+  ['Match of the Day: Arsenal v Chelsea', { cat: 'Sport', ch: SKYMAIN }, 'programming'],
+  // A separator without spaces ("NFL‖Jacksonville…") in the sub-title is read like any other.
+  ['Jacksonville Jaguars x Tennessee Titans', { sub: 'NFL‖Jacksonville Jaguars x Tennessee Titans', cat: 'Esportes', ch: ESPN }, ev('other', { discipline: 'americanfootball', comp: 'NFL' })],
 ];
 
 /** The listing as the hub reads it (buildSportsData: the channel's name / group give the context and the hints). */
@@ -439,6 +479,6 @@ describe('sports corpus (pt-BR / pt-PT / es / en guide listings)', () => {
     expect([...sports].sort()).toEqual(['basketball', 'football', 'formula1', 'other', 'tennis', 'ufc', 'volleyball']);
     expect(CORPUS.filter(([, , w]) => w === 'programming').length).toBeGreaterThan(30);
     expect(CORPUS.filter(([, , w]) => w === 'none').length).toBeGreaterThan(10);
-    expect(CORPUS.length).toBeGreaterThan(270);
+    expect(CORPUS.length).toBeGreaterThan(300);
   });
 });

@@ -1,16 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigationType } from 'react-router-dom';
-import { catchupAvailability, catchupUrl, findReminder, type EpgIndex, type Programme } from '@nexus/core';
-import { Badge, Button, Icon, ProgressBar, Rail, SectionHeader, Sheet } from '@nexus/ui';
+import { findReminder, type EpgIndex, type Programme } from '@nexus/core';
+import { Badge, Button, ChannelLogo, Icon, ProgressBar, Rail, SectionHeader, Sheet } from '@nexus/ui';
 import { useT } from '../../i18n';
 import { remoteLikely, reveal } from '../../layout/remoteNavigation';
 import { library, useLibrary } from '../../state/library';
 import { useReminders } from '../../state/reminders';
-import { LiveRow, type RowActions } from '../live/LiveRow';
+import { LiveRow, longPress, remoteRowKeys, type RowActions } from '../live/LiveRow';
 import { ReminderControl } from '../live/ProgrammeDetails';
 import { Selection, type LiveChannel } from '../live/liveModel';
-import { competitionKey, crestSportOf, eventProgress, eventStatus, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
-import { EventArt, EventCard, SideBadge, StatusChip, eventChannels, sideLook, useEventText, type CardActions } from './SportsParts';
+import { competitionKey, crestSportOf, eventProgress, eventStatus, isMarkedLive, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
+import { EventArt, EventCard, SideBadge, StatusChip, airingOf as airingOfEvent, archiveAiring, archiveState, eventChannels, sideLook, useEventText, type CardActions } from './SportsParts';
 import { FollowButtons } from './SportsSheets';
 import { runtime } from '../vodModel';
 import '../live/live.css';
@@ -22,12 +22,58 @@ import '../live/live.css';
 let whereReturn: { eventId: string; channelKey: string; scrollTop: number } | null = null;
 
 /**
+ * "Onde ver" for an event that is not on air: the channel's OWN airing of it — never what the channel shows now. Its
+ * time and its title in that channel's guide, and what OK does there: a finished event plays from that channel's
+ * archive when the provider keeps one (the TV guide's catch-up path); without an archive the row says so and is not a
+ * button (no misleading "watch now"); an event still to come sets a reminder on that channel. Hold OK / Menu: the
+ * channel's options, as in Live.
+ */
+function AiringRow({ channel: c, programme: p, finished, now, tv, tag, reminderOn, onPlay, onRemind, onOptions }: {
+  channel: LiveChannel; programme: Programme; finished: boolean; now: number; tv: boolean; tag?: string; reminderOn: boolean;
+  onPlay: (c: LiveChannel, p: Programme) => void; onRemind: (c: LiveChannel) => void; onOptions: (c: LiveChannel) => void;
+}) {
+  const t = useT();
+  const text = useEventText();
+  const archive = finished ? archiveState(c, p, now) : undefined;
+  const state = !finished ? (reminderOn ? t('sports.reminderOn') : t('reminders.remindMe'))
+    : archive!.kind === 'archive' ? t('sports.airing.archive')
+      : archive!.kind === 'expired' ? t('sports.airing.archiveExpired', { days: archive!.days }) : t('sports.airing.noArchive');
+  const when = `${text.dayName(p.start, now)} ${text.time(p.start)}–${text.time(p.stop)}`;
+  const label = `${c.name}${tag ? ` (${tag})` : ''}, ${p.title}, ${when}, ${state}`;
+  const action = !finished ? () => onRemind(c) : archive!.kind === 'archive' ? () => onPlay(c, p) : undefined;
+  const handlers = useMemo(() => (action ? { ...longPress(() => onOptions(c)), ...remoteRowKeys(() => onOptions(c)) } : {}), [action, onOptions, c]);
+  const body = (
+    <>
+      <ChannelLogo name={c.name} src={c.logo} size={tv ? 52 : 50} />
+      <span className="live-row__text">
+        <span className="live-row__head">
+          <span className="live-row__name">{c.name}</span>
+          {tag && <span className="live-row__tag">{tag}</span>}
+        </span>
+        <span className="live-row__now"><span className="live-row__title">{p.title}</span><span className="live-row__time">{when}</span></span>
+        <span className={`live-row__next sports-airing__state is-${finished ? archive!.kind : reminderOn ? 'reminder' : 'remind'}`}>
+          <Icon name={!finished ? 'bell' : archive!.kind === 'archive' ? 'rewind' : 'info'} size={13} />{state}
+        </span>
+      </span>
+    </>
+  );
+  return (
+    <div className={`live-row live-row--${tv ? 'tv' : 'card'} nx-channel sports-airing${action ? '' : ' is-unavailable is-static'}`} {...handlers}>
+      {action
+        ? <button type="button" className="nx-channel__main live-row__main" aria-label={label} onClick={action}>{body}</button>
+        : <div className="nx-channel__main live-row__main" role="group" aria-label={label}>{body}</div>}
+    </div>
+  );
+}
+
+/**
  * An event's page (`/sports?event=<id>`, Module 6), a full page like the Movies / Series details: the artwork (the
  * guide's image, else our sport photograph) under the gradients; the competition, the sides with their badges (a free
  * crest for a team sport's club when Commons has one, a national team's flag), day, time, duration, DIRETO / when, replay or live flags, the
  * guide's description and its own title in small print when the hub reads it differently; then the actions (Ver agora on
- * air, Lembrar-me for what is still to come, Ver (arquivo) when the engine can replay it, exactly as the TV guide does),
- * the follow toggles, "Onde ver" (every channel carrying it, as Live's rows: OK plays) and the rails "Mais de
+ * air, Lembrar-me for what is still to come, Ver (arquivo) when the engine can replay it, exactly as the TV guide does;
+ * a finished event never offers what its channels show now), the follow toggles, "Onde ver" (every channel carrying
+ * it: Live's rows while it is on air, otherwise each channel's own airing — archive or reminder) and the rails "Mais de
  * <competição>" / "Também hoje". Nothing here is a score, a standing or a result: the guide has none.
  */
 export function EventDetailsPage({ event, events, now, channels, epg, guideLoading, followedIds, tv, onClose, onOpen, onOptions, onWatch, onArchive, onChannelOptions, onGuide, onNote }: {
@@ -44,16 +90,17 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   const lib = useLibrary();
   const reminders = useReminders();
   const rootRef = useRef<HTMLElement>(null);
-  const [remind, setRemind] = useState(false);
+  /** The channel whose airing the reminder sheet is for. */
+  const [remindOn, setRemindOn] = useState<LiveChannel | null>(null);
   const [crest, setCrest] = useState(false);
   const list = useMemo(() => eventChannels(event, channels), [event, channels]);
   const s = eventStatus(event, now);
   const first = list[0];
-  const airingOf = (c: LiveChannel) => event.airings.find((a) => a.channelKey === c.key)?.programme;
+  const airingOf = (c: LiveChannel) => airingOfEvent(event, c);
   const firstAiring = first ? airingOf(first) : undefined;
   const reminder = first && firstAiring ? findReminder(reminders, first.key, firstAiring.start) : undefined;
   // Replay: the first channel whose provider archive covers the event and for which the engine can build the address.
-  const archive = s !== 'upcoming' ? list.map((c) => ({ c, p: airingOf(c) })).find(({ c, p }) => !!p && catchupAvailability(c, p, now).status === 'available' && !!catchupUrl(c, p, now)) : undefined;
+  const archive = s !== 'upcoming' ? archiveAiring(event, list, now) : undefined;
   const favourites = useMemo(() => new Set(lib.favoriteChannels), [lib.favoriteChannels]);
   const [selection] = useState(() => new Selection<LiveChannel>());
   const rowActions = useMemo<RowActions>(() => ({
@@ -94,7 +141,11 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   const overline = [kind, event.competition && event.competition !== kind ? event.competition : '', event.international ? t('sports.sport.international') : ''].filter(Boolean);
   const look = sideLook(event);
   const rawDiffers = event.rawTitle.trim() !== event.title.trim();
-  const reminderProgramme = firstAiring;
+  const remindProgramme = remindOn ? airingOf(remindOn) : undefined;
+  const playArchive = (c: LiveChannel, p: Programme) => {
+    whereReturn = { eventId: event.id, channelKey: c.key, scrollTop: document.getElementById('main')?.scrollTop ?? 0 };
+    onArchive(c, p);
+  };
 
   return (
     <article ref={rootRef} className={`sports-page is-${s}`} aria-labelledby="sports-page-title" data-nav-snap=""
@@ -105,16 +156,16 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
         {!remoteLikely() && <button type="button" className="sports-page__back" onClick={onClose} aria-label={t('detail.back')}><Icon name="back" size={20} /></button>}
         <p className="sports-page__overline">{overline.join(' · ')}</p>
         {event.participants.length === 2 ? (
-          <h1 id="sports-page-title" className="sports-page__title sports-page__title--duel">
-            <span className="sports-page__side"><SideBadge name={event.participants[0]!} kind={look.kind} sport={look.sport} flag={look.flags?.[0]} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.participants[0]}</span></span>
+          <h1 id="sports-page-title" className={`sports-page__title sports-page__title--duel${look.badges ? '' : ' is-plain'}`}>
+            <span className="sports-page__side">{look.badges && <SideBadge name={event.participants[0]!} kind={look.kind} sport={look.sport} flag={look.flags?.[0]} country={event.country} className="sports-page__badge" onCrest={() => setCrest(true)} />}<span className="sports-page__name">{event.participants[0]}</span></span>
             <span className="sports-page__second">
               <span className="sports-page__vs">{event.separator === '@' ? '@' : 'vs'}</span>
-              <span className="sports-page__side"><SideBadge name={event.participants[1]!} kind={look.kind} sport={look.sport} flag={look.flags?.[1]} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.participants[1]}</span></span>
+              <span className="sports-page__side">{look.badges && <SideBadge name={event.participants[1]!} kind={look.kind} sport={look.sport} flag={look.flags?.[1]} country={event.country} className="sports-page__badge" onCrest={() => setCrest(true)} />}<span className="sports-page__name">{event.participants[1]}</span></span>
             </span>
           </h1>
         ) : (
           <h1 id="sports-page-title" className="sports-page__title">
-            <span className="sports-page__side"><SideBadge name={event.competition ?? event.title} kind="competition" sport={crestSportOf(event)} className="sports-page__badge" onCrest={() => setCrest(true)} /><span className="sports-page__name">{event.title}</span></span>
+            <span className="sports-page__side">{crestSportOf(event) && <SideBadge name={event.competition ?? event.title} kind="competition" sport={crestSportOf(event)} className="sports-page__badge" onCrest={() => setCrest(true)} />}<span className="sports-page__name">{event.title}</span></span>
           </h1>
         )}
         <p className="sports-page__meta">
@@ -125,25 +176,22 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
           {event.phase && event.participants.length === 2 && <span className="sports-page__fact">{event.phase}</span>}
           {event.liveFlag && !event.replay && s !== 'finished' && <Badge tone="neutral">{t('sports.liveBroadcast')}</Badge>}
         </p>
-        {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone="live" className="sports-page__progress" label={t('common.progress')} />}
+        {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone={isMarkedLive(event, now) ? 'live' : 'default'} className="sports-page__progress" label={t('common.progress')} />}
         <div className="sports-page__actions" data-nav-scroll-top="">
           {s === 'live' && first && <Button size="lg" icon="play" data-nav-primary="" onClick={() => onWatch(event, first)}>{t('live.watchNowShort')}</Button>}
           {s === 'live' && archive && <Button size="lg" variant="secondary" icon="rewind" onClick={() => onArchive(archive.c, archive.p!)}>{t('live.watchArchive')}</Button>}
           {s === 'upcoming' && first && (
-            <Button size="lg" icon="bell" data-nav-primary="" aria-pressed={!!reminder} onClick={() => setRemind(true)}>{reminder ? t('sports.reminderOn') : t('reminders.remindMe')}</Button>
+            <Button size="lg" icon="bell" data-nav-primary="" aria-pressed={!!reminder} onClick={() => setRemindOn(first)}>{reminder ? t('sports.reminderOn') : t('reminders.remindMe')}</Button>
           )}
-          {s === 'finished' && archive && <Button size="lg" icon="rewind" data-nav-primary="" onClick={() => onArchive(archive.c, archive.p!)}>{t('guide.watchArchive')}</Button>}
-          {s !== 'live' && first && (
-            <Button size="lg" variant={s === 'finished' && !archive ? 'primary' : 'secondary'} icon="play" data-nav-primary={s === 'finished' && !archive ? '' : undefined}
-              onClick={() => onWatch(event, first)}>{t('guide.watchChannelNow')}</Button>
-          )}
+          {s === 'finished' && archive && <Button size="lg" icon="rewind" data-nav-primary="" onClick={() => playArchive(archive.c, archive.p)}>{t('guide.watchArchive')}</Button>}
+          {s === 'upcoming' && first && <Button size="lg" variant="secondary" icon="play" onClick={() => onWatch(event, first)}>{t('guide.watchChannelNow')}</Button>}
         </div>
         {s === 'finished' && !archive && (
-          <p className="sports-page__note" role="note">{t('guide.notReplayable')} · {t('live.noArchive')}</p>
+          <p className="sports-page__note" role="note">{t('guide.notReplayable')} · {list.length > 1 ? t('sports.whereNoArchive') : t('live.noArchive')}</p>
         )}
         <div className="sports-page__follow" data-nav-section="">
           <h2 className="sports-page__label">{t('sports.followTitle')}</h2>
-          <FollowButtons event={event} onNote={onNote} />
+          <FollowButtons event={event} onNote={onNote} primary={s === 'finished' && !archive} />
         </div>
         <section className="sports-page__about" aria-label={t('sports.about')}>
           <h2 className="sports-page__label">{t('sports.about')}</h2>
@@ -155,16 +203,21 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
 
       <section className="sports-page__section sports-where" data-nav-section="" aria-label={t('sports.whereToWatch')}>
         <SectionHeader title={t('sports.whereToWatch')} overline={t('sports.channels', { count: list.length })} />
-        <p className="sports-where__hint">{t('sports.whereToWatchHint')}</p>
+        <p className="sports-where__hint">{s === 'live' ? t('sports.whereToWatchHint') : s === 'finished' ? t('sports.whereHint.finished') : t('sports.whereHint.upcoming')}</p>
         <div className="sports-where__rows" role="list" aria-label={t('sports.whereToWatch')}>
           {list.map((c) => {
             const p = airingOf(c);
             const q = qualityOf(c.name);
             return (
               <div role="listitem" key={c.key} className="sports-where__row" data-channel-key={c.key}>
-                <LiveRow channel={c} epg={epg} now={now} variant={tv ? 'tv' : 'card'} favorite={favourites.has(c.key)} recent={false}
-                  unavailable={false} locked={false} tag={[q, p && p.start !== event.start ? text.time(p.start) : ''].filter(Boolean).join(' · ') || undefined}
-                  guideLoading={guideLoading} primary={false} selection={selection} actions={rowActions} />
+                {s === 'live' || !p ? (
+                  <LiveRow channel={c} epg={epg} now={now} variant={tv ? 'tv' : 'card'} favorite={favourites.has(c.key)} recent={false}
+                    unavailable={false} locked={false} tag={[q, p && p.start !== event.start ? text.time(p.start) : ''].filter(Boolean).join(' · ') || undefined}
+                    guideLoading={guideLoading} primary={false} selection={selection} actions={rowActions} />
+                ) : (
+                  <AiringRow channel={c} programme={p} finished={s === 'finished'} now={now} tv={tv} tag={q} reminderOn={!!findReminder(reminders, c.key, p.start)}
+                    onPlay={playArchive} onRemind={setRemindOn} onOptions={onChannelOptions} />
+                )}
               </div>
             );
           })}
@@ -188,12 +241,12 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
         </section>
       )}
 
-      <Sheet open={remind} title={event.title} closeLabel={t('common.close')} onClose={() => setRemind(false)}>
-        {remind && first && reminderProgramme && (
+      <Sheet open={!!remindOn} title={event.title} closeLabel={t('common.close')} onClose={() => setRemindOn(null)}>
+        {remindOn && remindProgramme && (
           <div className="sports-remind">
-            <p className="nx-caption nx-muted">{first.name} · {text.startLabel(reminderProgramme.start, now)}</p>
-            <ReminderControl programme={reminderProgramme} channel={first} now={now} autoFocus />
-            <Button variant="ghost" onClick={() => setRemind(false)}>{t('common.close')}</Button>
+            <p className="nx-caption nx-muted">{remindOn.name} · {text.startLabel(remindProgramme.start, now)}</p>
+            <ReminderControl programme={remindProgramme} channel={remindOn} now={now} autoFocus />
+            <Button variant="ghost" onClick={() => setRemindOn(null)}>{t('common.close')}</Button>
           </div>
         )}
       </Sheet>

@@ -12,8 +12,8 @@ import { getJson } from './castPhotos';
 
 const memory = new Map<string, { v?: string; t: number }>();
 const cache: CrestCache = {
-  get: async (key) => memory.get(key) ?? await idb.get<{ v?: string; t: number }>('meta', `teamSport.v1:${key}`).catch(() => undefined),
-  set: async (key, value) => { memory.set(key, value); await idb.set('meta', `teamSport.v1:${key}`, value).catch(() => undefined); },
+  get: async (key) => memory.get(key) ?? await idb.get<{ v?: string; t: number }>('meta', `teamSport.v2:${key}`).catch(() => undefined),
+  set: async (key, value) => { memory.set(key, value); await idb.set('meta', `teamSport.v2:${key}`, value).catch(() => undefined); },
 };
 const run = limiter(1);
 /** Names per network batch (each name: one or two searches, then one entity call for the batch). */
