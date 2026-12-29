@@ -313,6 +313,10 @@ export function installRemoteNavigation(main: HTMLElement, tabbarSelector = '.nx
           if (!target) main.scrollTop = 0;
         } else if (!target && key === 'ArrowDown') {
           if (!scrollPanel(active!, main, 1)) main.scrollTop = main.scrollHeight; // reveal trailing text (disclaimers) below the last control
+        } else if (!target && !inViewport(main, active!)) {
+          // Left / Right with nothing that way while the control is parked out of view (Down scrolled the trailing text
+          // past it): show it again, so only that Down ever leaves the focus where the viewer cannot see it.
+          reveal(main, active!);
         }
       }
     } else {

@@ -49,7 +49,8 @@ are left alone.
     (`aria-current="page"`: a tab, or the Settings button on Settings / Sources screens) when it is laid out.
   - `main`: nearest control in the direction (axis gap + 2 × sideways offset). Left/Right consider
     only controls on the same line and **never** leave for the top navigation. Up with nothing above
-    → the active top tab. Down with nothing below → scroll to the end (trailing text).
+    → the active top tab. Down with nothing below → scroll to the end (trailing text); Left/Right with
+    nothing that way while that scroll left the focused control out of view → show it again.
   - `rail` (`.nx-rail`): Left/Right stay inside (stop at the ends); Up/Down leave it. Entering a rail
     lands on its remembered item, else its first fully visible item.
   - `grid` (`.poster-grid`, `.vlist`): item by item keeping the column; partial last row; leaving it
