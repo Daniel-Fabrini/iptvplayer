@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayPart, recommend, topInterest, type Candidate, type ViewEvent } from '../src';
+import { dayPart, recommend, recommendSteps, topInterest, type Candidate, type ViewEvent } from '../src';
 
 const at = (d: number, h: number) => new Date(2026, 11, d, h, 0, 0).getTime();
 const now = at(3, 20); // evening
@@ -46,5 +46,28 @@ describe('local recommendation engine', () => {
     expect(dayPart(at(3, 9))).toBe('morning');
     expect(dayPart(at(3, 2))).toBe('night');
     expect(topInterest(history, now)).toBe('sports');
+  });
+
+  it('scores a large catalogue: the first ones of the full order, also in steps (recommendSteps)', () => {
+    const now = new Date('2026-12-29T21:00:00').getTime();
+    const genres = ['Drama', 'Comedy', 'Docs', 'Kids'];
+    const candidates: Candidate[] = Array.from({ length: 5000 }, (_, i) => ({ id: `m${i}`, kind: 'movie', title: ['Beta', 'alpha', 'Álvaro', 'beta', 'Zed'][i % 5]! + (i % 3 ? '' : ` ${i % 7}`), tags: [genres[i % 4]!] }));
+    const history: ViewEvent[] = [
+      { itemId: 'm1', kind: 'movie', tags: ['Drama'], at: now - 3_600_000, watchedSec: 4000, completion: 1 },
+      { itemId: 'm6', kind: 'movie', tags: ['Comedy'], at: now - 86_400_000, watchedSec: 900, completion: 0.3 },
+    ];
+    // What sorting every scored title gave (stable sort: ties by title, then in catalogue order).
+    const all = recommend(history, candidates, { now, limit: Number.MAX_SAFE_INTEGER });
+    const full = [...all].sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+    expect(all).toEqual(full);
+    for (const limit of [1, 15, 40]) {
+      expect(recommend(history, candidates, { now, limit })).toEqual(full.slice(0, limit));
+      const steps = recommendSteps(history, candidates, { now, limit }, 97);
+      let pauses = 0;
+      let r = steps.next();
+      while (!r.done) { pauses++; r = steps.next(); }
+      expect(pauses).toBeGreaterThan(0);
+      expect(r.value).toEqual(full.slice(0, limit));
+    }
   });
 });

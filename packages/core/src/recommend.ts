@@ -90,7 +90,20 @@ export function buildProfile(history: readonly ViewEvent[], now = Date.now(), ha
 const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1])[0];
 
 export function recommend(history: readonly ViewEvent[], candidates: readonly Candidate[], opts: RecommendOptions = {}): Recommendation[] {
+  const steps = recommendSteps(history, candidates, opts, 0);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+
+/**
+ * `recommend` in steps, for a caller that spreads the work over idle moments (an app scoring a catalogue of tens of
+ * thousands of titles without holding up its screen): it pauses (yields) after every `slice` candidates, and returns
+ * the same recommendations. `slice` 0 never pauses.
+ */
+export function* recommendSteps(history: readonly ViewEvent[], candidates: readonly Candidate[], opts: RecommendOptions = {}, slice = 500): Generator<void, Recommendation[], void> {
   const now = opts.now ?? Date.now();
+  let work = 0;
   const profile = buildProfile(history, now, opts.halfLifeDays ?? 21);
   if (profile.tags.size === 0) return []; // no history → no personalised claim (UI shows editorial/trending instead)
   const maxTag = Math.max(...profile.tags.values());
@@ -100,6 +113,7 @@ export function recommend(history: readonly ViewEvent[], candidates: readonly Ca
 
   const out: Recommendation[] = [];
   for (const c of candidates) {
+    if (slice && ++work >= slice) { work = 0; yield; }
     if (opts.excludeCompleted !== false && profile.completed.has(c.id)) continue;
     const tags = c.tags.map(norm);
     let affinity = 0, bestTag = '';
@@ -121,7 +135,27 @@ export function recommend(history: readonly ViewEvent[], candidates: readonly Ca
           : `Because you watch ${bestTag}`;
     out.push({ id: c.id, title: c.title, score: Math.round(score * 1000) / 1000, reason });
   }
-  return out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, opts.limit ?? 20);
+  return yield* firstSorted(out, opts.limit ?? 20, (a, b) => b.score - a.score || a.title.localeCompare(b.title), slice);
+}
+
+/**
+ * `[...list].sort(order).slice(0, limit)` without sorting the whole list: a catalogue gives thousands of scored
+ * titles and only the first few are shown. Kept in a short sorted list; an item enters only when it sorts strictly
+ * before the last one kept, after the items it ties with (the order a stable sort gives).
+ */
+function* firstSorted<T>(list: readonly T[], limit: number, order: (a: T, b: T) => number, slice: number): Generator<void, T[], void> {
+  if (limit <= 0) return [];
+  const best: T[] = [];
+  let work = 0;
+  for (const x of list) {
+    if (slice && ++work >= slice) { work = 0; yield; }
+    if (best.length === limit && order(x, best[limit - 1]!) >= 0) continue;
+    let i = best.length;
+    while (i > 0 && order(x, best[i - 1]!) < 0) i--;
+    best.splice(i, 0, x);
+    if (best.length > limit) best.pop();
+  }
+  return best;
 }
 
 /** The single strongest interest, for UI copy ("Your favourite: Sports"). */

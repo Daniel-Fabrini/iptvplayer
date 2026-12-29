@@ -380,21 +380,38 @@ function representative(c: Entry[], kindKey: string): MediaItem {
  * for versions are passed through. One linear pass plus small per-title buckets.
  */
 export function collapseLanguageVersions(items: readonly MediaItem[], opts: CollapseOptions = {}): MediaItem[] {
+  const steps = collapseLanguageVersionsSteps(items, opts, 0);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+
+/**
+ * `collapseLanguageVersions` in steps, for a caller that spreads the work over idle moments (an app gathering a large
+ * catalogue at start-up without holding up its screen): it pauses (yields) after every `slice` entries read or titles
+ * formed, and returns the same catalogue once done. `slice` 0 never pauses.
+ */
+export function* collapseLanguageVersionsSteps(items: readonly MediaItem[], opts: CollapseOptions = {}, slice = 500): Generator<void, MediaItem[], void> {
   const now = opts.now ?? new Date();
+  let work = 0;
   const buckets = new Map<string, Entry[]>();
-  items.forEach((item, index) => {
-    if (item.versions || (item.kind !== 'movie' && item.kind !== 'series')) return;
+  for (let index = 0; index < items.length; index++) {
+    if (slice && ++work >= slice) { work = 0; yield; }
+    if (!(index in items)) continue; // (a hole, as forEach skips it)
+    const item = items[index]!;
+    if (item.versions || (item.kind !== 'movie' && item.kind !== 'series')) continue;
     const { info, key } = readEntry(item, now);
-    if (!key) return;
+    if (!key) continue;
     const bucket = `${item.sourceId ?? ''}\u0001${opts.partition?.(item) ?? ''}\u0001${item.kind}\u0001${key}`;
     const e = { item, index, info };
     const list = buckets.get(bucket);
     if (list) list.push(e); else buckets.set(bucket, [e]);
-  });
+  }
   const replace = new Map<number, MediaItem>();
   const drop = new Set<number>();
   for (const [bucket, entries] of buckets) {
     if (entries.length < 2 || !entries.some((e) => e.info.lang !== 'unknown')) continue;
+    if (slice && ++work >= slice / 10) { work = 0; yield; }
     const parts = bucket.split('\u0001');
     const kindKey = `${parts[2]}:${parts[3]}`;
     for (const c of clusters(entries)) {
@@ -406,6 +423,9 @@ export function collapseLanguageVersions(items: readonly MediaItem[], opts: Coll
   }
   if (!replace.size) return items as MediaItem[];
   const out: MediaItem[] = [];
-  items.forEach((m, i) => { if (drop.has(i)) return; out.push(replace.get(i) ?? m); });
+  for (let i = 0; i < items.length; i++) {
+    if (slice && ++work >= slice * 4) { work = 0; yield; }
+    if (i in items && !drop.has(i)) out.push(replace.get(i) ?? items[i]!);
+  }
   return out;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  categoryLanguage, collapseLanguageVersions, defaultVersion, detectLanguageVersion, parseTitleVersion, versionDefaultRank, versionTitleKey,
+  categoryLanguage, collapseLanguageVersions, collapseLanguageVersionsSteps, defaultVersion, detectLanguageVersion, parseTitleVersion, versionDefaultRank, versionTitleKey,
   xtreamSeriesToMedia, xtreamVodToMedia, type MediaItem,
 } from '../src';
 
@@ -221,6 +221,25 @@ describe('collapseLanguageVersions', () => {
     const shape = (list: MediaItem[]) => list.map((m) => [m.id, m.title, m.versionKey, m.versions?.map((v) => `${v.item.id}:${v.lang}`).join(',')]);
     expect(shape(again)).toEqual(shape(first));
     expect(againMs).toBeLessThan(firstMs);
+  });
+
+  it('in steps (collapseLanguageVersionsSteps): the same catalogue, with pauses', () => {
+    const items: MediaItem[] = [];
+    for (let i = 0; i < 3000; i++) items.push(movie(`s${i}`, `Peça ${i % 1100} ${['(Dublado)', '(Legendado)', '[DUAL]', ''][i % 4]}`, { year: 2000 + (i % 3), genres: [`G${i % 9}`] }));
+    const expected = collapse(items);
+    for (const slice of [1, 13, 500]) {
+      const steps = collapseLanguageVersionsSteps(items, { now }, slice);
+      let pauses = 0;
+      let r = steps.next();
+      while (!r.done) { pauses++; r = steps.next(); }
+      expect(pauses).toBeGreaterThan(0);
+      expect(r.value.map((m) => [m.id, m.title, m.versions?.map((v) => v.item.id)])).toEqual(expected.map((m) => [m.id, m.title, m.versions?.map((v) => v.item.id)]));
+    }
+    const none = [movie('a', 'Um'), movie('b', 'Dois')];
+    const r = collapseLanguageVersionsSteps(none, { now }, 1);
+    let x = r.next();
+    while (!x.done) x = r.next();
+    expect(x.value).toBe(none);
   });
 
   it('a remembered reading follows the year: a year tag counts only up to the current year', () => {
