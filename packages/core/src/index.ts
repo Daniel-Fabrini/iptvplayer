@@ -28,3 +28,4 @@ export * from './castPhotos';
 export * from './sportsNames';
 export * from './sportsCrests';
 export * from './langVersions';
+export * from './subtitles';
