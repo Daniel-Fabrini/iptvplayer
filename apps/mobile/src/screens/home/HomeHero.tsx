@@ -11,6 +11,26 @@ import { nextUp, runtime, seasonsOf, shownRating } from '../vodModel';
 export const HERO_INTERVAL_MS = 8000;
 /** A touch that moves at least this far sideways (and mostly sideways) is a swipe to the next / previous title. */
 export const HERO_SWIPE_PX = 48;
+
+/**
+ * How the viewer last acted: keys (remote / keyboard) or a pointer (touch / mouse). Before any input, a device with a
+ * touch screen counts as pointer-driven. The hero holds its title only for a remote's focus: in the Android app the
+ * shell's bridge makes phones "remote likely" too, and the screen's primary control (Play) gets focus on every visit,
+ * which on a phone kept the carousel still for good (device test).
+ */
+let lastInput: 'key' | 'pointer' | undefined;
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', () => { lastInput = 'key'; }, true);
+  document.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
+}
+/** Tests. */
+export function _resetHeroInput(): void { lastInput = undefined; }
+const keyDriven = () => {
+  if (lastInput) return lastInput === 'key';
+  const touch = (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
+    || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+  return !touch;
+};
 /** The first details request waits for the start-up work to settle; later slides ask almost at once. */
 const FIRST_DETAILS_DELAY_MS = 1500;
 const DETAILS_DELAY_MS = 250;
@@ -122,16 +142,14 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   const t = useT();
   const lib = useLibrary();
   const [index, setIndex] = useState(0);
-  const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   /** A finger is on the hero (phones): no auto-advance until it lifts. */
   const [touching, setTouching] = useState(false);
   /** The way the last swipe went: the new title slides in from that side. */
   const [swiped, setSwiped] = useState<'next' | 'prev' | undefined>();
   const rootRef = useRef<HTMLElement>(null);
-  /** The touch in progress (start point), and whether the focus that follows comes from a tap rather than the remote. */
+  /** The touch in progress (start point). */
   const touch = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
-  const tapFocus = useRef(false);
   const swallowClick = useRef(false);
   const count = slides.length;
   const i = count ? index % count : 0;
@@ -140,14 +158,17 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   const primary = usePrimaryAction(item, onDetails, onStartSeries);
 
   useEffect(() => {
-    if (count < 2 || focused || hovered || touching) return;
+    if (count < 2 || hovered || touching) return;
     const id = setInterval(() => {
       if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+      // A remote's focus on the hero holds the title (the viewer is about to press Play); a tapped or auto-focused
+      // control on a touch screen does not.
+      if (keyDriven() && rootRef.current?.contains(document.activeElement)) return;
       setSwiped(undefined);
       setIndex((n) => (n + 1) % count);
     }, HERO_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [count, focused, hovered, touching, i]);
+  }, [count, hovered, touching, i]);
 
   // Phones: swipe left / right for the next / previous title (the page still scrolls up and down: touch-action pan-y).
   // A tap on a button stays a tap, and keeps the carousel turning: only the remote's focus (or a mouse over it)
@@ -155,7 +176,6 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
     if (e.pointerType !== 'touch') return;
     touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    tapFocus.current = true;
     setTouching(true);
   };
   const endTouch = (e: PointerEvent<HTMLElement>, cancelled: boolean) => {
@@ -192,8 +212,6 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   return (
     <section ref={rootRef} className="home-hero" aria-roledescription={t('home.carousel')} aria-label={t('home.slides')}
       data-nav-scroll-top="" data-nav-entry="" data-swiped={swiped}
-      onFocus={() => { if (tapFocus.current) tapFocus.current = false; else setFocused(true); }}
-      onBlur={(e) => { if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false); }}
       onPointerEnter={(e) => { if (e.pointerType !== 'touch') setHovered(true); }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHovered(false); }}
       onPointerDown={onPointerDown} onPointerUp={(e) => endTouch(e, false)} onPointerCancel={(e) => endTouch(e, true)}
       onClickCapture={(e) => { if (swallowClick.current) { e.preventDefault(); e.stopPropagation(); } }}

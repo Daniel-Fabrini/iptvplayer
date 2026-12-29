@@ -7,7 +7,7 @@ import type { SourceManager } from '../sources/SourceManager';
 import { library } from '../state/library';
 import { playbackList, setPlaybackList } from '../state/liveContext';
 import { setChannelLocked } from '../state/parentalPin';
-import { HERO_INTERVAL_MS } from '../screens/home/HomeHero';
+import { HERO_INTERVAL_MS, _resetHeroInput } from '../screens/home/HomeHero';
 
 const own = (id: string, title: string, extra: Partial<MediaItem> = {}): MediaItem =>
   ({ id, kind: 'movie', title, year: 2020, genres: ['Drama'], synopsis: '', url: `https://cdn.example/${id}.mp4`, sourceId: 'x1', ...extra });
@@ -111,6 +111,7 @@ describe('Home', () => {
   });
 
   it('carousel: one indicator per featured title; choosing one shows it; it advances every 8 s only while not focused', async () => {
+    _resetHeroInput(); // no touch screen, no input yet: a TV / desktop, where the remote's focus holds the title
     renderApp('/home', repoWithOwnSource([
       own('xtvod:1', 'Alpha', { poster: 'https://img.example/a.jpg', rating: '★ 9.0' }),
       own('xtvod:2', 'Bravo', { poster: 'https://img.example/b.jpg', rating: '★ 8.0' }),
@@ -143,6 +144,38 @@ describe('Home', () => {
     } finally {
       vi.useRealTimers();
       if (visible) Object.defineProperty(document, 'visibilityState', visible); else delete (document as { visibilityState?: string }).visibilityState;
+    }
+  });
+
+  it('carousel in the Android app on a phone: Play auto-focused on the visit does not hold the title; a remote\'s focus does', async () => {
+    _resetHeroInput();
+    const touch = Object.getOwnPropertyDescriptor(Navigator.prototype, 'maxTouchPoints');
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => 5 }); // a phone
+    const visible = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    renderApp('/home', repoWithOwnSource([
+      own('xtvod:1', 'Alpha', { poster: 'https://img.example/a.jpg' }), own('xtvod:2', 'Bravo', { poster: 'https://img.example/b.jpg' }),
+      own('xtvod:3', 'Charlie', { poster: 'https://img.example/c.jpg' }),
+    ], []));
+    await screen.findByRole('heading', { name: 'Alpha', level: 1 });
+    const heading = () => hero().querySelector('h1')!.textContent;
+    vi.useFakeTimers();
+    try {
+      // (choosing a title restarts the timer under fake timers)
+      fireEvent.click(within(screen.getByRole('group', { name: 'Choose a featured title' })).getAllByRole('button')[1]!);
+      expect(heading()).toBe('Bravo');
+      act(() => within(hero()).getByRole('button', { name: 'Play' }).focus()); // what the shell does on every visit
+      act(() => { vi.advanceTimersByTime(HERO_INTERVAL_MS); });
+      expect(heading()).toBe('Charlie'); // turning anyway
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' }); // now the viewer uses keys
+      act(() => within(hero()).getByRole('button', { name: 'Play' }).focus());
+      act(() => { vi.advanceTimersByTime(HERO_INTERVAL_MS * 2); });
+      expect(heading()).toBe('Charlie'); // a remote's focus holds it
+    } finally {
+      vi.useRealTimers();
+      if (visible) Object.defineProperty(document, 'visibilityState', visible); else delete (document as { visibilityState?: string }).visibilityState;
+      if (touch) Object.defineProperty(navigator, 'maxTouchPoints', touch); else delete (navigator as { maxTouchPoints?: number }).maxTouchPoints;
+      _resetHeroInput();
     }
   });
 
