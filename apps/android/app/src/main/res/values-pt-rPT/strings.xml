@@ -112,8 +112,8 @@
     <string name="player_subs_downloading">A transferir a legenda…</string>
     <string name="player_subs_retry">Tentar novamente</string>
     <string name="player_subs_none">Não foram encontradas legendas para este título em %1$s.</string>
-    <string name="player_subs_quota">Atingiu o limite diário de transferências: sem conta, o OpenSubtitles.com permite 5 transferências por dia por rede. Tente mais tarde.</string>
-    <string name="player_subs_quota_reset">Atingiu o limite diário de transferências: sem conta, o OpenSubtitles.com permite 5 transferências por dia por rede. Renova às %1$s.</string>
+    <string name="player_subs_quota">Foi atingido o limite diário de transferências de legendas do OpenSubtitles.com. Tente mais tarde.</string>
+    <string name="player_subs_quota_reset">Foi atingido o limite diário de transferências de legendas do OpenSubtitles.com. Renova às %1$s.</string>
     <string name="player_subs_network">Não foi possível contactar o OpenSubtitles.com. Verifique a ligação e tente novamente.</string>
     <string name="player_subs_invalid_key">O OpenSubtitles.com recusou esta versão do PIPO. As legendas online não estão disponíveis de momento.</string>
     <string name="player_subs_server">O OpenSubtitles.com não está a responder corretamente. Tente mais tarde.</string>

@@ -119,8 +119,8 @@
     <string name="player_subs_downloading">Descargando el subtítulo…</string>
     <string name="player_subs_retry">Reintentar</string>
     <string name="player_subs_none">No se encontraron subtítulos para este título en %1$s.</string>
-    <string name="player_subs_quota">Límite diario de descargas alcanzado: sin cuenta, OpenSubtitles.com permite 5 descargas por día por red. Inténtalo más tarde.</string>
-    <string name="player_subs_quota_reset">Límite diario de descargas alcanzado: sin cuenta, OpenSubtitles.com permite 5 descargas por día por red. Se renueva a las %1$s.</string>
+    <string name="player_subs_quota">Se alcanzó el límite diario de descargas de subtítulos de OpenSubtitles.com. Inténtalo más tarde.</string>
+    <string name="player_subs_quota_reset">Se alcanzó el límite diario de descargas de subtítulos de OpenSubtitles.com. Se renueva a las %1$s.</string>
     <string name="player_subs_network">No se pudo contactar con OpenSubtitles.com. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="player_subs_invalid_key">OpenSubtitles.com rechazó esta versión de PIPO. Los subtítulos en línea no están disponibles por ahora.</string>
     <string name="player_subs_server">OpenSubtitles.com no responde correctamente. Inténtalo más tarde.</string>

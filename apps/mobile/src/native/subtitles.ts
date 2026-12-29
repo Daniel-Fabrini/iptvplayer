@@ -9,7 +9,7 @@ import { nativeBridge, type NativeSubtitleSearch, type NexusAndroidBridge } from
  * window.__nexusSubtitles({id, ok, …}) — never the key. In a browser without the shell (or a shell built without a key)
  * `onlineSubtitlesAvailable()` is false and nothing here is offered.
  *
- * Errors, as the shell reports them: no-results, quota (the daily download limit: 5 per day per network without an
+ * Errors, as the shell reports them: no-results, quota (the daily download limit; the API reports the count and the reset time, observed 100 a day without an
  * account; `resetAt` when the API says when it resets), network, invalid-key, server, bad-file (not a subtitle file).
  */
 export type OnlineSubtitleError = 'no-results' | 'quota' | 'network' | 'invalid-key' | 'server' | 'bad-file' | 'unavailable';
