@@ -2,7 +2,8 @@ import type { MediaItem } from '@nexus/core';
 import type { LibraryState } from '../../state/library';
 import type { MediaList } from '../../state/mediaLists';
 import { ALL, FAVOURITES, filterMedia, ratingScore, sortMedia, type RatingFilter, type SortKey } from '../vodModel';
-import { continueWatching, topFeatured, type ContinueEntry } from '../home/homeModel';
+import { continueWatchingSteps, topFeatured, topFeaturedSteps, type ContinueEntry } from '../home/homeModel';
+import { pacer, runSteps } from '../../data/steps';
 
 /**
  * Pure rules of the Movies catalogue (Module 3): which rails exist and what they hold, the poster grid of a
@@ -43,9 +44,16 @@ export interface MovieRail {
  * `undefined` are skipped. No sort of the whole catalogue.
  */
 export function topBy<T>(items: readonly T[], limit: number, score: (x: T) => number | undefined): T[] {
+  return runSteps(topBySteps(items, limit, score, 0));
+}
+
+/** `topBy`, pausing every `slice` items (data/steps). */
+export function* topBySteps<T>(items: readonly T[], limit: number, score: (x: T) => number | undefined, slice: number): Generator<void, T[], void> {
   if (limit <= 0) return [];
+  const pause = pacer(slice);
   const best: { x: T; s: number }[] = [];
   for (const x of items) {
+    if (pause.tick()) yield;
     const s = score(x);
     if (s === undefined || !Number.isFinite(s)) continue;
     if (best.length === limit && s <= best[best.length - 1]!.s) continue;
@@ -61,6 +69,10 @@ export function topBy<T>(items: readonly T[], limit: number, score: (x: T) => nu
 export function heroMovies(movies: readonly MediaItem[], lib: Pick<LibraryState, 'watched'>, max = HERO_SLIDES): MediaItem[] {
   return topFeatured(movies, max, { watched: lib.watched });
 }
+
+/** `heroMovies`, pausing every `slice` titles (data/steps). */
+export const heroMoviesSteps = (movies: readonly MediaItem[], lib: Pick<LibraryState, 'watched'>, max = HERO_SLIDES, slice = 0): Generator<void, MediaItem[], void> =>
+  topFeaturedSteps(movies, max, { watched: lib.watched }, slice);
 
 /**
  * Movies of `ids` (favourites, a list), in that order, among the visible catalogue. A title marked under several of
@@ -92,7 +104,13 @@ export interface RailsInput {
  * scores only), Recent releases (by year), All movies (provider order), then one per genre. "Continue watching"
  * is separate (`continuingMovies`).
  */
-export function movieRails({ movies, lib, lists, genres, genreCounts, byId }: RailsInput, size = RAIL_SIZE): MovieRail[] {
+export function movieRails(input: RailsInput, size = RAIL_SIZE): MovieRail[] {
+  return runSteps(movieRailsSteps(input, size, 0));
+}
+
+/** `movieRails`, pausing every `slice` titles (data/steps): computed ahead of the screen's first visit. */
+export function* movieRailsSteps({ movies, lib, lists, genres, genreCounts, byId }: RailsInput, size = RAIL_SIZE, slice = 0): Generator<void, MovieRail[], void> {
+  const pause = pacer(slice);
   const rails: MovieRail[] = [];
   const favs = resolveIds(lib.favoriteMedia, byId);
   if (favs.length) rails.push({ id: 'favourites', kind: 'favourites', items: favs.slice(0, size), total: favs.length, category: FAVOURITES });
@@ -101,19 +119,19 @@ export function movieRails({ movies, lib, lists, genres, genreCounts, byId }: Ra
     if (items.length) rails.push({ id: `list:${l.id}`, kind: 'list', name: l.name, items: items.slice(0, size), total: items.length, category: listCategory(l.id) });
   }
   let scored = 0, dated = 0;
-  for (const m of movies) { if (ratingScore(m) !== undefined) scored++; if (m.year > 0) dated++; }
+  for (const m of movies) { if (pause.tick()) yield; if (ratingScore(m) !== undefined) scored++; if (m.year > 0) dated++; }
   if (scored >= MIN_COMPUTED_RAIL) {
-    const top = topBy(movies, size, (m) => { const s = ratingScore(m); return s === undefined ? undefined : s * 10_000 + (m.year > 0 ? m.year : 0); });
+    const top = yield* topBySteps(movies, size, (m) => { const s = ratingScore(m); return s === undefined ? undefined : s * 10_000 + (m.year > 0 ? m.year : 0); }, slice);
     rails.push({ id: 'top', kind: 'top', items: top, total: scored, category: ALL, sort: 'rating' });
   }
   if (dated >= MIN_COMPUTED_RAIL) {
-    const recent = topBy(movies, size, (m) => (m.year > 0 ? m.year * 100 + (m.poster ? 10 : 0) + (ratingScore(m) ?? 0) : undefined));
+    const recent = yield* topBySteps(movies, size, (m) => (m.year > 0 ? m.year * 100 + (m.poster ? 10 : 0) + (ratingScore(m) ?? 0) : undefined), slice);
     rails.push({ id: 'recent', kind: 'recent', items: recent, total: dated, category: ALL, sort: 'year' });
   }
   if (movies.length) rails.push({ id: 'all', kind: 'all', items: movies.slice(0, size), total: movies.length, category: ALL });
   const wanted = genres.filter((g) => (genreCounts.get(g) ?? 0) >= MIN_COMPUTED_RAIL);
   if (wanted.length) {
-    const buckets = genreBuckets(movies, new Set(wanted), size, railScore(lib.watched));
+    const buckets = yield* genreBucketsSteps(movies, new Set(wanted), size, railScore(lib.watched), slice);
     for (const g of wanted) {
       const items = buckets.get(g);
       if (items?.length) rails.push({ id: `genre:${g}`, kind: 'genre', name: g, items, total: genreCounts.get(g) ?? items.length, category: g });
@@ -124,8 +142,15 @@ export function movieRails({ movies, lib, lists, genres, genreCounts, byId }: Ra
 
 /** Per genre, its `size` best titles by `score`, in one pass over the catalogue. */
 export function genreBuckets(movies: readonly MediaItem[], genres: ReadonlySet<string>, size: number, score: (m: MediaItem) => number): Map<string, MediaItem[]> {
+  return runSteps(genreBucketsSteps(movies, genres, size, score, 0));
+}
+
+/** `genreBuckets`, pausing every `slice` titles (data/steps). */
+export function* genreBucketsSteps(movies: readonly MediaItem[], genres: ReadonlySet<string>, size: number, score: (m: MediaItem) => number, slice: number): Generator<void, Map<string, MediaItem[]>, void> {
+  const pause = pacer(slice);
   const best = new Map<string, { m: MediaItem; s: number }[]>();
   for (const m of movies) {
+    if (pause.tick()) yield;
     let s: number | undefined;
     for (const g of new Set(m.genres)) {
       if (!genres.has(g)) continue;
@@ -144,7 +169,12 @@ export function genreBuckets(movies: readonly MediaItem[], genres: ReadonlySet<s
 
 /** "Continue watching" for Movies: films in progress, most recent first (Home's rule, films only). */
 export function continuingMovies(movies: readonly MediaItem[], lib: Pick<LibraryState, 'progress' | 'watched'>, limit = RAIL_SIZE): ContinueEntry[] {
-  return continueWatching(movies, lib, limit).filter((e) => !e.episode);
+  return runSteps(continuingMoviesSteps(movies, lib, limit, 0));
+}
+
+/** `continuingMovies`, pausing every `slice` titles (data/steps). */
+export function* continuingMoviesSteps(movies: readonly MediaItem[], lib: Pick<LibraryState, 'progress' | 'watched'>, limit = RAIL_SIZE, slice = 0): Generator<void, ContinueEntry[], void> {
+  return (yield* continueWatchingSteps(movies, lib, limit, slice)).filter((e) => !e.episode);
 }
 
 /**

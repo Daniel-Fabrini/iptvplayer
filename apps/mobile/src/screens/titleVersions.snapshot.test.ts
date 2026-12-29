@@ -46,7 +46,11 @@ describe('visibleTitles', () => {
     vi.resetModules();
     vi.doMock('@nexus/core', async (importOriginal) => {
       const core = await importOriginal<typeof import('@nexus/core')>();
-      return { ...core, collapseLanguageVersions: (...args: Parameters<typeof core.collapseLanguageVersions>) => { calls++; return core.collapseLanguageVersions(...args); } };
+      return {
+        ...core,
+        collapseLanguageVersions: (...args: Parameters<typeof core.collapseLanguageVersions>) => { calls++; return core.collapseLanguageVersions(...args); },
+        collapseLanguageVersionsSteps: (...args: Parameters<typeof core.collapseLanguageVersionsSteps>) => { calls++; return core.collapseLanguageVersionsSteps(...args); },
+      };
     });
     const tv = await import('./titleVersions');
     const snapshot = catalogue.map((m) => ({ ...m }));

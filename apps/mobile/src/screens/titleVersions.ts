@@ -1,6 +1,8 @@
-import { collapseLanguageVersions, defaultVersion, detectLanguageVersion, type LanguageVersion, type MediaDetails, type MediaItem, type MediaVersion } from '@nexus/core';
+import { collapseLanguageVersions, collapseLanguageVersionsSteps, defaultVersion, detectLanguageVersion, type LanguageVersion, type MediaDetails, type MediaItem, type MediaVersion } from '@nexus/core';
 import type { MessageKey } from '../i18n';
-import { perList } from '../data/memo';
+import { runInSlices, type SliceOptions } from '../data/idle';
+import { perList, type PerList } from '../data/memo';
+import { filterSteps, pacer, runSteps } from '../data/steps';
 import { library, type LibraryState, type ProgressEntry } from '../state/library';
 import type { MediaList } from '../state/mediaLists';
 import { isAdultMediaCached } from '../state/mediaFilter';
@@ -29,14 +31,38 @@ export const titleIds = (m: MediaItem): string[] => (m.versions?.length ? m.vers
 /** True when the title has more than one version to choose from. */
 export const hasVersions = (m: MediaItem): boolean => (m.versions?.length ?? 0) > 1;
 
+const titleCache = new WeakMap<readonly MediaItem[], MediaItem[]>();
+const partition = (m: MediaItem) => (isAdultMediaCached(m) ? 'adult' : '');
 /**
  * The catalogue as titles: each title's language versions gathered into one item (core `collapseLanguageVersions`),
  * adult entries kept apart. Memoised per list: screens pass the profile's catalogue itself (`useMedia`, one array per
  * snapshot and profile) and filter the titles afterwards (`visibleTitles`), so the catalogue is gathered once, not on
- * every visit of Home, Movies, Series or Search.
+ * every visit of Home, Movies, Series or Search; at start-up it is gathered ahead, in slices (`prepareTitles`).
  */
-export const titlesOf: (items: readonly MediaItem[]) => MediaItem[] = perList((items: readonly MediaItem[]) =>
-  collapseLanguageVersions(items, { partition: (m) => (isAdultMediaCached(m) ? 'adult' : '') }));
+export function titlesOf(items: readonly MediaItem[]): MediaItem[] {
+  let out = titleCache.get(items);
+  if (!out) {
+    out = collapseLanguageVersions(items, { partition });
+    titleCache.set(items, out);
+  }
+  return out;
+}
+
+/**
+ * Gathers the catalogue's titles ahead, in small slices (data/idle), so the first screen to ask (`titlesOf`) finds
+ * them ready instead of gathering tens of thousands of titles in one long task: the splash does it while the
+ * catalogue loads. The same titles (`collapseLanguageVersionsSteps`). Resolves once they are ready.
+ */
+export async function prepareTitles(items: readonly MediaItem[], opts: SliceOptions = {}): Promise<void> {
+  if (titleCache.has(items)) return;
+  const steps = collapseLanguageVersionsSteps(items, { partition }, 200);
+  await runInSlices(() => {
+    if (titleCache.has(items)) return true; // a screen asked first and gathered them itself
+    const r = steps.next();
+    if (r.done) titleCache.set(items, r.value);
+    return !!r.done;
+  }, opts);
+}
 
 const views = new WeakMap<readonly MediaItem[], Map<string, MediaItem[]>>();
 /**
@@ -46,31 +72,47 @@ const views = new WeakMap<readonly MediaItem[], Map<string, MediaItem[]>>();
  * entries, since a title's versions are all adult or all not (`titlesOf` keeps them apart), of one kind and from one
  * source. One array per catalogue and filter, shared by every screen and visit.
  */
-export function visibleTitles(items: readonly MediaItem[], opts: { kind?: MediaItem['kind']; adultUnlocked: boolean; hideDemo?: boolean }): MediaItem[] {
-  const titles = titlesOf(items);
+export function visibleTitles(items: readonly MediaItem[], opts: VisibleOptions): MediaItem[] {
+  return runSteps(visibleTitlesSteps(items, opts, 0));
+}
+interface VisibleOptions { kind?: MediaItem['kind']; adultUnlocked: boolean; hideDemo?: boolean }
+
+/** `visibleTitles`, pausing every `slice` titles (data/steps): computed ahead of a screen's first visit. */
+export function* visibleTitlesSteps(items: readonly MediaItem[], opts: VisibleOptions, slice: number): Generator<void, MediaItem[], void> {
+  let titles = titleCache.get(items);
+  if (!titles && !slice) titles = titlesOf(items);
+  if (!titles) {
+    const gathered = yield* collapseLanguageVersionsSteps(items, { partition }, slice);
+    if (!titleCache.has(items)) titleCache.set(items, gathered);
+    titles = titleCache.get(items)!;
+  }
   const key = `${opts.kind ?? ''}|${opts.adultUnlocked ? 1 : 0}|${opts.hideDemo ? 1 : 0}`;
   let byFilter = views.get(titles);
   if (!byFilter) views.set(titles, (byFilter = new Map()));
-  let out = byFilter.get(key);
-  if (!out) {
-    out = titles.filter((m) => (!opts.kind || m.kind === opts.kind) && (opts.adultUnlocked || !isAdultMediaCached(m)) && (!opts.hideDemo || !!m.sourceId));
-    byFilter.set(key, out);
-  }
-  return out;
+  const kept = byFilter.get(key);
+  if (kept) return kept;
+  const out = yield* filterSteps(titles, (m) => (!opts.kind || m.kind === opts.kind) && (opts.adultUnlocked || !isAdultMediaCached(m)) && (!opts.hideDemo || !!m.sourceId), slice);
+  if (!byFilter.has(key)) byFilter.set(key, out);
+  return byFilter.get(key)!;
 }
 
 /**
  * Every provider id of the titles → its title, so a link, a favourite or a list entry of any version finds it.
  * Memoised per list (read-only).
  */
-export const titleIndex: (titles: readonly MediaItem[]) => ReadonlyMap<string, MediaItem> = perList((titles: readonly MediaItem[]) => {
+export const titleIndex: PerList<readonly MediaItem[], ReadonlyMap<string, MediaItem>> = perList((titles: readonly MediaItem[]) => runSteps(titleIndexSteps(titles, 0)));
+
+/** `titleIndex`, pausing every `slice` titles (data/steps). */
+export function* titleIndexSteps(titles: readonly MediaItem[], slice: number): Generator<void, ReadonlyMap<string, MediaItem>, void> {
+  const pause = pacer(slice);
   const byId = new Map<string, MediaItem>();
   for (const m of titles) {
+    if (pause.tick()) yield;
     byId.set(m.id, m);
     if (m.versions) for (const v of m.versions) if (!byId.has(v.item.id)) byId.set(v.item.id, m);
   }
   return byId;
-});
+}
 
 /** When the viewer last watched this version: its resume point or watched mark (an episode's, for a series). 0: never. */
 export function versionActivity(item: MediaItem, lib: Lib): number {

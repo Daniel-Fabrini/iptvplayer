@@ -5,6 +5,7 @@ import { tokens } from '@nexus/design-tokens';
 import { usePreload, useSourceManager } from '../data/DataContext';
 import { LoadErrorPanel, failureCause, ownSources, type FailureCause } from '../layout/LibraryStates';
 import { useT } from '../i18n';
+import { prepareTitles } from './titleVersions';
 import './splash.css';
 
 /**
@@ -45,7 +46,9 @@ export function Splash({ minDurationMs = tokens.motion.duration.splash }: { minD
       return setState({ step: 'error', cause: failureCause(e) });
     }
     setState({ step: 'loading' });
-    const [result] = await Promise.all([preload().finally(() => mark('nexus:preloaded')), minimum]);
+    // The catalogue's titles (language versions gathered) are prepared in small slices while the rest loads, so
+    // Home opens without gathering tens of thousands of titles in one long task.
+    const [result] = await Promise.all([preload({ prepareCatalogue: (c) => prepareTitles(c, { idle: false, sliceMs: 30, pauseOnInput: false }) }).finally(() => mark('nexus:preloaded')), minimum]);
     mark('nexus:splash-done');
     if (manager && ownSources(sources).length === 0) return navigate('/welcome', { replace: true });
     if (result.ok) return navigate('/home', { replace: true });

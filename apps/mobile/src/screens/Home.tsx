@@ -3,7 +3,8 @@ import { Navigate, useNavigate, useNavigationType, useSearchParams } from 'react
 import type { Channel, MediaItem } from '@nexus/core';
 import { AppBar, Badge, Button, IconButton, PosterCard, Rail, SectionHeader, Skeleton, StateView } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
-import { sharedMemo } from '../data/memo';
+import { sharedMemo, type SharedValue } from '../data/memo';
+import { useSlicedValue } from '../data/idle';
 import { library, progressRatio, useLibrary } from '../state/library';
 import { toggleFavouriteChannel, useVariantView } from '../state/channelVariants';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
@@ -20,8 +21,9 @@ import { cardMeta, cardScore, isDemoMedia, runtime } from './vodModel';
 import { titleIds, titleProgress, titleWatched, titleWatchedMap, visibleTitles } from './titleVersions';
 import { HomeHero } from './home/HomeHero';
 import { SportsHomeRail } from './sports/SportsHomeRail';
+import { prepareCatalogueScreens } from './movies/catalogueData';
 import {
-  becauseYouWatched, channelsByKeys, continueWatching, heroSlides, recommendedForYou, topFeatured, viewHistory, type ContinueEntry,
+  becauseYouWatched, becauseYouWatchedSteps, channelsByKeys, continueWatching, heroSlides, recommendedForYouSteps, topFeatured, viewHistory, type ContinueEntry,
 } from './home/homeModel';
 import './vod.css';
 import './home/home.css';
@@ -30,6 +32,7 @@ const RAIL_SIZE = 16;
 const NONE: MediaItem[] = [];
 const HOUR = 3_600_000;
 const NO_HISTORY: ReturnType<typeof viewHistory> = [];
+interface Recommendations { because: ReturnType<typeof becauseYouWatched>; forYou: MediaItem[] }
 
 /**
  * The control that opened a title's details page (which lives in Movies / Series): Back to Home puts focus on it again.
@@ -117,13 +120,26 @@ export function Home() {
   // The rails list the featured titles in full (the hero only showcases a few of them).
   const featuredMovies = sharedMemo('home:featuredMovies', [movies, watchedTitles], () => topFeatured(movies, RAIL_SIZE, { watched: watchedTitles }));
   const featuredSeries = sharedMemo('home:featuredSeries', [series, watchedTitles], () => topFeatured(series, RAIL_SIZE, { watched: watchedTitles }));
-  // Recommendations: from the viewer's own history only (no history → no rail), after the first paint. They weigh the
-  // time of day: kept across visits within the same hour (a screen kept them for its whole visit before).
+  // Recommendations: from the viewer's own history only (no history → no rail), after the first paint. They score the
+  // whole catalogue, so they are computed in idle slices (data/idle; below the fold, they show once ready) and kept
+  // across visits within the same hour, as they weigh the time of day (a screen kept them for its whole visit before).
   const history = ready ? sharedMemo('home:history', [catalogue, lib.progress, lib.watched], () => viewHistory(catalogue, { progress: lib.progress, watched: lib.watched })) : NO_HISTORY;
   const hour = Math.floor(now / HOUR);
-  const because = useMemo(() => (history.length ? sharedMemo('home:because', [history, catalogue, hour], () => becauseYouWatched(history, catalogue, { now, limit: RAIL_SIZE })) : undefined), [history, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
-  const forYou = useMemo(() => (history.length ? sharedMemo('home:forYou', [history, catalogue, because, hour], () => recommendedForYou(history, catalogue, { now, limit: RAIL_SIZE, skip: new Set(because?.items.map((m) => m.id)) })) : []), [history, catalogue, because]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recsValue = useMemo((): SharedValue<Recommendations> | undefined => (history.length ? {
+    slot: 'home:recommendations', deps: [history, catalogue, hour],
+    *steps(slice) {
+      const because = yield* becauseYouWatchedSteps(history, catalogue, { now, limit: RAIL_SIZE }, slice);
+      const forYou = yield* recommendedForYouSteps(history, catalogue, { now, limit: RAIL_SIZE, skip: new Set(because?.items.map((m) => m.id)) }, slice);
+      return { because, forYou };
+    },
+  } : undefined), [history, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recs = useSlicedValue(recsValue).value;
+  const because = recs?.because;
+  const forYou = recs?.forYou ?? NONE;
   const recentChannels = useMemo(() => (ready ? channelsByKeys(channelView.list, channelView.mapKeys(lib.recentChannels)).slice(0, RAIL_SIZE) : []), [ready, channelView, lib.recentChannels]);
+  // Once Home is shown, what Filmes and Séries compute on their first visit is computed ahead, in idle slices that
+  // give way to any key press (catalogueData): their first visit opens as fast as the next ones.
+  useEffect(() => { if (ready && media.data?.length) prepareCatalogueScreens(media.data); }, [ready, media.data]);
 
   // A title opens its full details page (films in Movies, Module 3; series in Series, Module 4). Back returns here,
   // focus on the card or button that opened it. An old `/home?item=` link goes to that page.

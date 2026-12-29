@@ -2,6 +2,7 @@ import { type Episode, type MediaItem } from '@nexus/core';
 import type { MessageKey } from '../i18n';
 import type { LibraryState, ProgressEntry } from '../state/library';
 import { titleIds } from './titleVersions';
+import { pacer, runSteps } from '../data/steps';
 
 /**
  * Pure helpers for Movies (Cinema), Series and Home: metadata lines, sorting, filtering and the
@@ -135,13 +136,26 @@ export function matchesRating(m: MediaItem, rating: RatingFilter): boolean {
 /** Genres ordered by how many titles carry them (most common first). */
 /** Real number of titles per genre (a title with several genres counts in each). */
 export function genreCountsOf(items: readonly MediaItem[]): Map<string, number> {
+  return runSteps(genreCountsSteps(items, 0));
+}
+
+/** `genreCountsOf`, pausing every `slice` titles (data/steps). */
+export function* genreCountsSteps(items: readonly MediaItem[], slice: number): Generator<void, Map<string, number>, void> {
+  const pause = pacer(slice);
   const count = new Map<string, number>();
-  for (const m of items) for (const g of new Set(m.genres)) count.set(g, (count.get(g) ?? 0) + 1);
+  for (const m of items) {
+    if (pause.tick()) yield;
+    for (const g of new Set(m.genres)) count.set(g, (count.get(g) ?? 0) + 1);
+  }
   return count;
 }
 
 export function genresOf(items: readonly MediaItem[]): string[] {
-  const count = genreCountsOf(items);
+  return genresByCount(genreCountsOf(items));
+}
+
+/** Genres of `genreCountsOf` counts, most common first (then by name). */
+export function genresByCount(count: ReadonlyMap<string, number>): string[] {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g]) => g);
 }
 

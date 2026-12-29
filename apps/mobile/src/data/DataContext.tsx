@@ -7,7 +7,7 @@ import { RefreshScheduler } from '../state/refresh';
 import { registerSourceBackupParts } from '../state/backupSources';
 import { loadLogoDirectory, withDirectoryLogos } from './logoDirectory';
 import { whenIdle } from '../state/playbackGate';
-import { useParental } from '../state/parentalPin';
+import { parental, useParental } from '../state/parentalPin';
 import { profileCatalogue } from '../state/mediaFilter';
 
 const DIRECTORY_DOWNLOAD_DELAY_MS = 8000;
@@ -123,13 +123,26 @@ export interface PreloadResult {
   content: boolean;
 }
 
+export interface PreloadOptions {
+  /**
+   * Work on the profile's catalogue (useMedia's list) once it is loaded, while the rest still loads; awaited before
+   * the preload resolves (the splash gathers the catalogue's titles there, so Home opens with them ready).
+   */
+  prepareCatalogue?: (catalogue: MediaItem[]) => Promise<void>;
+}
+
 /** Preloads everything (used by the splash screen). */
 export function usePreload() {
   const r = useResources();
-  return async (): Promise<PreloadResult> => {
-    await Promise.all([r.channels.load(true), r.epg.load(true), r.media.load(true)]);
+  return async (opts: PreloadOptions = {}): Promise<PreloadResult> => {
+    const catalogue = () => { const d = r.media.getSnapshot().data; return d ? profileCatalogue(d, parental()) : undefined; };
+    const prepare = async () => { const c = catalogue(); if (c && opts.prepareCatalogue) await opts.prepareCatalogue(c).catch(() => undefined); };
+    const media = r.media.load(true);
+    const prepared = opts.prepareCatalogue ? media.then(prepare) : undefined;
+    await Promise.all([r.channels.load(true), r.epg.load(true), media]);
     // A source change during the first read queues another read: judge only the final result.
     await Promise.all([r.channels.settled(), r.epg.settled(), r.media.settled()]);
+    if (prepared) { await prepared; await prepare(); } // the final catalogue (nothing to do when it is the one prepared)
     const snaps = [r.channels, r.epg, r.media].map((x) => x.getSnapshot());
     const failed = snaps.find((x) => x.status === 'error');
     const content = !!r.channels.getSnapshot().data?.length || !!r.media.getSnapshot().data?.length;

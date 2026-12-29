@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { MediaItem } from '@nexus/core';
 import { Button, Chip, ChipRow, Icon, IconButton, PosterCard, Rail, SectionHeader, Skeleton, StateView } from '@nexus/ui';
 import { useMedia, useSourceManager } from '../../data/DataContext';
-import { perList, sharedMemo } from '../../data/memo';
+import { sharedMemo } from '../../data/memo';
 import { library, progressRatio, useLibrary } from '../../state/library';
 import { useMediaLists } from '../../state/mediaLists';
 import { useParental } from '../../state/parentalPin';
@@ -15,18 +15,18 @@ import { useLocale, useT, type MessageKey } from '../../i18n';
 import { HomeHero } from '../home/HomeHero';
 import type { ContinueEntry } from '../home/homeModel';
 import {
-  ALL, FAVOURITES, PAGE_SIZE, REVEAL_AHEAD, filterMedia, genreCountsOf, genresOf, isDemoMedia, nextUp, ratingOptions, readSort, runtime,
+  ALL, FAVOURITES, PAGE_SIZE, REVEAL_AHEAD, filterMedia, isDemoMedia, nextUp, ratingOptions, readSort, runtime,
   sortMedia, writeSort, yearOptions, type RatingFilter, type SortKey,
 } from '../vodModel';
 import {
-  activeFilterCount, continuingMovies, gridItems, heroMovies, listCategory, listIdOf, movieRails, showsRails, type MovieRail,
+  activeFilterCount, gridItems, listCategory, listIdOf, showsRails, type MovieRail,
 } from './moviesModel';
 import { CATALOGUE, SERIES_CATALOGUE, findRestoreTarget, moviesView, recallFocus, rememberFocus, restoreSelector, seriesView, type CatalogueView } from './moviesView';
 import { MovieCard } from './MovieCard';
 import { MovieDetailsPage } from './MovieDetailsPage';
 import { SeriesDetailsPage } from '../series/SeriesDetailsPage';
-import { continuingSeries } from '../series/seriesModel';
-import { activeItem, inAnyList, titleIndex, titleWatchedMap, visibleTitles } from '../titleVersions';
+import { activeItem, inAnyList, titleIndex } from '../titleVersions';
+import { catalogueTitles, continuingValue, demoMixOf, genreCountsOfList, genresOfList, heroValue, railsValue, sharedValue, watchedTitlesOf } from './catalogueData';
 import { useVersionChoices } from '../../state/versionChoice';
 import { CategoriesSheet, CategoryItems, FiltersSheet, ListsSheet, ManageListSheet, SORT_LABELS, SortSheet, type CategoryCounts } from './MovieSheets';
 import '../vod.css';
@@ -36,19 +36,8 @@ import '../series/series.css';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const NONE: MediaItem[] = [];
-const NO_GENRES: string[] = [];
 const NO_RAILS: MovieRail[] = [];
 const NO_CONTINUE: ContinueEntry[] = [];
-/**
- * What the catalogue screens derive from the whole catalogue, once per list of titles (data/memo): a tab switch
- * remounts the screen, and these passes over tens of thousands of titles were redone on every visit.
- */
-const demoMixOf = perList((items: readonly MediaItem[]) => {
-  const hasDemo = items.some(isDemoMedia);
-  return { hasDemo, mixed: hasDemo && items.some((m) => !isDemoMedia(m)) };
-});
-const genresOfList = perList(genresOf);
-const genreCountsOfList = perList(genreCountsOf);
 /** Rails mounted per step as the viewer moves down (each holds up to 20 posters, loaded lazily): small steps, ahead of focus. */
 const RAIL_STEP = 2;
 const mainEl = () => document.getElementById('main');
@@ -164,13 +153,15 @@ function Catalogue({ cfg }: { cfg: CatalogueConfig }) {
 
   // One item per title: its language versions gathered (in the profile's catalogue, adult entries kept apart and hidden
   // until unlocked, so a hidden version never joins). Gathered once per catalogue, shared with Home and Search.
-  const movies = useMemo(() => visibleTitles(media.data ?? NONE, { kind: cfg.kind, adultUnlocked: par.adultUnlocked }), [media.data, cfg.kind, par.adultUnlocked]);
+  // What is derived from the whole catalogue is kept across visits, and computed ahead of the first one while the
+  // viewer is on Home (catalogueData).
+  const movies = useMemo(() => catalogueTitles(cfg.kind, media.data ?? NONE, par.adultUnlocked), [media.data, cfg.kind, par.adultUnlocked]);
   const { hasDemo, mixed } = demoMixOf(movies);
   // Every version's id finds its title (links, favourites and list entries made on any version).
   const byId = titleIndex(movies);
   const choices = useVersionChoices();
   // "Finished titles last" in rankings, whichever version was watched.
-  const watchedTitles = sharedMemo(`${cfg.kind}:watched`, [lib.watched, movies], () => titleWatchedMap(lib.watched, movies));
+  const watchedTitles = watchedTitlesOf(cfg.kind, lib.watched, movies);
   const genres = genresOfList(movies);
   const catOrder = useCategoryOrder(`${cfg.kind}:all`, genres);
   const genreCounts = genreCountsOfList(movies);
@@ -199,15 +190,13 @@ function Catalogue({ cfg }: { cfg: CatalogueConfig }) {
   const ratings = useMemo(() => (sheet === 'filters' ? ratingOptions(optionsOf) : []), [sheet, optionsOf]);
 
   // ---- rails (the default view) ----
-  // Kept across visits (data/memo), with everything they read as dependencies. The genre rails still come one step
-  // after the first paint (`ready`), each step in its own slot.
-  const slides = railsView ? sharedMemo(`${cfg.kind}:hero`, [movies, watchedTitles], () => heroMovies(movies, { watched: watchedTitles })) : NONE;
-  const continuing = railsView ? sharedMemo(`${cfg.kind}:continuing`, [movies, lib.progress, lib.watched],
-    () => (isSeries ? continuingSeries : continuingMovies)(movies, { progress: lib.progress, watched: lib.watched })) : NO_CONTINUE;
-  const railGenres = ready ? catOrder.ordered : NO_GENRES;
-  const rails = railsView ? sharedMemo(`${cfg.kind}:rails:${ready ? 'all' : 'first'}`,
-    [movies, lib.progress, lib.favoriteMedia, watchedTitles, lists, railGenres.join('\u0000'), genreCounts, byId],
-    () => movieRails({ movies, lib: { progress: lib.progress, favoriteMedia: lib.favoriteMedia, watched: watchedTitles }, lists, genres: railGenres, genreCounts, byId })) : NO_RAILS;
+  // Kept across visits (catalogueData), with everything they read as dependencies. The genre rails still come one
+  // step after the first paint (`ready`), each step kept on its own.
+  const slides = railsView ? sharedValue(heroValue(cfg.kind, movies, watchedTitles)) : NONE;
+  const continuing = railsView ? sharedValue(continuingValue(cfg.kind, movies, lib)) : NO_CONTINUE;
+  const rails = railsView
+    ? sharedValue(railsValue(cfg.kind, ready, { titles: movies, lib, watched: watchedTitles, lists, genres: catOrder.ordered, genreCounts, byId }))
+    : NO_RAILS;
 
   // A new list (another category, search, filter or sort) starts at its top, from the first page.
   const filterKey = `${railsView}\n${activeCategory}\n${query}\n${sort}\n${year}\n${rating}`;

@@ -1,7 +1,9 @@
-import { recommend, type Candidate, type Channel, type Episode, type MediaItem, type ViewEvent } from '@nexus/core';
+import { recommendSteps, type Candidate, type Channel, type Episode, type MediaItem, type ViewEvent } from '@nexus/core';
 import type { LibraryState, ProgressEntry } from '../../state/library';
 import { progressRatio } from '../../state/library';
 import { ratingScore } from '../vodModel';
+import { filterSteps, pacer, runSteps } from '../../data/steps';
+import { perList } from '../../data/memo';
 
 /**
  * Pure helpers for Home ("For you"): which titles are featured, what continues, and the
@@ -20,9 +22,16 @@ function featuredScore(m: MediaItem): number {
  * for last; `exclude` ids are skipped.
  */
 export function topFeatured(items: readonly MediaItem[], limit: number, opts: { exclude?: ReadonlySet<string>; watched?: Readonly<Record<string, unknown>> } = {}): MediaItem[] {
+  return runSteps(topFeaturedSteps(items, limit, opts, 0));
+}
+
+/** `topFeatured`, pausing every `slice` titles (data/steps). */
+export function* topFeaturedSteps(items: readonly MediaItem[], limit: number, opts: { exclude?: ReadonlySet<string>; watched?: Readonly<Record<string, unknown>> } = {}, slice = 0): Generator<void, MediaItem[], void> {
   if (limit <= 0) return [];
+  const pause = pacer(slice);
   const best: { m: MediaItem; s: number }[] = [];
   for (const m of items) {
+    if (pause.tick()) yield;
     if (opts.exclude?.has(m.id)) continue;
     const s = featuredScore(m) - (opts.watched?.[m.id] ? 2_000_000 : 0);
     if (best.length === limit && s <= best[best.length - 1]!.s) continue;
@@ -70,12 +79,19 @@ const entriesOf = (m: MediaItem): readonly MediaItem[] => (m.versions?.length ? 
  * actually watched (the route is that version's); a film started in two versions is listed once, its latest.
  */
 export function continueWatching(catalogue: readonly MediaItem[], lib: Pick<LibraryState, 'progress' | 'watched'>, limit = 20): ContinueEntry[] {
+  return runSteps(continueWatchingSteps(catalogue, lib, limit, 0));
+}
+
+/** `continueWatching`, pausing every `slice` titles (data/steps). */
+export function* continueWatchingSteps(catalogue: readonly MediaItem[], lib: Pick<LibraryState, 'progress' | 'watched'>, limit = 20, slice = 0): Generator<void, ContinueEntry[], void> {
+  const pause = pacer(slice);
   const entries = Object.entries(lib.progress)
     .filter(([id, p]) => progressRatio(p) > 0 && !(lib.watched[id] && lib.watched[id]!.at >= p.updatedAt))
     .sort(([, a], [, b]) => b.updatedAt - a.updatedAt);
   if (!entries.length) return [];
   const byId = new Map<string, { item: MediaItem; episode?: Episode }>();
   for (const m of catalogue) {
+    if (pause.tick()) yield;
     for (const x of entriesOf(m)) {
       if (m.kind === 'movie') byId.set(x.id, { item: m });
       else for (const e of x.episodes ?? []) byId.set(e.id, { item: m, episode: e });
@@ -121,11 +137,32 @@ export function viewHistory(catalogue: readonly MediaItem[], lib: Pick<LibrarySt
   return out.sort((a, b) => b.at - a.at);
 }
 
-const candidatesOf = (items: readonly MediaItem[], skip: ReadonlySet<string>): Candidate[] =>
-  items.filter((m) => !skip.has(m.id) && m.genres.length > 0).map((m) => ({ id: m.id, kind: m.kind, title: m.title, tags: m.genres }));
+/** Every title with genres as a candidate, once per catalogue (both recommendation rails score the same titles). */
+function* allCandidatesSteps(items: readonly MediaItem[], slice: number): Generator<void, Candidate[], void> {
+  const pause = pacer(slice);
+  const out: Candidate[] = [];
+  for (const m of items) {
+    if (pause.tick()) yield;
+    if (m.genres.length > 0) out.push({ id: m.id, kind: m.kind, title: m.title, tags: m.genres });
+  }
+  return out;
+}
+const allCandidates = perList((items: readonly MediaItem[]) => runSteps(allCandidatesSteps(items, 0)));
+function* candidatesSteps(items: readonly MediaItem[], skip: ReadonlySet<string>, slice: number): Generator<void, Candidate[], void> {
+  const all = allCandidates.has(items) ? allCandidates(items) : allCandidates.set(items, yield* allCandidatesSteps(items, slice));
+  return yield* filterSteps(all, (c) => !skip.has(c.id), slice);
+}
 
-function resolve(ids: readonly string[], items: readonly MediaItem[]): MediaItem[] {
-  const byId = new Map(items.map((m) => [m.id, m]));
+/** Id → title (the last one with that id), once per catalogue. */
+function* idIndexSteps(items: readonly MediaItem[], slice: number): Generator<void, Map<string, MediaItem>, void> {
+  const pause = pacer(slice);
+  const byId = new Map<string, MediaItem>();
+  for (const m of items) { if (pause.tick()) yield; byId.set(m.id, m); }
+  return byId;
+}
+const idIndex = perList((items: readonly MediaItem[]) => runSteps(idIndexSteps(items, 0)));
+function* resolveSteps(ids: readonly string[], items: readonly MediaItem[], slice: number): Generator<void, MediaItem[], void> {
+  const byId = idIndex.has(items) ? idIndex(items) : idIndex.set(items, yield* idIndexSteps(items, slice));
   return ids.map((id) => byId.get(id)).filter((m): m is MediaItem => !!m);
 }
 
@@ -134,14 +171,19 @@ function resolve(ids: readonly string[], items: readonly MediaItem[]): MediaItem
  * (recommend.ts on X's history alone). Titles already seen or in progress are not suggested.
  */
 export function becauseYouWatched(history: readonly ViewEvent[], catalogue: readonly MediaItem[], opts: { now?: number; limit?: number; skip?: ReadonlySet<string> } = {}): { anchor: MediaItem; items: MediaItem[] } | undefined {
+  return runSteps(becauseYouWatchedSteps(history, catalogue, opts, 0));
+}
+
+/** `becauseYouWatched`, pausing every `slice` titles (data/steps). */
+export function* becauseYouWatchedSteps(history: readonly ViewEvent[], catalogue: readonly MediaItem[], opts: { now?: number; limit?: number; skip?: ReadonlySet<string> } = {}, slice = 0): Generator<void, { anchor: MediaItem; items: MediaItem[] } | undefined, void> {
   const last = history[0];
   if (!last) return undefined;
   const anchor = catalogue.find((m) => m.id === last.itemId);
   if (!anchor || !anchor.genres.length) return undefined;
   const seen = new Set([...history.map((e) => e.itemId), ...(opts.skip ?? [])]);
   const own = history.filter((e) => e.itemId === anchor.id);
-  const recs = recommend(own, candidatesOf(catalogue, seen), { now: opts.now, limit: opts.limit ?? 15 });
-  return { anchor, items: resolve(recs.map((r) => r.id), catalogue) };
+  const recs = yield* recommendSteps(own, yield* candidatesSteps(catalogue, seen, slice), { now: opts.now, limit: opts.limit ?? 15 }, slice);
+  return { anchor, items: yield* resolveSteps(recs.map((r) => r.id), catalogue, slice) };
 }
 
 /**
@@ -149,10 +191,15 @@ export function becauseYouWatched(history: readonly ViewEvent[], catalogue: read
  * the history has at least two different titles, otherwise it would repeat "Because you watched".
  */
 export function recommendedForYou(history: readonly ViewEvent[], catalogue: readonly MediaItem[], opts: { now?: number; limit?: number; skip?: ReadonlySet<string> } = {}): MediaItem[] {
+  return runSteps(recommendedForYouSteps(history, catalogue, opts, 0));
+}
+
+/** `recommendedForYou`, pausing every `slice` titles (data/steps). */
+export function* recommendedForYouSteps(history: readonly ViewEvent[], catalogue: readonly MediaItem[], opts: { now?: number; limit?: number; skip?: ReadonlySet<string> } = {}, slice = 0): Generator<void, MediaItem[], void> {
   if (new Set(history.map((e) => e.itemId)).size < 2) return [];
   const seen = new Set([...history.map((e) => e.itemId), ...(opts.skip ?? [])]);
-  const recs = recommend(history, candidatesOf(catalogue, seen), { now: opts.now, limit: opts.limit ?? 15 });
-  return resolve(recs.map((r) => r.id), catalogue);
+  const recs = yield* recommendSteps(history, yield* candidatesSteps(catalogue, seen, slice), { now: opts.now, limit: opts.limit ?? 15 }, slice);
+  return yield* resolveSteps(recs.map((r) => r.id), catalogue, slice);
 }
 
 /** Channels by key in the order of `keys` (favourites, recently watched), visible ones only. */
