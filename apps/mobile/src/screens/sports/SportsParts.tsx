@@ -123,6 +123,8 @@ export function EventArt({ event, className = '' }: { event: Pick<SportsEvent, '
 
 /** A crest of the bundled set (a file of the app: no proxy, no referrer games) rather than one from Wikimedia Commons. */
 export const isBundledCrest = (url: string): boolean => url.startsWith(CRESTS_BASE);
+/** A bundled round logo (the NBA set: already a disc), drawn larger on the plate than a crest. */
+const isRoundLogo = (url: string): boolean => url.startsWith(`${CRESTS_BASE}basketball/`);
 
 /**
  * A team's or competition's round badge: its crest when one is known (`src`: the bundled set, or Wikimedia Commons —
@@ -150,7 +152,7 @@ export function SideBadge({ name, src, flag, className = '' }: { name: string; s
       {!crest && <span className="sports-badge__mono">{badgeInitials(name)}</span>}
       {crest && (
         <img key={crest} src={bundled ? crest : primaryImageSrc(crest)} alt="" decoding="async" referrerPolicy="no-referrer"
-          className={ready ? 'is-loaded' : undefined} onLoad={() => setLoaded(crest)} onError={() => setFailed(crest)} />
+          className={[ready && 'is-loaded', isRoundLogo(crest) && 'is-round'].filter(Boolean).join(' ') || undefined} onLoad={() => setLoaded(crest)} onError={() => setFailed(crest)} />
       )}
     </span>
   );

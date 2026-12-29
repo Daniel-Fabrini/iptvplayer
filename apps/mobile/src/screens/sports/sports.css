@@ -69,6 +69,8 @@
 .sports-badge__mono { grid-area: 1 / 1; line-height: 1; }
 .sports-badge img { position: absolute; inset: 14%; width: 72%; height: 72%; object-fit: contain; opacity: 0; transition: opacity .3s var(--nx-ease); }
 .sports-badge img.is-loaded { opacity: 1; }
+/* A round team logo (the NBA set) is already a disc: it fills the plate, leaving a thin ring. */
+.sports-badge img.is-round { inset: 5%; width: 90%; height: 90%; border-radius: 50%; }
 .sports-badge.has-crest { background: radial-gradient(circle, #f4f0e7 0%, #e9e2d2 70%); }
 .sports-badge.has-crest .sports-badge__mono { visibility: hidden; }
 /* A national team: its country's flag (the device's emoji) on the plate. */

@@ -1,0 +1,331 @@
+{
+ "_note": "NBA team logos supplied by the app owner (their own files; trademarks of the teams, shown only to identify them). scripts/build-crests.py --nba <folder> crops each circle out of its mock-up image; the source images are not kept in git. Aliases: how guides write the team (nickname alone, city forms that name one team only, pt/es spellings); matched for basketball events only.",
+ "teams": [
+  {
+   "source": "2026-01-15_195caa5ce89b4.webp",
+   "name": "Chicago Bulls",
+   "short": "Bulls",
+   "country": "US",
+   "file": "chicago-bulls",
+   "aliases": [
+    "Bulls"
+   ]
+  },
+  {
+   "source": "2026-01-15_23b1c36020744.webp",
+   "name": "Washington Wizards",
+   "short": "Wizards",
+   "country": "US",
+   "file": "washington-wizards",
+   "aliases": [
+    "Wizards"
+   ]
+  },
+  {
+   "source": "2026-01-15_31d7c86772c3d8.webp",
+   "name": "Milwaukee Bucks",
+   "short": "Bucks",
+   "country": "US",
+   "file": "milwaukee-bucks",
+   "aliases": [
+    "Bucks"
+   ]
+  },
+  {
+   "source": "2026-01-15_3a4712a91840b8.webp",
+   "name": "Brooklyn Nets",
+   "short": "Nets",
+   "country": "US",
+   "file": "brooklyn-nets",
+   "aliases": [
+    "Nets",
+    "Brooklyn"
+   ]
+  },
+  {
+   "source": "2026-01-15_3a4d9e6b378f3.webp",
+   "name": "Orlando Magic",
+   "short": "Magic",
+   "country": "US",
+   "file": "orlando-magic",
+   "aliases": [
+    "Magic"
+   ]
+  },
+  {
+   "source": "2026-01-15_481ce67d8282b8.webp",
+   "name": "Detroit Pistons",
+   "short": "Pistons",
+   "country": "US",
+   "file": "detroit-pistons",
+   "aliases": [
+    "Pistons"
+   ]
+  },
+  {
+   "source": "2026-01-15_706c09651d8b38.webp",
+   "name": "Charlotte Hornets",
+   "short": "Hornets",
+   "country": "US",
+   "file": "charlotte-hornets",
+   "aliases": [
+    "Hornets"
+   ]
+  },
+  {
+   "source": "2026-01-15_8334537ab7fac8.webp",
+   "name": "Cleveland Cavaliers",
+   "short": "Cavaliers",
+   "country": "US",
+   "file": "cleveland-cavaliers",
+   "aliases": [
+    "Cavaliers",
+    "Cavs"
+   ]
+  },
+  {
+   "source": "2026-01-15_849e2c3f086e88.webp",
+   "name": "Philadelphia 76ers",
+   "short": "76ers",
+   "country": "US",
+   "file": "philadelphia-76ers",
+   "aliases": [
+    "76ers",
+    "Sixers",
+    "Philadelphia",
+    "Philadelphia Sixers",
+    "Filadélfia 76ers",
+    "Filadelfia 76ers"
+   ]
+  },
+  {
+   "source": "2026-01-15_9eb667273e199.webp",
+   "name": "Boston Celtics",
+   "short": "Celtics",
+   "country": "US",
+   "file": "boston-celtics",
+   "aliases": [
+    "Celtics"
+   ]
+  },
+  {
+   "source": "2026-01-15_ac7990265b7ee.webp",
+   "name": "Miami Heat",
+   "short": "Heat",
+   "country": "US",
+   "file": "miami-heat",
+   "aliases": [
+    "Heat"
+   ]
+  },
+  {
+   "source": "2026-01-15_ba6536257ebb.webp",
+   "name": "Indiana Pacers",
+   "short": "Pacers",
+   "country": "US",
+   "file": "indiana-pacers",
+   "aliases": [
+    "Pacers"
+   ]
+  },
+  {
+   "source": "2026-01-15_dc70d8bc941368.webp",
+   "name": "Atlanta Hawks",
+   "short": "Hawks",
+   "country": "US",
+   "file": "atlanta-hawks",
+   "aliases": [
+    "Hawks"
+   ]
+  },
+  {
+   "source": "2026-01-15_ef96b9fb873a58.webp",
+   "name": "New York Knicks",
+   "short": "Knicks",
+   "country": "US",
+   "file": "new-york-knicks",
+   "aliases": [
+    "Knicks",
+    "NY Knicks",
+    "Nova York Knicks",
+    "Nueva York Knicks"
+   ]
+  },
+  {
+   "source": "2026-01-16_030cc1b1e7304.webp",
+   "name": "Memphis Grizzlies",
+   "short": "Grizzlies",
+   "country": "US",
+   "file": "memphis-grizzlies",
+   "aliases": [
+    "Grizzlies"
+   ]
+  },
+  {
+   "source": "2026-01-16_1f02b315a04ca8.webp",
+   "name": "Minnesota Timberwolves",
+   "short": "Timberwolves",
+   "country": "US",
+   "file": "minnesota-timberwolves",
+   "aliases": [
+    "Timberwolves",
+    "Wolves",
+    "T-Wolves"
+   ]
+  },
+  {
+   "source": "2026-01-16_818400c7157188.webp",
+   "name": "Toronto Raptors",
+   "short": "Raptors",
+   "country": "CA",
+   "file": "toronto-raptors",
+   "aliases": [
+    "Raptors"
+   ]
+  },
+  {
+   "source": "2026-01-16_8472356687d3f.webp",
+   "name": "Phoenix Suns",
+   "short": "Suns",
+   "country": "US",
+   "file": "phoenix-suns",
+   "aliases": [
+    "Suns"
+   ]
+  },
+  {
+   "source": "2026-01-16_92067da0ae5748.webp",
+   "name": "LA Clippers",
+   "short": "Clippers",
+   "country": "US",
+   "file": "la-clippers",
+   "aliases": [
+    "Clippers",
+    "Los Angeles Clippers",
+    "L.A. Clippers"
+   ]
+  },
+  {
+   "source": "2026-01-16_97bf3c988a6b48.webp",
+   "name": "New Orleans Pelicans",
+   "short": "Pelicans",
+   "country": "US",
+   "file": "new-orleans-pelicans",
+   "aliases": [
+    "Pelicans",
+    "Nova Orleans Pelicans",
+    "Nueva Orleans Pelicans"
+   ]
+  },
+  {
+   "source": "2026-01-16_b1eb1a05b08528.webp",
+   "name": "Los Angeles Lakers",
+   "short": "Lakers",
+   "country": "US",
+   "file": "los-angeles-lakers",
+   "aliases": [
+    "Lakers",
+    "LA Lakers",
+    "L.A. Lakers"
+   ]
+  },
+  {
+   "source": "2026-01-16_b3e9a5fd4798a8.webp",
+   "name": "San Antonio Spurs",
+   "short": "Spurs",
+   "country": "US",
+   "file": "san-antonio-spurs",
+   "aliases": [
+    "Spurs"
+   ]
+  },
+  {
+   "source": "2026-01-16_b948eda3101c1.webp",
+   "name": "Denver Nuggets",
+   "short": "Nuggets",
+   "country": "US",
+   "file": "denver-nuggets",
+   "aliases": [
+    "Nuggets"
+   ]
+  },
+  {
+   "source": "2026-01-16_c5ab333497b178.webp",
+   "name": "Oklahoma City Thunder",
+   "short": "Thunder",
+   "country": "US",
+   "file": "oklahoma-city-thunder",
+   "aliases": [
+    "Thunder",
+    "OKC",
+    "OKC Thunder",
+    "Oklahoma City"
+   ]
+  },
+  {
+   "source": "2026-01-16_c80ae1a814d33.webp",
+   "name": "Golden State Warriors",
+   "short": "Warriors",
+   "country": "US",
+   "file": "golden-state-warriors",
+   "aliases": [
+    "Warriors",
+    "Golden State"
+   ]
+  },
+  {
+   "source": "2026-01-16_c90e9cdfb29f3.webp",
+   "name": "Houston Rockets",
+   "short": "Rockets",
+   "country": "US",
+   "file": "houston-rockets",
+   "aliases": [
+    "Rockets"
+   ]
+  },
+  {
+   "source": "2026-01-16_d25441f7929da8.webp",
+   "name": "Utah Jazz",
+   "short": "Jazz",
+   "country": "US",
+   "file": "utah-jazz",
+   "aliases": [
+    "Jazz"
+   ]
+  },
+  {
+   "source": "2026-01-16_db80a5e906b07.webp",
+   "name": "Sacramento Kings",
+   "short": "Kings",
+   "country": "US",
+   "file": "sacramento-kings",
+   "aliases": [
+    "Kings"
+   ]
+  },
+  {
+   "source": "2026-01-16_f912c02484abd8.webp",
+   "name": "Dallas Mavericks",
+   "short": "Mavericks",
+   "country": "US",
+   "file": "dallas-mavericks",
+   "aliases": [
+    "Mavericks",
+    "Mavs"
+   ]
+  },
+  {
+   "source": "2026-01-16_f93beda9f80e5.webp",
+   "name": "Portland Trail Blazers",
+   "short": "Trail Blazers",
+   "country": "US",
+   "file": "portland-trail-blazers",
+   "aliases": [
+    "Trail Blazers",
+    "Blazers",
+    "Trailblazers",
+    "Portland Trailblazers"
+   ]
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 /**
- * The bundled football crests' name index (public/crests/index.json, built by scripts/build-crests.py from the owner's
- * game data): fetched once, only when the Sports hub or Home's sports rail builds its data — never at start-up — and
- * kept for the session. Works offline (a file of the app). The crest images themselves are loaded by URL when shown;
+ * The bundled crests' name index (public/crests/index.json, built by scripts/build-crests.py from the owner's game
+ * data and the NBA logos they supplied): fetched once, only when the Sports hub or Home's sports rail builds its data —
+ * never at start-up — and kept for the session. Works offline (a file of the app). The crest images themselves are loaded by URL when shown;
  * `preloadImages` decodes the first visible ones before the hub reveals its cards, so they appear with their crests.
  */
 import { buildCrestIndex, CRESTS_BASE, type CrestIndex, type CrestIndexData } from '../screens/sports/sportsCrestIndex';

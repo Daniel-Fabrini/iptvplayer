@@ -7,7 +7,7 @@ import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { lookupTeamSports, sportOfTeam } from '../../data/teamSports';
 import { loadCrestIndex, preloadImages, within } from '../../data/crestIndex';
 import { cachedCrest, lookupCrests, warmCrestCache } from '../../data/sportsCrests';
-import { eventCrests, knowsTeam, type CrestIndex } from './sportsCrestIndex';
+import { eventCrests, knowsTeam, teamSetFor, type CrestIndex } from './sportsCrestIndex';
 import { localeStore } from '../../i18n';
 import type { LiveChannel } from '../live/liveModel';
 import {
@@ -28,7 +28,7 @@ import type { CrestQuery } from '@nexus/core';
  * sent, results kept 30 days, nothing changes offline). The hub, its filters and the photos follow.
  *
  * Crests are resolved here too, so the hub's and Home's cards share them and paint with them from the first frame: the
- * bundled set (the owner's football crests, data/crestIndex.ts — loaded in parallel with the first pass, at most
+ * bundled set (the owner's football crests and NBA logos, data/crestIndex.ts — loaded in parallel with the first pass, at most
  * INDEX_CAP_MS waited for), else a Wikidata answer already known (data/sportsCrests.ts, read from memory). Before the
  * first cards are revealed, their crests are decoded (at most PRELOAD_CAP_MS). Teams still without one are looked up on
  * Wikidata in the background for the events on now and coming up; a crest found then fades in.
@@ -176,7 +176,8 @@ function wikidataQueries(e: SportsEvent, index = crestIndex): { at: 'a' | 'b' | 
   if (!sport) return [];
   const out: { at: 'a' | 'b' | 'comp'; q: CrestQuery }[] = [];
   const country = e.country ? { country: e.country } : {};
-  const ask = (i: 0 | 1) => !e.crests?.sides?.[i] && !(sport === 'football' && index && knowsTeam(index, e.participants[i]!));
+  const set = index && teamSetFor(index, e.discipline);
+  const ask = (i: 0 | 1) => !e.crests?.sides?.[i] && !(set && knowsTeam(set, e.participants[i]!));
   if (e.participants.length === 2) {
     if (ask(0)) out.push({ at: 'a', q: { sport, kind: 'team', name: e.participants[0]!, ...country } });
     if (ask(1)) out.push({ at: 'b', q: { sport, kind: 'team', name: e.participants[1]!, ...country } });

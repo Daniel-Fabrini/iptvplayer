@@ -3,13 +3,19 @@
 Builds the bundled football crests of the Sports hub from the owner's game data (tactico-fc-app), without touching
 that repository: it only READS from --src and WRITES into --out (apps/mobile/public/crests by default).
 
-    python3 scripts/build-crests.py --src ../tactico-fc-app [--out apps/mobile/public/crests]
+    python3 scripts/build-crests.py --src ../tactico-fc-app [--nba <folder>] [--out apps/mobile/public/crests]
 
 Needs Python 3 and Pillow (WebP support). Output:
   teams/<file>.webp   every club crest of data/art.js "c", at most 128 px on the long side, WebP with alpha;
   comps/<file>.webp   every competition logo of data/art.js "l" (file or embedded image), same size;
+  basketball/<file>.webp  the NBA team logos the owner supplied (scripts/crests-nba.json), only with --nba <folder of
+                      their images>: each image is a product mock-up (caption, watermark, the round logo on the right);
+                      the circle is fitted to its right / top / bottom edges, cut out square, everything outside it made
+                      transparent (an anti-aliased mask 1.5 px inside the edge, so no white halo), then sized as above.
+                      Without --nba the files already there are kept and indexed;
   index.json          the name index the app loads lazily: per team [full name, short name, ISO country, division
-                      (0 = first, -1 = none), Brazilian state, file, (aliases)]; per competition [key, ISO country, division,
+                      (0 = first, -1 = none), Brazilian state, file, (aliases)]; "basketball": the NBA teams in the same
+                      form (matched for basketball events only); per competition [key, ISO country, division,
                       state, file, names...]. Matching keys are computed by the app (core teamNameKey), so the
                       normalisation lives in one place.
 The crests are the clubs' and competitions' own marks (trademarks of their owners), shown only to identify the
@@ -24,7 +30,8 @@ import re
 import subprocess
 import sys
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageDraw
 
 MAX_PX = 128
 QUALITY = 70
@@ -161,6 +168,48 @@ def save_crest(data, out_path):
     return os.path.getsize(out_path)
 
 
+def fit_circle(rgb):
+    """The round logo of an NBA mock-up image: a circle fitted (least squares) to the right edge of every row and the
+    top / bottom edge of every column right of the caption (x >= 200), where the logo meets the white background."""
+    a = np.asarray(rgb).astype(int)
+    h, w, _ = a.shape
+    ink = (a.min(axis=2) < 225) | ((a.max(axis=2) - a.min(axis=2)) > 30)
+    pts = []
+    for y in range(h):
+        row = np.nonzero(ink[y, 200:])[0]
+        if len(row):
+            pts.append((200 + row.max(), y))
+    for x in range(200, w):
+        col = np.nonzero(ink[:, x])[0]
+        if len(col):
+            pts += [(x, col.min()), (x, col.max())]
+    p = np.array(pts, float)
+    m = np.c_[2 * p[:, 0], 2 * p[:, 1], np.ones(len(p))]
+    cx, cy, c = np.linalg.lstsq(m, (p ** 2).sum(1), rcond=None)[0]
+    r = float(np.sqrt(c + cx ** 2 + cy ** 2))
+    misfit = float(np.percentile(np.abs(np.hypot(p[:, 0] - cx, p[:, 1] - cy) - r), 95))
+    return float(cx), float(cy), r, misfit
+
+
+def cut_round_logo(data, inset=1.5, ss=4):
+    """The round logo cut out of a mock-up image: square crop around the fitted circle, transparent outside it."""
+    rgb = Image.open(io.BytesIO(data)).convert('RGB')
+    cx, cy, r, misfit = fit_circle(rgb)
+    if misfit > 2.5 or cx - r < 0 or cy - r < -1 or cx + r > rgb.width + 1 or cy + r > rgb.height + 1:
+        raise ValueError(f'no clean circle (centre {cx:.0f},{cy:.0f} r {r:.0f}, misfit {misfit:.1f})')
+    size = round(2 * r)
+    box = (round(cx - r), round(cy - r), round(cx - r) + size, round(cy - r) + size)
+    crop = rgb.crop(box).convert('RGBA')
+    big = Image.new('L', (size * ss, size * ss), 0)
+    ox, oy = (cx - box[0]) * ss, (cy - box[1]) * ss
+    rr = (r - inset) * ss
+    ImageDraw.Draw(big).ellipse((ox - rr, oy - rr, ox + rr, oy + rr), fill=255)
+    crop.putalpha(big.resize((size, size), Image.LANCZOS))
+    out = io.BytesIO()
+    crop.save(out, 'PNG')
+    return out.getvalue()
+
+
 def slug(s):
     return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
 
@@ -174,11 +223,12 @@ def title_from_logo(file):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', required=True, help='checkout of tactico-fc-app (read only)')
+    ap.add_argument('--nba', help='folder of the owner\'s NBA logo images named in scripts/crests-nba.json (read only)')
     ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'apps', 'mobile', 'public', 'crests'))
     a = ap.parse_args()
     src, out = os.path.abspath(a.src), os.path.abspath(a.out)
-    if out.startswith(src + os.sep):
-        sys.exit('refusing to write inside the source repository')
+    if out.startswith(src + os.sep) or (a.nba and out.startswith(os.path.abspath(a.nba) + os.sep)):
+        sys.exit('refusing to write inside a source folder')
     art = read_js_object(os.path.join(src, 'data', 'art.js'))
     db = read_js_object(os.path.join(src, 'data', 'db.js'))
     os.makedirs(os.path.join(out, 'teams'), exist_ok=True)
@@ -224,6 +274,19 @@ def main():
         if names:
             comps.append([key, country, level, state, file] + names)
 
+    # NBA logos (basketball only): cut out of the owner's images with --nba; indexed whenever their files are there.
+    nba = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'crests-nba.json'), encoding='utf-8'))['teams']
+    os.makedirs(os.path.join(out, 'basketball'), exist_ok=True)
+    basketball = []
+    for t in nba:
+        file = f"basketball/{t['file']}.webp"
+        if a.nba:
+            logo = cut_round_logo(open(os.path.join(a.nba, t['source']), 'rb').read())
+            save_crest(logo, os.path.join(out, file))
+        if os.path.exists(os.path.join(out, file)):
+            total += os.path.getsize(os.path.join(out, file))
+            basketball.append([t['name'], t['short'], t['country'], 0, '', file, t['aliases']])
+
     try:
         rev = subprocess.run(['git', '-C', src, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
     except OSError:
@@ -231,11 +294,11 @@ def main():
     unknown = [n for n in TEAM_ALIASES if not any(t[0] == n for t in teams)]
     if unknown:
         print('aliases for teams not in the set:', ', '.join(unknown))
-    index = {'v': 1, 'source': f'tactico-fc-app {rev}'.strip(), 'date': db.get('date', ''), 'teams': teams, 'comps': comps}
+    index = {'v': 1, 'source': f'tactico-fc-app {rev}'.strip(), 'date': db.get('date', ''), 'teams': teams, 'comps': comps, 'basketball': basketball}
     with open(os.path.join(out, 'index.json'), 'w', encoding='utf-8') as f:
         json.dump(index, f, ensure_ascii=False, separators=(',', ':'))
     total += os.path.getsize(os.path.join(out, 'index.json'))
-    print(f'{len(teams)} team crests, {len(comps)} competition logos, {total / 1e6:.2f} MB written to {out}'
+    print(f'{len(teams)} team crests, {len(comps)} competition logos, {len(basketball)} NBA logos, {total / 1e6:.2f} MB written to {out}'
           + (f'; {len(missing)} teams without a crest file' if missing else ''))
 
 

@@ -245,6 +245,47 @@ describe('Sports hub', () => {
     }
   });
 
+  it('an NBA game: both logos on the card from its first paint and on its page; a football side never takes one', async () => {
+    setCrestIndexForTests(buildCrestIndex({
+      v: 1,
+      teams: [['Orlando City SC', 'Orlando City', 'US', 0, '', 'teams/orlando-city.webp']],
+      comps: [],
+      basketball: [
+        ['Los Angeles Lakers', 'Lakers', 'US', 0, '', 'basketball/los-angeles-lakers.webp', ['Lakers', 'LA Lakers']],
+        ['Boston Celtics', 'Celtics', 'US', 0, '', 'basketball/boston-celtics.webp', ['Celtics']],
+        ['Orlando Magic', 'Magic', 'US', 0, '', 'basketball/orlando-magic.webp', ['Magic']],
+      ],
+    }));
+    try {
+      const initials: string[] = [];
+      const seen = new MutationObserver(() => document.querySelectorAll('.sports-card .sports-badge__mono').forEach((m) => {
+        if (m.closest('.sports-card')?.textContent?.includes('Celtics')) initials.push(m.textContent ?? '');
+      }));
+      seen.observe(document.body, { childList: true, subtree: true });
+      const user = userEvent.setup();
+      renderApp('/sports', new Repo([
+        p('one', '[Mock] NBA: LA Lakers x Celtics', at(20), 2 * H, 'Basquetebol', { live: true }),
+        p('two', '[Mock] MLS: Orlando City vs Mock Magic United', at(23), 2 * H, 'Futebol'),
+      ]));
+      await screen.findByRole('list', { name: 'Featured' });
+      seen.disconnect();
+      const card = screen.getAllByRole('button', { name: /^LA Lakers vs Celtics/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      expect([...card.querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src'))).toEqual(['./crests/basketball/los-angeles-lakers.webp', './crests/basketball/boston-celtics.webp']);
+      expect(card.querySelector('.sports-badge__mono')).toBeNull();
+      expect(initials).toEqual([]);
+      // Football: Orlando City has its crest; "Mock Magic United" is not the Orlando Magic.
+      const football = screen.getAllByRole('button', { name: /^Orlando City vs Mock Magic United/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      expect([...football.querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src'))).toEqual(['./crests/teams/orlando-city.webp']);
+      // The event page draws them too, with the marks note.
+      await user.click(card);
+      const title = await screen.findByRole('heading', { level: 1, name: /LA Lakers.*Celtics/ });
+      expect([...title.querySelectorAll('.sports-badge img')].map((i) => i.getAttribute('src'))).toEqual(['./crests/basketball/los-angeles-lakers.webp', './crests/basketball/boston-celtics.webp']);
+      expect(screen.getByText(/trademarks of their owners/)).toBeInTheDocument();
+    } finally {
+      setCrestIndexForTests(undefined);
+    }
+  });
+
   it('a finished event lists each channel\'s own airing: OK plays it from the archive; never what the channel shows now', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/sports?view=calendar', full());

@@ -35,6 +35,24 @@ const DATA: CrestIndexData = {
     ['São Paulo', 'São Paulo', 'BR', 0, 'SP', 'teams/sao-paulo.webp'],
     ['Santos', 'Santos', 'BR', 0, 'SP', 'teams/santos.webp'],
     ['Bayern de Munique', 'Bayern', 'DE', 0, '', 'teams/bayern-de-munique.webp', ['Bayern Munich']],
+    ['Orlando City SC', 'Orlando City', 'US', 0, '', 'teams/orlando-city.webp'],
+    ['Atlanta United', 'Atlanta United', 'US', 0, '', 'teams/atlanta-united.webp'],
+    ['FC Barcelona', 'Barcelona', 'ES', 0, '', 'teams/fc-barcelona.webp'],
+    ['Tottenham Hotspur', 'Tottenham', 'GB', 0, '', 'teams/tottenham.webp', ['Spurs']],
+  ],
+  basketball: [
+    ['Los Angeles Lakers', 'Lakers', 'US', 0, '', 'basketball/los-angeles-lakers.webp', ['Lakers', 'LA Lakers', 'L.A. Lakers']],
+    ['LA Clippers', 'Clippers', 'US', 0, '', 'basketball/la-clippers.webp', ['Clippers', 'Los Angeles Clippers', 'L.A. Clippers']],
+    ['Boston Celtics', 'Celtics', 'US', 0, '', 'basketball/boston-celtics.webp', ['Celtics']],
+    ['Philadelphia 76ers', '76ers', 'US', 0, '', 'basketball/philadelphia-76ers.webp', ['76ers', 'Sixers', 'Philadelphia']],
+    ['Oklahoma City Thunder', 'Thunder', 'US', 0, '', 'basketball/oklahoma-city-thunder.webp', ['Thunder', 'OKC', 'OKC Thunder', 'Oklahoma City']],
+    ['Golden State Warriors', 'Warriors', 'US', 0, '', 'basketball/golden-state-warriors.webp', ['Warriors', 'Golden State']],
+    ['Miami Heat', 'Heat', 'US', 0, '', 'basketball/miami-heat.webp', ['Heat']],
+    ['Orlando Magic', 'Magic', 'US', 0, '', 'basketball/orlando-magic.webp', ['Magic']],
+    ['Atlanta Hawks', 'Hawks', 'US', 0, '', 'basketball/atlanta-hawks.webp', ['Hawks']],
+    ['San Antonio Spurs', 'Spurs', 'US', 0, '', 'basketball/san-antonio-spurs.webp', ['Spurs']],
+    ['Toronto Raptors', 'Raptors', 'CA', 0, '', 'basketball/toronto-raptors.webp', ['Raptors']],
+    ['Portland Trail Blazers', 'Trail Blazers', 'US', 0, '', 'basketball/portland-trail-blazers.webp', ['Trail Blazers', 'Blazers', 'Trailblazers']],
   ],
   comps: [
     ['L:BRA:0', 'BR', 0, '', 'comps/l-1-0_serie-a.webp', 'Brasileirão', 'Brasileirão Série A', 'Campeonato Brasileiro Série A', 'Série A'],
@@ -127,6 +145,56 @@ describe('bundled crests: matching (a wrong crest is worse than initials)', () =
   });
 });
 
+describe('bundled NBA logos: basketball only', () => {
+  const nba = (name: string) => matchTeam(index.basketball, name)?.full;
+  const basket = (participants: [string, string], competition = 'NBA', country?: string) => eventCrests(index, { participants, competition, country, discipline: 'basketball' });
+
+  it('full names, nicknames, city forms and pt / es spellings; no context needed', () => {
+    expect(nba('Los Angeles Lakers')).toBe('Los Angeles Lakers');
+    expect(nba('Lakers')).toBe('Los Angeles Lakers');
+    expect(nba('L.A. Lakers')).toBe('Los Angeles Lakers');
+    expect(nba('LA Lakers')).toBe('Los Angeles Lakers');
+    expect(nba('Los Ángeles Lakers')).toBe('Los Angeles Lakers');
+    expect(nba('Los Angeles Clippers')).toBe('LA Clippers');
+    expect(nba('Sixers')).toBe('Philadelphia 76ers');
+    expect(nba('76ers')).toBe('Philadelphia 76ers');
+    expect(nba('OKC')).toBe('Oklahoma City Thunder');
+    expect(nba('OKC Thunder')).toBe('Oklahoma City Thunder');
+    expect(nba('Golden State')).toBe('Golden State Warriors');
+    expect(nba('Trailblazers')).toBe('Portland Trail Blazers');
+    expect(nba('Blazers')).toBe('Portland Trail Blazers');
+    // The event's country (a Brazilian channel, a Canadian team) does not get in the way.
+    expect(basket(['Toronto Raptors', 'Celtics'], 'NBA', 'BR')?.sides).toEqual(['./crests/basketball/toronto-raptors.webp', './crests/basketball/boston-celtics.webp']);
+  });
+
+  it('a city with two teams names neither; other teams of the same names are not NBA teams', () => {
+    expect(nba('Los Angeles')).toBeUndefined();
+    expect(nba('LA')).toBeUndefined();
+    expect(nba('South Bay Lakers')).toBeUndefined(); // G League
+    expect(nba('Lakers B')).toBeUndefined();
+    expect(nba('Celtics Feminino')).toBeUndefined();
+  });
+
+  it('never across sports: no football club takes an NBA logo, no basketball team a football crest', () => {
+    expect(nba('Inter Miami')).toBeUndefined();
+    expect(nba('Orlando City')).toBeUndefined();
+    expect(nba('Atlanta United')).toBeUndefined();
+    expect(team('Miami Heat')).toBeUndefined();
+    expect(team('Orlando Magic')).toBeUndefined();
+    // "Spurs": Tottenham in football, San Antonio in basketball.
+    expect(team('Spurs')).toBe('Tottenham Hotspur');
+    expect(nba('Spurs')).toBe('San Antonio Spurs');
+    expect(eventCrests(index, { participants: ['Inter Miami', 'Orlando City'], discipline: 'football' })?.sides).toEqual(['./crests/teams/inter-miami-cf.webp', './crests/teams/orlando-city.webp']);
+    expect(basket(['Inter Miami', 'Orlando City'])).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Miami Heat', 'Orlando Magic'], discipline: 'football' })).toBeUndefined();
+    // Barcelona's basketball side is not the football club, and not an NBA team.
+    expect(basket(['Barcelona', 'Real Madrid'], 'Euroliga')).toBeUndefined();
+    expect(basket(['Barcelona', 'Lakers'], 'Amistoso')?.sides).toEqual([undefined, './crests/basketball/los-angeles-lakers.webp']);
+    // Other sports: nothing.
+    expect(eventCrests(index, { participants: ['Lakers', 'Celtics'], discipline: 'volleyball' })).toBeUndefined();
+  });
+});
+
 describe('the generator\'s output (public/crests, scripts/build-crests.py)', () => {
   const dir = resolve(__dirname, '../../../public/crests');
   const data = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8')) as CrestIndexData;
@@ -154,6 +222,24 @@ describe('the generator\'s output (public/crests, scripts/build-crests.py)', () 
         const w = 1 + b.readUIntLE(24, 3), h = 1 + b.readUIntLE(27, 3);
         expect(Math.max(w, h)).toBeLessThanOrEqual(128);
       }
+    }
+  });
+
+  it('the NBA set: 30 logos, WebP with transparency, at most 128 px, every alias of the manifest resolving to its team', () => {
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../../../scripts/crests-nba.json'), 'utf8')) as { teams: { name: string; file: string; aliases: string[] }[] };
+    expect(manifest.teams).toHaveLength(30);
+    expect(data.basketball).toHaveLength(30);
+    const real = buildCrestIndex(data);
+    for (const t of manifest.teams) {
+      const file = `basketball/${t.file}.webp`;
+      expect(data.basketball!.some((r) => r[0] === t.name && r[5] === file), t.name).toBe(true);
+      const b = readFileSync(resolve(dir, file));
+      expect(b.subarray(0, 4).toString()).toBe('RIFF');
+      expect(b.subarray(12, 16).toString(), file).toBe('VP8X'); // extended WebP: carries the alpha flag
+      expect(b[20]! & 0x10, `${file} alpha`).toBe(0x10);
+      expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(128);
+      for (const n of [t.name, ...t.aliases]) expect(matchTeam(real.basketball, n)?.full, n).toBe(t.name);
+      expect(matchTeam(real, t.name), `${t.name} is not a football club`).toBeUndefined();
     }
   });
 

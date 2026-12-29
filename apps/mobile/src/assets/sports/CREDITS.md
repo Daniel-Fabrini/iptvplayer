@@ -19,11 +19,13 @@ None shows an identifiable person as its subject, and no crest, sponsor or liver
 are small, distant or blurred; in the volleyball hall the players are small and in the middle distance, the hall is the
 subject, and the wall banners and court sign are small).
 
-## Club and competition crests (`apps/mobile/public/crests/`)
+## Club, team and competition crests and logos (`apps/mobile/public/crests/`)
 
 The football crests and competition logos bundled with the app come from the owner's own game data set
-(tactico-fc-app), converted by `scripts/build-crests.py` (downscaled to at most 128 px, WebP). They are the clubs' and
-competitions' own marks, **trademarks of their respective owners, shown only to identify the teams and competitions**
-of the listings; they are not licensed by Wikimedia nor under a free licence, and the owner chose to bundle them. The
+(tactico-fc-app); the 30 NBA team logos (`basketball/`) from images the owner supplied (`scripts/crests-nba.json`; each
+round logo cut out of its picture, the caption and watermark left out). Both are converted by `scripts/build-crests.py`
+(at most 128 px, WebP with transparency). They are the clubs', teams' and competitions' own marks, **trademarks of their
+respective owners, shown only to identify the teams and competitions** of the listings; they are not licensed by
+Wikimedia nor under a free licence, and the owner chose to bundle them. The
 app says so on the event page and in About. Crests found on Wikimedia Commons (teams the set does not have, other team
 sports) are credited to Commons on the event page, as before.

@@ -15,7 +15,11 @@ import { competitionKey, type EventCrests, type SportsEvent } from './sportsMode
  *    the context's country / state ("Botafogo" in the Campeonato Paulista is Botafogo-SP, not Botafogo RJ; "Inter"
  *    against a Brazilian side is not Inter de Milão), needs that context to agree;
  *  - a B team / youth / women's side never matches the first team (their marker stays in the key).
- * These are football crests: they are used for football only.
+ * The football set is used for football only. The NBA logos the owner supplied are a separate set ("basketball"), used
+ * for basketball events only and by the same rules — no football club can take an NBA logo ("Orlando City" is not
+ * "Orlando Magic", "Inter Miami" not "Miami Heat") and no basketball team a football crest. Their nicknames ("Lakers",
+ * "Sixers", "OKC") are unique among them, so they need no context; a city alone with two teams ("Los Angeles") is no
+ * team's name.
  */
 
 /** index.json as the generator writes it. */
@@ -25,17 +29,24 @@ export interface CrestIndexData {
   teams: ([string, string, string, number, string, string] | [string, string, string, number, string, string, string[]])[];
   /** [key, ISO country, division, state, file, ...names]. */
   comps: (string | number)[][];
+  /** The NBA teams, in the form of `teams` (basketball events only). */
+  basketball?: CrestIndexData['teams'];
 }
 
 export interface TeamEntry { full: string; short: string; country: string; level: number; state: string; file: string; fullKey: string; shortKey: string; aliasKeys: string[] }
 export interface CompEntry { key: string; country: string; level: number; state: string; file: string; names: string[]; nameKeys: string[] }
-export interface CrestIndex {
+/** One sport's teams. */
+export interface TeamSet {
   teams: TeamEntry[];
-  comps: CompEntry[];
-  /** Teams by the key of their full or short name. */
+  /** Teams by the key of their full or short name or an alias. */
   byKey: Map<string, TeamEntry[]>;
   /** Teams by the first word of their keys (longer namesakes). */
   byFirstWord: Map<string, TeamEntry[]>;
+}
+/** The football set (its teams at the top level) and the basketball one. */
+export interface CrestIndex extends TeamSet {
+  basketball: TeamSet;
+  comps: CompEntry[];
   /** Base URL of the files ("./crests/"). */
   base: string;
 }
@@ -44,11 +55,11 @@ export const CRESTS_BASE = './crests/';
 
 const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => { const l = m.get(k); if (!l) m.set(k, [v]); else if (!l.includes(v)) l.push(v); };
 
-export function buildCrestIndex(data: CrestIndexData, base = CRESTS_BASE): CrestIndex {
+function buildTeamSet(rows: CrestIndexData['teams'] | undefined): TeamSet {
   const teams: TeamEntry[] = [];
   const byKey = new Map<string, TeamEntry[]>();
   const byFirstWord = new Map<string, TeamEntry[]>();
-  for (const row of data.teams ?? []) {
+  for (const row of rows ?? []) {
     const [full, short, country, level, state, file, aliases] = row as [string, string, string, number, string, string, string[]?];
     if (typeof full !== 'string' || typeof file !== 'string') continue;
     const e: TeamEntry = {
@@ -62,12 +73,16 @@ export function buildCrestIndex(data: CrestIndexData, base = CRESTS_BASE): Crest
       push(byFirstWord, k.split(' ')[0]!, e);
     }
   }
+  return { teams, byKey, byFirstWord };
+}
+
+export function buildCrestIndex(data: CrestIndexData, base = CRESTS_BASE): CrestIndex {
   const comps: CompEntry[] = (data.comps ?? []).flatMap((row) => {
     const [key, country, level, state, file, ...names] = row as [string, string, number, string, string, ...string[]];
     if (typeof key !== 'string' || typeof file !== 'string') return [];
     return [{ key, country: country || '', level: typeof level === 'number' ? level : -1, state: state || '', file, names, nameKeys: names.map(competitionKey) }];
   });
-  return { teams, comps, byKey, byFirstWord, base };
+  return { ...buildTeamSet(data.teams), basketball: buildTeamSet(data.basketball), comps, base };
 }
 
 /** Where an event is played, as far as its competition / other side tells. */
@@ -79,8 +94,8 @@ const longer = (k: string, key: string) => k.startsWith(`${key} `) && !k.slice(k
 /** A division as a rank (no national division counts as below the fourth). */
 const rank = (level: number) => (level >= 0 ? level : 4);
 
-/** The team a guide's name stands for, under the rules of the file's note, or undefined. */
-export function matchTeam(index: CrestIndex, name: string, ctx: CrestContext = {}): TeamEntry | undefined {
+/** The team a guide's name stands for in one sport's set (the index itself: football), under the file's rules, or undefined. */
+export function matchTeam(index: TeamSet, name: string, ctx: CrestContext = {}): TeamEntry | undefined {
   const key = teamNameKey(name);
   if (!key) return undefined;
   let cands = index.byKey.get(key) ?? [];
@@ -118,7 +133,12 @@ export function matchTeam(index: CrestIndex, name: string, ctx: CrestContext = {
  * Whether the set has a team of this name, picked or not: a football side the set knows but cannot pick ("Botafogo" in
  * a Campeonato Paulista match) keeps its initials — no other source may choose a namesake for it.
  */
-export const knowsTeam = (index: CrestIndex, name: string): boolean => index.byKey.has(teamNameKey(name));
+export const knowsTeam = (index: TeamSet, name: string): boolean => index.byKey.has(teamNameKey(name));
+
+/** The set of bundled crests for an event's sport (football, basketball), if there is one. */
+export function teamSetFor(index: CrestIndex, discipline: SportsEvent['discipline']): TeamSet | undefined {
+  return discipline === 'football' ? index : discipline === 'basketball' ? index.basketball : undefined;
+}
 
 /** The competition a guide's competition name stands for: its own name or a longer (sponsored) form of it; one only. */
 export function matchCompetition(index: CrestIndex, name: string | undefined, ctx: CrestContext = {}): CompEntry | undefined {
@@ -133,10 +153,16 @@ export function matchCompetition(index: CrestIndex, name: string | undefined, ct
 
 
 /**
- * The bundled crests of a football event: the competition first (it gives the context: country, state, division),
- * then each side, then a side still unresolved again with the other side's country.
+ * The bundled crests of an event. Football: the competition first (it gives the context: country, state, division),
+ * then each side, then a side still unresolved again with the other side's country. Basketball: each side among the
+ * NBA logos (no context needed; the competition logos are football's).
  */
 export function eventCrests(index: CrestIndex, e: Pick<SportsEvent, 'participants' | 'competition' | 'country' | 'discipline'>): EventCrests | undefined {
+  if (e.discipline === 'basketball') {
+    if (e.participants.length !== 2 || !index.basketball.teams.length) return undefined;
+    const [a, b] = e.participants.map((n) => matchTeam(index.basketball, n));
+    return a || b ? { sides: [a && index.base + a.file, b && index.base + b.file] } : undefined;
+  }
   if (e.discipline !== 'football') return undefined;
   const comp = matchCompetition(index, e.competition, { country: e.country });
   const ctx: CrestContext = comp ? { country: comp.country || e.country, state: comp.state || undefined, level: comp.level >= 0 ? comp.level : undefined } : { country: e.country };
