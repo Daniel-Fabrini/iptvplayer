@@ -29,7 +29,16 @@ data class PlayItem(
     val variants: List<PlayVariant> = emptyList(),
     /** The web app's variant group id, sent back with a choice so it is remembered (null without versions). */
     val variantGroup: String? = null,
+    /** The versions' keys in the order they are opened (default first; see [fallbackOrder]); empty = list order. */
+    val variantOrder: List<String> = emptyList(),
 )
+
+/** The versions' keys in the order they are tried when one does not start: the web app's order, then any it left out. */
+fun PlayItem.fallbackOrder(): List<String> {
+    val keys = variants.map { it.key }
+    val ordered = variantOrder.filter { it in keys }.distinct()
+    return ordered + keys.filter { it !in ordered }
+}
 
 /** The same channel playing another of its versions: its key, name and address; number, logo, guide and versions stay. */
 fun PlayItem.withVariant(v: PlayVariant): PlayItem = copy(key = v.key, title = v.title.ifBlank { title }, url = v.url)
@@ -124,7 +133,13 @@ data class PlayRequest(
                 programmes = parseProgrammes(it.optJSONArray("programmes")),
                 variants = variants,
                 variantGroup = if (variants.isEmpty()) null else it.optString("variantGroup", "").take(1024).ifBlank { null },
+                variantOrder = if (variants.isEmpty()) emptyList() else parseKeys(it.optJSONArray("variantOrder")),
             )
+        }
+
+        private fun parseKeys(arr: org.json.JSONArray?): List<String> {
+            if (arr == null) return emptyList()
+            return (0 until minOf(arr.length(), MAX_VARIANTS)).mapNotNull { i -> arr.optString(i, "").takeIf { k -> k.isNotBlank() && k.length <= 2048 } }
         }
 
         /**

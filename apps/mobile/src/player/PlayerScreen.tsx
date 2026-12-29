@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, variantIndex, variantView, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, nextVariantToTry, variantFallbackOrder, variantIndex, variantView, VARIANT_AUTO_SWITCH_MS, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
 import { Badge, Button, ChannelLogo, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -14,8 +14,7 @@ import { STREAM_BY_URL } from '../data/demo';
 import { useNow } from '../layout/common';
 import { FAILURE_SOURCE, WebPlayerEngine, type FailureCause, type WebPlayerSnapshot } from './WebPlayerEngine';
 import { MAX_PROGRAMMES, buildPlayRequest, nativeBridge, type NativePlayItem } from '../native/bridge';
-import { rememberVariant, useVariantGroups, variantChoices, variantLabelOf } from '../state/channelVariants';
-import { useOrganize } from '../state/organize';
+import { rememberVariant, rememberVariantForSession, usePreferredVariants, useVariantGroups, variantChoices, variantLabelOf } from '../state/channelVariants';
 import { grantChannelPass, unlockAdult, useParental, type ParentalSnapshot } from '../state/parentalPin';
 import { playbackList } from '../state/liveContext';
 import { ParentalPinForm } from '../layout/ParentalPin';
@@ -186,7 +185,7 @@ export function PlayerScreen() {
   // Quality versions of a channel ("Hide duplicate channels"): each channel is listed and zapped once — the version
   // being played for its own channel — and the others are offered under "Quality".
   const variantGroups = useVariantGroups();
-  const preferredVariants = useOrganize().preferredVariant;
+  const preferredVariants = usePreferredVariants();
   const variantsByKey = useMemo(() => variantIndex(variantGroups), [variantGroups]);
   const playableChannels = useMemo(() => {
     const versionsOf = (key: string) => variantsByKey.get(key)?.variants.map((v) => v.key) ?? [key];
@@ -266,7 +265,10 @@ export function PlayerScreen() {
       variants: playable.channel && !playable.catchup ? (it) => {
         const g = view.groupOf(it.key);
         const choices = variantChoices(g, altLabel, it.key);
-        return g && choices.length > 1 ? { group: g.id, variants: choices.map((ch) => ({ key: ch.channel.key, title: ch.channel.name, url: ch.channel.url, label: ch.label })) } : undefined;
+        return g && choices.length > 1 ? {
+          group: g.id, variants: choices.map((ch) => ({ key: ch.channel.key, title: ch.channel.name, url: ch.channel.url, label: ch.label })),
+          order: variantFallbackOrder(choices.map((ch) => ch.channel)).map((c) => c.key),
+        } : undefined;
       } : undefined,
       series: playable.seriesId ? seriesRequest(playable.seriesId) : undefined,
       incognito: isIncognito(),
@@ -306,6 +308,41 @@ export function PlayerScreen() {
       if (currentChannelKey !== playable.id) { if (!sameChannel) lastChannelKey = currentChannelKey; currentChannelKey = playable.id; }
     }
   }, [engine, playable?.id, playable?.url]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Owner's rule: a version of a live channel that has not started within VARIANT_AUTO_SWITCH_MS gives way to the next
+  // one of the same channel (default order: HD, FHD, SD…), each tried once per opening, through the normal channel
+  // change. A version that opened this way is kept for the session only; a choice in "Quality" or a zap starts over.
+  const fallback = useRef<{ group?: string; tried: Set<string>; auto?: string; timer?: ReturnType<typeof setTimeout> }>({ tried: new Set() });
+  const autoNext = useRef<string>(undefined);
+  useEffect(() => {
+    const f = fallback.current;
+    clearTimeout(f.timer);
+    const key = playable?.id;
+    const automatic = !!key && autoNext.current === key;
+    autoNext.current = undefined;
+    if (!engine || !key || !playable?.live || playable.catchup || !currentGroup || qualityChoices.length < 2) { f.group = undefined; f.tried = new Set(); f.auto = undefined; return; }
+    if (!automatic || f.group !== currentGroup.id) { f.group = currentGroup.id; f.tried = new Set(); }
+    f.tried.add(key);
+    f.auto = automatic ? key : undefined;
+    const choices = qualityChoices;
+    f.timer = setTimeout(() => {
+      if (engine.getSnapshot().status === 'playing') return;
+      const next = nextVariantToTry(variantFallbackOrder(choices.map((c) => c.channel)).map((c) => c.key), key, f.tried);
+      if (!next) return; // every version tried: the usual reconnect / error states stay
+      showNotice(t('player.openingVersion', { label: choices.find((c) => c.channel.key === next)?.label ?? '' }));
+      autoNext.current = next;
+      navigate(`/player/live/${encodeURIComponent(next)}`, { replace: true });
+    }, VARIANT_AUTO_SWITCH_MS);
+    return () => clearTimeout(f.timer);
+  }, [engine, playable?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const f = fallback.current;
+    // The engine's own snapshot: right after a change the rendered one may still be the previous stream's.
+    if (snap.status !== 'playing' || !engine || engine.getSnapshot().status !== 'playing' || !playable || !f.tried.has(playable.id)) return;
+    clearTimeout(f.timer);
+    if (f.auto === playable.id && f.group) rememberVariantForSession(f.group, playable.id);
+    f.auto = undefined;
+  }, [snap.status, playable?.id, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Zapping time (web): stream load → first 'playing' of that stream, logged in Settings → Player.
   const zapStart = useRef<{ id: string; at: number; kind: 'start' | 'zap' }>(undefined);

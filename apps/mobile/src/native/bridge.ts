@@ -133,6 +133,11 @@ export interface NativePlayItem {
   variants?: NativeVariant[];
   /** The variant group id the choice is remembered under (organize.preferredVariant). */
   variantGroup?: string;
+  /**
+   * The versions' keys in the order they are opened (the default first): when one has not started within
+   * VARIANT_AUTO_SWITCH_MS the native player moves to the next one not tried yet.
+   */
+  variantOrder?: string[];
 }
 
 export interface NativePlayRequest {
@@ -209,7 +214,7 @@ export interface PlayRequestOptions {
   /** Guide for one item (called only for the items actually sent). */
   guide?: (item: NativePlayItem & { epgId?: string }) => NativeProgramme[] | undefined;
   /** The versions of one item's channel, for the native "Quality" list (called only for the items actually sent). */
-  variants?: (item: NativePlayItem) => { group: string; variants: NativeVariant[] } | undefined;
+  variants?: (item: NativePlayItem) => { group: string; variants: NativeVariant[]; order?: string[] } | undefined;
 }
 
 /**
@@ -230,12 +235,13 @@ export function buildPlayRequest(
       const own = opts.variants?.(x);
       const group = own?.group ?? x.variantGroup;
       const variants = (own?.variants ?? x.variants)?.filter((v) => /^https?:\/\//i.test(v.url)).slice(0, MAX_VARIANTS);
+      const order = (own?.order ?? x.variantOrder)?.filter((k) => variants?.some((v) => v.key === k));
       return {
         key: x.key, title: x.title, url: x.url, number: x.number,
         ...(x.logo && /^https?:\/\//i.test(x.logo) ? { logo: x.logo } : {}),
         ...(programmes?.length ? { programmes: programmes.map((p) => ({ title: p.title, start: p.start, stop: p.stop })) } : {}),
         ...(variants && variants.length > 1 && group && variants.some((v) => v.key === x.key)
-          ? { variants: variants.map((v) => ({ key: v.key, title: v.title, url: v.url, label: v.label })), variantGroup: group } : {}),
+          ? { variants: variants.map((v) => ({ key: v.key, title: v.title, url: v.url, label: v.label })), variantGroup: group, ...(order?.length ? { variantOrder: order } : {}) } : {}),
       };
     }),
     startAt: opts.startAt,

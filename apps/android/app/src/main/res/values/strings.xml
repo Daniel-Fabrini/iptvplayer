@@ -111,4 +111,6 @@
     <string name="player_variants_title">Channel quality</string>
     <string name="player_variant_button">Quality · %1$s</string>
     <string name="player_try_variant">Try another quality</string>
+    <!-- The version being opened did not start within 10 s: the next one of the channel opens. -->
+    <string name="player_opening_variant">Opening in %1$s…</string>
 </resources>

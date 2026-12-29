@@ -85,8 +85,17 @@ class PlayVariantTest {
         assertEquals(PlayVariant("espn-fhd", "ESPN FHD", "https://x/espn-fhd.m3u8", "FHD"), item.variants[0])
         assertEquals("BR|espn", item.variantGroup)
         assertEquals(1, item.currentVariantIndex())
+        // No opening order sent: the list order.
+        assertEquals(listOf("espn-fhd", "espn-hd", "espn-sd"), item.fallbackOrder())
         assertEquals(emptyList<PlayVariant>(), r.items[1].variants)
         assertNull(r.items[1].variantGroup)
+    }
+
+    @Test fun readsTheOpeningOrderKeepingOnlyKnownVersions() {
+        val r = PlayRequest.parse(espn.replace(""""variantGroup":"BR|espn",""", """"variantGroup":"BR|espn","variantOrder":["espn-hd","ghost","espn-sd"],"""))
+        // Unknown keys dropped, versions left out appended in list order.
+        assertEquals(listOf("espn-hd", "espn-sd", "espn-fhd"), r.items[0].fallbackOrder())
+        assertEquals(listOf("espn-hd", "espn-sd", "espn-fhd"), r.withVariantAt(0, r.items[0].variants[0]).items[0].fallbackOrder())
     }
 
     @Test fun keepsOnlyPlayableVersionsAndNeedsTwoIncludingItsOwn() {
@@ -148,6 +157,12 @@ class PlayVariantTest {
         val queue = PlayerEvents.append(PlayerEvents.append(null, e), PlayerEvents.variant("BR|espn", "espn-fhd")!!)
         assertEquals(listOf("espn-fhd"), PlayerEvents.parse(queue).map { it.getString("channel") })
         assertEquals("variant", JSONObject(PlayerEvents.parse(queue)[0].toString()).getString("type"))
+        // A version that opened by itself: flagged, and in its own slot (it never replaces a choice made in "Quality").
+        val auto = PlayerEvents.variant("BR|espn", "espn-sd", automatic = true)!!
+        assertEquals(true, auto.getBoolean("auto"))
+        assertEquals("auto:BR|espn", auto.getString("key"))
+        assertEquals(2, PlayerEvents.parse(PlayerEvents.append(queue, auto)).size)
+        assertTrue(!e.has("auto"))
     }
 }
 

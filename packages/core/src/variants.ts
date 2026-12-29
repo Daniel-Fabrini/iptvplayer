@@ -35,13 +35,32 @@ const HAS_DUP_MARKER = /[¹²³⁴⁵⁶⁷⁸⁹⁰]|[([]\s*\d\s*[)\]]|#\s*\d\b
 /** The version played when the viewer never chose one: HD first (the owner's choice: it opens reliably and the
  *  viewer moves up from there), then FHD, SD, UHD, 4K, then an unlabelled one; a plain name before its "²" copy. */
 const DEFAULT_ORDER: readonly VariantQuality[] = ['HD', 'FHD', 'SD', 'UHD', '4K'];
+
+/** The versions in the order they are opened: the default first, then the next ones to try when one does not start. */
+export function variantFallbackOrder<T extends Channel>(variants: readonly T[]): T[] {
+  const rank = (c: T) => { const q = variantQuality(c.name).quality; const i = q ? DEFAULT_ORDER.indexOf(q) : -1; return i < 0 ? DEFAULT_ORDER.length : i; };
+  return variants.map((c, i) => ({ c, i, r: rank(c), copy: HAS_DUP_MARKER.test(c.name) ? 1 : 0 }))
+    .sort((a, b) => a.r - b.r || a.copy - b.copy || a.i - b.i).map((x) => x.c);
+}
+
 export function defaultVariant<T extends Channel>(variants: readonly T[]): T {
-  const plain = (c: T) => !HAS_DUP_MARKER.test(c.name);
-  for (const q of DEFAULT_ORDER) {
-    const ofQ = variants.filter((c) => variantQuality(c.name).quality === q);
-    if (ofQ.length) return ofQ.find(plain) ?? ofQ[0]!;
+  return variantFallbackOrder(variants)[0]!;
+}
+
+/** A version that has not started within this time is replaced by the next one of the same channel (owner's rule). */
+export const VARIANT_AUTO_SWITCH_MS = 10_000;
+
+/**
+ * The next version to try after `current` did not start: following `order` from `current` (wrapping), the first one
+ * not tried yet during this opening of the channel. Undefined once every version was tried.
+ */
+export function nextVariantToTry(order: readonly string[], current: string, tried: ReadonlySet<string>): string | undefined {
+  const start = Math.max(0, order.indexOf(current));
+  for (let step = 1; step <= order.length; step++) {
+    const k = order[(start + step) % order.length]!;
+    if (k !== current && !tried.has(k)) return k;
   }
-  return variants.find(plain) ?? variants[0]!;
+  return undefined;
 }
 
 /** Name without country prefix, quality tokens, codecs or duplicate markers, folded to [a-z0-9 ]. */

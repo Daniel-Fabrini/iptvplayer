@@ -205,6 +205,9 @@ class PlayerActivity : AppCompatActivity() {
     private val timeFormat by lazy { android.text.format.DateFormat.getTimeFormat(this) }
 
     private val reconnectRunnable = Runnable { reconnect() }
+    /** "Quality" rule: the version being opened did not start in time (VariantFallback). */
+    private val fallback = VariantFallback()
+    private val fallbackRunnable = Runnable { onFallbackTimeout() }
     private val watchdogRunnable = Runnable {
         val p = player
         if (p != null && p.playbackState != Player.STATE_READY && p.playbackState != Player.STATE_IDLE) handleFailure(PlaybackCause.SLOW_START)
@@ -449,6 +452,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun releaseForExit() {
+        stopFallback()
         if (player == null) return
         restoreFrameRate()
         rememberPosition()
@@ -460,6 +464,7 @@ class PlayerActivity : AppCompatActivity() {
         super.onStop()
         unregisterNetwork()
         if (!isInPictureInPictureMode) {
+            stopFallback()
             restoreFrameRate()
             rememberPosition()
             reportProgress()
@@ -515,6 +520,7 @@ class PlayerActivity : AppCompatActivity() {
         hideChannelPanel()
         hideGuide()
         hideQualityPanel()
+        stopFallback()
         releasePlayer()
         configureControls()
         initPlayer()
@@ -585,10 +591,15 @@ class PlayerActivity : AppCompatActivity() {
      * Loads one item. A single MediaItem at a time: setMediaItem replaces whatever was loading, so two
      * loads never run at once, and a live stream that ends is reconnected instead of advancing.
      */
-    private fun playItem(index: Int, startMs: Long, status: String? = null, adopted: Boolean = false) {
+    private fun playItem(index: Int, startMs: Long, status: String? = null, adopted: Boolean = false, automatic: Boolean = false) {
         val p = player ?: return
         val item = request.items.getOrNull(index) ?: return
         currentIndex = index
+        when (fallback.onStart(item, request.live, request.catchup, automatic)) {
+            VariantFallback.Start.ARM -> { main.removeCallbacks(fallbackRunnable); main.postDelayed(fallbackRunnable, VariantFallback.AUTO_SWITCH_MS) }
+            VariantFallback.Start.OFF -> main.removeCallbacks(fallbackRunnable)
+            VariantFallback.Start.KEEP -> Unit
+        }
         main.removeCallbacks(reconnectRunnable)
         main.removeCallbacks(healthyRunnable)
         cancelUpNext()
@@ -635,7 +646,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /** Viewer-initiated change of item: fresh recovery budget, live edge. */
-    private fun switchTo(index: Int) {
+    private fun switchTo(index: Int, status: String? = null, automatic: Boolean = false) {
         if (index !in request.items.indices) return
         zapper.cancel()
         main.removeCallbacks(zapRunnable)
@@ -643,7 +654,7 @@ class PlayerActivity : AppCompatActivity() {
         planner.reset()
         savedPositionMs = C.TIME_UNSET
         tapAt = SystemClock.elapsedRealtime()
-        playItem(index, C.TIME_UNSET)
+        playItem(index, C.TIME_UNSET, status, automatic = automatic)
     }
 
     private fun toMediaItem(item: PlayItem, url: String = item.url, knownKind: StreamKind? = null): MediaItem {
@@ -689,6 +700,7 @@ class PlayerActivity : AppCompatActivity() {
             // Paused by the viewer: a discreet indicator (never over the centred controls).
             val p = player
             if (isPlaying && clearsWhenPlaying(statusKind)) { firstFrameShown = true; hideStatus() }
+            if (isPlaying) settleFallback()
             else if (!isPlaying && p != null && !p.playWhenReady && p.playbackState == Player.STATE_READY && statusKind == StatusKind.NONE) showStatus(getString(R.string.player_paused), StatusKind.PAUSED)
             updatePip(isPlaying)
             updateGoLive()
@@ -717,6 +729,7 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onRenderedFirstFrame() {
             firstFrameShown = true
+            settleFallback()
             if (tapAt > 0L && prepareAt >= tapAt) {
                 val kind = request.items.getOrNull(currentIndex)?.let { detectStreamKind(requestedUrl ?: it.url).name } ?: "?"
                 Log.i(START_TAG, StartupLogic.startLine(kind, request.live, prepareAt - tapAt, SystemClock.elapsedRealtime() - prepareAt, infoFromCache))
@@ -1310,6 +1323,41 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     // ---------- "Quality": the versions of the playing channel ----------
+
+    /** The version being opened started: no switch; one reached automatically is kept by the web app for its session. */
+    private fun settleFallback() {
+        val item = request.items.getOrNull(currentIndex) ?: return
+        when (fallback.onPlaying(item.key)) {
+            VariantFallback.Settle.NONE -> Unit
+            VariantFallback.Settle.OPENED -> main.removeCallbacks(fallbackRunnable)
+            VariantFallback.Settle.SWITCHED -> {
+                main.removeCallbacks(fallbackRunnable)
+                if (!request.incognito) {
+                    item.variantGroup?.let { group -> PlayerEvents.variant(group, item.key, automatic = true)?.let { PlayerSettingsStore.queueEvent(this, it) } }
+                }
+            }
+        }
+    }
+
+    /**
+     * The version being opened has not started within VariantFallback.AUTO_SWITCH_MS: the next version of the channel
+     * not tried yet plays through switchTo (which also ends a reconnect cycle of the old one), with "A abrir em FHD…".
+     */
+    private fun onFallbackTimeout() {
+        val item = request.items.getOrNull(currentIndex) ?: return
+        if (firstFrameShown || player?.isPlaying == true) { settleFallback(); return }
+        val next = fallback.onTimeout(item) ?: return
+        val index = currentIndex
+        val nextRequest = request.withVariantAt(index, next)
+        if (nextRequest === request) return
+        request = nextRequest
+        switchTo(index, getString(R.string.player_opening_variant, next.label), automatic = true)
+    }
+
+    private fun stopFallback() {
+        main.removeCallbacks(fallbackRunnable)
+        fallback.cancel()
+    }
 
     /** "Qualidade · FHD" in the controls, only for a live channel with several versions. */
     private fun updateVariantsButton() {

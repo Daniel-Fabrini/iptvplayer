@@ -8,7 +8,8 @@ import { library } from './library';
 import { useT } from '../i18n';
 import type { ChannelPrefs } from '@nexus/core';
 
-export { rememberVariant, receiveVariantChoice } from './variantChoice';
+export { rememberVariant, rememberVariantForSession, receiveVariantChoice, usePreferredVariants } from './variantChoice';
+import { usePreferredVariants } from './variantChoice';
 
 /**
  * "Hide duplicate channels" (ON unless the user turned it off for a source): every list shows each channel once —
@@ -54,7 +55,8 @@ export function useVariantGroups(): VariantGroup[] {
  */
 export function useVariantView<T extends Channel>(list: readonly T[], current?: string): VariantView<T> {
   const groups = useVariantGroups();
-  const preferred = useOrganize().preferredVariant;
+  // The remembered choice, or this session's version that opened by itself after the chosen one did not start.
+  const preferred = usePreferredVariants();
   return useMemo(() => variantView(list, groups, { preferred, current }), [list, groups, preferred, current]);
 }
 

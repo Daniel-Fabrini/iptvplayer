@@ -116,6 +116,7 @@ class PlayerLayoutRenderTest {
     @Test @Config(qualifiers = TV) fun tv_live_controls_quality() = render("tv-live-controls-quality") { liveControls(false, quality = "FHD"); focus(R.id.nx_variants) }
     @Test @Config(qualifiers = TV) fun tv_quality_list() = render("tv-quality-list") { qualityPanel(playing = 0, focusRow = 2) }
     @Test @Config(qualifiers = TV) fun tv_error_other_quality() = render("tv-error-other-quality") { error(otherQuality = true) }
+    @Test @Config(qualifiers = TV) fun tv_opening_variant() = render("tv-opening-variant") { loading(openingVariant = "FHD") }
 
     @Test @Config(qualifiers = PHONE) fun phone_live_controls() = render("phone-live-controls") { liveControls(true) }
     @Test @Config(qualifiers = PHONE) fun phone_vod_controls() = render("phone-vod-controls") { vodControls(true) }
@@ -286,12 +287,15 @@ class PlayerLayoutRenderTest {
         focusView(find(R.id.retry))
     }
 
-    private fun RenderActivity.loading() {
+    /** [openingVariant]: the 10-second rule moved on to that version ("A abrir em FHD…", PlayerActivity.onFallbackTimeout). */
+    private fun RenderActivity.loading(openingVariant: String? = null) {
         find<PlayerView>(R.id.player_view).hideController()
         find<TextView>(R.id.nx_status_title).apply { text = channels[current].title; visibility = View.VISIBLE }
-        find<TextView>(R.id.nx_status_text).setText(R.string.player_loading)
+        if (openingVariant != null) find<TextView>(R.id.nx_status_text).text = getString(R.string.player_opening_variant, openingVariant)
+        else find<TextView>(R.id.nx_status_text).setText(R.string.player_loading)
         find<View>(R.id.nx_status).visibility = View.VISIBLE
         focusView(find(R.id.nx_status_back))
+        if (openingVariant != null) return
         find<TextView>(R.id.nx_status_chip_text).text = getString(R.string.player_reconnecting, 2, 5)
         find<View>(R.id.nx_status_chip).visibility = View.VISIBLE
     }

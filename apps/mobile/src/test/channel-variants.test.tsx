@@ -9,7 +9,8 @@ import { setPlaybackList } from '../state/liveContext';
 import { organize } from '../state/organize';
 import { library } from '../state/library';
 import { channelPrefs } from '../state/channelPrefs';
-import { receiveVariantChoice } from '../state/variantChoice';
+import { receiveVariantChoice, sessionVariants } from '../state/variantChoice';
+import { VARIANT_AUTO_SWITCH_MS } from '@nexus/core';
 import { setIncognito } from '../state/incognito';
 import { resetParentalSession, setChannelLocked, setParentalPin } from '../state/parentalPin';
 import { installNativeHooks } from '../native/bridge';
@@ -38,7 +39,7 @@ function repo(chans: Channel[] = CHANNELS): ContentRepository {
   return { channels: async () => chans, epg: async () => new EpgIndex(programmes), media: async (): Promise<MediaItem[]> => [] };
 }
 
-beforeEach(() => { setPlaybackList(null); resetParentalSession(); });
+beforeEach(() => { setPlaybackList(null); resetParentalSession(); sessionVariants.reset(); });
 afterEach(() => { delete window.NexusAndroid; setPlaybackList(null); });
 
 describe('Live TV: each channel once, its versions inside it', () => {
@@ -176,9 +177,18 @@ describe('native player: one item per channel with its versions', () => {
     expect(espn.variants!.find((v) => v.key === 'espn-hd')).toEqual({ key: 'espn-hd', title: 'ESPN HD', url: 'http://h/espn-hd.m3u8', label: 'HD' });
     expect(req.items[1]!.variants).toBeUndefined();
 
+    // The order versions are tried in when one does not start: HD, FHD, SD.
+    expect((espn as { variantOrder?: string[] }).variantOrder).toEqual(['espn-hd', 'espn-fhd', 'espn-sd']);
+
     installNativeHooks();
+    // A version that opened by itself is kept for this session only…
+    window.__nexusVariantChoice!(JSON.stringify({ group: GROUP, channel: 'espn-fhd', auto: true }));
+    expect(sessionVariants.get()[GROUP]).toBe('espn-fhd');
+    expect(organize.get().preferredVariant[GROUP]).toBeUndefined();
+    // …a choice made in "Quality" is remembered and replaces it.
     window.__nexusVariantChoice!(JSON.stringify({ group: GROUP, channel: 'espn-sd' }));
     expect(organize.get().preferredVariant[GROUP]).toBe('espn-sd');
+    expect(sessionVariants.get()[GROUP]).toBeUndefined();
   });
 
   it('ignores invalid choices and remembers nothing while incognito', () => {
@@ -226,5 +236,58 @@ describe('List cleanup: what it is for, and actionable versions', () => {
     await waitFor(() => expect(within(row).getByText('1')).toBeInTheDocument());
     expect(within(row).getByRole('button', { name: 'Review' })).toBeEnabled();
     expect(screen.queryByText('Your list is clean.')).toBeNull();
+  });
+});
+
+describe('web player: a version that does not start gives way to the next one', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  async function open(key: string) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const utils = renderApp(`/player/live/${key}`, repo());
+    await screen.findByLabelText(/ESPN .* video/);
+    await wait(0);
+    return utils;
+  }
+  const video = () => document.querySelector('video')!;
+
+  it(`switches after ${VARIANT_AUTO_SWITCH_MS / 1000} s to the next version (HD, FHD, FHD², SD), each once, then stops`, async () => {
+    const { router } = await open('espn-hd');
+    await wait(VARIANT_AUTO_SWITCH_MS - 500);
+    expect(router.state.location.pathname).toBe('/player/live/espn-hd');
+    await wait(600);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
+    expect(screen.getByRole('alert')).toHaveTextContent('Opening in FHD…');
+    await wait(VARIANT_AUTO_SWITCH_MS + 100);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
+    await wait(VARIANT_AUTO_SWITCH_MS + 100);
+    expect(router.state.location.pathname).toBe('/player/live/espn-sd');
+    await wait(VARIANT_AUTO_SWITCH_MS * 2);
+    expect(router.state.location.pathname).toBe('/player/live/espn-sd'); // every version tried: no more switching
+    expect(organize.get().preferredVariant[GROUP]).toBeUndefined();
+    expect(sessionVariants.get()[GROUP]).toBeUndefined();
+  });
+
+  it('a version that starts in time stays; one that opened by itself is kept for the session only', async () => {
+    const { router } = await open('espn-hd');
+    await wait(VARIANT_AUTO_SWITCH_MS + 100);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
+    await act(async () => { fireEvent(video(), new Event('playing')); });
+    await wait(VARIANT_AUTO_SWITCH_MS * 2);
+    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
+    expect(sessionVariants.get()[GROUP]).toBe('espn-fhd');
+    expect(organize.get().preferredVariant[GROUP]).toBeUndefined();
+  });
+
+  it('a choice in "Quality" cancels the countdown of the version it replaces', async () => {
+    const { router } = await open('espn-hd');
+    await wait(VARIANT_AUTO_SWITCH_MS / 2);
+    fireEvent.click(screen.getByRole('button', { name: 'Channel quality: HD' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Channel quality' })).getByRole('radio', { name: /^SD/ }));
+    await wait(0);
+    expect(router.state.location.pathname).toBe('/player/live/espn-sd');
+    await wait(VARIANT_AUTO_SWITCH_MS / 2 + 1000); // past the first version's deadline
+    expect(router.state.location.pathname).toBe('/player/live/espn-sd');
+    expect(organize.get().preferredVariant[GROUP]).toBe('espn-sd');
   });
 });

@@ -101,4 +101,6 @@
     <string name="player_variants_title">Qualidade do canal</string>
     <string name="player_variant_button">Qualidade · %1$s</string>
     <string name="player_try_variant">Tentar outra qualidade</string>
+    <!-- The version being opened did not start within 10 s: the next one of the channel opens. -->
+    <string name="player_opening_variant">Abrindo em %1$s…</string>
 </resources>

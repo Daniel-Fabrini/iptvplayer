@@ -9,7 +9,9 @@ import org.json.JSONObject
  * - pref: {type:"pref", key:"externalPlayer", value:"direct"} → window.__nexusPlayerPref
  * - track: {type:"track", key:seriesId, seriesId, audio?, subtitle?} → window.__nexusTrackChoice (per-series memory)
  * - zap: {type:"zap", key:<unique>, ms, kind:"start"|"zap"} → window.__nexusZap (selection → first frame)
- * - variant: {type:"variant", key:group, group, channel} → window.__nexusVariantChoice (the version chosen under "Quality")
+ * - variant: {type:"variant", key:group, group, channel} → window.__nexusVariantChoice (the version chosen under "Quality");
+ *   {…, key:"auto:"+group, auto:true} for a version that opened by itself after the chosen one did not start (kept
+ *   by the web app for its session only, in its own queue slot so it never replaces a choice made in "Quality")
  * Stored as a JSON array string; pure helpers so the queue logic is unit-tested.
  */
 object PlayerEvents {
@@ -44,10 +46,14 @@ object PlayerEvents {
         return JSONObject().put("type", TYPE_ZAP).put("key", "z$seq").put("ms", ms).put("kind", if (start) "start" else "zap")
     }
 
-    /** The version of a channel chosen in the player's "Quality" list; null when there is nothing valid to report. */
-    fun variant(group: String, channelKey: String): JSONObject? {
+    /**
+     * The version of a channel chosen in the player's "Quality" list, or ([automatic]) the one that opened by itself after
+     * the chosen one did not start; null when there is nothing valid to report.
+     */
+    fun variant(group: String, channelKey: String, automatic: Boolean = false): JSONObject? {
         if (group.isBlank() || channelKey.isBlank() || group.length > 1024 || channelKey.length > 2048) return null
-        return JSONObject().put("type", TYPE_VARIANT).put("key", group).put("group", group).put("channel", channelKey)
+        val o = JSONObject().put("type", TYPE_VARIANT).put("key", if (automatic) "auto:$group" else group).put("group", group).put("channel", channelKey)
+        return if (automatic) o.put("auto", true) else o
     }
 
     fun parse(queue: String?): List<JSONObject> {

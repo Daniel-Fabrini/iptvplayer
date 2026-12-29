@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapseVariants, defaultVariant, distinctVariants, groupVariants, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
+import { VARIANT_AUTO_SWITCH_MS, collapseVariants, defaultVariant, distinctVariants, groupVariants, nextVariantToTry, variantFallbackOrder, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
 
 const ch = (key: string, name: string, extra: Partial<Channel> = {}): Channel => ({ key, name, epgId: '', group: 'G', url: `http://x/${key}`, country: 'PT', ...extra });
 
@@ -139,5 +139,22 @@ describe('defaultVariant (never chosen: HD, then the viewer moves up)', () => {
   it('prefers the plain name over its copy ("HD" before "HD²")', () => {
     expect(pick('ESPN HD²', 'ESPN HD', 'ESPN FHD')).toBe('ESPN HD');
     expect(pick('ESPN HD (2)', 'ESPN FHD')).toBe('ESPN HD (2)');
+  });
+});
+
+describe('automatic switch when a version does not start (VARIANT_AUTO_SWITCH_MS)', () => {
+  it('opens the versions in the default order: HD, its copy, FHD, SD, UHD / 4K, unlabelled', () => {
+    const v = ['ESPN 4K', 'ESPN FHD', 'ESPN FHD²', 'ESPN HD²', 'ESPN HD', 'ESPN SD', 'ESPN'].map((n, i) => ch(String(i), n));
+    expect(variantFallbackOrder(v).map((c) => c.name)).toEqual(['ESPN HD', 'ESPN HD²', 'ESPN FHD', 'ESPN FHD²', 'ESPN SD', 'ESPN 4K', 'ESPN']);
+    expect(VARIANT_AUTO_SWITCH_MS).toBe(10_000);
+  });
+  it('tries each version once, from the one that failed, then stops', () => {
+    const order = ['hd', 'fhd', 'sd', '4k'];
+    expect(nextVariantToTry(order, 'hd', new Set(['hd']))).toBe('fhd');
+    expect(nextVariantToTry(order, 'fhd', new Set(['hd', 'fhd']))).toBe('sd');
+    // From a remembered version (FHD): the next ones, wrapping round to HD.
+    expect(nextVariantToTry(order, '4k', new Set(['fhd', 'sd', '4k']))).toBe('hd');
+    expect(nextVariantToTry(order, 'sd', new Set(order))).toBeUndefined();
+    expect(nextVariantToTry(['only'], 'only', new Set())).toBeUndefined();
   });
 });

@@ -10,8 +10,7 @@ import { MAIN_PROFILE_ID, useParental, type ParentalSnapshot, type ViewerProfile
 import { useIncognito } from '../../state/incognito';
 import { addRecentSearch, clearRecentSearches, useRecentSearches } from '../../state/recentSearches';
 import { setPlaybackList } from '../../state/liveContext';
-import { useVariantGroups } from '../../state/channelVariants';
-import { useOrganize } from '../../state/organize';
+import { usePreferredVariants, useVariantGroups } from '../../state/channelVariants';
 import { useSources } from '../../sources/useSources';
 import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { armTextField, remoteLikely, reveal, sameLine } from '../../layout/remoteNavigation';
@@ -102,7 +101,7 @@ function useSearchData(profileId: string, par: ParentalSnapshot) {
   // gets lists or indexes made for another profile.
   // "Hide duplicate channels": a channel is found once (its listed version), like in Live TV.
   const variantGroups = useVariantGroups();
-  const preferredVariants = useOrganize().preferredVariant;
+  const preferredVariants = usePreferredVariants();
   const listKey = [profileId, par, channels.data, allMedia.data, ownSource, variantGroups, preferredVariants];
   const { visibleChannels, catalogue } = useMemo(() => {
     if (lastLists && same(lastLists.key, listKey)) return lastLists;
