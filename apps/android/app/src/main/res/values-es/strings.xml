@@ -109,7 +109,6 @@
     <string name="player_variant_button">Calidad · %1$s</string>
     <string name="player_try_variant">Probar otra calidad</string>
     <!-- The version being opened did not start within 10 s: the next one of the channel opens. -->
-    <string name="player_opening_variant">Abriendo en %1$s…</string>
     <!-- Online subtitles (OpenSubtitles.com): VOD only, in builds with an OpenSubtitles API key. -->
     <string name="player_subs_search_online">Buscar subtítulos en línea</string>
     <string name="player_subs_online_title">Subtítulos en línea</string>

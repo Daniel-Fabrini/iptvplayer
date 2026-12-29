@@ -167,10 +167,7 @@ export interface NativePlayItem {
   variants?: NativeVariant[];
   /** The variant group id the choice is remembered under (organize.preferredVariant). */
   variantGroup?: string;
-  /**
-   * The versions' keys in the order they are opened (the default first): when one has not started within
-   * VARIANT_AUTO_SWITCH_MS the native player moves to the next one not tried yet.
-   */
+  /** The versions' keys in the default order (the default first). No automatic switching (removed after a device test). */
   variantOrder?: string[];
 }
 

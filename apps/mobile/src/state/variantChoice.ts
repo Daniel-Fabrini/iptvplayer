@@ -4,9 +4,9 @@ import { onProfileChange } from './profileScope';
 import { organize, useOrganize } from './organize';
 
 /**
- * Versions opened automatically because the chosen one did not start (VARIANT_AUTO_SWITCH_MS): kept for this app
- * session only, so the channel opens in the version that worked until the app restarts. A choice made in "Quality"
- * is remembered (organize.preferredVariant) and replaces it. Nothing is kept while incognito.
+ * Versions kept for this app session only (an "auto" choice event from the native player; the automatic switch that sent
+ * them was removed after a device test, so only events queued by an older build can still arrive). A choice made in
+ * "Quality" is remembered (organize.preferredVariant) and replaces it. Nothing is kept while incognito.
  */
 let session: Record<string, string> = {};
 const listeners = new Set<() => void>();

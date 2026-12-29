@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VARIANT_AUTO_SWITCH_MS, VARIANT_MAX_WAIT_MS, VARIANT_RECHECK_MS, variantKeepsWaiting, collapseVariants, defaultVariant, distinctVariants, groupVariants, nextVariantToTry, variantFallbackOrder, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
+import { collapseVariants, defaultVariant, distinctVariants, groupVariants, variantFallbackOrder, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
 
 const ch = (key: string, name: string, extra: Partial<Channel> = {}): Channel => ({ key, name, epgId: '', group: 'G', url: `http://x/${key}`, country: 'PT', ...extra });
 
@@ -146,30 +146,9 @@ describe('defaultVariant (never chosen: FHD², then FHD, HD², HD…)', () => {
   });
 });
 
-describe('automatic switch when a version does not start (VARIANT_AUTO_SWITCH_MS)', () => {
-  it('opens the versions in the default order: FHD², FHD, HD², HD, SD², SD, UHD, 4K, unlabelled', () => {
+describe('the default version order (FHD², FHD, HD², HD, SD², SD, UHD, 4K, unlabelled)', () => {
+  it('orders the versions; the first is the one a channel opens in', () => {
     const v = ['ESPN 4K', 'ESPN FHD', 'ESPN FHD²', 'ESPN HD²', 'ESPN HD', 'ESPN SD', 'ESPN UHD', 'ESPN SD²', 'ESPN'].map((n, i) => ch(String(i), n));
     expect(variantFallbackOrder(v).map((c) => c.name)).toEqual(['ESPN FHD²', 'ESPN FHD', 'ESPN HD²', 'ESPN HD', 'ESPN SD²', 'ESPN SD', 'ESPN UHD', 'ESPN 4K', 'ESPN']);
-    expect(VARIANT_AUTO_SWITCH_MS).toBe(10_000);
-  });
-  it('tries each version once, from the one that failed, then stops', () => {
-    const order = ['hd', 'fhd', 'sd', '4k'];
-    expect(nextVariantToTry(order, 'hd', new Set(['hd']))).toBe('fhd');
-    expect(nextVariantToTry(order, 'fhd', new Set(['hd', 'fhd']))).toBe('sd');
-    // From a remembered version (FHD): the next ones, wrapping round to HD.
-    expect(nextVariantToTry(order, '4k', new Set(['fhd', 'sd', '4k']))).toBe('hd');
-    expect(nextVariantToTry(order, 'sd', new Set(order))).toBeUndefined();
-    expect(nextVariantToTry(['only'], 'only', new Set())).toBeUndefined();
-  });
-});
-
-describe('a version still loading at the deadline gets more time (device test: slow channels were switched)', () => {
-  it('waits while data arrives, up to VARIANT_MAX_WAIT_MS; a stuck or failing version gives way', () => {
-    expect(VARIANT_RECHECK_MS).toBe(5_000);
-    expect(VARIANT_MAX_WAIT_MS).toBe(30_000);
-    expect(variantKeepsWaiting(true, VARIANT_AUTO_SWITCH_MS)).toBe(true);
-    expect(variantKeepsWaiting(true, VARIANT_MAX_WAIT_MS - 1)).toBe(true);
-    expect(variantKeepsWaiting(true, VARIANT_MAX_WAIT_MS)).toBe(false);
-    expect(variantKeepsWaiting(false, VARIANT_AUTO_SWITCH_MS)).toBe(false);
   });
 });

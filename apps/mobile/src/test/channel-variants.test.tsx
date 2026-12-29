@@ -10,7 +10,6 @@ import { organize } from '../state/organize';
 import { library } from '../state/library';
 import { channelPrefs } from '../state/channelPrefs';
 import { receiveVariantChoice, sessionVariants } from '../state/variantChoice';
-import { VARIANT_AUTO_SWITCH_MS } from '@nexus/core';
 import { setIncognito } from '../state/incognito';
 import { resetParentalSession, setChannelLocked, setParentalPin } from '../state/parentalPin';
 import { installNativeHooks } from '../native/bridge';
@@ -239,7 +238,7 @@ describe('List cleanup: what it is for, and actionable versions', () => {
   });
 });
 
-describe('web player: a version that does not start gives way to the next one', () => {
+describe('web player: a channel stays in the version it opened in (automatic switching removed after a device test)', () => {
   afterEach(() => { vi.useRealTimers(); });
   const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   async function open(key: string) {
@@ -249,84 +248,22 @@ describe('web player: a version that does not start gives way to the next one', 
     await wait(0);
     return utils;
   }
-  const video = () => document.querySelector('video')!;
 
-  it(`switches after ${VARIANT_AUTO_SWITCH_MS / 1000} s to the next version (FHD², FHD, HD, SD), each once, then stops`, async () => {
+  it('a version that has not started is never replaced by itself', async () => {
     const { router } = await open('espn-fhd2');
-    await wait(VARIANT_AUTO_SWITCH_MS - 500);
+    await wait(60_000);
     expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
-    await wait(600);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
-    expect(screen.getByRole('alert')).toHaveTextContent('Opening in FHD…');
-    await wait(VARIANT_AUTO_SWITCH_MS + 100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-hd');
-    await wait(VARIANT_AUTO_SWITCH_MS + 100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-sd');
-    await wait(VARIANT_AUTO_SWITCH_MS * 2);
-    expect(router.state.location.pathname).toBe('/player/live/espn-sd'); // every version tried: no more switching
-    expect(organize.get().preferredVariant[GROUP]).toBeUndefined();
+    expect(screen.queryByText(/Opening in/)).toBeNull();
     expect(sessionVariants.get()[GROUP]).toBeUndefined();
   });
 
-  it('from another version the order goes on from it and wraps round (HD → SD → FHD² → FHD)', async () => {
+  it('a choice in "Quality" opens that version and is remembered', async () => {
     const { router } = await open('espn-hd');
-    await wait(VARIANT_AUTO_SWITCH_MS + 100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-sd');
-    await wait(VARIANT_AUTO_SWITCH_MS + 100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
-    await wait(VARIANT_AUTO_SWITCH_MS + 100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
-  });
-
-  it('a version that starts in time stays; one that opened by itself is kept for the session only', async () => {
-    const { router } = await open('espn-fhd2');
-    await wait(VARIANT_AUTO_SWITCH_MS + 100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
-    await act(async () => { fireEvent(video(), new Event('playing')); });
-    await wait(VARIANT_AUTO_SWITCH_MS * 2);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
-    expect(sessionVariants.get()[GROUP]).toBe('espn-fhd');
-    expect(organize.get().preferredVariant[GROUP]).toBeUndefined();
-  });
-
-  it('a version still loading at the deadline gets more time; it gives way only once it is stuck (device test)', async () => {
-    const { router } = await open('espn-fhd2');
-    let end = 0;
-    Object.defineProperty(video(), 'buffered', { configurable: true, get: () => ({ length: end > 0 ? 1 : 0, start: () => 0, end: () => end }) });
-    const arrive = (s: number) => act(async () => { end = s; fireEvent(video(), new Event('progress')); });
-    await arrive(1);
-    await wait(VARIANT_AUTO_SWITCH_MS + 100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2'); // data arriving: not switched
-    await arrive(2);
-    await wait(5_000);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
-    // Nothing more arrives: stuck, so the next version opens at the following check.
-    await wait(5_100);
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
-  });
-
-  it('a version that keeps loading without starting gives way after 30 s at most', async () => {
-    const { router } = await open('espn-fhd2');
-    let end = 0;
-    Object.defineProperty(video(), 'buffered', { configurable: true, get: () => ({ length: end > 0 ? 1 : 0, start: () => 0, end: () => end }) });
-    for (let s = 1; s <= 5; s++) { // checks at 10, 15, 20 and 25 s: still loading, more time
-      await act(async () => { end = s; fireEvent(video(), new Event('progress')); });
-      await wait(5_000);
-    }
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd2');
-    await act(async () => { end = 6; fireEvent(video(), new Event('progress')); });
-    await wait(5_100); // the check at 30 s: the maximum, so the next version opens even though data still arrives
-    expect(router.state.location.pathname).toBe('/player/live/espn-fhd');
-  });
-
-  it('a choice in "Quality" cancels the countdown of the version it replaces', async () => {
-    const { router } = await open('espn-hd');
-    await wait(VARIANT_AUTO_SWITCH_MS / 2);
     fireEvent.click(screen.getByRole('button', { name: 'Channel quality: HD' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Channel quality' })).getByRole('radio', { name: /^SD/ }));
     await wait(0);
     expect(router.state.location.pathname).toBe('/player/live/espn-sd');
-    await wait(VARIANT_AUTO_SWITCH_MS / 2 + 1000); // past the first version's deadline
+    await wait(60_000);
     expect(router.state.location.pathname).toBe('/player/live/espn-sd');
     expect(organize.get().preferredVariant[GROUP]).toBe('espn-sd');
   });

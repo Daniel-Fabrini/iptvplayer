@@ -127,7 +127,6 @@ class PlayerLayoutRenderTest {
     @Test @Config(qualifiers = TV) fun tv_live_controls_quality() = render("tv-live-controls-quality") { liveControls(false, quality = "FHD"); focus(R.id.nx_variants) }
     @Test @Config(qualifiers = TV) fun tv_quality_list() = render("tv-quality-list") { qualityPanel(playing = 0, focusRow = 2) }
     @Test @Config(qualifiers = TV) fun tv_error_other_quality() = render("tv-error-other-quality") { error(otherQuality = true) }
-    @Test @Config(qualifiers = TV) fun tv_opening_variant() = render("tv-opening-variant") { loading(openingVariant = "FHD") }
     @Test @Config(qualifiers = TV) fun tv_vod_controls_online_cc() = render("tv-vod-controls-online-cc") { vodControls(false, onlineCc = true); focus(R.id.nx_subtitles) }
     @Test @Config(qualifiers = TV) fun tv_online_subtitles() = render("tv-online-subtitles") { subtitlesPanel(focusRow = 1) }
 
@@ -338,15 +337,12 @@ class PlayerLayoutRenderTest {
         focusView(find(R.id.retry))
     }
 
-    /** [openingVariant]: the 10-second rule moved on to that version ("A abrir em FHD…", PlayerActivity.onFallbackTimeout). */
-    private fun RenderActivity.loading(openingVariant: String? = null) {
+    private fun RenderActivity.loading() {
         find<PlayerView>(R.id.player_view).hideController()
         find<TextView>(R.id.nx_status_title).apply { text = channels[current].title; visibility = View.VISIBLE }
-        if (openingVariant != null) find<TextView>(R.id.nx_status_text).text = getString(R.string.player_opening_variant, openingVariant)
-        else find<TextView>(R.id.nx_status_text).setText(R.string.player_loading)
+        find<TextView>(R.id.nx_status_text).setText(R.string.player_loading)
         find<View>(R.id.nx_status).visibility = View.VISIBLE
         focusView(find(R.id.nx_status_back))
-        if (openingVariant != null) return
         find<TextView>(R.id.nx_status_chip_text).text = getString(R.string.player_reconnecting, 2, 5)
         find<View>(R.id.nx_status_chip).visibility = View.VISIBLE
     }

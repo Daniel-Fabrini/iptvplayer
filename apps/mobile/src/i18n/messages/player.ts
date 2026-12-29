@@ -172,7 +172,6 @@ export const en = {
   'player.channelQuality': 'Channel quality',
   'player.channelQualityHint': 'Versions of this channel in your list. Your choice is remembered.',
   'player.tryOtherQuality': 'Try another quality',
-  'player.openingVersion': 'Opening in {label}…',
 };
 
 type Keys = keyof typeof en;
@@ -348,7 +347,6 @@ export const ptPT: Record<Keys, Msg> = {
   'player.channelQuality': 'Qualidade do canal',
   'player.channelQualityHint': 'Versões deste canal na sua lista. A escolha fica memorizada.',
   'player.tryOtherQuality': 'Experimentar outra qualidade',
-  'player.openingVersion': 'A abrir em {label}…',
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -446,7 +444,6 @@ export const ptBR: Record<Keys, Msg> = {
   'playerSettings.zap': 'Tempos de troca de canal',
   'player.channelQualityHint': 'Versões deste canal na sua lista. A escolha fica salva.',
   'player.tryOtherQuality': 'Tentar outra qualidade',
-  'player.openingVersion': 'Abrindo em {label}…',
 };
 
 export const es: Record<Keys, Msg> = {
@@ -620,5 +617,4 @@ export const es: Record<Keys, Msg> = {
   'player.channelQuality': 'Calidad del canal',
   'player.channelQualityHint': 'Versiones de este canal en tu lista. Se recuerda tu elección.',
   'player.tryOtherQuality': 'Probar otra calidad',
-  'player.openingVersion': 'Abriendo en {label}…',
 };
