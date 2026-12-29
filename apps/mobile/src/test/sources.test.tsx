@@ -8,6 +8,7 @@ import { SourceManager } from '../sources/SourceManager';
 import { runGuideJob } from '../sources/guide';
 import { health } from '../state/health';
 import { DEMO_CHANNELS } from '../data/demo';
+import { LEGACY_DEDUPE_KEY, channelPrefs, hideDuplicatesOn, reloadLegacyDedupe } from '../state/channelPrefs';
 
 const PLAYLIST = readFileSync(join(__dirname, '../../../../packages/core/fixtures/provider-playlist.m3u'), 'utf8');
 
@@ -53,7 +54,8 @@ describe('Sources', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
     await act(() => router.navigate('/live'));
     const list = await screen.findByRole('list', { name: 'Channels' });
-    expect(await within(list).findAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2); // the fixture lists it twice
+    // The fixture lists it twice: "Hide duplicate channels" is on by default, so it is listed once.
+    expect(await within(list).findAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(1);
     // The user's own list replaced the demo…
     expect(within(list).queryByRole('button', { name: /^Aurora News/ })).toBeNull();
     expect((await manager.get('demo'))!.enabled).toBe(false);
@@ -63,7 +65,7 @@ describe('Sources', () => {
     expect((await manager.get('demo'))!.enabled).toBe(true);
     // Fictional demo channels shown next to real ones are tagged individually.
     expect(await within(list).findByRole('button', { name: /^Aurora News \(Demo\)/ })).toBeInTheDocument();
-    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD(,|$)/ })).toHaveLength(2); // real channels: no tag
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD(,|$)/ })).toHaveLength(1); // real channels: no tag
   });
 
   it('shows a user declaration as declared, never as verified rights', async () => {
@@ -118,18 +120,22 @@ describe('Sources', () => {
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('SPORT TV 1')]);
   });
 
-  it('filters by language and optionally hides duplicate channels', async () => {
-    localStorage.removeItem('nexus.prefs.hideDuplicates');
+  it('filters by language; duplicate channels are hidden by default and can be listed again', async () => {
+    localStorage.removeItem(LEGACY_DEDUPE_KEY);
+    reloadLegacyDedupe();
     const user = userEvent.setup();
     const { manager } = setup('/live');
     const s = await manager.add({ type: 'm3u-file', name: 'P', text: PLAYLIST, declaredAuthorized: true });
     await act(() => manager.sync(s.id));
     const list = await screen.findByRole('list', { name: 'Channels' });
-    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2); // listed twice by the provider
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(1); // listed twice by the provider, shown once
 
     await user.click(screen.getByRole('button', { name: 'Filters' }));
     expect(screen.getByText(/matched by their country’s main language/)).toBeInTheDocument();
-    await user.click(screen.getByRole('switch', { name: 'Hide duplicate channels' }));
+    const dedupe = screen.getByRole('switch', { name: 'Hide duplicate channels' });
+    expect(dedupe).toBeChecked();
+    expect(screen.getByText(/its other qualities \(SD, HD, FHD…\) are inside the channel/)).toBeInTheDocument();
+    await user.click(dedupe);
     await user.click(screen.getByRole('radio', { name: /^English/ }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(within(list).queryByRole('button', { name: /^PT: RTP UM HD/ })).not.toBeInTheDocument();
@@ -137,9 +143,25 @@ describe('Sources', () => {
     expect(screen.getByRole('status')).toHaveTextContent('English');
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(1); // duplicates hidden on request
-    expect(localStorage.getItem('nexus.prefs.hideDuplicates')).toBe('1');
-    localStorage.removeItem('nexus.prefs.hideDuplicates');
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2); // every version listed on request
+    // One setting per source (the same as Manage channels), stored as an explicit choice.
+    expect(channelPrefs.forSource(s.id).hideDuplicates).toBe(false);
+  });
+
+  it('keeps duplicates listed for a viewer who had turned the old app-wide switch off', async () => {
+    localStorage.setItem(LEGACY_DEDUPE_KEY, '0');
+    reloadLegacyDedupe();
+    try {
+      const { manager } = setup('/live');
+      const s = await manager.add({ type: 'm3u-file', name: 'P', text: PLAYLIST, declaredAuthorized: true });
+      await act(() => manager.sync(s.id));
+      const list = await screen.findByRole('list', { name: 'Channels' });
+      expect(await within(list).findAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2);
+      expect(hideDuplicatesOn(channelPrefs.get(), s.id)).toBe(false);
+    } finally {
+      localStorage.removeItem(LEGACY_DEDUPE_KEY);
+      reloadLegacyDedupe();
+    }
   });
 
   it('lists sources with their status and toggles a source on and off', async () => {

@@ -135,6 +135,7 @@ export const en = {
   'live.archiveBadge': 'Archive {days} d',
   'live.noArchive': 'This channel has no archive from your provider: past programmes can’t be replayed.',
   'live.archiveExpired': 'This programme is older than the provider’s archive ({days} days).',
+  'live.hideDuplicatesHint': 'Each channel is listed once; its other qualities (SD, HD, FHD…) are inside the channel.',
 } satisfies Record<string, Msg>;
 
 type Keys = keyof typeof en;
@@ -273,6 +274,7 @@ export const ptPT: Record<Keys, Msg> = {
   'live.archiveBadge': 'Arquivo {days} d',
   'live.noArchive': 'Este canal não tem arquivo no seu fornecedor: os programas anteriores não podem ser revistos.',
   'live.archiveExpired': 'Este programa é anterior ao arquivo do fornecedor ({days} dias).',
+  'live.hideDuplicatesHint': 'Cada canal aparece uma vez; as outras qualidades (SD, HD, FHD…) ficam dentro do canal.',
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -467,4 +469,5 @@ export const es: Record<Keys, Msg> = {
   'live.archiveBadge': 'Archivo {days} d',
   'live.noArchive': 'Este canal no tiene archivo en tu proveedor: los programas anteriores no se pueden volver a ver.',
   'live.archiveExpired': 'Este programa es anterior al archivo del proveedor ({days} días).',
+  'live.hideDuplicatesHint': 'Cada canal aparece una vez; sus otras calidades (SD, HD, FHD…) están dentro del canal.',
 };

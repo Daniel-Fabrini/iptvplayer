@@ -5,6 +5,7 @@ import { playerPrefs, type NativePlayerPrefs } from '../state/playerPrefs';
 import { receiveTrackChoice, receiveZapTime } from '../state/playbackMemory';
 import type { TrackChoice } from '@nexus/core';
 import { remoteBack } from '../layout/remoteNavigation';
+import { receiveVariantChoice } from '../state/variantChoice';
 
 /**
  * Bridge to the PIPO Android shell (apps/android). The shell injects `window.NexusAndroid`
@@ -106,6 +107,16 @@ export interface NativeSeriesTracks {
 /** One guide entry for the native mini-guide (epoch ms). */
 export interface NativeProgramme { title: string; start: number; stop: number }
 
+/** One version of a channel ("FHD", "HD²", "Alternativa 2"), for the native player's "Quality" list. */
+export interface NativeVariant {
+  key: string;
+  /** The version's own channel name, e.g. "ESPN FHD²". */
+  title: string;
+  url: string;
+  /** Short readable label, already translated ("FHD²", "Alternativa 2"). */
+  label: string;
+}
+
 export interface NativePlayItem {
   key: string;
   title: string;
@@ -115,6 +126,13 @@ export interface NativePlayItem {
   logo?: string;
   /** Now / next / later from the EPG (at most MAX_PROGRAMMES); absent when the guide has nothing. */
   programmes?: NativeProgramme[];
+  /**
+   * The channel's versions (2+, this item's own included), only ones the viewer may play: the native "Quality" list
+   * switches between them like a channel change and reports the choice through window.__nexusVariantChoice.
+   */
+  variants?: NativeVariant[];
+  /** The variant group id the choice is remembered under (organize.preferredVariant). */
+  variantGroup?: string;
 }
 
 export interface NativePlayRequest {
@@ -147,6 +165,8 @@ export interface NativePlayRequest {
 }
 
 export const MAX_PROGRAMMES = 6;
+/** Versions sent per channel (the native player accepts up to 16). */
+export const MAX_VARIANTS = 12;
 
 declare global {
   interface Window {
@@ -163,6 +183,8 @@ declare global {
     __nexusTrackChoice?: (json: string) => void;
     /** Called by the Android shell with a "selection → first frame" measurement (JSON {ms, kind}). */
     __nexusZap?: (json: string) => void;
+    /** Called by the Android shell when the viewer picks another version of a channel in the native player (JSON {group, channel}). */
+    __nexusVariantChoice?: (json: string) => void;
     /** Called by the Android shell with the Live TV preview state (JSON {key, state, error?} or {key, event: "open"}). */
     __nexusPreview?: (json: string) => void;
     /** Called by the Android shell whenever the licence / trial / purchase state changes (JSON, see state/license.ts). */
@@ -186,6 +208,8 @@ export interface PlayRequestOptions {
   incognito?: boolean;
   /** Guide for one item (called only for the items actually sent). */
   guide?: (item: NativePlayItem & { epgId?: string }) => NativeProgramme[] | undefined;
+  /** The versions of one item's channel, for the native "Quality" list (called only for the items actually sent). */
+  variants?: (item: NativePlayItem) => { group: string; variants: NativeVariant[] } | undefined;
 }
 
 /**
@@ -203,10 +227,15 @@ export function buildPlayRequest(
     index: i - from,
     items: slice.map((x) => {
       const programmes = opts.guide?.(x)?.filter((p) => p.title && p.stop > p.start).slice(0, MAX_PROGRAMMES);
+      const own = opts.variants?.(x);
+      const group = own?.group ?? x.variantGroup;
+      const variants = (own?.variants ?? x.variants)?.filter((v) => /^https?:\/\//i.test(v.url)).slice(0, MAX_VARIANTS);
       return {
         key: x.key, title: x.title, url: x.url, number: x.number,
         ...(x.logo && /^https?:\/\//i.test(x.logo) ? { logo: x.logo } : {}),
         ...(programmes?.length ? { programmes: programmes.map((p) => ({ title: p.title, start: p.start, stop: p.stop })) } : {}),
+        ...(variants && variants.length > 1 && group && variants.some((v) => v.key === x.key)
+          ? { variants: variants.map((v) => ({ key: v.key, title: v.title, url: v.url, label: v.label })), variantGroup: group } : {}),
       };
     }),
     startAt: opts.startAt,
@@ -315,6 +344,7 @@ export function installNativeHooks(): void {
   window.__nexusPlayerPref = (json) => { receiveNativePlayerPref(json); };
   window.__nexusTrackChoice = (json) => { receiveTrackChoice(json); };
   window.__nexusZap = (json) => { receiveZapTime(json); };
+  window.__nexusVariantChoice = (json) => { receiveVariantChoice(json); };
   syncNativeLocale();
 }
 

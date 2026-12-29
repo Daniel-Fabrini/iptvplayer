@@ -386,8 +386,14 @@ body { background: radial-gradient(1200px 600px at 50% -10%, #17140e 0%, var(--n
 }
 /* Live TV: channel versions + custom groups (Phase 2 organisation). */
 .live-variant { display: grid; gap: var(--nx-space-sm); padding: var(--nx-space-sm) 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
-.live-variant__main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.live-variant__main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.live-variant__label { font-size: 16px; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
+.live-variant__badges { gap: 6px; }
+.live-variant__badges:empty { display: none; }
 .live-variant__actions { flex-wrap: wrap; gap: var(--nx-space-sm); }
+/* Live TV filters: "Hide duplicate channels" with a one-line explanation under its label. */
+.live-dedupe { gap: 12px; }
+.live-dedupe__text { display: grid; gap: 2px; min-width: 0; }
 
 /* ---------- programme reminders & guide states ---------- */
 .reminder-control { display: grid; gap: var(--nx-space-sm); margin-top: var(--nx-space-md); }

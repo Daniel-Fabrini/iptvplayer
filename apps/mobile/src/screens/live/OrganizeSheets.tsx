@@ -1,37 +1,50 @@
 import { useState, type FormEvent } from 'react';
 import { variantQuality, type Channel, type VariantGroup } from '@nexus/core';
-import { Badge, Button, CheckField, Sheet, TextField } from '@nexus/ui';
+import { Badge, Button, CheckField, Icon, Sheet, TextField } from '@nexus/ui';
 import { organize, resolveCustomGroups, useOrganize } from '../../state/organize';
 import { useT } from '../../i18n';
+import { useVariantChoices } from '../../state/channelVariants';
 
-/** Live TV: the versions of one channel (quality variants). Choose the preferred one, play one, or split a wrong match. */
-export function VariantsSheet({ channel, group, splitKeys, onClose, onPlay, onPrefer, onSplit }: {
+/**
+ * The versions of one channel (quality variants: SD / HD / FHD / 4K, ², exact copies): play one — which also makes it
+ * the channel's preferred version — set the preferred one without playing, or split a wrong match. Labels are short
+ * ("FHD²", "Alternativa 2"); a version protected by the parental PIN says so and asks for the PIN when played.
+ */
+export function VariantsSheet({ channel, group, splitKeys, isLocked, onClose, onPlay, onPrefer, onSplit }: {
   channel: Channel | null;
   group?: VariantGroup;
   splitKeys: readonly string[];
+  /** Playing this version needs the parental PIN first. */
+  isLocked?: (c: Channel) => boolean;
   onClose: () => void;
-  onPlay: (c: Channel) => void;
+  onPlay: (c: Channel, groupId?: string) => void;
   onPrefer: (groupId: string, key: string) => void;
   onSplit: (key: string, split: boolean) => void;
 }) {
   const t = useT();
+  const choices = useVariantChoices(group);
+  const rows = choices.length ? choices : channel ? [{ channel, label: variantQuality(channel.name).quality ?? t('variants.unknownQuality') }] : [];
   return (
     <Sheet open={!!channel} title={channel ? t('variants.title', { name: channel.name }) : ''} closeLabel={t('common.close')} onClose={onClose}>
       {channel && (
         <div className="stack-sm live-variants">
           <p className="nx-caption nx-muted">{t('variants.hint')}</p>
-          {(group?.variants ?? [channel]).map((v) => {
-            const q = variantQuality(v.name).quality;
+          {rows.map(({ channel: v, label }, i) => {
             const preferred = group?.preferred.key === v.key;
+            const locked = isLocked?.(v) ?? false;
             return (
               <div key={v.key} className="live-variant">
                 <div className="live-variant__main">
-                  <strong>{v.name}</strong>
-                  <span className="nx-caption nx-muted">{v.group}{' · '}{q ?? t('variants.unknownQuality')}</span>
-                  {preferred && <Badge tone="neutral">{t('variants.preferred')}</Badge>}
+                  <strong className="live-variant__label">{label}</strong>
+                  <span className="nx-caption nx-muted">{v.name}{' · '}{v.group}</span>
+                  <span className="row live-variant__badges">
+                    {preferred && <Badge tone="neutral">{t('variants.preferred')}</Badge>}
+                    {locked && <Badge tone="neutral"><Icon name="lock" size={12} /> {t('variants.locked')}</Badge>}
+                  </span>
                 </div>
                 <div className="row live-variant__actions">
-                  <Button size="md" icon="play" onClick={() => onPlay(v)} aria-label={t('variants.play', { name: v.name })}>{q ?? '▶'}</Button>
+                  <Button size="md" icon={locked ? 'lock' : 'play'} onClick={() => onPlay(v, group?.id)} aria-label={t('variants.play', { name: v.name })}
+                    {...(i === 0 ? { 'data-autofocus': '' } : {})}>{label}</Button>
                   {group && !preferred && <Button size="md" variant="secondary" onClick={() => onPrefer(group.id, v.key)}>{t('variants.setPreferred')}</Button>}
                   {group && <Button size="md" variant="ghost" onClick={() => { onSplit(v.key, true); if (v.key === channel.key) onClose(); }}>{t('variants.split')}</Button>}
                   {splitKeys.includes(v.key) && <Button size="md" variant="ghost" onClick={() => onSplit(v.key, false)}>{t('variants.unsplit')}</Button>}

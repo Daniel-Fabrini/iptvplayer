@@ -18,7 +18,11 @@ export interface SourceChannelPrefs {
   channelOrder?: Record<string, string[]>;
   /** User channel numbers: channel key → 1..99999 (unique across all sources). */
   numbers?: Record<string, number>;
-  /** Hide duplicates inside this source (same normalised name + group, or same URL), keeping the best copy. */
+  /**
+   * "Hide duplicate channels": each channel is listed once (quality versions — SD / HD / FHD / 4K, ², ³ — and exact
+   * copies), the other versions staying reachable inside the channel. Applied by the app's variant view, never here:
+   * no channel is removed from the list. Absent = never chosen = ON; false only when the user turned it off.
+   */
   hideDuplicates?: boolean;
   /** Manual guide mapping: channel key → XMLTV channel id, or null for "no guide". Always wins over automatic matching. */
   epgMap?: Record<string, string | null>;
@@ -97,22 +101,15 @@ export function orderedSourceChannels(channels: readonly Channel[], p: SourceCha
   return out;
 }
 
-/** One source's channels with prefs applied (hidden removed, ordered, duplicates collapsed, guide overrides). */
+/**
+ * One source's channels with prefs applied (hidden removed, ordered, guide overrides). Duplicates are NOT removed
+ * here: `hideDuplicates` is applied by the screens (variant view), so every version stays playable.
+ */
 export function applySourcePrefs(channels: readonly Channel[], p: SourceChannelPrefs | undefined): Channel[] {
   if (!p) return [...channels];
   const hiddenGroups = new Set(p.hiddenGroups ?? []);
   const hidden = new Set(p.hiddenChannels ?? []);
-  let list = channels.filter((c) => !hidden.has(c.key) && !hiddenGroups.has(c.group));
-  if (p.hideDuplicates) {
-    const drop = new Set<string>();
-    const alts = new Map<string, string[]>();
-    for (const g of findSourceDuplicates(list)) {
-      const [keep, ...rest] = g;
-      rest.forEach((c) => drop.add(c.key));
-      alts.set(keep!.key, [...(keep!.alternates ?? []), ...rest.map((c) => c.key)]);
-    }
-    list = list.filter((c) => !drop.has(c.key)).map((c) => (alts.has(c.key) ? { ...c, alternates: alts.get(c.key) } : c));
-  }
+  const list = channels.filter((c) => !hidden.has(c.key) && !hiddenGroups.has(c.group));
   const byGroup = new Map<string, Channel[]>();
   for (const c of list) { const g = byGroup.get(c.group); if (g) g.push(c); else byGroup.set(c.group, [c]); }
   const out: Channel[] = [];

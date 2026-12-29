@@ -40,13 +40,13 @@ export function variantBaseName(name: string): string {
   return n.replace(/\s+/g, '');
 }
 
-export interface VariantGroup {
+export interface VariantGroup<T extends Channel = Channel> {
   /** Stable id (country/language + base name) used to persist the preferred variant. */
   id: string;
   /** Variants, best quality first (stable by list order). */
-  variants: Channel[];
+  variants: T[];
   /** The one shown: the user's choice when still present, else the best quality. */
-  preferred: Channel;
+  preferred: T;
 }
 
 export interface VariantOptions {
@@ -54,17 +54,32 @@ export interface VariantOptions {
   preferred?: Readonly<Record<string, string>>;
   /** Channel keys the user marked as "not the same channel" (each stands alone). */
   split?: ReadonlySet<string> | readonly string[];
+  /** Also join channels with the very same stream address (exact copies listed twice by the provider). */
+  sameUrl?: boolean;
 }
 
 function scope(c: Channel): string {
   return c.country || channelLanguage(c)?.code || '';
 }
 
+/** Base names are computed for every channel on every list change: names repeat across refreshes and screens. */
+const baseCache = new Map<string, string>();
+function cachedBase(name: string): string {
+  let b = baseCache.get(name);
+  if (b === undefined) {
+    if (baseCache.size > 60_000) baseCache.clear();
+    b = variantBaseName(name);
+    baseCache.set(name, b);
+  }
+  return b;
+}
+
 /**
  * Groups variants of the same channel: same base name within the same country (or language), or
- * same tvg-id within the same country. Returns only groups with 2+ channels.
+ * same tvg-id within the same country (and, with `sameUrl`, the same stream address). Returns only
+ * groups with 2+ channels.
  */
-export function groupVariants(channels: readonly Channel[], opts: VariantOptions = {}): VariantGroup[] {
+export function groupVariants<T extends Channel>(channels: readonly T[], opts: VariantOptions = {}): VariantGroup<T>[] {
   const split = opts.split instanceof Set ? opts.split : new Set(opts.split as readonly string[] | undefined);
   const parent = new Map<string, string>();
   const find = (k: string): string => { let r = k; while (parent.get(r) !== r) r = parent.get(r)!; let x = k; while (x !== r) { const p = parent.get(x)!; parent.set(x, r); x = p; } return r; };
@@ -72,10 +87,11 @@ export function groupVariants(channels: readonly Channel[], opts: VariantOptions
   const idOf = new Map<string, string>();
   const byName = new Map<string, string>();
   const byEpg = new Map<string, string>();
+  const byUrl = new Map<string, string>();
   for (const c of channels) {
     parent.set(c.key, c.key);
     if (split.has(c.key)) continue;
-    const base = variantBaseName(c.name);
+    const base = cachedBase(c.name);
     if (!base) continue;
     const sc = scope(c);
     const nameKey = `${sc}|${base}`;
@@ -88,15 +104,20 @@ export function groupVariants(channels: readonly Channel[], opts: VariantOptions
       const f = byEpg.get(ek);
       if (f) union(f, c.key); else byEpg.set(ek, c.key);
     }
+    const url = opts.sameUrl ? c.url?.trim() : '';
+    if (url) {
+      const f = byUrl.get(url);
+      if (f) union(f, c.key); else byUrl.set(url, c.key);
+    }
   }
-  const buckets = new Map<string, Channel[]>();
+  const buckets = new Map<string, T[]>();
   for (const c of channels) {
     if (!idOf.has(c.key)) continue;
     const r = find(c.key);
     const b = buckets.get(r);
     if (b) b.push(c); else buckets.set(r, [c]);
   }
-  const out: VariantGroup[] = [];
+  const out: VariantGroup<T>[] = [];
   for (const list of buckets.values()) {
     if (list.length < 2) continue;
     const id = list.map((c) => idOf.get(c.key)!).sort()[0]!;
@@ -109,22 +130,127 @@ export function groupVariants(channels: readonly Channel[], opts: VariantOptions
 }
 
 /** Channel key → its variant group (only channels that have variants). */
-export function variantIndex(groups: readonly VariantGroup[]): Map<string, VariantGroup> {
-  const m = new Map<string, VariantGroup>();
+export function variantIndex<T extends Channel>(groups: readonly VariantGroup<T>[]): Map<string, VariantGroup<T>> {
+  const m = new Map<string, VariantGroup<T>>();
   for (const g of groups) for (const c of g.variants) m.set(c.key, g);
   return m;
 }
 
 /**
- * Shows one channel per variant group (the preferred one, at its own position); others become its
+ * Shows one channel per variant group, at the place of the group's first member in `channels`: the version
+ * being played (`current`) when it belongs to the group, else the preferred one. The others become its
  * `alternates`. Channels without variants are unchanged. Never mutates the input.
  */
-export function collapseVariants(channels: readonly Channel[], groups: readonly VariantGroup[]): Channel[] {
-  const drop = new Set<string>();
-  const alts = new Map<string, string[]>();
-  for (const g of groups) {
-    for (const c of g.variants) if (c.key !== g.preferred.key) drop.add(c.key);
-    alts.set(g.preferred.key, g.variants.filter((c) => c.key !== g.preferred.key).map((c) => c.key));
+export function collapseVariants<T extends Channel>(channels: readonly T[], groups: readonly VariantGroup<T>[], current?: string): T[] {
+  const index = variantIndex(groups);
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const c of channels) {
+    const g = index.get(c.key);
+    if (!g) { out.push(c); continue; }
+    if (seen.has(g.id)) continue;
+    seen.add(g.id);
+    const shown = (current !== undefined && g.variants.find((v) => v.key === current)) || g.preferred;
+    out.push({ ...shown, alternates: g.variants.filter((v) => v.key !== shown.key).map((v) => v.key) });
   }
-  return channels.filter((c) => !drop.has(c.key)).map((c) => (alts.has(c.key) ? { ...c, alternates: alts.get(c.key) } : c));
+  return out;
+}
+
+const SUPERSCRIPT: Record<string, string> = { '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁰': '0' };
+const COPY_MARK = /([¹²³⁴⁵⁶⁷⁸⁹⁰]+)|[([]\s*(\d)\s*[)\]]|#\s*(\d)\b/;
+
+/** What a version's name says about it: the claimed quality and the provider's copy number ("²", "(2)", "#2"). */
+export function variantLabel(name: string): { quality?: VariantQuality; copy?: number } {
+  const { quality } = variantQuality(name);
+  const m = COPY_MARK.exec(name);
+  const digits = m ? (m[1] ? [...m[1]].map((ch) => SUPERSCRIPT[ch] ?? '').join('') : m[2] ?? m[3] ?? '') : '';
+  const copy = digits ? Number(digits) : undefined;
+  return { ...(quality ? { quality } : {}), ...(copy && copy > 0 ? { copy } : {}) };
+}
+
+const SUPER_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+const superscript = (n: number) => String(n).split('').map((d) => SUPER_DIGITS[Number(d)]).join('');
+
+/**
+ * Short, readable labels for the versions of one channel, in the same order: "FHD", "FHD²", "HD", "SD", "4K";
+ * a version whose name states no quality is `alternative(n)` ("Alternative 2"). Labels that would repeat get
+ * `alternative(n)` appended, so every version can be told apart.
+ */
+export function variantLabels(variants: readonly Pick<Channel, 'name'>[], alternative: (n: number) => string): string[] {
+  const info = variants.map((v) => variantLabel(v.name));
+  const usedAlt = new Set<number>();
+  const seen = new Map<string, number>();
+  return info.map(({ quality, copy }) => {
+    if (!quality) {
+      // No quality in the name: "Alternative <copy number>", the next free number when two would read the same.
+      let n = copy ?? 1;
+      while (usedAlt.has(n)) n++;
+      usedAlt.add(n);
+      return alternative(n);
+    }
+    const label = copy && copy > 1 ? `${quality}${superscript(copy)}` : quality;
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    return n === 1 ? label : `${label} · ${alternative(n)}`;
+  });
+}
+
+/** Versions that are really different streams: a copy with the very same address as an earlier one is left out. */
+export function distinctVariants<T extends Channel>(variants: readonly T[]): T[] {
+  const urls = new Set<string>();
+  return variants.filter((v) => { const u = v.url.trim(); if (urls.has(u)) return false; urls.add(u); return true; });
+}
+
+/** A variant group as one screen lists it: only the versions on that screen, and the one it shows. */
+export interface ShownVariantGroup<T extends Channel = Channel> extends VariantGroup<T> {
+  /** The version listed for the group (the one played, else the preferred one). */
+  shown: T;
+}
+
+export interface VariantView<T extends Channel> {
+  /** The list with each channel once, at the place of its first version. */
+  list: T[];
+  /** The group of a channel key, restricted to the versions present in the list (2+), or undefined. */
+  groupOf(key: string): ShownVariantGroup<T> | undefined;
+  /** The key listed for this channel key (itself when it has no other version here). */
+  shownKey(key: string): string;
+  /** Keys (favourites, recents, a custom group…) mapped to the listed keys, without repeats, order kept. */
+  mapKeys(keys: readonly string[]): string[];
+}
+
+/**
+ * One screen's view of the variant groups (computed once over every channel): restricted to `list` (a channel
+ * filtered out — adult, profile, country… — is never offered as a version), with the user's preferred versions
+ * and the version being played (`current`) shown for its group. Pure; memoise per (list, groups, options).
+ */
+export function variantView<T extends Channel>(list: readonly T[], groups: readonly VariantGroup[], opts: { preferred?: Readonly<Record<string, string>>; current?: string } = {}): VariantView<T> {
+  const byKey = new Map<string, T>();
+  for (const c of list) byKey.set(c.key, c);
+  const index = new Map<string, ShownVariantGroup<T>>();
+  for (const g of groups) {
+    const variants: T[] = [];
+    for (const v of g.variants) { const c = byKey.get(v.key); if (c) variants.push(c); }
+    if (variants.length < 2) continue;
+    const chosen = opts.preferred?.[g.id];
+    const preferred = (chosen && variants.find((c) => c.key === chosen)) || variants[0]!;
+    const shown = (opts.current !== undefined && variants.find((c) => c.key === opts.current)) || preferred;
+    const rg: ShownVariantGroup<T> = { id: g.id, variants, preferred, shown };
+    for (const v of variants) index.set(v.key, rg);
+  }
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const c of list) {
+    const g = index.get(c.key);
+    if (!g) { out.push(c); continue; }
+    if (seen.has(g.id)) continue;
+    seen.add(g.id);
+    out.push(g.shown);
+  }
+  const shownKey = (key: string) => index.get(key)?.shown.key ?? key;
+  return {
+    list: out,
+    groupOf: (key) => index.get(key),
+    shownKey,
+    mapKeys: (keys) => [...new Set(keys.map(shownKey))],
+  };
 }

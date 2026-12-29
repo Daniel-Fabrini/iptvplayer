@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
-import { normName, type CanonicalCategory, type Channel, type MediaItem } from '@nexus/core';
+import { normName, variantView, type CanonicalCategory, type Channel, type MediaItem } from '@nexus/core';
 import { Badge, Button, Icon, IconButton, PosterCard, Rail, SearchField, SectionHeader, Sheet, Spinner, StateView } from '@nexus/ui';
 import { useAllMedia, useChannels, useEpg, useMedia } from '../../data/DataContext';
 import { useKnownCredits } from '../../data/searchCredits';
@@ -10,6 +10,8 @@ import { MAIN_PROFILE_ID, useParental, type ParentalSnapshot, type ViewerProfile
 import { useIncognito } from '../../state/incognito';
 import { addRecentSearch, clearRecentSearches, useRecentSearches } from '../../state/recentSearches';
 import { setPlaybackList } from '../../state/liveContext';
+import { useVariantGroups } from '../../state/channelVariants';
+import { useOrganize } from '../../state/organize';
 import { useSources } from '../../sources/useSources';
 import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { armTextField, remoteLikely, reveal, sameLine } from '../../layout/remoteNavigation';
@@ -98,12 +100,15 @@ function useSearchData(profileId: string, par: ParentalSnapshot) {
   const loaded = channels.status !== 'loading' && channels.status !== 'idle' && media.status !== 'loading' && media.status !== 'idle';
   // Keyed by what the filtered lists derive from (stable across visits) and by the profile: a child profile never
   // gets lists or indexes made for another profile.
-  const listKey = [profileId, par, channels.data, allMedia.data, ownSource];
+  // "Hide duplicate channels": a channel is found once (its listed version), like in Live TV.
+  const variantGroups = useVariantGroups();
+  const preferredVariants = useOrganize().preferredVariant;
+  const listKey = [profileId, par, channels.data, allMedia.data, ownSource, variantGroups, preferredVariants];
   const { visibleChannels, catalogue } = useMemo(() => {
     if (lastLists && same(lastLists.key, listKey)) return lastLists;
     const v = {
       key: listKey,
-      visibleChannels: (channels.data ?? []).filter((c) => (!ownSource || !isDemoChannel(c)) && !par.restricted(c)),
+      visibleChannels: variantView((channels.data ?? []).filter((c) => (!ownSource || !isDemoChannel(c)) && !par.restricted(c)), variantGroups, { preferred: preferredVariants }).list,
       catalogue: (media.data ?? []).filter((m) => (!ownSource || !isDemoMedia(m)) && (par.adultUnlocked || !isAdultMedia(m))),
     };
     if (loaded) lastLists = v;

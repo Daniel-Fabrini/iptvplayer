@@ -42,3 +42,30 @@
   .organize .organize-list > .set-list-row > .nx-btn { margin-left: auto; }
 }
 
+
+/* List cleanup: an intro line, then rows of label (+ hint) and either "Nothing to fix" or count + action — on one line
+   where it fits; on a phone the end part goes under the label, aligned to the start in every row. */
+.cleanup__intro { margin: 0 4px; font-size: 14px; line-height: 1.5; color: var(--nx-color-semantic-text-secondary); }
+.cleanup-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; min-height: 60px; padding: 10px 10px 10px 14px; }
+.cleanup-row__text { display: grid; gap: 3px; min-width: 0; }
+.cleanup-row__name { font-size: 14.5px; font-weight: 650; overflow-wrap: anywhere; }
+.cleanup-row__hint { font-size: 12px; line-height: 1.4; color: var(--nx-color-semantic-text-secondary); }
+.cleanup-row__end { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+.cleanup-row__ok { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--nx-color-semantic-text-secondary); white-space: nowrap; }
+.cleanup-row__ok svg { color: var(--nx-color-semantic-accent); flex: none; }
+.cleanup-row.is-clean .cleanup-row__name { font-weight: 550; color: var(--nx-color-semantic-text-secondary); }
+.cleanup-versions { max-height: 60vh; overflow-y: auto; }
+@media (max-width: 599px) {
+  .cleanup-row { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 12px 14px; }
+  .cleanup-row__end { justify-content: flex-start; }
+  .cleanup-row__count { min-width: 0; text-align: start; }
+}
+@media (min-width: 760px) and (orientation: landscape) {
+  .cleanup__intro { margin: 0 calc(4 * var(--u)); font-size: calc(12.5 * var(--u)); }
+  .cleanup-row { gap: calc(6 * var(--u)) calc(16 * var(--u)); min-height: calc(50 * var(--u)); padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(6 * var(--u)) calc(12 * var(--u)); }
+  .cleanup-row__text { gap: calc(2 * var(--u)); }
+  .cleanup-row__name { font-size: calc(13.5 * var(--u)); }
+  .cleanup-row__hint { font-size: calc(11 * var(--u)); }
+  .cleanup-row__end { gap: calc(12 * var(--u)); }
+  .cleanup-row__ok { gap: calc(6 * var(--u)); font-size: calc(12 * var(--u)); }
+}

@@ -4,7 +4,7 @@ import {
 } from '@nexus/core';
 
 /**
- * Per-source channel and group customisation (hide, order, favourite groups, numbers, duplicates,
+ * Per-source channel and group customisation (hide, order, favourite groups, numbers, "hide duplicate channels",
  * manual guide mapping). Persisted in localStorage under `nexus.channelPrefs.v1`, keyed by source id,
  * stable channel keys and group labels, so it survives playlist refreshes.
  *
@@ -49,7 +49,7 @@ export const channelPrefs = {
   forSource: (sourceId: string): SourceChannelPrefs => src(sourceId),
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
   /** Re-reads storage (tests, other tabs). */
-  reload() { state = read(); listeners.forEach((l) => l()); },
+  reload() { state = read(); reloadLegacyDedupe(); listeners.forEach((l) => l()); },
 
   setGroupHidden(sourceId: string, group: string, hidden: boolean) {
     patch(sourceId, (p) => ({ ...p, hiddenGroups: toggleIn(p.hiddenGroups, group, hidden) }));
@@ -90,6 +90,16 @@ export const channelPrefs = {
   setHideDuplicates(sourceId: string, on: boolean) {
     patch(sourceId, (p) => ({ ...p, hideDuplicates: on }));
   },
+  /**
+   * "Hide duplicate channels" for several sources at once (Live TV filters, List cleanup): an explicit choice per
+   * source, which also replaces the old app-wide Live TV switch.
+   */
+  setHideDuplicatesFor(sourceIds: readonly string[], on: boolean) {
+    const sources = { ...state.sources };
+    for (const id of new Set(sourceIds)) sources[id] = { ...(sources[id] ?? {}), hideDuplicates: on };
+    forgetLegacyDedupe();
+    commit({ sources });
+  },
   /** Manual guide mapping: a guide channel id, null for "no guide", or undefined to clear (back to automatic). */
   setEpgMapping(sourceId: string, key: string, guideId: string | null | undefined) {
     patch(sourceId, (p) => {
@@ -119,6 +129,28 @@ export const channelPrefs = {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => { if (e.key === CHANNEL_PREFS_KEY) channelPrefs.reload(); });
+}
+
+/**
+ * The Live TV filters used to have one app-wide "Hide duplicate channels" switch (off unless turned on), stored here.
+ * A viewer who turned it on and then off again ("0") made a choice: sources they never set keep it off.
+ */
+export const LEGACY_DEDUPE_KEY = 'nexus.prefs.hideDuplicates';
+const legacyDedupeOff = (): boolean => { try { return localStorage.getItem(LEGACY_DEDUPE_KEY) === '0'; } catch { return false; } };
+let legacyOff = legacyDedupeOff();
+function forgetLegacyDedupe() {
+  legacyOff = false;
+  try { localStorage.removeItem(LEGACY_DEDUPE_KEY); } catch { /* not stored */ }
+}
+/** Tests: re-reads the old app-wide switch. */
+export function reloadLegacyDedupe(): void { legacyOff = legacyDedupeOff(); }
+
+/**
+ * Whether "Hide duplicate channels" is on for a source: ON unless the user turned it off (for this source, or with
+ * the old app-wide switch). Each channel is then listed once; its other versions stay reachable inside it.
+ */
+export function hideDuplicatesOn(prefs: ChannelPrefs, sourceId: string): boolean {
+  return prefs.sources[sourceId]?.hideDuplicates ?? !legacyOff;
 }
 
 export function useChannelPrefs(): ChannelPrefs {

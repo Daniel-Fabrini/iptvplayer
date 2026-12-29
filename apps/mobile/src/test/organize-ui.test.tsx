@@ -24,17 +24,18 @@ async function setup(path: string) {
 }
 
 describe('Live TV channel versions', () => {
-  it('shows the preferred version with duplicates hidden, lets the user choose another and split', async () => {
-    localStorage.setItem('nexus.prefs.hideDuplicates', '1');
+  it('lists each channel once (duplicates hidden by default), lets the user choose another version and split', async () => {
     const user = userEvent.setup();
     await setup('/live');
     await screen.findByText('RTP 1 FHD');
     expect(screen.queryByText('RTP 1 SD')).toBeNull();
     // TV / keyboard: the Menu key on the row opens its options (same sheet as a phone long-press).
     fireEvent.keyDown(screen.getByText('RTP 1 FHD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
-    await user.click(within(await screen.findByRole('dialog', { name: 'RTP 1 FHD' })).getByRole('button', { name: '2 versions' }));
-    const sheet = await screen.findByRole('dialog', { name: 'Versions of RTP 1 FHD' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'RTP 1 FHD' })).getByRole('button', { name: 'Quality · FHD · 2 versions' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Quality · RTP 1 FHD' });
     expect(within(sheet).getByText('Preferred')).toBeInTheDocument();
+    // Short readable labels, best quality first.
+    expect(within(sheet).getAllByRole('button', { name: /^Play / }).map((b) => b.textContent)).toEqual(['FHD', 'SD']);
     await user.click(within(sheet).getByRole('button', { name: 'Prefer this version' }));
     expect(Object.values(organize.get().preferredVariant)[0]).toContain('rtp 1 sd');
     await user.click(within(sheet).getByRole('button', { name: 'Done' }));
@@ -42,8 +43,8 @@ describe('Live TV channel versions', () => {
     expect(screen.queryByText('RTP 1 FHD')).toBeNull();
     // "Not the same channel": both are listed again, and the choice is persisted.
     fireEvent.keyDown(screen.getByText('RTP 1 SD').closest('.live-channel-with-guide')!, { key: 'ContextMenu' });
-    await user.click(within(await screen.findByRole('dialog', { name: 'RTP 1 SD' })).getByRole('button', { name: '2 versions' }));
-    const sheet2 = await screen.findByRole('dialog', { name: 'Versions of RTP 1 SD' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'RTP 1 SD' })).getByRole('button', { name: 'Quality · SD · 2 versions' }));
+    const sheet2 = await screen.findByRole('dialog', { name: 'Quality · RTP 1 SD' });
     await user.click(within(sheet2).getAllByRole('button', { name: 'Not the same channel' })[0]!);
     await screen.findByText('RTP 1 FHD');
     expect(screen.getAllByText('RTP 1 SD').length).toBeGreaterThan(0);
@@ -53,7 +54,6 @@ describe('Live TV channel versions', () => {
 
 describe('Live TV rows on a phone', () => {
   it('keeps the name and programme visible and moves versions, groups and lock into a long-press sheet', async () => {
-    localStorage.setItem('nexus.prefs.hideDuplicates', '1');
     const original = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 599px'), media: q, addEventListener() {}, removeEventListener() {}, onchange: null, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
     try {
@@ -71,8 +71,8 @@ describe('Live TV rows on a phone', () => {
       expect(within(sheet).getByRole('button', { name: 'Add to a group' })).toBeInTheDocument();
       expect(within(sheet).getByRole('button', { name: 'Protect channel' })).toBeInTheDocument();
       expect(within(sheet).queryByRole('button', { name: 'Guide' })).toBeNull(); // no guide id in this playlist: no dead button
-      await user.click(within(sheet).getByRole('button', { name: '2 versions' }));
-      expect(await screen.findByRole('dialog', { name: 'Versions of RTP 1 FHD' })).toBeInTheDocument();
+      await user.click(within(sheet).getByRole('button', { name: 'Quality · FHD · 2 versions' }));
+      expect(await screen.findByRole('dialog', { name: 'Quality · RTP 1 FHD' })).toBeInTheDocument();
     } finally {
       window.matchMedia = original;
     }

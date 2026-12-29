@@ -169,6 +169,9 @@ export const en = {
   'playerSettings.zap.native': 'Android player',
   'playerSettings.zap.web': 'Web player',
   'playerSettings.zap.clear': 'Clear measurements',
+  'player.channelQuality': 'Channel quality',
+  'player.channelQualityHint': 'Versions of this channel in your list. Your choice is remembered.',
+  'player.tryOtherQuality': 'Try another quality',
 };
 
 type Keys = keyof typeof en;
@@ -341,6 +344,9 @@ export const ptPT: Record<Keys, Msg> = {
   'playerSettings.zap.native': 'Leitor Android',
   'playerSettings.zap.web': 'Leitor web',
   'playerSettings.zap.clear': 'Limpar medições',
+  'player.channelQuality': 'Qualidade do canal',
+  'player.channelQualityHint': 'Versões deste canal na sua lista. A escolha fica memorizada.',
+  'player.tryOtherQuality': 'Experimentar outra qualidade',
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -436,6 +442,8 @@ export const ptBR: Record<Keys, Msg> = {
   'playerSettings.zap.native': 'Player Android',
   'playerSettings.zap.web': 'Player web',
   'playerSettings.zap': 'Tempos de troca de canal',
+  'player.channelQualityHint': 'Versões deste canal na sua lista. A escolha fica salva.',
+  'player.tryOtherQuality': 'Tentar outra qualidade',
 };
 
 export const es: Record<Keys, Msg> = {
@@ -606,4 +614,7 @@ export const es: Record<Keys, Msg> = {
   'playerSettings.zap.native': 'Reproductor Android',
   'playerSettings.zap.web': 'Reproductor web',
   'playerSettings.zap.clear': 'Borrar mediciones',
+  'player.channelQuality': 'Calidad del canal',
+  'player.channelQualityHint': 'Versiones de este canal en tu lista. Se recuerda tu elección.',
+  'player.tryOtherQuality': 'Probar otra calidad',
 };

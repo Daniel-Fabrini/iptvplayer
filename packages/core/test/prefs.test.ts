@@ -56,7 +56,7 @@ describe('applyChannelPrefs', () => {
     expect(out.map((x) => x.epgId)).toEqual(['RTP1.pt', '', 'auto', 'auto']);
   });
 
-  it('hides duplicates (same name + group, or same URL), keeping the best copy with alternates', () => {
+  it('finds duplicates (same name + group, or same URL) but never removes a channel: every version stays playable', () => {
     const list = [
       c('a', 'RTP 1', 'PT', { key: 'k1' }),
       c('a', 'RTP 1 FHD', 'PT', { key: 'k2' }),
@@ -64,9 +64,10 @@ describe('applyChannelPrefs', () => {
       c('a', 'RTP 1', 'Elsewhere', { key: 'k4', url: 'http://h/a/other' }),
     ];
     expect(findSourceDuplicates(list).map((g) => g.map((x) => x.key))).toEqual([['k2', 'k1', 'k3']]);
+    // "Hide duplicate channels" is applied by the screens (variant view): the list keeps every copy.
     const out = applyChannelPrefs(list, { sources: { a: { hideDuplicates: true } } });
-    expect(out.map((x) => x.key)).toEqual(['k2', 'k4']);
-    expect(out[0]!.alternates).toEqual(['k1', 'k3']);
+    expect(out.map((x) => x.key)).toEqual(['k1', 'k2', 'k3', 'k4']);
+    expect(out.every((x) => !x.alternates)).toBe(true);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapseVariants, groupVariants, variantBaseName, variantIndex, variantQuality, type Channel } from '../src';
+import { collapseVariants, distinctVariants, groupVariants, variantBaseName, variantIndex, variantLabel, variantLabels, variantQuality, variantView, type Channel } from '../src';
 
 const ch = (key: string, name: string, extra: Partial<Channel> = {}): Channel => ({ key, name, epgId: '', group: 'G', url: `http://x/${key}`, country: 'PT', ...extra });
 
@@ -62,5 +62,60 @@ describe('groupVariants', () => {
     expect(out[0]!.alternates).toEqual(['c', 'a']);
     expect(list).toHaveLength(7);
     expect(variantIndex(groups).get('a')?.preferred.key).toBe('b');
+  });
+  it('collapseVariants shows the version being played for its group, at the place of its first version', () => {
+    const groups = groupVariants(list);
+    const out = collapseVariants(list, groups, 'a');
+    expect(out.map((c) => c.key)).toEqual(['a', 'd', 'e', 'f']);
+    expect(out[0]!.alternates).toEqual(['b', 'c']);
+  });
+  it('joins exact copies (same address) only when asked', () => {
+    const copies = [ch('x', 'Canal Um', { url: 'http://h/1' }), ch('y', 'Mirror', { url: 'http://h/1' }), ch('z', 'Other', { url: 'http://h/2' })];
+    expect(groupVariants(copies)).toHaveLength(0);
+    expect(groupVariants(copies, { sameUrl: true })[0]!.variants.map((c) => c.key)).toEqual(['x', 'y']);
+  });
+});
+
+describe('variant labels', () => {
+  const alt = (n: number) => `Alternative ${n}`;
+  it('reads the claimed quality and the provider copy number', () => {
+    expect(variantLabel('ESPN FHD²')).toEqual({ quality: 'FHD', copy: 2 });
+    expect(variantLabel('ESPN HD')).toEqual({ quality: 'HD' });
+    expect(variantLabel('CNN (3)')).toEqual({ copy: 3 });
+    expect(variantLabel('CNN')).toEqual({});
+  });
+  it('gives every version a short label that can be told apart', () => {
+    const names = ['ESPN 4K', 'ESPN FHD', 'ESPN FHD²', 'ESPN HD', 'ESPN SD', 'ESPN', 'ESPN ²', 'ESPN HD'].map((name) => ({ name }));
+    expect(variantLabels(names, alt)).toEqual(['4K', 'FHD', 'FHD²', 'HD', 'SD', 'Alternative 1', 'Alternative 2', 'HD · Alternative 2']);
+    expect(variantLabels([{ name: 'CNN ²' }, { name: 'CNN' }, { name: 'CNN' }], alt)).toEqual(['Alternative 2', 'Alternative 1', 'Alternative 3']);
+  });
+  it('leaves out a copy with the same address as an earlier version', () => {
+    const v = [ch('a', 'X FHD', { url: 'http://h/1' }), ch('b', 'X FHD', { url: 'http://h/1 ' }), ch('c', 'X HD', { url: 'http://h/2' })];
+    expect(distinctVariants(v).map((c) => c.key)).toEqual(['a', 'c']);
+  });
+});
+
+describe('variantView', () => {
+  const all = [ch('a', 'RTP 1 SD'), ch('b', 'PT | RTP 1 FHD'), ch('c', 'RTP 1 HD'), ch('d', 'RTP 2 HD'), ch('f', 'SIC ²'), ch('g', 'SIC')];
+  const groups = groupVariants(all);
+  it('lists each channel once, with the preferred version, and maps keys to the listed one', () => {
+    const v = variantView(all, groups, { preferred: { 'PT|rtp1': 'c' } });
+    expect(v.list.map((c) => c.key)).toEqual(['c', 'd', 'f']);
+    expect(v.groupOf('a')?.variants.map((c) => c.key)).toEqual(['b', 'c', 'a']);
+    expect(v.groupOf('a')?.preferred.key).toBe('c');
+    expect(v.shownKey('b')).toBe('c');
+    expect(v.shownKey('d')).toBe('d');
+    expect(v.mapKeys(['a', 'd', 'b', 'g'])).toEqual(['c', 'd', 'f']);
+  });
+  it('never offers a version that is not on the screen, and shows the one being played', () => {
+    const shown = all.filter((c) => c.key !== 'b'); // e.g. locked or of another profile
+    const v = variantView(shown, groups, { current: 'a' });
+    expect(v.groupOf('c')?.variants.map((c) => c.key)).toEqual(['c', 'a']);
+    expect(v.groupOf('c')?.shown.key).toBe('a');
+    expect(v.groupOf('c')?.preferred.key).toBe('c');
+    expect(v.list.map((c) => c.key)).toEqual(['a', 'd', 'f']);
+    // A group left with one version on screen is no group.
+    const single = variantView(all.filter((c) => c.key !== 'g'), groups);
+    expect(single.groupOf('f')).toBeUndefined();
   });
 });

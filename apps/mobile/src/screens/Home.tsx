@@ -4,6 +4,7 @@ import type { Channel, MediaItem } from '@nexus/core';
 import { AppBar, Badge, Button, IconButton, PosterCard, Rail, SectionHeader, Skeleton, StateView } from '@nexus/ui';
 import { useChannels, useEpg, useMedia } from '../data/DataContext';
 import { library, progressRatio, useLibrary } from '../state/library';
+import { toggleFavouriteChannel, useVariantView } from '../state/channelVariants';
 import { AddPlaylistPrompt, DemoBadge, useNow } from '../layout/common';
 import { useParental } from '../state/parentalPin';
 import { setPlaybackList } from '../state/liveContext';
@@ -102,7 +103,9 @@ export function Home() {
 
   const slides = useMemo(() => heroSlides(movies, series, lib), [movies, series, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
   const continuing = useMemo(() => continueWatching(catalogue, lib), [catalogue, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
-  const favouriteChannels = useMemo(() => channelsByKeys(liveChannels, lib.favoriteChannels), [liveChannels, lib.favoriteChannels]);
+  // "Hide duplicate channels": a channel favourited (or watched) in several versions shows once, as its listed version.
+  const channelView = useVariantView(liveChannels);
+  const favouriteChannels = useMemo(() => channelsByKeys(channelView.list, channelView.mapKeys(lib.favoriteChannels)), [channelView, lib.favoriteChannels]);
   // The rails list the featured titles in full (the hero only showcases a few of them).
   const featuredMovies = useMemo(() => topFeatured(movies, RAIL_SIZE, { watched: lib.watched }), [movies, lib.watched]);
   const featuredSeries = useMemo(() => topFeatured(series, RAIL_SIZE, { watched: lib.watched }), [series, lib.watched]);
@@ -110,7 +113,7 @@ export function Home() {
   const history = useMemo(() => (ready ? viewHistory(catalogue, lib) : []), [ready, catalogue, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
   const because = useMemo(() => (history.length ? becauseYouWatched(history, catalogue, { now, limit: RAIL_SIZE }) : undefined), [history, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
   const forYou = useMemo(() => (history.length ? recommendedForYou(history, catalogue, { now, limit: RAIL_SIZE, skip: new Set(because?.items.map((m) => m.id)) }) : []), [history, catalogue, because]); // eslint-disable-line react-hooks/exhaustive-deps
-  const recentChannels = useMemo(() => (ready ? channelsByKeys(liveChannels, lib.recentChannels).slice(0, RAIL_SIZE) : []), [ready, liveChannels, lib.recentChannels]);
+  const recentChannels = useMemo(() => (ready ? channelsByKeys(channelView.list, channelView.mapKeys(lib.recentChannels)).slice(0, RAIL_SIZE) : []), [ready, channelView, lib.recentChannels]);
 
   // A title opens its full details page (films in Movies, Module 3; series in Series, Module 4). Back returns here,
   // focus on the card or button that opened it. An old `/home?item=` link goes to that page.
@@ -193,7 +196,7 @@ export function Home() {
         {continuing.length > 0 && <ContinueRail entries={continuing} />}
 
         {favouriteChannels.length > 0 ? (
-          <ChannelRail title={t('home.favouriteChannels')} channels={favouriteChannels} now={now} onPlay={playChannel} removable
+          <ChannelRail title={t('home.favouriteChannels')} channels={favouriteChannels} now={now} onPlay={playChannel} removable={(c) => toggleFavouriteChannel(channelView.groupOf(c.key), c.key)}
             action={<Button variant="ghost" onClick={() => navigate('/live')}>{t('home.allChannels')}</Button>} />
         ) : channels.status === 'error' && !channels.data && lib.favoriteChannels.length > 0 ? (
           <section className="vod-rail" data-nav-section>
@@ -254,7 +257,7 @@ function ContinueRail({ entries }: { entries: readonly ContinueEntry[] }) {
 }
 
 /** Channels: logo, what is on now with its live progress (red); OK plays (outside any list scope). */
-function ChannelRail({ title, channels, now, onPlay, removable, action }: { title: string; channels: readonly Channel[]; now: number; onPlay: (c: Channel) => void; removable?: boolean; action?: React.ReactNode }) {
+function ChannelRail({ title, channels, now, onPlay, removable, action }: { title: string; channels: readonly Channel[]; now: number; onPlay: (c: Channel) => void; removable?: (c: Channel) => void; action?: React.ReactNode }) {
   const t = useT();
   const epg = useEpg();
   return (
@@ -269,7 +272,7 @@ function ChannelRail({ title, channels, now, onPlay, removable, action }: { titl
                 progress={nn?.progress} progressTone="live" progressLabel={t('common.progress')} badge={<Badge tone="live">{t('home.live')}</Badge>} onSelect={() => onPlay(c)} />
               {removable && (
                 <IconButton icon="close" size="sm" className="vod-rail-remove" data-nav-secondary label={t('home.removeFavouriteChannel', { title: c.name })}
-                  onClick={() => library.toggleFavoriteChannel(c.key)} />
+                  onClick={() => removable(c)} />
               )}
             </div>
           );

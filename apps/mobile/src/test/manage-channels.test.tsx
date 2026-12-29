@@ -71,7 +71,7 @@ describe('Manage channels (/sources/:id/manage)', () => {
     expect(channelPrefs.forSource(id).favoriteGroups).toEqual(['News']);
   });
 
-  it('validates channel numbers (range and conflicts) and hides duplicates on request', async () => {
+  it('validates channel numbers (range and conflicts); duplicates are hidden unless turned off', async () => {
     const user = userEvent.setup();
     const { repo, id } = await setup();
     const list = await screen.findByRole('list', { name: 'Channels' });
@@ -90,9 +90,16 @@ describe('Manage channels (/sources/:id/manage)', () => {
     await user.click(screen.getByRole('button', { name: 'Set number' }));
     await waitFor(async () => expect((await repo.channels()).find((c) => c.name === 'Beta News')!.number).toBe(42));
 
-    expect(screen.getByText(/1 duplicate found/)).toBeInTheDocument();
-    await user.click(screen.getByRole('switch', { name: 'Hide duplicate channels in this source' }));
-    expect((await repo.channels()).filter((c) => c.name === 'Gamma Kids')).toHaveLength(1);
+    // "Hide duplicate channels" is on unless turned off: the copy is listed inside its channel, never removed.
+    const dedupe = screen.getByRole('switch', { name: 'Hide duplicate channels in this source' });
+    expect(dedupe).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/1 extra version \(SD, HD, FHD…\) is listed inside its channel/)).toBeInTheDocument();
+    expect(within(list).getByText('Other version')).toBeInTheDocument();
+    expect((await repo.channels()).filter((c) => c.name === 'Gamma Kids')).toHaveLength(2);
+    await user.click(dedupe);
+    expect(channelPrefs.forSource(id).hideDuplicates).toBe(false);
+    expect(dedupe).toHaveAttribute('aria-checked', 'false');
+    expect(within(list).queryByText('Other version')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Restore original order and visibility' }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));

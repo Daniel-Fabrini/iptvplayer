@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, variantIndex, variantView, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
 import { Badge, Button, ChannelLogo, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -14,6 +14,8 @@ import { STREAM_BY_URL } from '../data/demo';
 import { useNow } from '../layout/common';
 import { FAILURE_SOURCE, WebPlayerEngine, type FailureCause, type WebPlayerSnapshot } from './WebPlayerEngine';
 import { MAX_PROGRAMMES, buildPlayRequest, nativeBridge, type NativePlayItem } from '../native/bridge';
+import { rememberVariant, useVariantGroups, variantChoices, variantLabelOf } from '../state/channelVariants';
+import { useOrganize } from '../state/organize';
 import { grantChannelPass, unlockAdult, useParental, type ParentalSnapshot } from '../state/parentalPin';
 import { playbackList } from '../state/liveContext';
 import { ParentalPinForm } from '../layout/ParentalPin';
@@ -181,14 +183,31 @@ export function PlayerScreen() {
   // Zapping, numeric entry, the channel list and the native player only ever see channels that may be played,
   // and stay inside the list the viewer chose in Live TV (e.g. only Brazil), when the channel came from it.
   const scope = playbackList();
-  const channels = useMemo(() => {
+  // Quality versions of a channel ("Hide duplicate channels"): each channel is listed and zapped once — the version
+  // being played for its own channel — and the others are offered under "Quality".
+  const variantGroups = useVariantGroups();
+  const preferredVariants = useOrganize().preferredVariant;
+  const variantsByKey = useMemo(() => variantIndex(variantGroups), [variantGroups]);
+  const playableChannels = useMemo(() => {
+    const versionsOf = (key: string) => variantsByKey.get(key)?.variants.map((v) => v.key) ?? [key];
     let list = catalogue;
-    if (scope && playable && scope.keys.includes(playable.id)) {
+    // Live TV's list holds one version per channel: the one played here may be another version of a listed channel.
+    const current = new Set(playable ? versionsOf(playable.id) : []);
+    if (scope && playable && scope.keys.some((k) => current.has(k))) {
       const byKey = new Map(catalogue.map((c) => [c.key, c]));
-      list = scope.keys.map((k) => byKey.get(k)).filter((c): c is Channel => !!c);
+      const keys = new Set<string>();
+      for (const k of scope.keys) for (const v of [k, ...versionsOf(k)]) keys.add(v);
+      list = [...keys].map((k) => byKey.get(k)).filter((c): c is Channel => !!c);
     }
+    // A version that needs the PIN (or is hidden, or not in the profile) is never listed, zapped to or offered.
     return list.filter((c) => !profileBlocked(par, c) && (c.key === playable?.id || (!par.restricted(c) && !par.hidden(c))));
-  }, [catalogue, par, playable, scope]);
+  }, [catalogue, par, playable, scope, variantsByKey]);
+  const view = useMemo(() => variantView(playableChannels, variantGroups, { preferred: preferredVariants, current: playable?.id }), [playableChannels, variantGroups, preferredVariants, playable?.id]);
+  const channels = view.list;
+  const altLabel = useCallback((n: number) => t('variants.alternative', { n }), [t]);
+  const currentGroup = playable?.channel && !playable.catchup ? view.groupOf(playable.id) : undefined;
+  const qualityChoices = useMemo(() => variantChoices(currentGroup, altLabel, playable?.id), [currentGroup, altLabel, playable?.id]);
+  const qualityLabel = playable ? variantLabelOf(qualityChoices, playable.id) : undefined;
   const epg = useEpg();
   const now = useNow(15_000);
 
@@ -243,6 +262,12 @@ export function PlayerScreen() {
       live: playable.live, startAt: saved?.position, hints: playable.channel?.hints, listName: playable.channel && !playable.catchup ? scope?.label : undefined,
       prefs: nativePrefs(prefs, playable.live), autoNext: playable.episodes ? prefs.autoNext : undefined, locale: localeStore.get(), catchup: playable.catchup || undefined,
       guide: (it) => guideFor(epg.data, it.epgId, at),
+      // Each channel's versions for the native "Quality" list (only the items actually sent).
+      variants: playable.channel && !playable.catchup ? (it) => {
+        const g = view.groupOf(it.key);
+        const choices = variantChoices(g, altLabel, it.key);
+        return g && choices.length > 1 ? { group: g.id, variants: choices.map((ch) => ({ key: ch.channel.key, title: ch.channel.name, url: ch.channel.url, label: ch.label })) } : undefined;
+      } : undefined,
       series: playable.seriesId ? seriesRequest(playable.seriesId) : undefined,
       incognito: isIncognito(),
     });
@@ -276,7 +301,9 @@ export function PlayerScreen() {
     setUpNext(undefined);
     if (playable.live) {
       library.markChannelWatched(playable.id);
-      if (currentChannelKey !== playable.id) { lastChannelKey = currentChannelKey; currentChannelKey = playable.id; }
+      // Another version of the same channel (Quality) is not a channel change: "Last channel" stays where it was.
+      const sameChannel = !!currentChannelKey && !!view.groupOf(playable.id)?.variants.some((v) => v.key === currentChannelKey);
+      if (currentChannelKey !== playable.id) { if (!sameChannel) lastChannelKey = currentChannelKey; currentChannelKey = playable.id; }
     }
   }, [engine, playable?.id, playable?.url]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -401,7 +428,17 @@ export function PlayerScreen() {
   useEffect(() => () => { clearTimeout(zapTimer.current); clearTimeout(digitTimer.current); clearTimeout(noticeTimer.current); }, []);
   useEffect(() => { pendingRef.current = undefined; }, [playable?.id]);
 
-  const previousChannel = channels.some((c) => c.key === lastChannelKey && c.key !== playable?.id) ? lastChannelKey : undefined;
+  const previousChannel = lastChannelKey && channels.some((c) => c.key === view.shownKey(lastChannelKey!) && c.key !== playable?.id) ? view.shownKey(lastChannelKey) : undefined;
+
+  // "Quality": another version of this channel plays at once (same path as a channel change) and is remembered.
+  const [qualityOpen, setQualityOpen] = useState(false);
+  const chooseVersion = useCallback((key: string) => {
+    setQualityOpen(false);
+    setSettingsOpen(false);
+    if (currentGroup) rememberVariant(currentGroup.id, key);
+    goToChannel(key);
+  }, [currentGroup, goToChannel]);
+  const nextVersion = qualityChoices.length > 1 ? qualityChoices[(qualityChoices.findIndex((c) => c.channel.key === playable?.id) + 1) % qualityChoices.length]?.channel : undefined;
 
   // Numeric entry (remote keypads, keyboards): 1–99999, tunes after the configured pause or on Enter.
   const commitNumber = useCallback((entered: string) => {
@@ -445,7 +482,7 @@ export function PlayerScreen() {
   // Keyboard / remote shortcuts (desktop, TV remotes). Keys typed into text fields are never shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (settingsOpen || listOpen || guideOpen || !engine || isTypingTarget(e.target)) return;
+      if (settingsOpen || listOpen || guideOpen || qualityOpen || !engine || isTypingTarget(e.target)) return;
       poke();
       if (isChannel && /^[0-9]$/.test(e.key)) { e.preventDefault(); typeDigit(e.key); return; }
       if (digits) {
@@ -468,7 +505,7 @@ export function PlayerScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [engine, snap, settingsOpen, listOpen, guideOpen, isChannel, channels.length, togglePlay, zap, toggleFullscreen, back, poke,
+  }, [engine, snap, settingsOpen, listOpen, guideOpen, qualityOpen, isChannel, channels.length, togglePlay, zap, toggleFullscreen, back, poke,
     typeDigit, eraseDigit, commitNumber, previousChannel, goToChannel, digits]);
 
   const setAspectMode = (m: AspectMode) => { setAspect(m); try { localStorage.setItem('nexus.player.aspect', m); } catch { /* ignore */ } };
@@ -488,7 +525,11 @@ export function PlayerScreen() {
         <div className="player__gate" role="dialog" aria-modal="true" aria-label={t('player.protectedLabel')}>
           <h1 className="nx-title2">{t('player.protectedTitle', { title: playable.title })}</h1>
           <ParentalPinForm prompt={t('player.protectedPrompt', { title: playable.title })} submitLabel={t('player.unlock')}
-            onVerified={() => (playable.channel ? grantChannelPass(playable.channel.key) : unlockAdult(true))} />
+            // The PIN unlocks the channel: every version of it (Quality) for the rest of the session.
+            onVerified={() => {
+              if (!playable.channel) { unlockAdult(true); return; }
+              for (const v of variantsByKey.get(playable.channel.key)?.variants ?? [playable.channel]) grantChannelPass(v.key);
+            }} />
           <Button variant="ghost" block onClick={back}>{t('player.goBack')}</Button>
         </div>
       </div>
@@ -596,6 +637,7 @@ export function PlayerScreen() {
               action={(
                 <div className="player-error__actions">
                   <Button variant="primary" icon="refresh" autoFocus onClick={() => engine?.retry()}>{t('common.retry')}</Button>
+                  {nextVersion && <Button variant="secondary" icon="quality" onClick={() => chooseVersion(nextVersion.key)}>{t('player.tryOtherQuality')}</Button>}
                   <Button variant="secondary" onClick={back}>{t('common.back')}</Button>
                 </div>
               )} />
@@ -677,6 +719,10 @@ export function PlayerScreen() {
               {live && <Button variant="secondary" onClick={() => engine?.goLive()}>{t('player.goLive')}</Button>}
               {isChannel && previousChannel && <Button variant="secondary" onClick={() => goToChannel(previousChannel)}>{t('player.lastChannel')}</Button>}
               {isChannel && <Button variant="secondary" onClick={() => setGuideOpen(true)}>{t('player.guide')}</Button>}
+              {qualityChoices.length > 1 && qualityLabel && (
+                <Button variant="secondary" icon="quality" className="player__quality" onClick={() => setQualityOpen(true)}
+                  aria-label={`${t('player.channelQuality')}: ${qualityLabel}`}>{t('variants.qualityOf', { label: qualityLabel })}</Button>
+              )}
               {isChannel && channels.length > 1 && <IconButton icon="grid" label={t('player.channelList')} variant="glass" onClick={() => setListOpen(true)} />}
               <IconButton icon="fullscreen" label={t('player.fullscreen')} variant="glass" onClick={toggleFullscreen} />
             </span>
@@ -731,8 +777,23 @@ export function PlayerScreen() {
         </div>
       </Sheet>
 
+      <Sheet open={qualityOpen} title={t('player.channelQuality')} onClose={() => setQualityOpen(false)} closeLabel={t('common.close')} className="player-sheet player-sheet--end">
+        <div className="settings">
+          <p className="nx-caption nx-muted">{t('player.channelQualityHint')}</p>
+          <OptionList label={t('player.channelQuality')} value={playable.id} onChange={(k: string) => { if (k !== playable.id) chooseVersion(k); else setQualityOpen(false); }}
+            options={qualityChoices.map((c) => ({ value: c.channel.key, label: c.label, detail: c.channel.name }))} />
+        </div>
+      </Sheet>
+
       <Sheet open={settingsOpen} title={t('player.settings')} onClose={() => setSettingsOpen(false)} closeLabel={t('common.close')} className="player-sheet player-sheet--end">
         <div className="settings">
+          {qualityChoices.length > 1 && (
+            <section>
+              <h3 className="nx-overline">{t('player.channelQuality')}</h3>
+              <OptionList label={t('player.channelQuality')} value={playable.id} onChange={(k: string) => { if (k !== playable.id) chooseVersion(k); }}
+                options={qualityChoices.map((c) => ({ value: c.channel.key, label: c.label, detail: c.channel.name }))} />
+            </section>
+          )}
           <section>
             <h3 className="nx-overline">{t('player.quality')}</h3>
             {snap.qualities.length ? (

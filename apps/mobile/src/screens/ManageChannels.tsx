@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { checkChannelNumber, findSourceDuplicates, orderedGroups, orderedSourceChannels, type Channel, type SourceChannelPrefs } from '@nexus/core';
+import { checkChannelNumber, groupVariants, orderedGroups, orderedSourceChannels, type Channel, type SourceChannelPrefs } from '@nexus/core';
 import { Badge, Button, Icon, IconButton, SearchField, SegmentedControl, Sheet } from '@nexus/ui';
 import { useChannels, useSourceManager } from '../data/DataContext';
 import { VirtualList } from '../layout/VirtualList';
 import { useSources } from '../sources/useSources';
 import { useDebounced, useRemembered, useScrollMemory, useSourceChannels } from '../sources/useSourceChannels';
-import { channelPrefs, useChannelPrefs } from '../state/channelPrefs';
+import { channelPrefs, hideDuplicatesOn, useChannelPrefs } from '../state/channelPrefs';
+import { useOrganize } from '../state/organize';
 import { library, useLibrary } from '../state/library';
 import { useParental } from '../state/parentalPin';
 import { formatNumber, useT } from '../i18n';
@@ -31,7 +32,9 @@ export function ManageChannels() {
   const { sources } = useSources();
   const source = sources?.find((s) => s.id === id);
   const { channels: raw, error } = useSourceChannels(id);
-  const prefs: SourceChannelPrefs = useChannelPrefs().sources[id] ?? {};
+  const allPrefs = useChannelPrefs();
+  const prefs: SourceChannelPrefs = allPrefs.sources[id] ?? {};
+  const org = useOrganize();
   const [tab, setTab] = useRemembered<'channels' | 'groups'>(`manage:${id}:tab`, 'channels');
   const [group, setGroup] = useRemembered<string>(`manage:${id}:group`, ALL);
   const [query, setQuery] = useState('');
@@ -41,11 +44,18 @@ export function ManageChannels() {
 
   const groups = useMemo(() => (raw ? orderedGroups(raw, prefs) : []), [raw, prefs]);
   const ordered = useMemo(() => (raw ? orderedSourceChannels(raw, prefs) : []), [raw, prefs]);
+  // Other versions of a channel in this source (quality variants and exact copies): with "Hide duplicate channels" on,
+  // they are listed inside their channel (its preferred version), never removed.
   const dupInfo = useMemo(() => {
     const extra = new Set<string>();
-    for (const g of findSourceDuplicates(raw ?? [])) g.slice(1).forEach((c) => extra.add(c.key));
+    const hiddenKeys = new Set(prefs.hiddenChannels ?? []), hiddenGroups = new Set(prefs.hiddenGroups ?? []);
+    const shown = (raw ?? []).filter((c) => !hiddenKeys.has(c.key) && !hiddenGroups.has(c.group));
+    for (const g of groupVariants(shown, { split: org.splitVariants, preferred: org.preferredVariant })) {
+      for (const c of g.variants) if (c.key !== g.preferred.key) extra.add(c.key);
+    }
     return extra;
-  }, [raw]);
+  }, [raw, prefs.hiddenChannels, prefs.hiddenGroups, org.splitVariants, org.preferredVariant]);
+  const dedupeOn = hideDuplicatesOn(allPrefs, id);
   const shown = useMemo(() => {
     const needle = fold(q.trim());
     return ordered.filter((c) => (group === ALL || c.group === group) && (!needle || fold(c.name).includes(needle)));
@@ -74,7 +84,7 @@ export function ManageChannels() {
   return shell(<>
     <div className="set-columns manage__top">
       <div className="set-group">
-        <ToggleRow icon="filter" label={t('manage.hideDuplicates')} checked={!!prefs.hideDuplicates} onChange={(v) => channelPrefs.setHideDuplicates(id, v)}
+        <ToggleRow icon="filter" label={t('manage.hideDuplicates')} checked={dedupeOn} onChange={(v) => channelPrefs.setHideDuplicates(id, v)}
           description={dupInfo.size > 0 ? t('manage.duplicatesFound', { count: dupInfo.size }) : undefined} />
       </div>
       <p className="set-section__desc manage__lock"><Icon name="lock" size={15} />{t('manage.lockHint')}</p>
@@ -99,7 +109,7 @@ export function ManageChannels() {
       ) : (<>
         <p className="set-count" role="status">{t('manage.count', { count: shown.length })}</p>
         {shown.length === 0 ? <SettingsState kind="empty" compact title={t('manage.noChannels')} /> : (
-          <div className="set-group set-vlist"><ChannelRows sourceId={id} channels={shown} ordered={ordered} prefs={prefs} duplicates={dupInfo} /></div>
+          <div className="set-group set-vlist"><ChannelRows sourceId={id} channels={shown} ordered={ordered} prefs={prefs} duplicates={dedupeOn ? dupInfo : new Set()} /></div>
         )}
       </>)}
     </div>

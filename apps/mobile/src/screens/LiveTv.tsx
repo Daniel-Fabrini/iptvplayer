@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  CATEGORY_ORDER, catchupAvailability, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName, groupVariants,
-  collapseVariants, variantIndex, languageName, type CanonicalCategory, type Channel, type Programme,
+  CATEGORY_ORDER, catchupAvailability, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName,
+  languageName, type CanonicalCategory, type Channel, type Programme, type VariantView,
 } from '@nexus/core';
 import { Button, ChannelLogo, Chip, ChipRow, Icon, IconButton, OptionList, SearchField, Sheet, Skeleton, Spinner, StateView, Switch } from '@nexus/ui';
 import { useChannels, useEpg } from '../data/DataContext';
-import { library, useLibrary } from '../state/library';
+import { useLibrary } from '../state/library';
 import { health, useHealth } from '../state/health';
 import { AddPlaylistPrompt, DemoBadge, RailItem, useNow } from '../layout/common';
 import { CategoryOrderSheet, ReorderChip, reorderFor, useCategoryOrder } from '../layout/categoryOrder';
@@ -22,6 +22,8 @@ import { GUIDE_WINDOW_MS } from './guideLayout';
 import { guidePath, setGuideScope } from './guide/guideScope';
 import { ChannelGroupsSheet, VariantsSheet } from './live/OrganizeSheets';
 import { organize, resolveCustomGroups, useOrganize } from '../state/organize';
+import { channelPrefs, hideDuplicatesOn, useChannelPrefs } from '../state/channelPrefs';
+import { isFavouriteChannel, rememberVariant, toggleFavouriteChannel, useVariantView, variantChoices, variantLabelOf } from '../state/channelVariants';
 import { ProgrammeDetails, programmeState } from './live/ProgrammeDetails';
 import { useReminders } from '../state/reminders';
 import { nativeBridge } from '../native/bridge';
@@ -93,8 +95,6 @@ function useTvUnit(on: boolean): number {
   return u;
 }
 
-const DEDUPE_KEY = 'nexus.prefs.hideDuplicates';
-
 type Filter = { kind: 'special'; value: string } | { kind: 'category'; value: CanonicalCategory } | { kind: 'group'; value: string } | { kind: 'custom'; value: string };
 
 /**
@@ -132,7 +132,6 @@ export function LiveTv() {
   const [countryQuery, setCountryQuery] = useState('');
   const [sourceId, setSourceId] = usePersistentState('nexus.live.source.v1', ANY);
   const [language, setLanguage] = usePersistentState('nexus.live.language.v1', ANY);
-  const [hideDuplicates, setHideDuplicates] = useState(() => { try { return localStorage.getItem(DEDUPE_KEY) === '1'; } catch { return false; } });
   const [sheet, setSheet] = useState<'filters' | 'groups' | 'country' | null>(null);
   const [searching, setSearching] = useState(false);
   // Favourite feedback: a short announcement, and (in the Favourites filter) channels un-favourited
@@ -146,9 +145,9 @@ export function LiveTv() {
     const id = setTimeout(() => setFavNote(''), 2200);
     return () => clearTimeout(id);
   }, [favNote]);
+  // A channel listed once stands for all its versions: favourite when any version is, and un-favouriting clears them all.
   const toggleFavourite = (key: string) => {
-    const on = !lib.favoriteChannels.includes(key);
-    library.toggleFavoriteChannel(key);
+    const on = toggleFavouriteChannel(viewRef.current?.groupOf(key), key);
     if (!on) setKeptInFavs((s) => new Set(s).add(key));
     setFavNote(t(on ? 'fav.added' : 'fav.removed'));
   };
@@ -166,6 +165,7 @@ export function LiveTv() {
   const [pinFor, setPinFor] = useState<null | { kind: 'adult' } | { kind: 'lock'; channel: LiveChannel }>(null);
   const [lockError, setLockError] = useState('');
   const org = useOrganize();
+  const viewRef = useRef<VariantView<LiveChannel>>(undefined);
   const [variantsFor, setVariantsFor] = useState<Channel | null>(null);
   const [groupsFor, setGroupsFor] = useState<Channel | null>(null);
   const [actionsFor, setActionsFor] = useState<LiveChannel | null>(null);
@@ -226,11 +226,20 @@ export function LiveTv() {
   const filteredAll = useMemo(() => all.filter((c) => !par.hidden(c)
       && (!country || c.country === country) && (!sourceId || (c.sourceId ?? DEMO_SOURCE_ID) === sourceId)
       && (!language || channelLanguage(c)?.code === language)), [all, par, country, sourceId, language]);
-  // Quality variants of the same channel (SD/HD/FHD/4K, ²/³…), with the user's preferred version and splits.
-  const variantGroups = useMemo(() => groupVariants(filteredAll, { preferred: org.preferredVariant, split: org.splitVariants }), [filteredAll, org.preferredVariant, org.splitVariants]);
-  const variantsOf = useMemo(() => variantIndex(variantGroups), [variantGroups]);
-  // Opt-in only: each channel is listed once (its preferred version); the others stay one tap away. Nothing is deleted.
-  const base = useMemo(() => (hideDuplicates ? (collapseVariants(filteredAll, variantGroups) as LiveChannel[]) : filteredAll), [filteredAll, variantGroups, hideDuplicates]);
+  // "Hide duplicate channels" (ON unless turned off per source): quality versions (SD/HD/FHD/4K, ²/³…) and exact copies
+  // are listed once, as the preferred version; the others stay inside the channel ("Quality"). Nothing is deleted.
+  const view = useVariantView(filteredAll);
+  viewRef.current = view;
+  const base = view.list;
+  const altLabel = (n: number) => t('variants.alternative', { n });
+  const favSet = useMemo(() => new Set(lib.favoriteChannels), [lib.favoriteChannels]);
+  const isFav = (c: Channel) => isFavouriteChannel(view.groupOf(c.key), c.key, favSet);
+  // Protecting a channel protects every version of it; it shows as protected when any version is.
+  const lockedKeys = (c: Channel) => view.groupOf(c.key)?.variants.map((v) => v.key) ?? [c.key];
+  const isLocked = (c: Channel) => lockedKeys(c).some((k) => par.locked.has(k));
+  const shownFavourites = useMemo(() => view.mapKeys(lib.favoriteChannels), [view, lib.favoriteChannels]);
+  const shownRecents = useMemo(() => view.mapKeys(lib.recentChannels), [view, lib.recentChannels]);
+  const cprefs = useChannelPrefs();
   const customGroups = useMemo(() => resolveCustomGroups(org, all).filter((g) => !g.group.hidden), [org, all]);
 
   const categories = useMemo(() => {
@@ -241,8 +250,8 @@ export function LiveTv() {
   const groups = useMemo(() => countBy(base, (c) => c.group), [base]);
   const categoryCounts = useMemo(() => { const m = new Map<CanonicalCategory, number>(); for (const c of base) m.set(c.cat, (m.get(c.cat) ?? 0) + 1); return m; }, [base]);
   const baseKeys = useMemo(() => new Set(base.map((c) => c.key)), [base]);
-  const favouriteCount = useMemo(() => lib.favoriteChannels.filter((k) => baseKeys.has(k)).length, [lib.favoriteChannels, baseKeys]);
-  const recentCount = useMemo(() => lib.recentChannels.filter((k) => baseKeys.has(k)).length, [lib.recentChannels, baseKeys]);
+  const favouriteCount = useMemo(() => shownFavourites.filter((k) => baseKeys.has(k)).length, [shownFavourites, baseKeys]);
+  const recentCount = useMemo(() => shownRecents.filter((k) => baseKeys.has(k)).length, [shownRecents, baseKeys]);
   const countries = useMemo(() => countBy(all.filter((c) => !par.hidden(c)), (c) => c.country), [all, par]);
   const filteredCountries = useMemo(() => {
     const q = countryQuery.trim().toLocaleLowerCase(locale);
@@ -253,13 +262,16 @@ export function LiveTv() {
   const enabledSources = (sources ?? []).filter((s) => s.enabled);
   const demoOn = enabledSources.some((s) => s.id === DEMO_SOURCE_ID);
   const tagDemo = demoOn && enabledSources.length > 1;
+  // The filters' switch is the same per-source setting as Manage channels, for every enabled source at once.
+  const dedupeSources = enabledSources.length ? enabledSources.map((s) => s.id) : [DEMO_SOURCE_ID];
+  const hideDuplicates = dedupeSources.every((id) => hideDuplicatesOn(cprefs, id));
 
   const visible = useMemo(() => {
     let out: LiveChannel[];
-    if (filter.kind === 'special' && filter.value === FAVS) out = base.filter((c) => lib.favoriteChannels.includes(c.key) || keptInFavs.has(c.key));
+    if (filter.kind === 'special' && filter.value === FAVS) { const favs = new Set(shownFavourites); out = base.filter((c) => favs.has(c.key) || keptInFavs.has(c.key)); }
     else if (filter.kind === 'special' && filter.value === RECENT) {
       const byKey = new Map(base.map((c) => [c.key, c]));
-      out = lib.recentChannels.map((k) => byKey.get(k)).filter((c): c is LiveChannel => !!c);
+      out = shownRecents.map((k) => byKey.get(k)).filter((c): c is LiveChannel => !!c);
     } else if (filter.kind === 'category') out = base.filter((c) => c.cat === filter.value);
     else if (filter.kind === 'group') out = base.filter((c) => c.group === filter.value);
     else if (filter.kind === 'custom') {
@@ -268,8 +280,8 @@ export function LiveTv() {
       const seen = new Set<string>();
       out = [];
       for (const k of g?.keys ?? []) {
-        // With duplicates hidden, a member that is a non-preferred version shows as its preferred one.
-        const c = byKey.get(k) ?? byKey.get(variantsOf.get(k)?.preferred.key ?? '');
+        // With duplicates hidden, a member that is another version shows as the channel's listed version.
+        const c = byKey.get(view.shownKey(k));
         if (c && !seen.has(c.key)) { seen.add(c.key); out.push(c); }
       }
     }
@@ -284,7 +296,7 @@ export function LiveTv() {
       });
     }
     return out;
-  }, [base, filter, query, lib.favoriteChannels, lib.recentChannels, epg.data, now, customGroups, variantsOf, keptInFavs]);
+  }, [base, filter, query, shownFavourites, shownRecents, epg.data, now, customGroups, view, keptInFavs]);
   // TV: which channels are listed (the hero shows the selected one only while it is listed).
   const visibleKeys = useMemo(() => (split ? new Set(visible.map((c) => c.key)) : new Set<string>()), [split, visible]);
   const listId = `${filterId}|${country}|${sourceId}|${language}|${query.trim()}`;
@@ -336,6 +348,7 @@ export function LiveTv() {
     activate: (c: LiveChannel) => selectRow(c),
     focus: (c: LiveChannel) => { selection.set(c); if (previewOn) preview.focus(asPreview(c)); },
     options: (c: LiveChannel) => setActionsFor(c),
+    versions: (c: LiveChannel) => setVariantsFor(c),
     toggleFavourite: (c: LiveChannel) => toggleFavourite(c.key),
     guide: (c: LiveChannel) => setGuideChannel(c),
     watch: (c: LiveChannel) => (previewOn ? preview.open(asPreview(c)) : play(c)),
@@ -489,8 +502,8 @@ export function LiveTv() {
               rowHeight={split ? Math.round((TV_CARD + TV_GAP) * unit) : CARD_PITCH}
               render={(c) => (
                 <LiveRow channel={c} epg={epg.data} now={now} variant={split ? 'tv' : 'card'} selection={selection} actions={actions}
-                  favorite={lib.favoriteChannels.includes(c.key)} recent={lib.recentChannels[0] === c.key}
-                  unavailable={health.isUnavailable(c.key, healthState, now)} locked={par.locked.has(c.key)}
+                  favorite={isFav(c)} recent={shownRecents[0] === c.key}
+                  unavailable={health.isUnavailable(c.key, healthState, now)} locked={isLocked(c)}
                   // Catch-up only when the provider declares it for this channel (never assumed).
                   tag={tagFor(c)} guideLoading={guideLoading} primary={c.key === primaryKey} />
               )}
@@ -500,7 +513,8 @@ export function LiveTv() {
         {split && ready && visible.length > 0 && (
           <div className="live-hero-pane" data-nav-zone="aside">
             <LiveHero ctl={preview} selection={selection} visible={visible} visibleKeys={visibleKeys} epg={epg.data} now={now} guideLoading={guideLoading}
-              favourites={lib.favoriteChannels} reminderKeys={reminderKeys} tagFor={tagFor} actions={actions} />
+              favourites={shownFavourites} reminderKeys={reminderKeys} tagFor={tagFor} actions={actions}
+              qualityOf={(c) => { const g = view.groupOf(c.key); return g ? variantLabelOf(variantChoices(g, altLabel), c.key) : undefined; }} />
           </div>
         )}
         {split && !channels.data && channels.status !== 'error' && (
@@ -515,7 +529,9 @@ export function LiveTv() {
         {actionsFor && (() => {
           const c = actionsFor;
           const on = epg.data?.nowNext(c.epgId, now).now;
-          const fav = lib.favoriteChannels.includes(c.key);
+          const fav = isFav(c);
+          const choices = variantChoices(view.groupOf(c.key), altLabel);
+          const quality = variantLabelOf(choices, c.key);
           const replay = !!on && catchupAvailability(c, on, now).status === 'available';
           const left = on ? minutesLeft(on, now) : 0;
           return (
@@ -538,15 +554,16 @@ export function LiveTv() {
                 <Button variant="secondary" icon="star" onClick={() => toggleFavourite(c.key)}>{fav ? t('live.removeFromFavourites') : t('live.addToFavourites')}</Button>
                 {c.epgId && <Button variant="secondary" icon="guide" onClick={() => { setActionsFor(null); setGuideChannel(c); }}>{t('live.channelGuide')}</Button>}
                 {replay && <Button variant="secondary" icon="rewind" onClick={() => { setActionsFor(null); navigate(`/player/catchup/${encodeURIComponent(c.key)}?start=${on!.start}&stop=${on!.stop}`); }}>{t('live.watchArchive')}</Button>}
-                {variantsOf.has(c.key) && (
-                  <Button variant="secondary" icon="quality" onClick={() => { setActionsFor(null); setVariantsFor(c); }}>
-                    {t('variants.count', { count: variantsOf.get(c.key)!.variants.length })}
+                {choices.length > 1 && (
+                  <Button variant="secondary" icon="quality" onClick={() => { setActionsFor(null); setVariantsFor(c); }}
+                    aria-label={`${t('variants.qualityOf', { label: quality ?? '' })} · ${t('variants.count', { count: choices.length })}`}>
+                    {t('variants.qualityOf', { label: quality ?? '' })}
                   </Button>
                 )}
                 <Button variant="secondary" icon="plus" onClick={() => { setActionsFor(null); setGroupsFor(c); }}>{t('live.addToGroup')}</Button>
-                <Button variant="secondary" icon={par.locked.has(c.key) ? 'lockOpen' : 'lock'}
+                <Button variant="secondary" icon={isLocked(c) ? 'lockOpen' : 'lock'}
                   onClick={() => { setActionsFor(null); setLockError(''); setPinFor({ kind: 'lock', channel: c }); }}>
-                  {par.locked.has(c.key) ? t('live.unlockChannel') : t('live.protectChannel')}
+                  {isLocked(c) ? t('live.unlockChannel') : t('live.protectChannel')}
                 </Button>
               </div>
             </>
@@ -597,18 +614,19 @@ export function LiveTv() {
           </div>
         )}
       </Sheet>
-      <Sheet open={!!pinFor} closeLabel={t('common.close')} title={pinFor?.kind === 'adult' ? t('live.parentalControls') : pinFor && par.locked.has(pinFor.channel.key) ? t('live.unlockChannel') : t('live.protectChannel')} onClose={() => setPinFor(null)}>
+      <Sheet open={!!pinFor} closeLabel={t('common.close')} title={pinFor?.kind === 'adult' ? t('live.parentalControls') : pinFor && isLocked(pinFor.channel) ? t('live.unlockChannel') : t('live.protectChannel')} onClose={() => setPinFor(null)}>
         {pinFor && (
           <>
             <ParentalPinForm key={pinFor.kind === 'lock' ? pinFor.channel.key : 'adult'}
               prompt={pinFor.kind === 'adult' ? t('live.adultPrompt')
-                : t(par.locked.has(pinFor.channel.key) ? 'live.unlockPrompt' : 'live.lockPrompt', { name: pinFor.channel.name })}
-              submitLabel={pinFor.kind === 'adult' ? t('live.showAdultButton') : par.locked.has(pinFor.channel.key) ? t('live.unlockChannel') : t('live.lockButton')}
+                : t(isLocked(pinFor.channel) ? 'live.unlockPrompt' : 'live.lockPrompt', { name: pinFor.channel.name })}
+              submitLabel={pinFor.kind === 'adult' ? t('live.showAdultButton') : isLocked(pinFor.channel) ? t('live.unlockChannel') : t('live.lockButton')}
               onVerified={(created) => {
                 if (pinFor.kind === 'adult') { unlockAdult(true); setPinFor(null); setSheet(null); return; }
                 try {
-                  // A PIN created from "lock this channel" locks it; otherwise toggle.
-                  setChannelLocked(pinFor.channel.key, created || !par.locked.has(pinFor.channel.key));
+                  // A PIN created from "lock this channel" locks it; otherwise toggle. Every version of the channel follows.
+                  const lock = created || !isLocked(pinFor.channel);
+                  for (const k of lockedKeys(pinFor.channel)) setChannelLocked(k, lock);
                   setPinFor(null);
                 } catch { setLockError(t('live.lockSaveFailed')); }
               }} />
@@ -616,8 +634,11 @@ export function LiveTv() {
           </>
         )}
       </Sheet>
-      <VariantsSheet channel={variantsFor} group={variantsFor ? variantsOf.get(variantsFor.key) : undefined} splitKeys={org.splitVariants}
-        onClose={() => setVariantsFor(null)} onPlay={(c) => { setVariantsFor(null); play(c); }}
+      <VariantsSheet channel={variantsFor} group={variantsFor ? view.groupOf(variantsFor.key) : undefined} splitKeys={org.splitVariants}
+        isLocked={(c) => par.restricted(c)}
+        onClose={() => setVariantsFor(null)}
+        // Choosing a version plays it and makes it the channel's preferred one.
+        onPlay={(c, groupId) => { setVariantsFor(null); if (groupId) rememberVariant(groupId, c.key); play(c); }}
         onPrefer={(id, key) => organize.setPreferredVariant(id, key)} onSplit={(key, split) => organize.setSplit(key, split)} />
       <ChannelGroupsSheet channel={groupsFor} onClose={() => setGroupsFor(null)} />
       <Sheet open={sheet === 'groups'} title={t('live.providerGroups')} closeLabel={t('common.close')} onClose={() => setSheet(null)}>
@@ -656,9 +677,12 @@ export function LiveTv() {
                 onChange={(v) => setSourceId(v)} />
             </section>
           )}
-          <label className="row setting-row">
-            <span>{t('live.hideDuplicates')}</span>
-            <Switch checked={hideDuplicates} label={t('live.hideDuplicates')} onChange={(v) => { setHideDuplicates(v); try { localStorage.setItem(DEDUPE_KEY, v ? '1' : '0'); } catch { /* ignore */ } }} />
+          <label className="row setting-row live-dedupe">
+            <span className="live-dedupe__text">
+              <span>{t('live.hideDuplicates')}</span>
+              <span className="nx-caption nx-muted">{t('live.hideDuplicatesHint')}</span>
+            </span>
+            <Switch checked={hideDuplicates} label={t('live.hideDuplicates')} onChange={(v) => channelPrefs.setHideDuplicatesFor(dedupeSources, v)} />
           </label>
           {!child && (
             <label className="row setting-row">

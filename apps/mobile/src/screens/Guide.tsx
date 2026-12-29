@@ -9,7 +9,8 @@ import { useMinuteClock } from '../layout/AppHeader';
 import { DemoBadge } from '../layout/common';
 import { applyCategoryOrder, readCategoryOrder } from '../layout/categoryOrder';
 import { formatDate, formatNumber, formatTime, regionName, useLocale, useT } from '../i18n';
-import { library, useLibrary } from '../state/library';
+import { useLibrary } from '../state/library';
+import { toggleFavouriteChannel, useVariantView } from '../state/channelVariants';
 import { useParental } from '../state/parentalPin';
 import { setPlaybackList, usePersistentState } from '../state/liveContext';
 import { resolveCustomGroups, useOrganize } from '../state/organize';
@@ -104,11 +105,18 @@ export function Guide() {
     return () => clearTimeout(id);
   }, [favNote]);
 
-  const all = useMemo<LiveChannel[]>(() => (channels.data ?? []).filter((c) => !par.hidden(c))
+  const visibleAll = useMemo<LiveChannel[]>(() => (channels.data ?? []).filter((c) => !par.hidden(c))
     .map((c) => ({ ...c, cat: c.category as CanonicalCategory ?? canonicalCategory(c.group, c.name) })), [channels.data, par]);
+  // "Hide duplicate channels": one row per channel (its preferred version), like Live TV; keys of other versions
+  // (favourites, recents, Live TV's list, custom groups) land on that row.
+  const variants = useVariantView(visibleAll);
+  const all = variants.list;
   const byKey = useMemo(() => new Map(all.map((c) => [c.key, c])), [all]);
+  const rowOf = useCallback((k: string) => byKey.get(variants.shownKey(k)), [byKey, variants]);
+  const shownRecents = useMemo(() => variants.mapKeys(lib.recentChannels), [variants, lib.recentChannels]);
+  const lockedRows = useMemo(() => new Set([...par.locked].map((k) => variants.shownKey(k))), [par.locked, variants]);
   const base = useMemo(() => (country ? all.filter((c) => c.country === country) : all), [all, country]);
-  const customGroups = useMemo(() => resolveCustomGroups(org, all).filter((g) => !g.group.hidden), [org, all]);
+  const customGroups = useMemo(() => resolveCustomGroups(org, visibleAll).filter((g) => !g.group.hidden), [org, visibleAll]);
   const categories = useMemo(() => {
     const present = new Set(base.map((c) => c.cat));
     // Same order as Live TV's category column (the viewer may have reordered it there).
@@ -117,24 +125,24 @@ export function Guide() {
   const categoryCounts = useMemo(() => { const m = new Map<CanonicalCategory, number>(); for (const c of base) m.set(c.cat, (m.get(c.cat) ?? 0) + 1); return m; }, [base]);
   const groups = useMemo(() => countBy(base, (c) => c.group), [base]);
   const countries = useMemo(() => countBy(all, (c) => c.country), [all]);
-  const favourites = useMemo(() => new Set(lib.favoriteChannels), [lib.favoriteChannels]);
+  const favourites = useMemo(() => new Set(variants.mapKeys(lib.favoriteChannels)), [variants, lib.favoriteChannels]);
 
   const visible = useMemo<LiveChannel[]>(() => {
-    if (scope) return scope.keys.map((k) => byKey.get(k)).filter((c): c is LiveChannel => !!c);
+    if (scope) return [...new Set(scope.keys.map((k) => rowOf(k)).filter((c): c is LiveChannel => !!c))];
     if (filter.kind === 'special' && filter.value === FAVS) return base.filter((c) => favourites.has(c.key));
     if (filter.kind === 'special' && filter.value === RECENT) {
       const m = new Map(base.map((c) => [c.key, c]));
-      return lib.recentChannels.map((k) => m.get(k)).filter((c): c is LiveChannel => !!c);
+      return shownRecents.map((k) => m.get(k)).filter((c): c is LiveChannel => !!c);
     }
     if (filter.kind === 'category') return base.filter((c) => c.cat === filter.value);
     if (filter.kind === 'group') return base.filter((c) => c.group === filter.value);
     if (filter.kind === 'custom') {
       const g = customGroups.find((x) => x.group.id === filter.value);
       const m = new Map(base.map((c) => [c.key, c]));
-      return [...new Set(g?.keys ?? [])].map((k) => m.get(k)).filter((c): c is LiveChannel => !!c);
+      return [...new Set((g?.keys ?? []).map((k) => variants.shownKey(k)))].map((k) => m.get(k)).filter((c): c is LiveChannel => !!c);
     }
     return base;
-  }, [scope, byKey, filter, base, favourites, lib.recentChannels, customGroups]);
+  }, [scope, rowOf, filter, base, favourites, shownRecents, customGroups, variants]);
 
   const filterLabel = scope ? scope.label : [
     country ? regionName(country, locale, countryName(country)) : '',
@@ -218,8 +226,7 @@ export function Guide() {
     navigate(`/player/catchup/${encodeURIComponent(c.key)}?start=${p.start}&stop=${p.stop}`);
   };
   const toggleFavourite = (c: LiveChannel) => {
-    const on = !favourites.has(c.key);
-    library.toggleFavoriteChannel(c.key);
+    const on = toggleFavouriteChannel(variants.groupOf(c.key), c.key);
     setFavNote(t(on ? 'fav.added' : 'fav.removed'));
   };
 
@@ -273,7 +280,7 @@ export function Guide() {
   } else {
     body = (
       <EpgGrid ref={grid} channels={visible} epg={epg.data} axis={axis} now={now} tv={split} metrics={metrics}
-        favourites={favourites} locked={par.locked} reminderKeys={reminderKeys} initial={initial} memory={guideMemory} dayLabel={dayLabel}
+        favourites={favourites} locked={lockedRows} reminderKeys={reminderKeys} initial={initial} memory={guideMemory} dayLabel={dayLabel}
         onSelect={(s) => { selection.set(s); if (previewOn) preview.focus(asPreview(s.channel)); }}
         onMoment={setMoment} onPlay={watch} onDetails={(channel, programme) => setDetails({ channel, programme })} onChannelOptions={setOptionsFor} />
     );
@@ -379,7 +386,7 @@ export function Guide() {
               options={[
                 { value: `special:${ALL}`, label: t('live.all'), detail: formatNumber(base.length, locale) },
                 { value: `special:${FAVS}`, label: t('live.favorites'), detail: formatNumber(base.filter((c) => favourites.has(c.key)).length, locale) },
-                { value: `special:${RECENT}`, label: t('live.recent'), detail: formatNumber(lib.recentChannels.filter((k) => base.some((c) => c.key === k)).length, locale) },
+                { value: `special:${RECENT}`, label: t('live.recent'), detail: formatNumber(shownRecents.filter((k) => base.some((c) => c.key === k)).length, locale) },
                 ...customGroups.map((g) => ({ value: `custom:${g.group.id}`, label: `${g.group.favorite ? '★ ' : ''}${g.group.name}`, detail: formatNumber(g.keys.length, locale) })),
               ]}
               onChange={(v) => { const [kind, ...rest] = v.split(':'); pick(kind === 'custom' ? { kind: 'custom', value: rest.join(':') } : { kind: 'special', value: rest.join(':') }); }} />

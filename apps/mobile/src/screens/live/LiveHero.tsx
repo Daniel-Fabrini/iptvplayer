@@ -15,6 +15,8 @@ export interface HeroActions {
   toggleFavourite(c: LiveChannel): void;
   guide(c: LiveChannel): void;
   options(c: LiveChannel): void;
+  /** The channel's versions ("Quality"): only offered when it has several. */
+  versions?(c: LiveChannel): void;
   /** A programme of the schedule: its details sheet (reminder, catch-up). */
   programme(p: Programme, c: LiveChannel, isNext: boolean): void;
   /** Start the preview again after an error or a pause. */
@@ -34,7 +36,7 @@ const SCHEDULE = 2;
  * Remote: the pane is an aside zone (remoteNavigation.ts): Right from a row lands on Watch now, Left returns
  * to that row; Up / Down move between the actions and the schedule.
  */
-export function LiveHero({ ctl, selection, visible, visibleKeys, epg, now, guideLoading, favourites, reminderKeys, tagFor, actions }: {
+export function LiveHero({ ctl, selection, visible, visibleKeys, epg, now, guideLoading, favourites, reminderKeys, tagFor, actions, qualityOf }: {
   ctl: PreviewController<LivePreviewChannel>;
   selection: Selection<LiveChannel>;
   visible: readonly LiveChannel[];
@@ -48,6 +50,8 @@ export function LiveHero({ ctl, selection, visible, visibleKeys, epg, now, guide
   /** Short provenance / catch-up tag of a channel ("Demo", "Catch-up 7 d"). */
   tagFor: (c: LiveChannel) => string | undefined;
   actions: HeroActions;
+  /** The label of the version listed for a channel with several versions ("FHD"), else undefined. */
+  qualityOf?: (c: LiveChannel) => string | undefined;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -69,6 +73,7 @@ export function LiveHero({ ctl, selection, visible, visibleKeys, epg, now, guide
   const schedule = upcoming(epg, c.epgId, now, SCHEDULE);
   const fav = favourites.includes(c.key);
   const tag = tagFor(c);
+  const quality = qualityOf?.(c);
   const left = on ? minutesLeft(on, now) : 0;
   const leftLabel = left >= 60 ? t('vod.timeLeft', { time: runtime(left * 60, t) }) : t('live.minutesLeft', { count: Math.max(1, left) });
   const episode = on ? episodeLine(on) : '';
@@ -117,6 +122,7 @@ export function LiveHero({ ctl, selection, visible, visibleKeys, epg, now, guide
           <IconButton icon="star" active={fav} className="live-hero__action" data-caption={fav ? t('detail.inFavourites') : t('vod.favourite')}
             label={fav ? strings.removeFavorite(c.name) : strings.addFavorite(c.name)} onClick={() => actions.toggleFavourite(c)} />
           {c.epgId && <IconButton icon="guide" className="live-hero__action" data-caption={t('live.channelGuide')} label={t('live.guideFor', { name: c.name })} onClick={() => actions.guide(c)} />}
+          {quality && <IconButton icon="quality" className="live-hero__action" data-caption={t('variants.qualityOf', { label: quality })} label={`${t('variants.qualityOf', { label: quality })} · ${c.name}`} onClick={() => actions.versions?.(c)} />}
           <IconButton icon="more" className="live-hero__action" data-caption={t('live.moreOptions')} label={t('live.channelOptions', { name: c.name })} onClick={() => actions.options(c)} />
         </div>
         {schedule.length > 0 && (
