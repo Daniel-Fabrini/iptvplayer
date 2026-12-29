@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppBar, Button, IconButton, OptionList, Switch, TextArea, TextField } from '@nexus/ui';
+import { Button, OptionList, TextArea, TextField } from '@nexus/ui';
 import { formatTimeOfDay, zapStats } from '@nexus/core';
 import { formatNumber, useT, type MessageKey } from '../i18n';
 import { autoFrameRateOptions, nativeBridge } from '../native/bridge';
@@ -9,6 +9,7 @@ import {
   BUFFER_LIMITS, BUFFER_PROFILES, MAX_HEADERS, NUMBER_TIMEOUT, clampBuffer, headersToLines, isValidLanguage, isValidUserAgent,
   parseHeaderLines, playerPrefs, usePlayerPrefs, type AspectPref, type BufferMs, type BufferProfile, type DecoderPref, type ExternalPlayerPref,
 } from '../state/playerPrefs';
+import { ActionBar, FormField, Notice, SettingsPage, SettingsSection, ToggleRow } from './settings/SettingsKit';
 import './player-settings.css';
 
 const PROFILES: readonly BufferProfile[] = ['auto', 'stable', 'unstable', 'custom'];
@@ -29,102 +30,95 @@ export function PlayerSettings() {
   const reset = () => { playerPrefs.reset(); setStatus(t('playerSettings.resetDone')); };
 
   return (
-    <div className="screen screen--player-settings">
-      <div className="sticky-top">
-        <AppBar
-          leading={<IconButton icon="back" label={t('common.back')} onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/settings'))} />}
-          title={<h1 className="nx-title2">{t('playerSettings.title')}</h1>} />
+    <SettingsPage title={t('playerSettings.title')} subtitle={t('settings.playerHint')} className="screen--player-settings"
+      onBack={() => (window.history.length > 1 ? navigate(-1) : navigate('/settings'))}>
+      {!native && <Notice tone="warn" role="note">{t('playerSettings.nativeOnly')}</Notice>}
+
+      <div className="set-columns">
+        {(['live', 'vod'] as const).map((type) => (
+          <SettingsSection key={type} id={`ps-${type}`} title={t(type === 'live' ? 'playerSettings.live' : 'playerSettings.vod')}>
+            <NativeOnly native={native}>
+              <h3 className="set-subhead">{t('playerSettings.buffer')}</h3>
+              <OptionList label={`${t('playerSettings.buffer')} · ${t(type === 'live' ? 'playerSettings.live' : 'playerSettings.vod')}`}
+                value={prefs[type].bufferProfile} onChange={(v) => playerPrefs.update({ [type]: { bufferProfile: v } })}
+                options={PROFILES.map((p) => ({ value: p, label: t(`playerSettings.buffer.${p}` as MessageKey), detail: bufferDetail(t, p, type) }))} />
+              {prefs[type].bufferProfile === 'custom' && (
+                <CustomBuffer value={prefs[type].custom} onChange={(custom) => playerPrefs.update({ [type]: { custom } })} />
+              )}
+            </NativeOnly>
+            <h3 className="set-subhead">{t('playerSettings.aspect')}</h3>
+            <OptionList label={`${t('playerSettings.aspect')} · ${t(type === 'live' ? 'playerSettings.live' : 'playerSettings.vod')}`}
+              value={prefs[type].aspect} onChange={(v) => playerPrefs.update({ [type]: { aspect: v } })}
+              options={ASPECTS.map((a) => ({ value: a, label: t(`player.aspect.${a}` as MessageKey) }))} />
+          </SettingsSection>
+        ))}
       </div>
 
-      {!native && <p className="player-settings__note" role="note">{t('playerSettings.nativeOnly')}</p>}
+      <SettingsSection id="ps-languages" title={t('playerSettings.languages')}>
+        <div className="set-pad set-columns set-columns--fields">
+          <LanguageField label={t('playerSettings.audioLanguage')} value={prefs.audioLanguage} onSave={(audioLanguage) => playerPrefs.update({ audioLanguage })} />
+          <LanguageField label={t('playerSettings.subtitleLanguage')} value={prefs.subtitleLanguage} onSave={(subtitleLanguage) => playerPrefs.update({ subtitleLanguage })} />
+        </div>
+        <ToggleRow icon="subtitles" label={t('playerSettings.subtitles')} checked={prefs.subtitles} onChange={(subtitles) => playerPrefs.update({ subtitles })} />
+      </SettingsSection>
 
-      {(['live', 'vod'] as const).map((type) => (
-        <section key={type} className="settings-section" aria-labelledby={`ps-${type}`}>
-          <h2 id={`ps-${type}`} className="nx-overline">{t(type === 'live' ? 'playerSettings.live' : 'playerSettings.vod')}</h2>
+      <div className="set-columns">
+        <SettingsSection id="ps-channels" title={t('playerSettings.channels')}>
+          <label className="player-settings__range set-pad">
+            <span>{t('playerSettings.numberTimeout')}</span>
+            <input type="range" min={NUMBER_TIMEOUT.low} max={NUMBER_TIMEOUT.high} step={NUMBER_TIMEOUT.step} value={prefs.numberTimeoutMs}
+              aria-valuetext={t('playerSettings.seconds', { seconds: prefs.numberTimeoutMs / 1000 })}
+              onChange={(e) => playerPrefs.update({ numberTimeoutMs: Number(e.target.value) })} />
+            <output>{t('playerSettings.seconds', { seconds: prefs.numberTimeoutMs / 1000 })}</output>
+          </label>
+          <ToggleRow icon="live" label={t('playerSettings.channelPreview')} description={t('playerSettings.channelPreviewHint')}
+            checked={prefs.channelPreview} onChange={(channelPreview) => playerPrefs.update({ channelPreview })} />
+        </SettingsSection>
+        <SettingsSection id="ps-series" title={t('playerSettings.series')}>
+          <ToggleRow icon="next" label={t('playerSettings.autoNext')} checked={prefs.autoNext} onChange={(autoNext) => playerPrefs.update({ autoNext })} />
+        </SettingsSection>
+      </div>
+
+      <SettingsSection id="ps-network" title={t('playerSettings.network')}>
+        <NativeOnly native={native}>
+          <div className="set-pad set-form">
+            <UserAgentField value={prefs.userAgent} />
+            <HeadersField value={prefs.headers} />
+          </div>
+        </NativeOnly>
+      </SettingsSection>
+
+      <div className="set-columns">
+        <SettingsSection id="ps-decoder" title={t('playerSettings.decoder')}>
           <NativeOnly native={native}>
-            <h3 className="player-settings__label">{t('playerSettings.buffer')}</h3>
-            <OptionList label={`${t('playerSettings.buffer')} · ${t(type === 'live' ? 'playerSettings.live' : 'playerSettings.vod')}`}
-              value={prefs[type].bufferProfile} onChange={(v) => playerPrefs.update({ [type]: { bufferProfile: v } })}
-              options={PROFILES.map((p) => ({ value: p, label: t(`playerSettings.buffer.${p}` as MessageKey), detail: bufferDetail(t, p, type) }))} />
-            {prefs[type].bufferProfile === 'custom' && (
-              <CustomBuffer value={prefs[type].custom} onChange={(custom) => playerPrefs.update({ [type]: { custom } })} />
-            )}
+            <OptionList label={t('playerSettings.decoder')} value={prefs.decoder} onChange={(decoder) => playerPrefs.update({ decoder })}
+              options={DECODERS.map((d) => ({ value: d, label: t(`playerSettings.decoder.${d}` as MessageKey), detail: t(`playerSettings.decoder.${d}Detail` as MessageKey) }))} />
           </NativeOnly>
-          <h3 className="player-settings__label">{t('playerSettings.aspect')}</h3>
-          <OptionList label={`${t('playerSettings.aspect')} · ${t(type === 'live' ? 'playerSettings.live' : 'playerSettings.vod')}`}
-            value={prefs[type].aspect} onChange={(v) => playerPrefs.update({ [type]: { aspect: v } })}
-            options={ASPECTS.map((a) => ({ value: a, label: t(`player.aspect.${a}` as MessageKey) }))} />
-        </section>
-      ))}
-
-      <section className="settings-section" aria-labelledby="ps-network">
-        <h2 id="ps-network" className="nx-overline">{t('playerSettings.network')}</h2>
-        <NativeOnly native={native}>
-          <UserAgentField value={prefs.userAgent} />
-          <HeadersField value={prefs.headers} />
-        </NativeOnly>
-      </section>
-
-      <section className="settings-section" aria-labelledby="ps-decoder">
-        <h2 id="ps-decoder" className="nx-overline">{t('playerSettings.decoder')}</h2>
-        <NativeOnly native={native}>
-          <OptionList label={t('playerSettings.decoder')} value={prefs.decoder} onChange={(decoder) => playerPrefs.update({ decoder })}
-            options={DECODERS.map((d) => ({ value: d, label: t(`playerSettings.decoder.${d}` as MessageKey), detail: t(`playerSettings.decoder.${d}Detail` as MessageKey) }))} />
-        </NativeOnly>
-      </section>
-
-      <section className="settings-section" aria-labelledby="ps-languages">
-        <h2 id="ps-languages" className="nx-overline">{t('playerSettings.languages')}</h2>
-        <LanguageField label={t('playerSettings.audioLanguage')} value={prefs.audioLanguage} onSave={(audioLanguage) => playerPrefs.update({ audioLanguage })} />
-        <LanguageField label={t('playerSettings.subtitleLanguage')} value={prefs.subtitleLanguage} onSave={(subtitleLanguage) => playerPrefs.update({ subtitleLanguage })} />
-        <SwitchRow label={t('playerSettings.subtitles')} checked={prefs.subtitles} onChange={(subtitles) => playerPrefs.update({ subtitles })} />
-      </section>
+        </SettingsSection>
+        <SettingsSection id="ps-external" title={t('playerSettings.external')}>
+          <NativeOnly native={native}>
+            <OptionList label={t('playerSettings.external')} value={prefs.externalPlayer} onChange={(externalPlayer) => playerPrefs.update({ externalPlayer })}
+              options={externalOptions(prefs.externalPlayer).map((v) => ({ value: v, label: t(`playerSettings.external.${v}` as MessageKey), detail: t(`playerSettings.external.${v}Detail` as MessageKey) }))} />
+          </NativeOnly>
+        </SettingsSection>
+      </div>
 
       {afr.length > 0 && (
-        <section className="settings-section" aria-labelledby="ps-afr">
-          <h2 id="ps-afr" className="nx-overline">{t('playerSettings.afr')}</h2>
+        <SettingsSection id="ps-afr" title={t('playerSettings.afr')}>
           <OptionList label={t('playerSettings.afr')} value={prefs.autoFrameRate} onChange={(autoFrameRate) => playerPrefs.update({ autoFrameRate })}
             options={afr.map((v) => ({ value: v, label: t(`playerSettings.afr.${v}` as MessageKey), detail: t(`playerSettings.afr.${v}Detail` as MessageKey) }))} />
-        </section>
+        </SettingsSection>
       )}
-
-      <section className="settings-section" aria-labelledby="ps-channels">
-        <h2 id="ps-channels" className="nx-overline">{t('playerSettings.channels')}</h2>
-        <label className="player-settings__range">
-          <span>{t('playerSettings.numberTimeout')}</span>
-          <input type="range" min={NUMBER_TIMEOUT.low} max={NUMBER_TIMEOUT.high} step={NUMBER_TIMEOUT.step} value={prefs.numberTimeoutMs}
-            aria-valuetext={t('playerSettings.seconds', { seconds: prefs.numberTimeoutMs / 1000 })}
-            onChange={(e) => playerPrefs.update({ numberTimeoutMs: Number(e.target.value) })} />
-          <output>{t('playerSettings.seconds', { seconds: prefs.numberTimeoutMs / 1000 })}</output>
-        </label>
-      </section>
-
-      <section className="settings-section" aria-labelledby="ps-preview">
-        <h2 id="ps-preview" className="nx-overline">{t('playerSettings.channelPreview')}</h2>
-        <SwitchRow label={t('playerSettings.channelPreview')} checked={prefs.channelPreview} onChange={(channelPreview) => playerPrefs.update({ channelPreview })} />
-        <p className="inline-note">{t('playerSettings.channelPreviewHint')}</p>
-      </section>
-
-      <section className="settings-section" aria-labelledby="ps-series">
-        <h2 id="ps-series" className="nx-overline">{t('playerSettings.series')}</h2>
-        <SwitchRow label={t('playerSettings.autoNext')} checked={prefs.autoNext} onChange={(autoNext) => playerPrefs.update({ autoNext })} />
-      </section>
-
-      <section className="settings-section" aria-labelledby="ps-external">
-        <h2 id="ps-external" className="nx-overline">{t('playerSettings.external')}</h2>
-        <NativeOnly native={native}>
-          <OptionList label={t('playerSettings.external')} value={prefs.externalPlayer} onChange={(externalPlayer) => playerPrefs.update({ externalPlayer })}
-            options={externalOptions(prefs.externalPlayer).map((v) => ({ value: v, label: t(`playerSettings.external.${v}` as MessageKey), detail: t(`playerSettings.external.${v}Detail` as MessageKey) }))} />
-        </NativeOnly>
-      </section>
 
       <ZapTimes />
 
-      <section className="settings-section">
-        <Button variant="secondary" onClick={reset}>{t('common.reset')}</Button>
-        <p className="nx-caption nx-muted" role="status">{status}</p>
-      </section>
-    </div>
+      <SettingsSection variant="plain">
+        <ActionBar>
+          <Button variant="secondary" icon="refresh" onClick={reset}>{t('common.reset')}</Button>
+          <span className="set-count" role="status">{status}</span>
+        </ActionBar>
+      </SettingsSection>
+    </SettingsPage>
   );
 }
 
@@ -146,10 +140,8 @@ function ZapTimes() {
   const stats = zapStats(samples);
   const ms = (v: number) => t('playerSettings.zap.ms', { ms: formatNumber(Math.round(v)) });
   return (
-    <section className="settings-section" aria-labelledby="ps-zap">
-      <h2 id="ps-zap" className="nx-overline">{t('playerSettings.zap')}</h2>
-      <p className="nx-caption nx-muted">{t('playerSettings.zap.hint')}</p>
-      {samples.length === 0 ? <p className="nx-muted" role="status">{t('playerSettings.zap.empty')}</p> : (<>
+    <SettingsSection id="ps-zap" title={t('playerSettings.zap')} description={t('playerSettings.zap.hint')}>
+      {samples.length === 0 ? <p className="set-pad set-count" role="status">{t('playerSettings.zap.empty')}</p> : (<div className="set-pad">
         <p role="status">
           {stats.zapMedianMs !== undefined && <span>{t('playerSettings.zap.medianZap', { value: ms(stats.zapMedianMs) })} </span>}
           {stats.startMedianMs !== undefined && <span>{t('playerSettings.zap.medianStart', { value: ms(stats.startMedianMs) })}</span>}
@@ -163,23 +155,14 @@ function ZapTimes() {
             </li>
           ))}
         </ol>
-        <div className="row"><Button variant="secondary" onClick={() => zapTimes.clear()}>{t('playerSettings.zap.clear')}</Button></div>
-      </>)}
-    </section>
+        <ActionBar><Button variant="secondary" onClick={() => zapTimes.clear()}>{t('playerSettings.zap.clear')}</Button></ActionBar>
+      </div>)}
+    </SettingsSection>
   );
 }
 
 function NativeOnly({ native, children }: { native: boolean; children: ReactNode }) {
   return <fieldset className="player-settings__group" disabled={!native} aria-disabled={!native || undefined}>{children}</fieldset>;
-}
-
-function SwitchRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="row setting-row">
-      <span>{label}</span>
-      <Switch label={label} checked={checked} onChange={onChange} />
-    </div>
-  );
 }
 
 function CustomBuffer({ value, onChange }: { value: BufferMs; onChange: (v: BufferMs) => void }) {
@@ -193,11 +176,11 @@ function CustomBuffer({ value, onChange }: { value: BufferMs; onChange: (v: Buff
     <TextField label={t(label)} inputMode="numeric" value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value.replace(/[^0-9]/g, '') })} onBlur={save} />
   );
   return (
-    <div className="player-settings__custom">
+    <div className="player-settings__custom set-pad">
       {field('minMs', 'playerSettings.bufferMin')}
       {field('maxMs', 'playerSettings.bufferMax')}
       {field('playbackMs', 'playerSettings.bufferPlayback')}
-      <p className="nx-caption nx-muted">{t('playerSettings.bufferHint', { low: BUFFER_LIMITS.playbackLow, high: BUFFER_LIMITS.maxHigh })}</p>
+      <p className="set-count player-settings__hint">{t('playerSettings.bufferHint', { low: BUFFER_LIMITS.playbackLow, high: BUFFER_LIMITS.maxHigh })}</p>
     </div>
   );
 }
@@ -208,9 +191,9 @@ function UserAgentField({ value }: { value: string }) {
   useEffect(() => setDraft(value), [value]);
   const valid = isValidUserAgent(draft);
   return (
-    <TextField label={t('playerSettings.userAgent')} value={draft} maxLength={300}
-      hint={t('playerSettings.userAgentHint')} error={valid ? undefined : t('playerSettings.userAgentInvalid')}
-      onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (valid) playerPrefs.update({ userAgent: draft.trim() }); }} />
+    <FormField label={t('playerSettings.userAgent')} value={draft} maxLength={300} hint={t('playerSettings.userAgentHint')}
+      validate={(v) => (isValidUserAgent(v) ? undefined : t('playerSettings.userAgentInvalid'))}
+      onChange={setDraft} onBlur={() => { if (valid) playerPrefs.update({ userAgent: draft.trim() }); }} />
   );
 }
 
@@ -238,7 +221,7 @@ function HeadersField({ value }: { value: Record<string, string> }) {
         hint={t('playerSettings.headersHint', { max: MAX_HEADERS })} aria-invalid={!!error || undefined}
         onChange={(e) => { setDraft(e.target.value); setSaved(false); }} />
       {error && <p className="nx-field__error" role="alert">{error}</p>}
-      <div className="row player-settings__apply">
+      <div className="set-actions player-settings__apply">
         <Button variant="secondary" onClick={apply}>{t('playerSettings.apply')}</Button>
         {saved && <span className="nx-caption nx-muted" role="status">{t('playerSettings.saved')}</span>}
       </div>
@@ -252,8 +235,8 @@ function LanguageField({ label, value, onSave }: { label: string; value: string;
   useEffect(() => setDraft(value), [value]);
   const valid = isValidLanguage(draft.trim());
   return (
-    <TextField label={label} value={draft} maxLength={12} placeholder="pt" hint={t('playerSettings.languageHint')}
-      error={valid ? undefined : t('playerSettings.languageInvalid')}
-      onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (valid) onSave(draft.trim()); }} />
+    <FormField label={label} value={draft} maxLength={12} placeholder="pt" hint={t('playerSettings.languageHint')}
+      validate={(v) => (isValidLanguage(v.trim()) ? undefined : t('playerSettings.languageInvalid'))}
+      onChange={setDraft} onBlur={() => { if (valid) onSave(draft.trim()); }} />
   );
 }

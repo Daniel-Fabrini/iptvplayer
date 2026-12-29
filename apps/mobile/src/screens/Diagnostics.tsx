@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { type SourceRecord, type SourceSecret, type Verdict, type VerdictCategory } from '@nexus/core';
-import { AppBar, Badge, Button, IconButton, Spinner, StateView, Switch } from '@nexus/ui';
+import { Badge, Button, Spinner } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { useSources } from '../sources/useSources';
 import { describeSourceError, typeLabel, type Translate } from '../sources/text';
 import { STEP_ORDER, buildReport, runDiagnostics, type DiagnosticRun, type StepId, type StepState } from '../state/diagnostics';
 import { nativeBridge } from '../native/bridge';
 import { formatDate, formatDateTime, formatNumber, useT, type MessageKey } from '../i18n';
+import { ActionBar, Notice, SettingsPage, SettingsSection, SettingsState, ToggleRow } from './settings/SettingsKit';
+import { maskCredentials } from './settings/maskCredentials';
 import './Diagnostics.css';
 
 const TONE: Record<StepState, 'gold' | 'neutral' | 'live' | 'demo'> = { pending: 'demo', running: 'gold', ok: 'neutral', warn: 'gold', fail: 'live', skipped: 'demo' };
@@ -112,15 +114,12 @@ export function Diagnostics() {
   useEffect(() => () => ctrl.current?.abort(), []);
 
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate(`/sources/${encodeURIComponent(id)}`));
-  const header = (
-    <div className="sticky-top">
-      <AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={back} />}
-        title={<h1 className="nx-title2">{t('diag.title')}{s ? <small className="nx-caption nx-muted"> · {s.name}</small> : null}</h1>} />
-    </div>
+  const page = (body: ReactNode) => (
+    <SettingsPage title={t('diag.title')} subtitle={s ? maskCredentials(s.name) : undefined} onBack={back} width="wide" className="diag-page">{body}</SettingsPage>
   );
-  if (!manager) return <div className="screen">{header}<StateView kind="empty" title={t('sources.notAvailable')} /></div>;
-  if (!sources) return <div className="screen">{header}<StateView kind="loading" /></div>;
-  if (!s) return <div className="screen">{header}<StateView kind="empty" title={t('detail.notFound')} /></div>;
+  if (!manager) return page(<SettingsState kind="empty" title={t('sources.notAvailable')} />);
+  if (!sources) return page(<SettingsState kind="loading" />);
+  if (!s) return page(<SettingsState kind="empty" title={t('detail.notFound')} />);
 
   const start = async () => {
     ctrl.current?.abort();
@@ -131,7 +130,8 @@ export function Diagnostics() {
     await runDiagnostics(manager, s.id, { signal: c.signal, online: typeof navigator === 'undefined' ? undefined : navigator.onLine, onUpdate: setRun });
   };
   const version = nativeBridge()?.version?.() ?? __APP_VERSION__;
-  const report = () => (run ? buildReport(run, { source: s, secret: secret.current, hideHost, appVersion: version, lines: (r) => reportLines(r, s, t, version) }) : '');
+  // Redacted by buildReport (the source's own secrets, every address); the shared mask runs over it as well.
+  const report = () => (run ? maskCredentials(buildReport(run, { source: s, secret: secret.current, hideHost, appVersion: version, lines: (r) => reportLines(r, s, t, version) })) : '');
   const fileName = `nexus-report-${new Date(run?.startedAt ?? Date.now()).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.txt`;
 
   const copy = async () => {
@@ -154,72 +154,69 @@ export function Diagnostics() {
 
   const byCategory = CATEGORIES.map((c) => [c, (run?.verdicts ?? []).filter((v) => v.category === c)] as const).filter(([, v]) => v.length > 0);
 
-  return (
-    <div className="screen">
-      {header}
-      <div className="pad diag">
-        <p className="inline-note diag__intro">{t('diag.intro')}</p>
-        <div className="row">
-          {run?.running ? (
-            <Button variant="secondary" icon="close" onClick={() => ctrl.current?.abort()}>{t('diag.cancel')}</Button>
-          ) : (
-            <Button icon="sparkle" onClick={() => void start()}>{run ? t('diag.again') : t('diag.start')}</Button>
-          )}
-        </div>
+  return page(<>
+    <Notice tone="info">{t('diag.intro')}</Notice>
+    <ActionBar>
+      {run?.running ? (
+        <Button variant="secondary" icon="close" onClick={() => ctrl.current?.abort()}>{t('diag.cancel')}</Button>
+      ) : (
+        <Button icon="sparkle" onClick={() => void start()}>{run ? t('diag.again') : t('diag.start')}</Button>
+      )}
+    </ActionBar>
 
-        {run && (<>
-          <section className="diag__section" aria-labelledby="diag-checklist">
-            <h2 id="diag-checklist" className="nx-overline">{t('diag.checklist')}</h2>
-            <ol className="diag__steps" aria-live="polite">
-              {STEP_ORDER.map((sid) => (
-                <li key={sid} className={`diag-step is-${run.steps[sid]}`}>
-                  <span className="diag-step__head">
-                    <strong>{t(`diag.step.${sid}` as MessageKey)}</strong>
-                    {run.steps[sid] === 'running' ? <Spinner size={16} label={t('diag.state.running')} /> : <Badge tone={TONE[run.steps[sid]]}>{t(`diag.state.${run.steps[sid]}` as MessageKey)}</Badge>}
-                  </span>
-                  {stepDetail(sid, run, t).map((d, i) => <span key={i} className="nx-caption nx-muted">{d}</span>)}
-                  {sid === 'streams' && run.probes && run.probes.length > 0 && (
-                    <ul className="diag__probes">
-                      {run.probes.map((p, i) => (
-                        <li key={i}><span className="diag__probe-name">{p.name}</span><span className={PLAYABLE.has(p.outcome) ? 'diag__ok' : 'diag__bad'}>{t(`diag.outcome.${p.outcome}` as MessageKey)}{p.status && !PLAYABLE.has(p.outcome) ? ` · ${p.status}` : ''}</span></li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </section>
+    {run && (
+      <div className="set-columns diag">
+        <SettingsSection id="diag-checklist" title={t('diag.checklist')}>
+          <ol className="diag__steps" aria-live="polite">
+            {STEP_ORDER.map((sid) => (
+              <li key={sid} className={`diag-step is-${run.steps[sid]}`}>
+                <span className="diag-step__head">
+                  <strong>{t(`diag.step.${sid}` as MessageKey)}</strong>
+                  {run.steps[sid] === 'running' ? <Spinner size={16} label={t('diag.state.running')} /> : <Badge tone={TONE[run.steps[sid]]}>{t(`diag.state.${run.steps[sid]}` as MessageKey)}</Badge>}
+                </span>
+                {stepDetail(sid, run, t).map((d, i) => <span key={i} className="diag-step__detail">{maskCredentials(d)}</span>)}
+                {sid === 'streams' && run.probes && run.probes.length > 0 && (
+                  <ul className="diag__probes">
+                    {run.probes.map((p, i) => (
+                      <li key={i}><span className="diag__probe-name">{p.name}</span><span className={PLAYABLE.has(p.outcome) ? 'diag__ok' : 'diag__bad'}>{t(`diag.outcome.${p.outcome}` as MessageKey)}{p.status && !PLAYABLE.has(p.outcome) ? ` · ${p.status}` : ''}</span></li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ol>
+        </SettingsSection>
 
+        <div className="diag__side">
           {!run.running && (
-            <section className="diag__section" aria-labelledby="diag-verdicts">
-              <h2 id="diag-verdicts" className="nx-overline">{t('diag.verdicts')}</h2>
-              {run.cancelled ? <p role="status">{t('diag.cancelled')}</p>
-                : byCategory.length === 0 ? <p role="status" className="diag__good">{t('diag.noProblems')}</p>
+            <SettingsSection id="diag-verdicts" title={t('diag.verdicts')}>
+              {run.cancelled ? <p className="set-pad" role="status">{t('diag.cancelled')}</p>
+                : byCategory.length === 0 ? <p role="status" className="set-pad diag__good">{t('diag.noProblems')}</p>
                 : byCategory.map(([c, list]) => (
                   <div key={c} className="diag-verdict">
-                    <h3 className="nx-title3">{t(`diag.cat.${c}` as MessageKey)}</h3>
-                    <ul>{list.map((v, i) => <li key={i} className={`is-${v.severity}`}>{verdictText(v, t)}</li>)}</ul>
+                    <h3 className="diag-verdict__title">{t(`diag.cat.${c}` as MessageKey)}</h3>
+                    <ul>{list.map((v, i) => <li key={i} className={`is-${v.severity}`}>{maskCredentials(verdictText(v, t))}</li>)}</ul>
                   </div>
                 ))}
-            </section>
+            </SettingsSection>
           )}
 
           {!run.running && (
-            <section className="diag__section" aria-labelledby="diag-report">
-              <h2 id="diag-report" className="nx-overline">{t('diag.report')}</h2>
-              <Switch checked={hideHost} label={t('diag.hideHost')} onChange={setHideHost} />
-              <p className="nx-caption nx-muted">{t('diag.reportRedacted')}</p>
-              <div className="diag__report-actions">
-                <Button variant="secondary" onClick={() => void copy()}>{t('diag.copy')}</Button>
-                <Button variant="secondary" onClick={() => void share()}>{t('diag.share')}</Button>
-                <Button variant="secondary" icon="upload" onClick={download}>{t('diag.download')}</Button>
+            <SettingsSection id="diag-report" title={t('diag.report')} description={t('diag.reportRedacted')}>
+              <ToggleRow icon="lock" label={t('diag.hideHost')} checked={hideHost} onChange={setHideHost} />
+              <div className="set-pad set-form">
+                <ActionBar>
+                  <Button variant="secondary" onClick={() => void copy()}>{t('diag.copy')}</Button>
+                  <Button variant="secondary" onClick={() => void share()}>{t('diag.share')}</Button>
+                  <Button variant="secondary" icon="upload" onClick={download}>{t('diag.download')}</Button>
+                </ActionBar>
+                {note && <p className="set-count" role="status">{note}</p>}
+                <pre className="diag__preview" aria-label={t('diag.report')}>{report()}</pre>
               </div>
-              {note && <p className="nx-caption" role="status">{note}</p>}
-              <pre className="diag__preview" aria-label={t('diag.report')}>{report()}</pre>
-            </section>
+            </SettingsSection>
           )}
-        </>)}
+        </div>
       </div>
-    </div>
-  );
+    )}
+  </>);
 }

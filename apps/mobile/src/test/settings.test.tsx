@@ -6,6 +6,8 @@ describe('Settings and language', () => {
   it('switches the whole shell to European and Brazilian Portuguese and remembers it', async () => {
     renderApp('/settings');
     const user = userEvent.setup();
+    // Module 9: the language is chosen in a sheet opened from its row of the settings hub.
+    await user.click(await screen.findByRole('button', { name: /^Language: Automatic/ }));
     await user.click(await screen.findByRole('radio', { name: 'Português (Portugal)' }));
     const nav = screen.getByRole('navigation', { name: 'Principal' });
     expect(within(nav).getByText('Definições')).toBeInTheDocument();
@@ -16,6 +18,9 @@ describe('Settings and language', () => {
     for (const name of ['Para si', 'Em direto', 'Filmes', 'Séries', 'Guia', 'Desporto']) expect(within(header).getByRole('link', { name })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir pesquisa' })).toBeInTheDocument();
     expect(localStorage.getItem('nexus.locale.v1')).toBe('pt-PT');
+    expect(screen.getByRole('button', { name: 'Idioma: Português (Portugal)' })).toHaveAttribute('aria-haspopup', 'dialog');
+    await user.click(screen.getByRole('button', { name: 'Idioma: Português (Portugal)' }));
+    expect(await screen.findByRole('radio', { name: 'Português (Portugal)' })).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('radio', { name: 'Português (Brasil)' }));
     expect(within(nav).getByText('Configurações')).toBeInTheDocument();
     expect(within(nav).getByText('Ao vivo')).toBeInTheDocument();

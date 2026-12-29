@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { checkChannelNumber, findSourceDuplicates, orderedGroups, orderedSourceChannels, type Channel, type SourceChannelPrefs } from '@nexus/core';
-import { AppBar, Badge, Button, IconButton, OptionList, SearchField, SegmentedControl, Sheet, StateView, Switch, TextField } from '@nexus/ui';
+import { Badge, Button, Icon, IconButton, SearchField, SegmentedControl, Sheet } from '@nexus/ui';
 import { useChannels, useSourceManager } from '../data/DataContext';
 import { VirtualList } from '../layout/VirtualList';
 import { useSources } from '../sources/useSources';
@@ -10,6 +10,9 @@ import { channelPrefs, useChannelPrefs } from '../state/channelPrefs';
 import { library, useLibrary } from '../state/library';
 import { useParental } from '../state/parentalPin';
 import { formatNumber, useT } from '../i18n';
+import { ActionBar, ChoiceSheet, DestructiveRow, FormField, SettingsPage, SettingsState, ToggleRow } from './settings/SettingsKit';
+import { maskCredentials } from './settings/maskCredentials';
+import './Organize.css';
 import './ManageChannels.css';
 
 const ALL = '\u0000all';
@@ -33,7 +36,6 @@ export function ManageChannels() {
   const [group, setGroup] = useRemembered<string>(`manage:${id}:group`, ALL);
   const [query, setQuery] = useState('');
   const q = useDebounced(query, 200);
-  const [confirmReset, setConfirmReset] = useState(false);
   const [pickGroup, setPickGroup] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -52,78 +54,65 @@ export function ManageChannels() {
   useScrollMemory(listRef, `manage:${id}:${tab}`, !!raw);
 
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate(`/sources/${encodeURIComponent(id)}`));
-  const header = (
-    <AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={back} />}
-      title={<h1 className="nx-title2 manage__title">{t('manage.title')}{source ? <small className="nx-caption nx-muted"> · {source.name}</small> : null}</h1>} />
+  const tabs = (
+    <SegmentedControl label={t('manage.title')} value={tab} onChange={setTab}
+      options={[{ value: 'channels', label: t('manage.channels') }, { value: 'groups', label: t('manage.groups') }]} />
+  );
+  const shell = (body: ReactNode, toolbar?: ReactNode) => (
+    <SettingsPage title={t('manage.title')} subtitle={source ? maskCredentials(source.name) : undefined} onBack={back} width="wide" className="manage" toolbar={toolbar}>{body}</SettingsPage>
   );
 
-  if (!manager) return <div className="screen"><div className="sticky-top">{header}</div><StateView kind="empty" title={t('sources.notAvailable')} /></div>;
-  if (sources && !source) return <div className="screen"><div className="sticky-top">{header}</div><StateView kind="empty" title={t('detail.notFound')} /></div>;
-  if (error) return <div className="screen"><div className="sticky-top">{header}</div><StateView kind="error" title={t('sources.storageError')} message={error.message} /></div>;
-  if (!raw) return <div className="screen"><div className="sticky-top">{header}</div><StateView kind="loading" /></div>;
-  if (raw.length === 0) return <div className="screen"><div className="sticky-top">{header}</div><StateView kind="empty" title={t('manage.notSynced')} /></div>;
+  if (!manager) return shell(<SettingsState kind="empty" title={t('sources.notAvailable')} />);
+  if (sources && !source) return shell(<SettingsState kind="empty" title={t('detail.notFound')} />);
+  if (error) return shell(<SettingsState kind="error" title={t('sources.storageError')} message={maskCredentials(error.message)} />);
+  if (!raw) return shell(<SettingsState kind="loading" />);
+  if (raw.length === 0) return shell(<SettingsState kind="empty" icon="grid" title={t('manage.notSynced')} />);
 
   const groupCounts = new Map<string, number>();
   for (const c of raw) groupCounts.set(c.group, (groupCounts.get(c.group) ?? 0) + 1);
 
-  return (
-    <div className="screen manage">
-      <div className="sticky-top">
-        {header}
-        <div className="pad manage__controls">
-          <SegmentedControl label={t('manage.title')} value={tab} onChange={setTab}
-            options={[{ value: 'channels', label: t('manage.channels') }, { value: 'groups', label: t('manage.groups') }]} />
-          {tab === 'channels' && (
-            <div className="manage__filters">
-              <SearchField aria-label={t('manage.search')} placeholder={t('manage.search')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
-              <Button variant="secondary" icon="filter" onClick={() => setPickGroup(true)}>{group === ALL ? t('manage.allGroups') : group}</Button>
-            </div>
-          )}
-        </div>
+  return shell(<>
+    <div className="set-columns manage__top">
+      <div className="set-group">
+        <ToggleRow icon="filter" label={t('manage.hideDuplicates')} checked={!!prefs.hideDuplicates} onChange={(v) => channelPrefs.setHideDuplicates(id, v)}
+          description={dupInfo.size > 0 ? t('manage.duplicatesFound', { count: dupInfo.size }) : undefined} />
       </div>
+      <p className="set-section__desc manage__lock"><Icon name="lock" size={15} />{t('manage.lockHint')}</p>
+    </div>
 
-      <div className="pad manage__options">
-        <Switch checked={!!prefs.hideDuplicates} label={t('manage.hideDuplicates')} onChange={(v) => channelPrefs.setHideDuplicates(id, v)} />
-        {dupInfo.size > 0 && <p className="nx-caption nx-muted">{t('manage.duplicatesFound', { count: dupInfo.size })}</p>}
-        <p className="nx-caption nx-muted">{t('manage.lockHint')}</p>
+    {tab === 'channels' && (
+      <div className="manage__filters">
+        <SearchField aria-label={t('manage.search')} placeholder={t('manage.search')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
+        <Button variant="secondary" icon="filter" onClick={() => setPickGroup(true)}>{group === ALL ? t('manage.allGroups') : group}</Button>
       </div>
+    )}
 
-      <div ref={listRef} className="manage__list">
-        {tab === 'groups' ? (
-          <ul className="manage__groups" aria-label={t('manage.groups')}>
+    <div ref={listRef} className="manage__list">
+      {tab === 'groups' ? (
+        <div className="set-group">
+          <ul className="organize-list" aria-label={t('manage.groups')}>
             {groups.map((g, i) => (
               <GroupRow key={g} sourceId={id} group={g} index={i} order={groups} prefs={prefs} count={groupCounts.get(g) ?? 0} />
             ))}
           </ul>
-        ) : (<>
-          <p className="pad nx-caption nx-muted" role="status">{t('manage.count', { count: shown.length })}</p>
-          {shown.length === 0 ? <StateView kind="empty" compact title={t('manage.noChannels')} /> : (
-            <ChannelRows sourceId={id} channels={shown} ordered={ordered} prefs={prefs} duplicates={dupInfo} />
-          )}
-        </>)}
-      </div>
-
-      <div className="pad manage__reset">
-        {confirmReset ? (
-          <div className="source-alert">
-            <p>{t('manage.restoreConfirm')}</p>
-            <div className="row">
-              <Button variant="secondary" onClick={() => setConfirmReset(false)}>{t('common.cancel')}</Button>
-              <Button variant="ghost" className="danger" onClick={() => { channelPrefs.resetLayout(id); setConfirmReset(false); }}>{t('common.confirm')}</Button>
-            </div>
-          </div>
-        ) : (
-          <Button variant="ghost" icon="refresh" onClick={() => setConfirmReset(true)}>{t('manage.restore')}</Button>
+        </div>
+      ) : (<>
+        <p className="set-count" role="status">{t('manage.count', { count: shown.length })}</p>
+        {shown.length === 0 ? <SettingsState kind="empty" compact title={t('manage.noChannels')} /> : (
+          <div className="set-group set-vlist"><ChannelRows sourceId={id} channels={shown} ordered={ordered} prefs={prefs} duplicates={dupInfo} /></div>
         )}
-      </div>
-
-      <Sheet open={pickGroup} title={t('manage.groupFilter')} onClose={() => setPickGroup(false)} closeLabel={t('common.close')}>
-        <OptionList label={t('manage.groupFilter')} value={group}
-          options={[{ value: ALL, label: t('manage.allGroups'), detail: formatNumber(raw.length) }, ...groups.map((g) => ({ value: g, label: g || '—', detail: formatNumber(groupCounts.get(g) ?? 0) }))]}
-          onChange={(g) => { setGroup(g); setPickGroup(false); }} />
-      </Sheet>
+      </>)}
     </div>
-  );
+
+    <div className="set-group">
+      <DestructiveRow icon="refresh" label={t('manage.restore')} confirmMessage={t('manage.restoreConfirm')} confirmLabel={t('common.confirm')}
+        onConfirm={() => channelPrefs.resetLayout(id)} />
+    </div>
+
+    <ChoiceSheet open={pickGroup} title={t('manage.groupFilter')} value={group}
+      options={[{ value: ALL, label: t('manage.allGroups'), detail: formatNumber(raw.length) }, ...groups.map((g) => ({ value: g, label: g || '—', detail: formatNumber(groupCounts.get(g) ?? 0) }))]}
+      onChange={(g) => { setGroup(g); setPickGroup(false); }} onClose={() => setPickGroup(false)} />
+  </>, tabs);
 }
 
 function GroupRow({ sourceId, group, index, order, prefs, count }: { sourceId: string; group: string; index: number; order: string[]; prefs: SourceChannelPrefs; count: number }) {
@@ -132,12 +121,12 @@ function GroupRow({ sourceId, group, index, order, prefs, count }: { sourceId: s
   const fav = (prefs.favoriteGroups ?? []).includes(group);
   const name = group || '—';
   return (
-    <li className={`manage-row${hidden ? ' is-hidden' : ''}`}>
-      <span className="manage-row__main">
-        <strong className="manage-row__name">{name}</strong>
-        <span className="nx-caption nx-muted">{t('manage.count', { count })}{hidden ? ` · ${t('manage.hidden')}` : ''}</span>
+    <li className={`set-list-row manage-row${hidden ? ' is-hidden' : ''}`}>
+      <span className="set-list-row__main">
+        <strong className="set-list-row__name">{name}</strong>
+        <span className="set-list-row__meta">{t('manage.count', { count })}{hidden ? ` · ${t('manage.hidden')}` : ''}{fav ? ` · ${t('manageUi.favourite')}` : ''}</span>
       </span>
-      <span className="manage-row__actions">
+      <span className="set-list-row__actions">
         <IconButton icon="star" label={t('manage.favGroup', { name })} active={fav} aria-pressed={fav} onClick={() => channelPrefs.setGroupFavorite(sourceId, group, !fav)} />
         <IconButton icon={hidden ? 'lockOpen' : 'close'} label={hidden ? t('manage.show', { name }) : t('manage.hide', { name })} aria-pressed={hidden}
           onClick={() => channelPrefs.setGroupHidden(sourceId, group, !hidden)} />
@@ -174,20 +163,20 @@ function ChannelRows({ sourceId, channels, ordered, prefs, duplicates }: { sourc
       const fav = favs.has(c.key);
       const number = prefs.numbers?.[c.key] ?? numberOf.get(c.key) ?? c.number;
       return (
-        <div className={`manage-row${isHidden ? ' is-hidden' : ''}`}>
-          <button type="button" className="manage-row__number" aria-label={t('manage.numberFor', { name: c.name })} onClick={() => setEditing(c)}>
+        <div className={`set-list-row manage-row${isHidden ? ' is-hidden' : ''}`}>
+          <button type="button" className="set-list-row__number" aria-label={t('manage.numberFor', { name: c.name })} onClick={() => setEditing(c)}>
             {number ?? '—'}
           </button>
-          <span className="manage-row__main">
-            <strong className="manage-row__name">{c.name}</strong>
-            <span className="manage-row__badges nx-caption nx-muted">
+          <span className="set-list-row__main">
+            <strong className="set-list-row__name">{c.name}</strong>
+            <span className="set-list-row__meta">
               {c.group || '—'}
               {isHidden && <Badge tone="demo">{t('manage.hidden')}</Badge>}
               {duplicates.has(c.key) && <Badge tone="neutral">{t('manage.dupOf')}</Badge>}
               {parental.locked.has(c.key) && <Badge tone="live">{t('manage.locked')}</Badge>}
             </span>
           </span>
-          <span className="manage-row__actions">
+          <span className="set-list-row__actions">
             <IconButton icon="star" label={t('manage.favChannel', { name: c.name })} active={fav} aria-pressed={fav} onClick={() => library.toggleFavoriteChannel(c.key)} />
             <IconButton icon={hidden.has(c.key) ? 'lockOpen' : 'close'} label={hidden.has(c.key) ? t('manage.show', { name: c.name }) : t('manage.hide', { name: c.name })}
               aria-pressed={hidden.has(c.key)} onClick={() => channelPrefs.setChannelHidden(sourceId, c.key, !hidden.has(c.key))} />
@@ -197,7 +186,7 @@ function ChannelRows({ sourceId, channels, ordered, prefs, duplicates }: { sourc
         </div>
       );
     }} />
-    <Sheet open={!!editing} title={editing ? t('manage.numberFor', { name: editing.name }) : ''} onClose={() => setEditing(undefined)} closeLabel={t('common.close')}>
+    <Sheet open={!!editing} className="set-sheet" title={editing ? t('manage.numberFor', { name: editing.name }) : ''} onClose={() => setEditing(undefined)} closeLabel={t('common.close')}>
       {editing && <NumberForm key={editing.key} sourceId={sourceId} channel={editing} current={prefs.numbers?.[editing.key]} customised={customised ?? []} onDone={() => setEditing(undefined)} />}
     </Sheet>
   </>);
@@ -219,13 +208,15 @@ function NumberForm({ sourceId, channel, current, customised, onDone }: { source
     onDone();
   };
   return (
-    <form className="form manage__number" onSubmit={submit} noValidate>
-      <TextField label={t('manage.number')} inputMode="numeric" pattern="[0-9]*" value={value} autoFocus
-        onChange={(e) => { setValue(e.target.value.replace(/\D/g, '').slice(0, 5)); setProblem(undefined); }} error={problem} />
-      <Button type="submit">{t('manage.setNumber')}</Button>
-      {current !== undefined && (
-        <Button variant="ghost" onClick={() => { channelPrefs.setChannelNumber(sourceId, channel.key, undefined); onDone(); }}>{t('manage.clearNumber')}</Button>
-      )}
+    <form className="set-form manage__number" onSubmit={submit} noValidate>
+      <FormField label={t('manage.number')} inputMode="numeric" pattern="[0-9]*" value={value} autoFocus
+        onChange={(v) => { setValue(v.replace(/\D/g, '').slice(0, 5)); setProblem(undefined); }} error={problem} />
+      <ActionBar>
+        <Button type="submit" icon="check">{t('manage.setNumber')}</Button>
+        {current !== undefined && (
+          <Button variant="secondary" onClick={() => { channelPrefs.setChannelNumber(sourceId, channel.key, undefined); onDone(); }}>{t('manage.clearNumber')}</Button>
+        )}
+      </ActionBar>
     </form>
   );
 }

@@ -1,40 +1,24 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppBar, Button, Icon, IconButton, type IconName } from '@nexus/ui';
+import { Button, type IconName } from '@nexus/ui';
 import { useT, type MessageKey } from '../i18n';
-import './Settings.css';
+import { useOrganize } from '../state/organize';
+import { InlineConfirm, Notice, SettingsPage, SettingsRow, SettingsSection, useBack } from './settings/SettingsKit';
+import { organizeSummary } from './settings/settingsModel';
 import './Organize.css';
 
-/** Header with a back button, shared by the organisation screens. */
-export function OrganizeHeader({ title, fallback = '/settings/organize' }: { title: string; fallback?: string }) {
-  const t = useT();
-  const navigate = useNavigate();
-  const back = () => (window.history.length > 1 ? navigate(-1) : navigate(fallback));
-  return <div className="sticky-top"><AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={back} />} title={<h1 className="nx-title2">{title}</h1>} /></div>;
-}
-
-/** Inline confirmation: nothing destructive runs before the user confirms. */
+/** Inline confirmation: nothing destructive runs before the user confirms (the shared settings confirmation). */
 export function ConfirmBox({ message, onCancel, onConfirm, confirmLabel, children }: { message: string; onCancel: () => void; onConfirm: () => void; confirmLabel?: string; children?: ReactNode }) {
-  const t = useT();
-  return (
-    <div className="source-alert organize-confirm" role="alertdialog" aria-label={message}>
-      <p>{message}</p>
-      {children}
-      <div className="row">
-        <Button variant="secondary" onClick={onCancel} autoFocus>{t('common.cancel')}</Button>
-        <Button variant="ghost" className="danger" onClick={onConfirm}>{confirmLabel ?? t('common.confirm')}</Button>
-      </div>
-    </div>
-  );
+  return <div className="organize-confirm"><InlineConfirm message={message} confirmLabel={confirmLabel} onCancel={onCancel} onConfirm={onConfirm}>{children}</InlineConfirm></div>;
 }
 
 /** Status line with an undo action (reversible changes). */
 export function UndoBar({ message, onUndo }: { message: string; onUndo?: () => void }) {
   const t = useT();
   return (
-    <p className="inline-note organize-undo" role="status">
-      {message}{onUndo && <> <button type="button" onClick={onUndo}>{t('organize.undo')}</button></>}
-    </p>
+    <Notice tone="ok" role="status" className="organize-undo" action={onUndo ? <Button variant="secondary" icon="refresh" onClick={onUndo}>{t('organize.undo')}</Button> : undefined}>
+      <p>{message}</p>
+    </Notice>
   );
 }
 
@@ -49,18 +33,17 @@ const LINKS: { to: string; icon: IconName; title: MessageKey; hint: MessageKey }
 export function Organize() {
   const t = useT();
   const navigate = useNavigate();
+  const back = useBack('/settings');
+  const s = useOrganize();
   return (
-    <div className="screen screen--settings">
-      <OrganizeHeader title={t('organize.title')} fallback="/settings" />
-      <section className="settings-section">
+    <SettingsPage title={t('organize.title')} subtitle={organizeSummary(s.groups.length, s.rules.length, t)} onBack={back} width="narrow">
+      <SettingsSection title={t('organize.title')} description={t('organize.settingsHint')}>
         {LINKS.map((l) => (
-          <button key={l.to} type="button" className="settings-link" onClick={() => navigate(l.to)}>
-            <Icon name={l.icon} size={22} />
-            <span className="settings-link__text"><strong>{t(l.title)}</strong><span className="nx-caption nx-muted">{t(l.hint)}</span></span>
-            <Icon name="chevronRight" size={18} />
-          </button>
+          <SettingsRow key={l.to} icon={l.icon} label={t(l.title)} description={t(l.hint)}
+            value={l.to.endsWith('/groups') && s.groups.length ? String(s.groups.length) : l.to.endsWith('/rules') && s.rules.length ? String(s.rules.length) : undefined}
+            onClick={() => navigate(l.to)} />
         ))}
-      </section>
-    </div>
+      </SettingsSection>
+    </SettingsPage>
   );
 }

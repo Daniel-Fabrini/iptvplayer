@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppBar, Button, IconButton, Spinner } from '@nexus/ui';
+import { Button, Icon, Spinner } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { nativeBridge } from '../native/bridge';
 import { MANUAL_ADD_PATH, PairingController, type PairingBridge, type PairingState } from '../pairing/tvPairing';
 import { QrCode } from '../pairing/QrCode';
 import { describeSourceError } from '../sources/text';
 import { useT, type MessageKey } from '../i18n';
+import { SettingsPage } from './settings/SettingsKit';
+import { maskCredentials } from './settings/maskCredentials';
 import './PairPhone.css';
 
 const mmss = (ms: number) => {
@@ -43,12 +45,9 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
   const restart = () => controller?.start();
 
   return (
-    <div className="screen pair">
-      <div className="sticky-top">
-        <AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={back} />} title={<h1 className="nx-title1">{t('pair.title')}</h1>} />
-      </div>
-      <div className="pad pair__body">{controller ? body(state) : <p role="alert">{t('pair.unavailable.other')}</p>}</div>
-    </div>
+    <SettingsPage title={t('pair.title')} onBack={back} width="wide" className="pair">
+      <div className="pair__body">{controller ? body(state) : <p role="alert">{t('pair.unavailable.other')}</p>}</div>
+    </SettingsPage>
   );
 
   function body(s: PairingState) {
@@ -73,7 +72,7 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
               <QrCode text={s.info.url} label={t('pair.instructions')} />
             </div>
             <div className="pair__side">
-              <p className="pair__lead">{t('pair.instructions')}</p>
+              <p className="pair__lead"><Icon name="link" size={22} />{t('pair.instructions')}</p>
               <ol className="pair__steps">
                 <li>{t('pair.step1')}</li>
                 <li>{t('pair.step2')}</li>
@@ -105,7 +104,7 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
             <p className="nx-muted">{t('pair.receivedHint')}</p>
             <dl className="pair__summary">
               <dt>{t('pair.summaryType')}</dt><dd>{t(s.summary.type === 'xtream' ? 'pair.typeXtream' : 'pair.typeM3u')}</dd>
-              <dt>{t('pair.summaryName')}</dt><dd>{s.summary.name}</dd>
+              <dt>{t('pair.summaryName')}</dt><dd>{maskCredentials(s.summary.name)}</dd>
               <dt>{t('pair.summaryHost')}</dt><dd>{s.summary.host}</dd>
               {s.code && (<><dt>{t('pair.codeLabel')}</dt><dd className="pair__code-inline">{s.code}</dd></>)}
             </dl>
@@ -123,7 +122,7 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
           <div className="pair__panel" role="status">
             <Spinner size={40} />
             <p className="nx-title3">{t(s.step === 'validating' ? 'pair.validating' : 'pair.importing')}</p>
-            <p className="nx-muted">{s.summary.name} · {s.summary.host}</p>
+            <p className="nx-muted">{maskCredentials(s.summary.name)} · {maskCredentials(s.summary.host)}</p>
           </div>
         );
       case 'done':
@@ -132,7 +131,7 @@ export function PairPhone({ bridge = nativeBridge() as PairingBridge | undefined
         return (
           <div className="pair__panel" role="alert">
             <p className="nx-title3">{t(`pair.failed.${s.result}` as MessageKey)}</p>
-            {s.error !== undefined && s.result !== 'rejected' && <p className="nx-muted">{describeSourceError(s.error, t)}</p>}
+            {s.error !== undefined && s.result !== 'rejected' && <p className="nx-muted">{maskCredentials(describeSourceError(s.error, t))}</p>}
             {s.info && <p className="nx-muted" role="status"><Spinner size={16} /> {t('pair.waitingAgain')}</p>}
             <div className="pair__actions">
               <Button onClick={restart}>{t('pair.retry')}</Button>

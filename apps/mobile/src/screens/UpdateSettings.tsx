@@ -1,10 +1,12 @@
 import { useNavigate } from 'react-router-dom';
-import { AppBar, Button, IconButton, OptionList, ProgressBar, StateView, Switch } from '@nexus/ui';
+import { Button, OptionList, ProgressBar } from '@nexus/ui';
 import { useRefreshScheduler } from '../data/DataContext';
 import { useSources } from '../sources/useSources';
 import { faultMessage, relativeFuture, relativeTime } from '../sources/text';
 import { isRefreshable, nextUpdateAt, refreshSettings, useRefreshProgress, useRefreshSettings, type GuideInterval, type RefreshInterval, type RefreshScheduler } from '../state/refresh';
 import { useT, type MessageKey } from '../i18n';
+import { ActionBar, Notice, SettingsPage, SettingsRow, SettingsSection, SettingsState, ToggleRow } from './settings/SettingsKit';
+import { maskCredentials } from './settings/maskCredentials';
 import './Sources.css';
 import './UpdateSettings.css';
 
@@ -89,62 +91,46 @@ export function UpdateSettings() {
   const list = (sources ?? []).filter((s) => s.type !== 'demo');
 
   return (
-    <div className="screen">
-      <div className="sticky-top">
-        <AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={() => navigate(-1)} />} title={<h1 className="nx-title1">{t('updates.title')}</h1>} />
-      </div>
-      {!scheduler ? <StateView kind="empty" title={t('sources.notAvailable')} /> : (
-        <div className="pad updates">
-          <p className="inline-note updates__honest" role="note">{t('updates.honest')}</p>
-          <section className="settings-section" aria-labelledby="updates-frequency">
-            <h2 id="updates-frequency" className="nx-overline">{t('updates.frequency')}</h2>
+    <SettingsPage title={t('updates.title')} onBack={() => navigate(-1)} className="updates-page">
+      {!scheduler ? <SettingsState kind="empty" title={t('sources.notAvailable')} /> : (<>
+        <Notice tone="info" role="note" className="updates__honest">{t('updates.honest')}</Notice>
+        <div className="set-columns">
+          <SettingsSection id="updates-frequency" title={t('updates.frequency')}>
             <OptionList label={t('updates.frequency')} value={cfg.interval}
               options={INTERVALS.map((o) => ({ value: o.value, label: t(o.label) }))}
               onChange={(interval) => refreshSettings.set({ interval })} />
-          </section>
-          <section className="settings-section" aria-labelledby="updates-guide">
-            <h2 id="updates-guide" className="nx-overline">{t('updates.guideFrequency')}</h2>
+          </SettingsSection>
+          <SettingsSection id="updates-guide" title={t('updates.guideFrequency')} description={t('updates.guideHint')}>
             <OptionList label={t('updates.guideFrequency')} value={cfg.guideInterval}
               options={GUIDE_INTERVALS.map((o) => ({ value: o.value, label: t(o.label) }))}
               onChange={(guideInterval) => refreshSettings.set({ guideInterval })} />
-            <p className="nx-caption nx-muted">{t('updates.guideHint')}</p>
-          </section>
-          <section className="settings-section">
-            <Switch checked={cfg.onStart} label={t('updates.onStart')} onChange={(onStart) => refreshSettings.set({ onStart })} />
-            <p className="nx-caption nx-muted">{t('updates.onStartHint')}</p>
-          </section>
-          <section className="settings-section updates__actions">
-            <Button icon="refresh" block loading={progress.running && !progress.guideOnly} disabled={progress.running}
-              onClick={() => void scheduler.refreshAll()}>{t('updates.updateAll')}</Button>
-            <Button variant="secondary" block loading={progress.running && progress.guideOnly} disabled={progress.running}
-              onClick={() => void scheduler.refreshAll({ guideOnly: true })}>{t('updates.updateGuides')}</Button>
-            <RefreshBanner scheduler={scheduler} showUpdateAll={false} />
-          </section>
-          {list.length > 0 && (
-            <section className="settings-section" aria-labelledby="updates-sources">
-              <h2 id="updates-sources" className="nx-overline">{t('updates.sources')}</h2>
-              <ul className="updates__list">
-                {list.map((s) => {
-                  const next = nextUpdateAt(s, cfg);
-                  return (
-                    <li key={s.id}>
-                      <button type="button" className="settings-link" onClick={() => navigate(`/sources/${encodeURIComponent(s.id)}`)}>
-                        <span className="settings-link__text">
-                          <strong>{s.name}</strong>
-                          <span className="nx-caption nx-muted">
-                            {s.lastSyncAt ? t('updates.last', { when: relativeTime(s.lastSyncAt, t, now) }) : t('updates.never')}
-                            {isRefreshable(s) && ` · ${t('updates.next', { when: next === undefined ? t('detail.nextUpdateOff') : next <= now ? t('detail.nextUpdateDue') : relativeFuture(next, t, now) })}`}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
+          </SettingsSection>
         </div>
-      )}
-    </div>
+        <SettingsSection title={t('updatesUi.now')}>
+          <ToggleRow icon="refresh" label={t('updates.onStart')} description={t('updates.onStartHint')} checked={cfg.onStart} onChange={(onStart) => refreshSettings.set({ onStart })} />
+          <div className="set-pad">
+            <ActionBar>
+              <Button icon="refresh" loading={progress.running && !progress.guideOnly} disabled={progress.running}
+                onClick={() => void scheduler.refreshAll()}>{t('updates.updateAll')}</Button>
+              <Button variant="secondary" icon="guide" loading={progress.running && progress.guideOnly} disabled={progress.running}
+                onClick={() => void scheduler.refreshAll({ guideOnly: true })}>{t('updates.updateGuides')}</Button>
+            </ActionBar>
+          </div>
+          <RefreshBanner scheduler={scheduler} showUpdateAll={false} />
+        </SettingsSection>
+        {list.length > 0 && (
+          <SettingsSection id="updates-sources" title={t('updates.sources')}>
+            {list.map((s) => {
+              const next = nextUpdateAt(s, cfg);
+              return (
+                <SettingsRow key={s.id} icon="server" label={maskCredentials(s.name)} onClick={() => navigate(`/sources/${encodeURIComponent(s.id)}`)}
+                  description={s.lastSyncAt ? t('updates.last', { when: relativeTime(s.lastSyncAt, t, now) }) : t('updates.never')}
+                  value={isRefreshable(s) ? t('updates.next', { when: next === undefined ? t('detail.nextUpdateOff') : next <= now ? t('detail.nextUpdateDue') : relativeFuture(next, t, now) }) : undefined} />
+              );
+            })}
+          </SettingsSection>
+        )}
+      </>)}
+    </SettingsPage>
   );
 }

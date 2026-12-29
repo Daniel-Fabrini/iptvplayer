@@ -76,6 +76,25 @@
  * `profiles-remote` (Module 7) walks the profile panel: OK on the header avatar opens it with focus inside; Down / Up
  * through its items never leave it; OK on "Modo incógnito" turns it on (the avatar shows the mark); Escape closes it
  * and focus returns to the avatar; it is turned off again the same way.
+ *
+ * `settings-remote` (Module 9) walks the settings hub and two of its pages with the same checks after every key, plus where
+ * focus must land: the first row (Fontes) on opening; Down through the left column (Fontes e canais, Sistema) row by row
+ * and Up back; Up from the first row reaches the header's Settings entry and Down returns to the row; Right crosses to
+ * the right column (Leitor) and Left comes back; "Idioma" opens its sheet on the language in use (Up / Down stay inside,
+ * Escape closes it on the row); OK on "Leitor" opens the player settings (focus on the page), Down through its options,
+ * Back returns to the same row of the hub.
+ *
+ * `parental-remote` (Module 9) creates the PIN with the TV numeric pad (OK on "Criar PIN": focus on the pad's first key,
+ * the remote's digits type, the submit button takes focus once both entries are full), opens the child-profile editor
+ * (focus inside, Right from an item jumps to Guardar and Left returns, Escape closes it on its row), then reloads the app
+ * (the page locks again): the pad has focus, arrows move key by key (Right, Down, Left, Up), a wrong PIN is refused and
+ * the page stays locked, the right PIN opens it. The PIN is removed from storage at the end (later walks start clean).
+ *
+ * `sources-remote` (Module 9) walks Sources (focus on the first control, Down through the refresh banner and the cards,
+ * Right from a card to its switch and Left back), opens the mock source (OK) and walks its page down the left column and
+ * across into the right one, Up to the back button and the header; then the Xtream form (tabs, Down through the fields to
+ * the declaration and "Adicionar fonte", text fields stay read-only until OK) and the channel manager (rows of the long
+ * list one by one, Right across a row's buttons, Left back). The probe runs after every key.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -117,6 +136,9 @@ const SCREENS = [
   { name: 'search', route: '#/search', downs: 8 },
   { name: 'search-remote', route: '#/home', custom: walkSearch },
   { name: 'profiles-remote', route: '#/home', custom: walkProfiles },
+  { name: 'settings-remote', route: '#/settings', custom: walkSettings },
+  { name: 'sources-remote', route: '#/sources', custom: walkSourcesM9 },
+  { name: 'parental-remote', route: '#/settings/parental', custom: walkParental },
 ];
 
 /** Runs in the page: what is focused, is it visible, in the viewport and ringed. */
@@ -1246,6 +1268,224 @@ async function walkProfiles(page, screen) {
   s = await press('Escape', 400);
   expect(!s.open && s.avatar, 'Escape did not close the panel the second time', s);
   return { screen: screen.name, steps, reached: seen.size, controls: total, issues };
+}
+
+/** Shared helpers of the Module 9 walks: the probe after every key, the focused control's state, expectations. */
+function m9Walker(page) {
+  const issues = [];
+  const seen = new Set();
+  let steps = 0;
+  const state = () => page.evaluate(() => {
+    const el = document.activeElement;
+    const label = el?.querySelector?.('.set-row__label')?.textContent || el?.getAttribute('aria-label') || (el?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    return {
+      label,
+      tag: el?.tagName?.toLowerCase() ?? '',
+      row: !!el?.matches?.('.set-row'),
+      col: el?.closest('.set-hub__col') ? [...document.querySelectorAll('.set-hub__col')].indexOf(el.closest('.set-hub__col')) : -1,
+      inTopbar: !!el?.closest('[data-nav-zone="topbar"]'),
+      current: el?.getAttribute('aria-current') === 'page',
+      inDialog: !!el?.closest('dialog[open]'),
+      dialog: document.querySelector('dialog[open]')?.getAttribute('aria-label') ?? '',
+      checked: el?.getAttribute('aria-checked') ?? '',
+      padKey: el?.getAttribute('data-pin-key') ?? '',
+      readOnly: !!el?.readOnly,
+      textField: !!el?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea'),
+      hash: location.hash,
+      back: !!el?.matches?.('.set-page__back'),
+    };
+  });
+  const settle = async (ms = 60) => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await sleep(ms); };
+  const press = async (key, wait = 60) => {
+    await page.keyboard.press(key);
+    await settle(wait);
+    const p = await page.evaluate(probe);
+    steps++;
+    if (p.id && p.zone !== 'topbar') seen.add(p.id);
+    if (!p.ok) issues.push({ step: steps, key, problem: p.problem, el: p.el, rect: p.rect });
+    const st = { ...(await state()), pid: p.id };
+    if (process.env.TRACE) console.log(`      ${key.padEnd(10)} ${p.zone.padEnd(6)} ${p.el ?? p.problem} [${(p.rect || []).join(',')}] label=${JSON.stringify(st.label)}`);
+    return st;
+  };
+  const expect = (cond, problem, st) => { if (!cond) issues.push({ step: steps, problem, el: st?.label }); };
+  /** Android Back: the app's handler first (closes a sheet / focuses the tab), else history back (the shell does that). */
+  const back = async (wait = 1200) => {
+    const handled = await page.evaluate(() => window.__nexusBack?.() ?? false);
+    if (!handled) await page.goBack();
+    await settle(wait);
+    return state();
+  };
+  const closeDialogs = async () => { for (let i = 0; i < 3 && await page.evaluate(() => !!document.querySelector('dialog[open]')); i++) { await page.keyboard.press('Escape'); await sleep(300); } };
+  const result = (screen, controls = 0) => ({ screen: screen.name, steps, reached: seen.size, controls, issues });
+  return { issues, state, settle, press, expect, back, closeDialogs, result };
+}
+
+/** Settings hub (Module 9): rows, columns, the language sheet, a page and Back. */
+async function walkSettings(page, screen) {
+  const w = m9Walker(page);
+  await w.closeDialogs();
+  await page.goto(`${BASE}${screen.route}`); await sleep(1800);
+  let s = await w.state();
+  if (!s.row) { s = await w.press('ArrowDown'); }
+  w.expect(s.row && s.col === 0 && /Fontes/.test(s.label), 'opening Settings did not focus the first row (Fontes)', s);
+  const total = await page.evaluate(() => document.querySelectorAll('.set-hub button.set-row').length);
+  const left = [s.label];
+  for (let i = 0; i < 8; i++) { s = await w.press('ArrowDown'); if (s.label === left.at(-1)) break; left.push(s.label); w.expect(s.col === 0, 'Down left the first column', s); }
+  w.expect(left.length >= 7, `Down reached only ${left.length} rows of the first column`, s);
+  w.expect(/Sobre/.test(left.at(-1) ?? ''), 'Down did not end on "Sobre e privacidade"', s);
+  for (let i = 0; i < 10 && !/^Fontes$/.test(s.label); i++) s = await w.press('ArrowUp');
+  w.expect(/^Fontes$/.test(s.label), 'Up did not return to Fontes', s);
+  s = await w.press('ArrowUp');
+  w.expect(s.inTopbar && s.current && /Definições|Settings/.test(s.label), 'Up from the first row did not reach the header’s Settings entry', s);
+  s = await w.press('ArrowDown');
+  w.expect(/^Fontes$/.test(s.label), 'Down from the header did not return to Fontes', s);
+  s = await w.press('ArrowRight');
+  w.expect(s.col === 1 && /Leitor/.test(s.label), 'Right from Fontes did not reach Leitor (second column)', s);
+  s = await w.press('ArrowLeft');
+  w.expect(s.col === 0 && /^Fontes$/.test(s.label), 'Left from Leitor did not return to Fontes', s);
+  s = await w.press('ArrowRight');
+  for (let i = 0; i < 4 && !/Idioma/.test(s.label); i++) s = await w.press('ArrowDown');
+  w.expect(/Idioma/.test(s.label), 'Down the second column did not reach Idioma', s);
+  s = await w.press('Enter', 500);
+  w.expect(s.inDialog && s.checked === 'true', 'OK on Idioma did not open its sheet on the language in use', s);
+  for (let i = 0; i < 6; i++) { s = await w.press('ArrowDown'); w.expect(s.inDialog, 'Down left the language sheet', s); }
+  for (let i = 0; i < 6; i++) { s = await w.press('ArrowUp'); w.expect(s.inDialog, 'Up left the language sheet', s); }
+  s = await w.press('Escape', 400);
+  w.expect(!s.inDialog && /Idioma/.test(s.label), 'Escape did not close the sheet on the Idioma row', s);
+  for (let i = 0; i < 4 && !/Leitor/.test(s.label); i++) s = await w.press('ArrowUp');
+  s = await w.press('Enter', 1500);
+  w.expect(/#\/settings\/player/.test(s.hash), 'OK on Leitor did not open the player settings', s);
+  s = await w.state();
+  if (s.tag === 'body' || !s.tag) s = await w.press('ArrowDown');
+  for (let i = 0; i < 14; i++) s = await w.press('ArrowDown');
+  for (let i = 0; i < 30 && !s.inTopbar; i++) s = await w.press('ArrowUp');
+  w.expect(s.inTopbar, 'Up never reached the header from the player settings', s);
+  s = await w.press('ArrowDown');
+  w.expect(!s.inTopbar, 'Down from the header did not return into the player settings', s);
+  s = await w.back(1500);
+  w.expect(/#\/settings$/.test(s.hash), 'Back did not return to the hub', s);
+  await sleep(800);
+  s = await w.state();
+  w.expect(/Leitor/.test(s.label), 'Back from the player settings did not land on the Leitor row', s);
+  return w.result(screen, total);
+}
+
+/** Parental settings (Module 9): the TV PIN pad, the profile editor, the lock after a restart. */
+async function walkParental(page, screen) {
+  const w = m9Walker(page);
+  const PIN = '482916';
+  await w.closeDialogs();
+  await page.goto(`${BASE}${screen.route}`); await sleep(1800);
+  let s = await w.state();
+  if (!s.row) s = await w.press('ArrowDown');
+  w.expect(/Criar PIN|Alterar PIN/.test(s.label), 'opening parental settings did not focus the PIN row', s);
+  const creating = /Criar PIN/.test(s.label);
+  if (creating) {
+    s = await w.press('Enter', 600);
+    w.expect(s.inDialog && s.padKey === '1', 'OK on "Criar PIN" did not open the pad with focus on its first key', s);
+    s = await w.press('ArrowRight'); w.expect(s.padKey === '2', 'Right on the pad did not move to 2', s);
+    s = await w.press('ArrowDown'); w.expect(s.padKey === '5', 'Down on the pad did not move to 5', s);
+    for (const d of PIN + PIN) await page.keyboard.press(d);
+    await w.settle(200);
+    s = await w.state();
+    w.expect(/Criar PIN/.test(s.label) && s.tag === 'button' && s.inDialog, 'with both entries full, the submit button did not take focus', s);
+    s = await w.press('Enter', 900);
+    w.expect(!s.inDialog, 'the PIN sheet did not close after creating the PIN', s);
+  }
+  // The child-profile editor: focus inside, Right → Guardar, Left back, Escape closes it on its row.
+  for (let i = 0; i < 6 && !/Adicionar perfil infantil/.test(s.label); i++) s = await w.press('ArrowDown');
+  w.expect(/Adicionar perfil infantil/.test(s.label), 'Down did not reach "Adicionar perfil infantil"', s);
+  s = await w.press('Enter', 700);
+  w.expect(s.inDialog, 'OK did not open the child-profile editor with focus inside', s);
+  for (let i = 0; i < 4; i++) s = await w.press('ArrowDown');
+  const item = s.label;
+  s = await w.press('ArrowRight');
+  w.expect(/Guardar/.test(s.label), 'Right from an item did not jump to Guardar', s);
+  s = await w.press('ArrowLeft');
+  w.expect(s.label === item, 'Left from Guardar did not return to the item', s);
+  s = await w.press('Escape', 500);
+  w.expect(!s.inDialog && /Adicionar perfil infantil/.test(s.label), 'Escape did not close the editor on its row', s);
+  // A restart locks the page again: the pad has focus; a wrong PIN is refused; the right one opens.
+  await page.reload(); await sleep(2500);
+  await page.goto(`${BASE}${screen.route}`); await sleep(1800);
+  s = await w.state();
+  if (!s.padKey) s = await w.press('ArrowDown');
+  w.expect(s.padKey === '1', 'the locked page did not focus the pad', s);
+  const moves = [['ArrowRight', '2'], ['ArrowDown', '5'], ['ArrowLeft', '4'], ['ArrowUp', '1'], ['ArrowDown', '4'], ['ArrowDown', '7'], ['ArrowDown', 'clear']];
+  for (const [k, want] of moves) { s = await w.press(k); w.expect(s.padKey === want, `${k} on the pad did not reach ${want}`, s); }
+  for (const d of '000000') await page.keyboard.press(d);
+  await w.settle(200);
+  s = await w.press('Enter', 900);
+  w.expect(await page.evaluate(() => !!document.querySelector('[role="alert"]')), 'a wrong PIN was not refused', s);
+  w.expect(await page.evaluate(() => !!document.querySelector('.pin-pad')), 'a wrong PIN opened the page', s);
+  s = await w.state();
+  if (!s.padKey) { await page.evaluate(() => document.querySelector('[data-pin-key="1"]')?.focus()); }
+  for (const d of PIN) await page.keyboard.press(d);
+  await w.settle(200);
+  s = await w.state();
+  w.expect(/Abrir/.test(s.label), 'after six digits the "Abrir" button did not take focus', s);
+  s = await w.press('Enter', 900);
+  w.expect(await page.evaluate(() => !document.querySelector('.pin-pad') && !!document.querySelector('.profile-row__main')), 'the right PIN did not open the page', s);
+  if (creating) await page.evaluate(() => { localStorage.removeItem('nexus.parental.pin.v1'); localStorage.removeItem('nexus.parental.profiles.v1'); });
+  return w.result(screen, 0);
+}
+
+/** Sources (Module 9): the list, a source's page, the Xtream form and the channel manager. */
+async function walkSourcesM9(page, screen) {
+  const w = m9Walker(page);
+  await w.closeDialogs();
+  await page.goto(`${BASE}${screen.route}`); await sleep(1800);
+  let s = await w.state();
+  if (!s.tag || s.tag === 'body') s = await w.press('ArrowDown');
+  const total = await page.evaluate(() => document.querySelectorAll('main button:not(:disabled)').length);
+  for (let i = 0; i < 6 && !/PIPO Demo|localhost|mock/i.test(s.label); i++) s = await w.press('ArrowDown');
+  // TV: the cards are two columns (the demo, then the mock source on its right): Right, Right.
+  for (let i = 0; i < 3 && !/localhost|mock/i.test(s.label); i++) s = await w.press('ArrowRight');
+  w.expect(/localhost|mock/i.test(s.label), 'the mock source card was not reached', s);
+  const card = s.label;
+  s = await w.press('ArrowRight');
+  w.expect(s.tag === 'button' && /Mostrar|Show/.test(s.label), 'Right from a card did not reach its switch', s);
+  s = await w.press('ArrowLeft');
+  w.expect(s.label === card, 'Left from the switch did not return to the card', s);
+  s = await w.press('Enter', 1500);
+  w.expect(/#\/sources\/[^/]+$/.test(s.hash), 'OK on the card did not open the source page', s);
+  s = await w.state();
+  if (!s.tag || s.tag === 'body') s = await w.press('ArrowDown');
+  for (let i = 0; i < 9; i++) s = await w.press('ArrowDown');
+  s = await w.press('ArrowRight');
+  for (let i = 0; i < 6; i++) s = await w.press('ArrowDown');
+  for (let i = 0; i < 40 && !s.inTopbar; i++) { const before = s.pid; s = await w.press('ArrowUp'); if (s.back) { s = await w.press('ArrowUp'); break; } if (s.pid === before && !s.inTopbar) break; }
+  w.expect(s.inTopbar, 'Up from the source page did not reach the header', s);
+  // The Xtream form: fields stay read-only until OK (the TV keyboard opens only then).
+  await page.goto(`${BASE}#/sources/new`); await sleep(1400);
+  s = await w.state();
+  if (!s.tag || s.tag === 'body') s = await w.press('ArrowDown');
+  let fields = 0;
+  for (let i = 0; i < 14; i++) {
+    s = await w.press('ArrowDown');
+    if (s.textField) { fields++; w.expect(s.readOnly, 'a text field took focus without being locked (the keyboard would open)', s); }
+    if (/Adicionar fonte/.test(s.label)) break;
+  }
+  w.expect(fields >= 3, `Down reached only ${fields} text fields of the form`, s);
+  // The channel manager: rows of the long list one by one, Right across a row, Left back.
+  await page.goto(`${BASE}#/sources`); await sleep(1200);
+  await page.locator('.source-card__main', { hasText: /localhost|mock/i }).first().click();
+  await page.waitForURL(/#\/sources\/[^/]+$/);
+  const id = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/sources\//, ''));
+  await page.goto(`${BASE}#/sources/${encodeURIComponent(id)}/manage`); await sleep(1800);
+  await page.evaluate(() => document.activeElement?.blur?.());
+  s = await w.press('ArrowDown');
+  for (let i = 0; i < 8 && !/Número do canal|Channel number/.test(s.label); i++) s = await w.press('ArrowDown');
+  w.expect(/Número do canal|Channel number/.test(s.label), 'Down did not reach the first channel row', s);
+  const rows = new Set([s.label]);
+  for (let i = 0; i < 10; i++) { s = await w.press('ArrowDown'); rows.add(s.label); }
+  w.expect(rows.size >= 8, `Down moved through only ${rows.size} channel rows`, s);
+  const row = s.label;
+  for (let i = 0; i < 3; i++) s = await w.press('ArrowRight');
+  w.expect(s.tag === 'button' && s.label !== row, 'Right did not move across the row’s buttons', s);
+  for (let i = 0; i < 3; i++) s = await w.press('ArrowLeft');
+  w.expect(s.label === row, 'Left did not come back to the row’s number', s);
+  return w.result(screen, total);
 }
 
 (async () => {

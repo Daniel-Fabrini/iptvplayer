@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppBar, Button, IconButton, SegmentedControl, TextField } from '@nexus/ui';
+import { Button, CheckField, SegmentedControl } from '@nexus/ui';
 import { formatDateTime, useT, type MessageKey } from '../i18n';
 import {
   BackupError, backupFileName, createBackup, openBackup, parseBackup, previewBackup, restoreBackup, type BackupFile, type RestorePreview,
 } from '../state/backup';
 import { checkParentalPin, useParental } from '../state/parentalPin';
 import { saveTextFile } from '../layout/saveFile';
+import { ActionBar, ConfirmSheet, FormField, Notice, SettingsPage, SettingsRow, SettingsSection } from './settings/SettingsKit';
+import { PinEntry } from './settings/PinPad';
 
 const partKey = (id: string) => `backup.part.${id}` as MessageKey;
 const errorKey = (e: unknown): MessageKey => (e instanceof BackupError && e.code !== 'password-required' && e.code !== 'not-authorised' ? `backup.error.${e.code}` as MessageKey : 'backup.error.invalid');
@@ -15,20 +17,17 @@ export function Backup() {
   const t = useT();
   const navigate = useNavigate();
   const par = useParental();
-  const header = (
-    <div className="sticky-top">
-      <AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={() => navigate(-1)} />} title={<h1 className="nx-title2">{t('backup.title')}</h1>} />
-    </div>
-  );
+  const back = () => navigate(-1);
   if (par.profile.kind !== 'adult') {
-    return <div className="screen screen--settings">{header}<p className="inline-note settings-section">{t('backup.childBlocked')}</p></div>;
+    return <SettingsPage title={t('backup.title')} onBack={back}><Notice tone="info">{t('backup.childBlocked')}</Notice></SettingsPage>;
   }
   return (
-    <div className="screen screen--settings">
-      {header}
-      <ExportSection />
-      <RestoreSection />
-    </div>
+    <SettingsPage title={t('backup.title')} subtitle={t('backup.hint')} onBack={back} width="wide" className="backup-page">
+      <div className="set-columns">
+        <ExportSection />
+        <RestoreSection />
+      </div>
+    </SettingsPage>
   );
 }
 
@@ -52,14 +51,14 @@ function ExportSection() {
     } finally { setBusy(false); }
   };
   return (
-    <section className="settings-section" aria-labelledby="bk-export">
-      <h2 id="bk-export" className="nx-overline">{t('backup.exportTitle')}</h2>
-      <p className="nx-body nx-muted">{t('backup.exportBody')}</p>
-      <TextField label={t('backup.password')} hint={t('backup.passwordHint')} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-      {pw && <TextField label={t('backup.passwordConfirm')} type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} error={pwError || undefined} />}
-      <div><Button onClick={() => void save()} disabled={busy || !!pwError || (!!pw && pw !== pw2)} icon="upload">{busy ? t('backup.creating') : t('backup.create')}</Button></div>
-      {msg && <p className={msg.ok ? 'inline-note' : 'source-alert'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
-    </section>
+    <SettingsSection id="bk-export" title={t('backup.exportTitle')} description={t('backup.exportBody')}>
+      <div className="set-form set-pad">
+        <FormField label={t('backup.password')} hint={t('backup.passwordHint')} type="password" autoComplete="new-password" value={pw} onChange={setPw} />
+        {pw && <FormField label={t('backup.passwordConfirm')} type="password" autoComplete="new-password" value={pw2} onChange={setPw2} error={pwError || undefined} />}
+        <ActionBar><Button onClick={() => void save()} disabled={busy || !!pwError || (!!pw && pw !== pw2)} icon="upload">{busy ? t('backup.creating') : t('backup.create')}</Button></ActionBar>
+        {msg && <Notice tone={msg.ok ? 'ok' : 'error'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</Notice>}
+      </div>
+    </SettingsSection>
   );
 }
 
@@ -99,7 +98,7 @@ function RestoreSection() {
 
   const restore = async () => {
     if (stage.s !== 'preview') return;
-    if (mode === 'replace' && !confirmReplace) { setConfirmReplace(true); return; }
+    if (mode === 'replace' && !confirmReplace) { setConfirmReplace(true); return; } // confirmed in the sheet below
     setBusy(true); setError('');
     try {
       let authorised = false;
@@ -114,66 +113,70 @@ function RestoreSection() {
   };
 
   return (
-    <section className="settings-section" aria-labelledby="bk-restore">
-      <h2 id="bk-restore" className="nx-overline">{t('backup.restoreTitle')}</h2>
-      <p className="nx-body nx-muted">{t('backup.restoreBody')}</p>
+    <SettingsSection id="bk-restore" title={t('backup.restoreTitle')} description={t('backup.restoreBody')}>
       <input ref={input} type="file" accept="application/json,.json" hidden aria-hidden="true" tabIndex={-1}
         data-testid="backup-file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadFile(f); e.target.value = ''; }} />
-      <div><Button variant="secondary" onClick={() => input.current?.click()}>{t('backup.chooseFile')}</Button></div>
-      {error && <p className="source-alert" role="alert">{error}</p>}
+      <SettingsRow icon="folder" label={t('backup.chooseFile')} ariaLabel={t('backup.chooseFile')} onClick={() => input.current?.click()} />
+      <div className="set-form set-pad">
+        {error && <Notice tone="error" role="alert">{error}</Notice>}
 
-      {stage.s === 'locked' && (
-        <form className="stack-sm" onSubmit={async (e) => {
-          e.preventDefault(); setError('');
-          try { showPreview(stage.file, await openBackup(stage.file, password)); setPassword(''); } catch (err) { setError(t(errorKey(err))); }
-        }}>
-          <p className="inline-note">{t('backup.enterPassword')}</p>
-          <TextField label={t('backup.password')} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <Button type="submit" disabled={!password}>{t('backup.unlock')}</Button>
-        </form>
-      )}
+        {stage.s === 'locked' && (
+          <form className="set-form" onSubmit={async (e) => {
+            e.preventDefault(); setError('');
+            try { showPreview(stage.file, await openBackup(stage.file, password)); setPassword(''); } catch (err) { setError(t(errorKey(err))); }
+          }}>
+            <Notice tone="info">{t('backup.enterPassword')}</Notice>
+            <FormField label={t('backup.password')} type="password" autoComplete="current-password" value={password} onChange={setPassword} />
+            <ActionBar><Button type="submit" disabled={!password}>{t('backup.unlock')}</Button></ActionBar>
+          </form>
+        )}
 
-      {stage.s === 'preview' && (
-        <div className="stack-sm">
-          <h3 className="nx-title3">{t('backup.contents')}</h3>
-          <p className="nx-caption nx-muted">{t('backup.createdAt', { date: formatDateTime(Date.parse(stage.file.createdAt) || 0) })} · {stage.file.app}</p>
-          <div className="settings-options">
-            {stage.preview.map((p) => {
-              const total = Object.values(p.summary.counts).reduce((a, b) => a + b, 0);
-              return (
-                <label key={p.part} className="settings-option">
-                  <input type="checkbox" checked={selected.has(p.part)} onChange={(e) => {
-                    const next = new Set(selected); if (e.target.checked) next.add(p.part); else next.delete(p.part); setSelected(next);
-                  }} />
-                  <span>{t(partKey(p.part))}</span>
-                  <span className="nx-caption nx-muted">{t('backup.count', { count: total })}</span>
-                  {p.summary.warnings?.includes('no-secrets') && <span className="nx-caption nx-muted">{t('backup.noSecrets')}</span>}
-                  {p.summary.warnings?.includes('invalid') && <span className="nx-caption nx-muted">{t('backup.partInvalid')}</span>}
-                </label>
-              );
-            })}
+        {stage.s === 'preview' && (
+          <div className="set-form">
+            <h3 className="set-section__title">{t('backup.contents')}</h3>
+            <p className="set-count">{t('backup.createdAt', { date: formatDateTime(Date.parse(stage.file.createdAt) || 0) })} · {stage.file.app}</p>
+            <div className="set-group backup-parts">
+              {stage.preview.map((p) => {
+                const total = Object.values(p.summary.counts).reduce((a, b) => a + b, 0);
+                return (
+                  <CheckField key={p.part} checked={selected.has(p.part)} onChange={(on) => {
+                    const next = new Set(selected); if (on) next.add(p.part); else next.delete(p.part); setSelected(next);
+                  }}>
+                    <span className="backup-part">
+                      <span>{t(partKey(p.part))}</span>
+                      <span className="set-count">{t('backup.count', { count: total })}</span>
+                      {p.summary.warnings?.includes('no-secrets') && <span className="set-count">{t('backup.noSecrets')}</span>}
+                      {p.summary.warnings?.includes('invalid') && <span className="set-count">{t('backup.partInvalid')}</span>}
+                    </span>
+                  </CheckField>
+                );
+              })}
+            </div>
+            <SegmentedControl label={t('backup.restore')} value={mode} onChange={(v) => { setMode(v); setConfirmReplace(false); }}
+              options={[{ value: 'merge', label: t('backup.modeMerge') }, { value: 'replace', label: t('backup.modeReplace') }]} />
+            {mode === 'replace' && <Notice tone="warn">{t('backup.replaceWarning')}</Notice>}
+            {needsPin && (
+              <PinEntry targets={[{ label: `${t('backup.pinNeeded')} ${t('pin.label')}`, value: pin, onChange: (v) => setPin(v.replace(/\D/g, '').slice(0, 6)) }]} />
+            )}
+            <ActionBar>
+              <Button icon="refresh" onClick={() => void restore()} disabled={busy || selected.size === 0 || (needsPin && pin.length !== 6)}>
+                {busy ? t('backup.restoring') : t('backup.restore')}
+              </Button>
+            </ActionBar>
           </div>
-          <SegmentedControl label={t('backup.restore')} value={mode} onChange={(v) => { setMode(v); setConfirmReplace(false); }}
-            options={[{ value: 'merge', label: t('backup.modeMerge') }, { value: 'replace', label: t('backup.modeReplace') }]} />
-          {mode === 'replace' && <p className="source-alert">{t('backup.replaceWarning')}</p>}
-          {needsPin && (
-            <TextField label={`${t('backup.pinNeeded')} ${t('pin.label')}`} type="password" inputMode="numeric" maxLength={6} value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-          )}
-          <Button onClick={() => void restore()} disabled={busy || selected.size === 0 || (needsPin && pin.length !== 6)}>
-            {busy ? t('backup.restoring') : confirmReplace ? t('backup.confirmReplace') : t('backup.restore')}
-          </Button>
-        </div>
-      )}
+        )}
 
-      {stage.s === 'done' && (
-        <div className="stack-sm" role="status">
-          {stage.restored.length > 0 && <p className="inline-note">{t('backup.restored', { parts: stage.restored.map((p) => t(partKey(p))).join(', ') })}</p>}
-          {stage.failed.length > 0 && <p className="source-alert">{t('backup.partFailed', { parts: stage.failed.map((p) => t(partKey(p))).join(', ') })}</p>}
-          {stage.restored.includes('sources') && <p className="nx-caption nx-muted">{t('backup.needsReconnect')}</p>}
-        </div>
-      )}
-    </section>
+        {stage.s === 'done' && (
+          <div className="set-form" role="status">
+            {stage.restored.length > 0 && <Notice tone="ok">{t('backup.restored', { parts: stage.restored.map((p) => t(partKey(p))).join(', ') })}</Notice>}
+            {stage.failed.length > 0 && <Notice tone="error">{t('backup.partFailed', { parts: stage.failed.map((p) => t(partKey(p))).join(', ') })}</Notice>}
+            {stage.restored.includes('sources') && <p className="set-count">{t('backup.needsReconnect')}</p>}
+          </div>
+        )}
+      </div>
+      <ConfirmSheet open={confirmReplace && stage.s === 'preview'} title={t('backup.confirmReplace')} message={t('backup.replaceWarning')} confirmLabel={t('backup.confirmReplace')} tone="danger"
+        onCancel={() => setConfirmReplace(false)} onConfirm={() => void restore()} />
+    </SettingsSection>
   );
 }
 

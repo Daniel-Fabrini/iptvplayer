@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CATEGORY_ORDER, type CanonicalCategory } from '@nexus/core';
-import { AppBar, Badge, Button, CheckField, IconButton, SearchField, Sheet, TextField } from '@nexus/ui';
+import { Avatar, Badge, Button, CheckField, IconButton, SearchField, Sheet } from '@nexus/ui';
 import { useChannels } from '../data/DataContext';
 import { useT } from '../i18n';
 import { ParentalPinForm } from '../layout/ParentalPin';
+import { remoteLikely } from '../layout/remoteNavigation';
 import {
   MAIN_PROFILE_ID, resetLockedChannels, saveProfile, setChannelLocked, useParental, type ViewerProfile,
 } from '../state/parentalPin';
 import { removeProfile, switchToProfile } from '../state/profileSession';
+import { FormField, InlineConfirm, Notice, SettingsPage, SettingsRow, SettingsSection } from './settings/SettingsKit';
+import { PinEntry } from './settings/PinPad';
 
 /** Parental settings unlock lasts while this module is loaded (until the app restarts or a child profile becomes active). */
 let settingsUnlocked = false;
@@ -19,6 +22,12 @@ type SheetState =
   | { kind: 'edit'; profile: ViewerProfile }
   | null;
 
+/**
+ * Settings → Parental controls & profiles (Module 9 look; the rules are those of state/parentalPin.ts, unchanged):
+ * with a PIN the page asks for it first (TV: numeric pad); from a child profile the PIN switches back to an adult
+ * profile first, so a child never edits its own rules. Changing the PIN asks for the current one. Profiles, the
+ * child-profile editor (blocked categories / provider groups) and the channels locked from Live TV.
+ */
 export function ParentalSettings() {
   const t = useT();
   const navigate = useNavigate();
@@ -39,151 +48,152 @@ export function ParentalSettings() {
     setSheet(par.pin === 'set' ? { kind: 'edit', profile: { id: '', name: '', kind: 'child', blockedGroups: [], blockedCategories: [], blockedChannels: [] } } : { kind: 'pin', step: 'new' });
   }, [adding, open, sheet, par.pin, setParams]);
   const profileName = (p: ViewerProfile) => (p.id === MAIN_PROFILE_ID && !p.name ? t('parental.mainProfile') : p.name || t('parental.childNameDefault'));
-
-  const header = (
-    <div className="sticky-top">
-      <AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={() => navigate(-1)} />} title={<h1 className="nx-title2">{t('parental.title')}</h1>} />
-    </div>
+  // Remote: when the page opens (right PIN) or re-renders behind a closed sheet and focus was left nowhere, the first
+  // row takes it (the PIN form that had focus is gone). Focus only: what the page allows is unchanged.
+  useEffect(() => {
+    if (!open || sheet || !remoteLikely()) return;
+    const id = window.setTimeout(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body) document.querySelector<HTMLElement>('.parental-page .set-body .set-row')?.focus({ preventScroll: true });
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [open, sheet, notice]);
+  const page = (body: ReactNode) => (
+    <SettingsPage title={t('parental.title')} onBack={() => navigate(-1)} className="parental-page">{body}</SettingsPage>
   );
 
   // Protected: with a PIN, the page needs it. From a child profile, the PIN switches back to an adult
   // profile first (through the attempt limiter), so a child can never edit its own rules.
   const adultProfile = par.profiles.find((p) => p.kind === 'adult');
   if (par.profile.kind !== 'adult' && adultProfile && par.pin === 'set') {
-    return (
-      <div className="screen screen--settings">
-        {header}
-        <section className="settings-section">
-          <p className="inline-note">{t('parental.childActiveNote')}</p>
-          <SwitchWithPin profile={adultProfile} onDone={() => { settingsUnlocked = true; setUnlocked(true); }} />
-        </section>
-      </div>
+    return page(
+      <div className="set-group set-pin-page">
+        <Notice tone="info">{t('parental.childActiveNote')}</Notice>
+        <SwitchWithPin profile={adultProfile} onDone={() => { settingsUnlocked = true; setUnlocked(true); }} />
+      </div>,
     );
   }
   if ((par.pin === 'set' && !unlocked) || par.pin === 'unreadable') {
-    return (
-      <div className="screen screen--settings">
-        {header}
-        <section className="settings-section">
-          <ParentalPinForm prompt={t('parental.enterToOpen')} submitLabel={t('parental.open')} onVerified={() => { settingsUnlocked = true; setUnlocked(true); }} />
-        </section>
-      </div>
+    return page(
+      <div className="set-group set-pin-page">
+        <ParentalPinForm pad prompt={t('parental.enterToOpen')} submitLabel={t('parental.open')} onVerified={() => { settingsUnlocked = true; setUnlocked(true); }} />
+      </div>,
     );
   }
 
   const lockedChannels = (channels.data ?? []).filter((c) => par.locked.has(c.key));
+  const newChild = (): ViewerProfile => ({ id: '', name: '', kind: 'child', blockedGroups: [], blockedCategories: [], blockedChannels: [] });
 
-  return (
-    <div className="screen screen--settings">
-      {header}
-      {par.profilesUnreadable && <p className="source-alert" role="alert">{t('parental.unreadableProfiles')}</p>}
-      {notice && <p className="inline-note" role="status">{notice}</p>}
-      {error && <p className="source-alert" role="alert">{error}</p>}
+  return page(<>
+    {par.profilesUnreadable && <Notice tone="error" role="alert">{t('parental.unreadableProfiles')}</Notice>}
+    {notice && <Notice tone="ok" role="status">{notice}</Notice>}
+    {error && <Notice tone="error" role="alert">{error}</Notice>}
 
-      <section className="settings-section" aria-labelledby="pp-pin">
-        <h2 id="pp-pin" className="nx-overline">{t('parental.pin')}</h2>
-        <p className="nx-body nx-muted">{par.pin === 'set' ? t('parental.pinSetLine') : t('parental.pinNoneLine')}</p>
-        <div><Button variant="secondary" onClick={() => setSheet({ kind: 'pin', step: par.pin === 'set' ? 'verify' : 'new' })}>{par.pin === 'set' ? t('parental.changePin') : t('parental.createPin')}</Button></div>
-      </section>
+    <SettingsSection title={t('parental.pin')} id="pp-pin">
+      <SettingsRow icon="lock" label={par.pin === 'set' ? t('parental.changePin') : t('parental.createPin')} ariaLabel={par.pin === 'set' ? t('parental.changePin') : t('parental.createPin')}
+        description={par.pin === 'set' ? t('parental.pinSetLine') : t('parental.pinNoneLine')} value={par.pin === 'set' ? t('settingsHub.pinOn') : t('settingsHub.pinOff')}
+        tone={par.pin === 'set' ? 'accent' : 'default'}
+        onClick={() => setSheet({ kind: 'pin', step: par.pin === 'set' ? 'verify' : 'new' })} />
+    </SettingsSection>
 
-      <section className="settings-section" aria-labelledby="pp-profiles">
-        <h2 id="pp-profiles" className="nx-overline">{t('parental.profiles')}</h2>
-        <div className="settings-options">
-          {par.profiles.map((p) => {
-            const active = p.id === par.profile.id;
-            const count = p.blockedGroups.length + p.blockedCategories.length + p.blockedChannels.length;
-            return (
-              <div key={p.id} className={`settings-option profile-row${active ? ' is-selected' : ''}`}>
-                {/* The whole row is the "use this profile" control: full width, so the remote reaches it going
-                    Down from "Alterar PIN" (a small button at the far right was skipped for "Adicionar perfil infantil"). */}
-                <button type="button" className="profile-row__main" aria-current={active || undefined} data-profile-id={p.id}
-                  onClick={active ? undefined : async () => {
-                    setError('');
-                    const r = await switchToProfile(p.id);
-                    if (r.ok) setNotice(t('parental.switched', { name: profileName(p) }));
-                    else if (r.reason === 'pin-required') setSheet({ kind: 'switch', profile: p });
-                  }}>
-                  <span className="settings-link__text">
-                    <strong>{profileName(p)}</strong>
-                    <span className="nx-caption nx-muted">{p.kind === 'adult' ? t('parental.kindAdult') : `${t('parental.kindChild')} · ${t('parental.blockedSummary', { count })}`}</span>
-                  </span>
-                  {active ? <Badge tone="gold">{t('parental.active')}</Badge> : <span className="profile-row__use">{t('parental.useProfile')}</span>}
-                </button>
-                {p.kind === 'child' && <IconButton icon="settings" label={t('parental.editProfile', { name: profileName(p) })} onClick={() => setSheet({ kind: 'edit', profile: p })} />}
-              </div>
-            );
-          })}
-        </div>
-        {par.pin === 'set'
-          ? <div><Button variant="secondary" icon="plus" onClick={() => setSheet({ kind: 'edit', profile: { id: '', name: '', kind: 'child', blockedGroups: [], blockedCategories: [], blockedChannels: [] } })}>{t('parental.addChild')}</Button></div>
-          : <p className="nx-caption nx-muted">{t('parental.needPinFirst')}</p>}
-      </section>
+    <SettingsSection title={t('parental.profiles')} id="pp-profiles" description={t('parentalUi.profilesHint')}>
+      {par.profiles.map((p) => {
+        const active = p.id === par.profile.id;
+        const count = p.blockedGroups.length + p.blockedCategories.length + p.blockedChannels.length;
+        return (
+          <div key={p.id} className={`set-item profile-row${active ? ' is-selected' : ''}`}>
+            {/* The whole row is the "use this profile" control: full width, so the remote reaches it going
+                Down from "Alterar PIN" (a small button at the far right was skipped for "Adicionar perfil infantil"). */}
+            <button type="button" className="set-row profile-row__main" aria-current={active || undefined} data-profile-id={p.id}
+              onClick={active ? undefined : async () => {
+                setError('');
+                const r = await switchToProfile(p.id);
+                if (r.ok) setNotice(t('parental.switched', { name: profileName(p) }));
+                else if (r.reason === 'pin-required') setSheet({ kind: 'switch', profile: p });
+              }}>
+              <Avatar name={profileName(p)} size={40} ring={active} />
+              <span className="set-row__text">
+                <span className="set-row__label">{profileName(p)}</span>
+                <span className="set-row__desc">{p.kind === 'adult' ? t('parental.kindAdult') : `${t('parental.kindChild')} · ${t('parental.blockedSummary', { count })}`}</span>
+              </span>
+              {active ? <Badge tone="gold">{t('parental.active')}</Badge> : <span className="profile-row__use">{t('parental.useProfile')}</span>}
+            </button>
+            {p.kind === 'child' && (
+              <span className="set-item__actions">
+                <IconButton icon="edit" data-profile-edit="" label={t('parental.editProfile', { name: profileName(p) })} onClick={() => setSheet({ kind: 'edit', profile: p })} />
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {par.pin === 'set'
+        ? <SettingsRow icon="plus" label={t('parental.addChild')} ariaLabel={t('parental.addChild')} description={t('parentalUi.addChildHint')} onClick={() => setSheet({ kind: 'edit', profile: newChild() })} />
+        : <SettingsRow icon="plus" label={t('parental.addChild')} description={t('parental.needPinFirst')} className="is-disabled" />}
+    </SettingsSection>
 
-      <section className="settings-section" aria-labelledby="pp-locked">
-        <h2 id="pp-locked" className="nx-overline">{t('parental.lockedChannels')}</h2>
-        {par.locksUnreadable && (
-          <div className="source-alert" role="alert">
+    <SettingsSection title={t('parental.lockedChannels')} id="pp-locked" description={t('parentalUi.lockedHint')}>
+      {par.locksUnreadable && (
+        <div className="set-pad">
+          <Notice tone="error" role="alert" action={<Button variant="secondary" onClick={() => resetLockedChannels()}>{t('parental.locksReset')}</Button>}>
             <p>{t('parental.locksUnreadable')}</p>
-            <Button variant="secondary" onClick={() => resetLockedChannels()}>{t('parental.locksReset')}</Button>
-          </div>
-        )}
-        {lockedChannels.length === 0 ? <p className="nx-caption nx-muted">{t('parental.noLockedChannels')}</p> : (
-          <div className="settings-options">
-            {lockedChannels.map((c) => (
-              <div key={c.key} className="settings-option">
-                <span>{c.name}</span>
-                <IconButton icon="close" label={t('parental.unlockChannel', { name: c.name })} onClick={() => setChannelLocked(c.key, false)} />
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+          </Notice>
+        </div>
+      )}
+      {lockedChannels.length === 0 ? <p className="set-pad set-section__desc">{t('parental.noLockedChannels')}</p> : lockedChannels.map((c) => (
+        <div key={c.key} className="set-item">
+          <SettingsRow icon="lock" label={c.name} />
+          <span className="set-item__actions">
+            <IconButton icon="close" label={t('parental.unlockChannel', { name: c.name })} onClick={() => setChannelLocked(c.key, false)} />
+          </span>
+        </div>
+      ))}
+    </SettingsSection>
 
-      <Sheet open={sheet?.kind === 'pin'} title={t('parental.changePin')} closeLabel={t('common.close')} onClose={() => setSheet(null)}>
-        {sheet?.kind === 'pin' && (
-          <ParentalPinForm key={sheet.step} replace={sheet.step === 'new' && par.pin === 'set'} prompt={t('pin.enterCurrent')} submitLabel={t('pin.continue')}
-            onVerified={(created) => {
-              if (sheet.step === 'verify') { setSheet({ kind: 'pin', step: 'new' }); return; }
-              // Whoever just created / changed the PIN knows it: don't lock them out of this page with it.
-              settingsUnlocked = true; setUnlocked(true);
-              setSheet(null); setNotice(created && par.pin !== 'set' ? t('parental.pinCreated') : t('parental.pinChanged'));
-            }} />
-        )}
-      </Sheet>
+    <Sheet open={sheet?.kind === 'pin'} title={t('parental.changePin')} closeLabel={t('common.close')} onClose={() => setSheet(null)} className="set-sheet">
+      {sheet?.kind === 'pin' && (
+        <ParentalPinForm pad key={sheet.step} replace={sheet.step === 'new' && par.pin === 'set'} prompt={t('pin.enterCurrent')} submitLabel={t('pin.continue')}
+          onVerified={(created) => {
+            if (sheet.step === 'verify') { setSheet({ kind: 'pin', step: 'new' }); return; }
+            // Whoever just created / changed the PIN knows it: don't lock them out of this page with it.
+            settingsUnlocked = true; setUnlocked(true);
+            setSheet(null); setNotice(created && par.pin !== 'set' ? t('parental.pinCreated') : t('parental.pinChanged'));
+          }} />
+      )}
+    </Sheet>
 
-      <Sheet open={sheet?.kind === 'switch'} title={t('parental.useProfile')} closeLabel={t('common.close')} onClose={() => setSheet(null)}>
-        {sheet?.kind === 'switch' && <SwitchWithPin profile={sheet.profile} onDone={() => { setSheet(null); setNotice(t('parental.switched', { name: profileName(sheet.profile) })); }} />}
-      </Sheet>
+    <Sheet open={sheet?.kind === 'switch'} title={t('parental.useProfile')} closeLabel={t('common.close')} onClose={() => setSheet(null)} className="set-sheet">
+      {sheet?.kind === 'switch' && <SwitchWithPin profile={sheet.profile} onDone={() => { setSheet(null); setNotice(t('parental.switched', { name: profileName(sheet.profile) })); }} />}
+    </Sheet>
 
-      <Sheet open={sheet?.kind === 'edit'} title={sheet?.kind === 'edit' ? (sheet.profile.id ? t('parental.editProfile', { name: profileName(sheet.profile) }) : t('parental.addChild')) : ''} closeLabel={t('common.close')} onClose={() => setSheet(null)}>
-        {sheet?.kind === 'edit' && (
-          <ProfileEditor profile={sheet.profile} groups={[...new Set((channels.data ?? []).map((c) => c.group))].sort((a, b) => a.localeCompare(b))}
-            onSave={(p) => { try { saveProfile(p.id ? p : { ...p, id: undefined }); setSheet(null); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
-            onCancel={() => setSheet(null)}
-            onDelete={sheet.profile.id ? () => { try { removeProfile(sheet.profile.id); setSheet(null); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } } : undefined} />
-        )}
-      </Sheet>
-    </div>
-  );
+    <Sheet open={sheet?.kind === 'edit'} title={sheet?.kind === 'edit' ? (sheet.profile.id ? t('parental.editProfile', { name: profileName(sheet.profile) }) : t('parental.addChild')) : ''} closeLabel={t('common.close')} onClose={() => setSheet(null)}
+      className="set-sheet profile-editor-sheet">
+      {sheet?.kind === 'edit' && (
+        <ProfileEditor profile={sheet.profile} groups={[...new Set((channels.data ?? []).map((c) => c.group))].sort((a, b) => a.localeCompare(b))}
+          onSave={(p) => { try { saveProfile(p.id ? p : { ...p, id: undefined }); setSheet(null); setError(''); setNotice(t('parentalUi.saved', { name: profileName(p) })); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
+          onCancel={() => setSheet(null)}
+          onDelete={sheet.profile.id ? () => { try { removeProfile(sheet.profile.id); setSheet(null); setNotice(t('parentalUi.deleted', { name: profileName(sheet.profile) })); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } } : undefined} />
+      )}
+    </Sheet>
+  </>);
 }
 
 function SwitchWithPin({ profile, onDone }: { profile: ViewerProfile; onDone: () => void }) {
   const t = useT();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  const submitRef = useRef<HTMLButtonElement>(null);
   return (
-    <form className="settings stack-sm" onSubmit={async (e) => {
+    <form className="settings stack-sm set-form" onSubmit={async (e) => {
       e.preventDefault();
       const r = await switchToProfile(profile.id, pin);
       if (r.ok) { onDone(); return; }
       setPin('');
       setError(r.reason === 'throttled' ? t('pin.throttled', { seconds: Math.ceil((r.retryInMs ?? 0) / 1000) }) : r.reason === 'unreadable' ? t('pin.cannotRead') : t('pin.wrong'));
     }}>
-      <p className="inline-note">{t('parental.switchNeedsPin')}</p>
-      <TextField label={t('pin.label')} type="password" inputMode="numeric" maxLength={6} autoComplete="current-password" value={pin}
-        onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} autoFocus />
-      {error && <p className="source-alert" role="alert">{error}</p>}
-      <Button type="submit" block disabled={pin.length !== 6}>{t('pin.continue')}</Button>
+      <p className="set-pin-page__prompt">{t('parental.switchNeedsPin')}</p>
+      <PinEntry autoFocus onComplete={() => submitRef.current?.focus()} targets={[{ label: t('pin.label'), value: pin, onChange: (v) => setPin(v.replace(/\D/g, '').slice(0, 6)) }]} />
+      {error && <Notice tone="error" role="alert">{error}</Notice>}
+      <Button ref={submitRef} type="submit" block disabled={pin.length !== 6}>{t('pin.continue')}</Button>
     </form>
   );
 }
@@ -194,6 +204,7 @@ function ProfileEditor({ profile, groups, onSave, onDelete, onCancel }: { profil
   const [cats, setCats] = useState<Set<CanonicalCategory>>(new Set(profile.blockedCategories));
   const [blockedGroups, setBlockedGroups] = useState<Set<string>>(new Set(profile.blockedGroups));
   const [q, setQ] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const shown = useMemo(() => { const n = q.trim().toLowerCase(); return (n ? groups.filter((g) => g.toLowerCase().includes(n)) : groups).slice(0, 300); }, [groups, q]);
   const toggle = <T,>(set: Set<T>, v: T, on: boolean) => { const next = new Set(set); if (on) next.add(v); else next.delete(v); return next; };
   const saveRef = useRef<HTMLButtonElement>(null);
@@ -211,28 +222,32 @@ function ProfileEditor({ profile, groups, onSave, onDelete, onCancel }: { profil
   };
   return (
     <form className="settings stack-sm profile-editor" onKeyDown={onKeyDown} onSubmit={(e) => { e.preventDefault(); onSave({ ...profile, name, kind: 'child', blockedCategories: [...cats], blockedGroups: [...blockedGroups] }); }}>
-      <TextField label={t('parental.childName')} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-      <p className="inline-note">{t('parental.childRules')}</p>
-      <fieldset className="settings-fieldset">
-        <legend className="nx-overline">{t('parental.blockedCategories')}</legend>
-        {CATEGORY_ORDER.map((c) => (
-          <CheckField key={c} checked={cats.has(c)} onChange={(on) => setCats(toggle(cats, c, on))}>{t(`category.${c}`)}</CheckField>
-        ))}
+      <FormField label={t('parental.childName')} value={name} maxLength={40} onChange={setName} />
+      <Notice tone="info">{t('parental.childRules')}</Notice>
+      <fieldset className="settings-fieldset set-section profile-editor__fieldset">
+        <legend className="set-section__title">{t('parental.blockedCategories')}</legend>
+        <div className="set-group profile-editor__checks">
+          {CATEGORY_ORDER.map((c) => (
+            <CheckField key={c} checked={cats.has(c)} onChange={(on) => setCats(toggle(cats, c, on))}>{t(`category.${c}`)}</CheckField>
+          ))}
+        </div>
       </fieldset>
-      <fieldset className="settings-fieldset">
-        <legend className="nx-overline">{t('parental.blockedGroups')}</legend>
-        {groups.length === 0 ? <p className="nx-caption nx-muted">{t('parental.noGroups')}</p> : (
-          <>
-            <SearchField placeholder={t('parental.groupsSearch')} aria-label={t('parental.groupsSearch')} value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} />
+      <fieldset className="settings-fieldset set-section profile-editor__fieldset">
+        <legend className="set-section__title">{t('parental.blockedGroups')}</legend>
+        {groups.length === 0 ? <p className="set-section__desc">{t('parental.noGroups')}</p> : (<>
+          <SearchField placeholder={t('parental.groupsSearch')} aria-label={t('parental.groupsSearch')} value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} />
+          <div className="set-group profile-editor__checks">
             {shown.map((g) => <CheckField key={g} checked={blockedGroups.has(g)} onChange={(on) => setBlockedGroups(toggle(blockedGroups, g, on))}>{g}</CheckField>)}
-          </>
-        )}
+          </div>
+        </>)}
       </fieldset>
-      {onDelete && <Button type="button" variant="ghost" block onClick={onDelete}>{t('parental.deleteProfile')}</Button>}
+      {onDelete && (confirmDelete
+        ? <InlineConfirm message={t('parentalUi.deleteConfirm', { name: profile.name || t('parental.childNameDefault') })} confirmLabel={t('parental.deleteProfile')} onCancel={() => setConfirmDelete(false)} onConfirm={onDelete} />
+        : <div className="set-group"><SettingsRow icon="trash" tone="danger" chevron={false} label={t('parental.deleteProfile')} onClick={() => setConfirmDelete(true)} /></div>)}
       {/* Always visible at the bottom of the sheet, however long the lists above are. */}
       <div className="profile-editor__actions">
         <Button type="button" variant="secondary" onClick={onCancel}>{t('common.cancel')}</Button>
-        <Button ref={saveRef} type="submit">{t('common.save')}</Button>
+        <Button ref={saveRef} type="submit" icon="check">{t('common.save')}</Button>
       </div>
     </form>
   );

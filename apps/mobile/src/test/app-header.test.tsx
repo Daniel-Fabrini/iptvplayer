@@ -218,7 +218,7 @@ describe('app header with the remote', () => {
 
   it('on a sub-screen of Settings, Up reaches the Settings button (the current entry of the row)', async () => {
     renderApp('/settings');
-    const first = await screen.findByRole('radio', { name: /Automatic/ });
+    const first = await screen.findByRole('button', { name: /^Sources/ }); // the hub's first row (Module 9)
     first.focus();
     key('ArrowUp');
     expect(name()).toBe('Settings');

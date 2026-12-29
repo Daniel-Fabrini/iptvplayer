@@ -433,3 +433,30 @@ current entry there) and `layout/ProfilePanel.tsx` (opened by the header avatar)
   through the items (the controller's dialog zone), Back / Escape close it and focus returns to the avatar. Leaving a
   child profile shows a PIN step inside the panel (`switchProfile`, attempt limiter unchanged).
 - **Walks:** `search` (generic), `search-remote` and `profiles-remote` in `scripts/qa/remote-walk.cjs`.
+
+## Settings, parental controls and sources (Module 9)
+
+Every settings, parental and sources screen is built from the shared primitives in `screens/settings/SettingsKit.tsx`
+(page scaffold, section + card group, rows: navigation / value / toggle / choice / destructive, form field with inline
+validation, action bar, confirmation sheet, notices, states) and `screens/settings/PinPad.tsx`.
+
+- **Rows are one remote target each** (a toggle row is the switch itself); focus is the Ivory ring on a lifted Carbon
+  surface with half the design system's focus step (wide rows). Rows inside a virtual list (Manage channels, Guide
+  mapping) draw an inset ring and never scale (their rows clip).
+- **Hub, TV:** two columns of groups (Fontes e canais · Sistema | Reprodução e idioma · Perfis e privacidade). The gap
+  between the columns is wider than the gap between two groups of a column, so Up / Down never cross to the other
+  column (the controller's score is vertical gap + 2 × sideways gap); Right / Left cross on the same line. Two-column
+  pages (source page, add source, player settings) keep the same rule.
+- **Choice rows** open a sheet of options focused on the current one; choosing closes it and focus returns to the row.
+  Destructive rows ask in a sheet whose focus starts on Cancel.
+- **PIN on TV:** an on-screen numeric pad (1–9, Limpar, 0, Apagar) instead of a text field (no system keyboard); arrows
+  move key by key (the controller's grid geometry), the remote's number keys type, Delete / Backspace erase. A new PIN
+  and its confirmation share one pad. When every entry is full the form's submit button takes focus; after a wrong PIN
+  focus goes back to the pad's first key. Phones keep the masked numeric fields. Only the entry changed: the checks are
+  `state/parentalPin.ts`'s, unchanged.
+- **Forms:** text fields stay read-only while reached with the remote and open the TV keyboard on OK (unchanged
+  controller rule); a field's message shows once it was edited and left, or for every field after a submit attempt
+  (focus then goes to the first field to fix).
+- **Back:** a settings screen remembers the control focused last; Back from a page it opened lands on it again (over
+  the shell's first focus only, never away from a control in use, the header or an open sheet).
+- **Walks:** `settings-remote`, `sources-remote` and `parental-remote` in `scripts/qa/remote-walk.cjs`.

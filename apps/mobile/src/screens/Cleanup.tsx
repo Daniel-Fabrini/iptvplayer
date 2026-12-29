@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { cleanupReport, groupVariants, type Channel } from '@nexus/core';
-import { Button, CheckField, Sheet, StateView } from '@nexus/ui';
+import { Button, CheckField, Sheet } from '@nexus/ui';
 import { useChannels } from '../data/DataContext';
 import { useAllRawChannels } from '../sources/useSourceChannels';
 import { DEMO_SOURCE_ID } from '../sources/SourceManager';
 import { channelPrefs, useChannelPrefs } from '../state/channelPrefs';
 import { organize, useOrganize, type OrganizeState } from '../state/organize';
 import { formatNumber, useLocale, useT, type MessageKey } from '../i18n';
-import { ConfirmBox, OrganizeHeader, UndoBar } from './Organize';
+import { ConfirmBox, UndoBar } from './Organize';
+import { ConfirmSheet, Notice, SettingsPage, SettingsSection, SettingsState, useBack } from './settings/SettingsKit';
+import { maskCredentials } from './settings/maskCredentials';
 import { useResolvedGroups } from './CustomGroups';
 
 type Pending =
@@ -40,6 +42,7 @@ export function Cleanup() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<Pending>();
   const [undo, setUndo] = useState<{ count: number; run: () => void }>();
+  const back = useBack('/settings/organize');
 
   const hiddenKeys = useMemo(() => {
     const out: Record<string, string[]> = {};
@@ -96,8 +99,9 @@ export function Cleanup() {
     }
   };
 
-  if (error) return <div className="screen organize"><OrganizeHeader title={t('organize.cleanup')} /><StateView kind="error" title={t('sources.storageError')} message={error.message} /></div>;
-  if (!raw) return <div className="screen organize"><OrganizeHeader title={t('organize.cleanup')} /><StateView kind="loading" title={t('cleanup.loading')} /></div>;
+  const page = (body: ReactNode) => <SettingsPage title={t('organize.cleanup')} subtitle={t('organize.cleanupHint')} onBack={back} className="organize">{body}</SettingsPage>;
+  if (error) return page(<SettingsState kind="error" title={t('sources.storageError')} message={maskCredentials(error.message)} />);
+  if (!raw) return page(<SettingsState kind="loading" title={t('cleanup.loading')} />);
 
   const rows: { label: MessageKey; count: number; action?: { label: string; run: () => void }; hint?: string }[] = [
     { label: 'cleanup.invalidNames', count: report.invalidNames.length, action: { label: t('cleanup.review'), run: () => openReview('cleanup.invalidNames', report.invalidNames) } },
@@ -110,37 +114,38 @@ export function Cleanup() {
   ];
   const allClean = rows.every((r) => r.count === 0);
 
-  return (
-    <div className="screen organize">
-      <OrganizeHeader title={t('organize.cleanup')} />
+  return page(<>
       {undo && <UndoBar message={t('cleanup.done', { count: undo.count })} onUndo={() => { undo.run(); setUndo(undefined); }} />}
-      {pending && pending.kind !== 'hide' && <div className="pad"><ConfirmBox message={confirmMessage(pending)} onCancel={() => setPending(undefined)} onConfirm={apply} /></div>}
-      {allClean && <p className="pad inline-note" role="status">{t('cleanup.allClean')}</p>}
-      <ul className="manage__groups" aria-label={t('organize.cleanup')}>
-        {rows.map((r) => (
-          <li key={r.label} className="manage-row organize__check">
-            <span className="manage-row__main">
-              <strong className="manage-row__name">{t(r.label)}</strong>
-              {r.hint && <span className="nx-caption nx-muted organize__hint">{r.hint}</span>}
-            </span>
-            <span className="organize__count" aria-label={formatNumber(r.count, locale)}>{formatNumber(r.count, locale)}</span>
-            {r.action && <Button variant="secondary" disabled={r.count === 0} onClick={r.action.run}>{r.action.label}</Button>}
-          </li>
-        ))}
-      </ul>
+      {allClean && <Notice tone="ok" role="status">{t('cleanup.allClean')}</Notice>}
+      <SettingsSection title={t('cleanupUi.checks')}>
+        <ul className="organize-list" aria-label={t('organize.cleanup')}>
+          {rows.map((r) => (
+            <li key={r.label} className="set-list-row organize-check">
+              <span className="set-list-row__main">
+                <strong className="set-list-row__name">{t(r.label)}</strong>
+                {r.hint && <span className="set-list-row__meta">{r.hint}</span>}
+              </span>
+              <span className={`organize__count${r.count === 0 ? ' is-zero' : ''}`} aria-label={formatNumber(r.count, locale)}>{formatNumber(r.count, locale)}</span>
+              {r.action && <Button variant="secondary" disabled={r.count === 0} onClick={r.action.run}>{r.action.label}</Button>}
+            </li>
+          ))}
+        </ul>
+      </SettingsSection>
+      <ConfirmSheet open={!!pending && pending.kind !== 'hide'} title={t('organize.cleanup')} message={pending && pending.kind !== 'hide' ? confirmMessage(pending) : ''}
+        confirmLabel={t('common.confirm')} tone={pending?.kind === 'deleteEmpty' ? 'danger' : 'default'} onCancel={() => setPending(undefined)} onConfirm={apply} />
 
-      <Sheet open={!!review} title={review ? t(review.title) : ''} closeLabel={t('common.close')} onClose={() => { setReview(undefined); setPending(undefined); }}>
+      <Sheet open={!!review} className="set-sheet" title={review ? t(review.title) : ''} closeLabel={t('common.close')} onClose={() => { setReview(undefined); setPending(undefined); }}>
         {review && (
           <div className="stack-sm">
-            {review.title === 'cleanup.invalidUrls' && <p className="inline-note">{t('cleanup.note')}</p>}
-            <div className="row">
+            {review.title === 'cleanup.invalidUrls' && <Notice tone="info">{t('cleanup.note')}</Notice>}
+            <div className="set-actions">
               <Button variant="ghost" onClick={() => setSelected(new Set(review.channels.map((c) => c.key)))}>{t('cleanup.selectAll')}</Button>
               <Button variant="ghost" onClick={() => setSelected(new Set())}>{t('cleanup.selectNone')}</Button>
             </div>
-            <div className="organize__review">
+            <div className="organize__review set-group">
               {review.channels.slice(0, 500).map((c) => (
                 <CheckField key={c.key} checked={selected.has(c.key)} onChange={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(c.key); else n.delete(c.key); return n; })}>
-                  <span>{c.name.trim() || t('cleanup.noName')}</span> <span className="nx-caption nx-muted">{c.group} · {c.url || '—'}</span>
+                  <span>{c.name.trim() || t('cleanup.noName')}</span> <span className="nx-caption nx-muted">{c.group} · {maskCredentials(c.url) || '—'}</span>
                 </CheckField>
               ))}
             </div>
@@ -154,6 +159,5 @@ export function Cleanup() {
           </div>
         )}
       </Sheet>
-    </div>
-  );
+  </>);
 }

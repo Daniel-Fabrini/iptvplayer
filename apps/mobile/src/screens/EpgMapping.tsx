@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { Channel } from '@nexus/core';
-import { AppBar, Badge, Button, Icon, IconButton, SearchField, Sheet, StateView, Switch } from '@nexus/ui';
+import { Badge, Button, Icon, SearchField, Sheet } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { VirtualList } from '../layout/VirtualList';
 import type { GuideChannel } from '../sources/guide';
@@ -9,6 +9,8 @@ import { useSources } from '../sources/useSources';
 import { useDebounced, useRemembered, useScrollMemory, useSourceChannels } from '../sources/useSourceChannels';
 import { channelPrefs, useChannelPrefs } from '../state/channelPrefs';
 import { formatNumber, useT } from '../i18n';
+import { DestructiveRow, Notice, SettingsPage, SettingsState, ToggleRow } from './settings/SettingsKit';
+import { maskCredentials } from './settings/maskCredentials';
 import './EpgMapping.css';
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -33,7 +35,6 @@ export function EpgMapping() {
   const [query, setQuery] = useState('');
   const q = useDebounced(query, 200);
   const [editing, setEditing] = useState<Channel>();
-  const [confirmReset, setConfirmReset] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -67,75 +68,61 @@ export function EpgMapping() {
   useScrollMemory(listRef, `epg:${id}`, !!raw && !!guide);
 
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate(`/sources/${encodeURIComponent(id)}`));
-  const header = (
-    <AppBar leading={<IconButton icon="back" label={t('common.back')} onClick={back} />}
-      title={<h1 className="nx-title2">{t('mapping.title')}{source ? <small className="nx-caption nx-muted"> · {source.name}</small> : null}</h1>} />
+  const shell = (body: ReactNode) => (
+    <SettingsPage title={t('mapping.title')} subtitle={source ? maskCredentials(source.name) : undefined} onBack={back} width="wide" className="epgmap">{body}</SettingsPage>
   );
-  const shell = (body: ReactNode) => <div className="screen"><div className="sticky-top">{header}</div>{body}</div>;
-  if (!manager) return shell(<StateView kind="empty" title={t('sources.notAvailable')} />);
-  if (sources && !source) return shell(<StateView kind="empty" title={t('detail.notFound')} />);
-  if (error) return shell(<StateView kind="error" title={t('sources.storageError')} message={error.message} />);
-  if (!raw || !guide) return shell(<StateView kind="loading" />);
-  if (raw.length === 0) return shell(<StateView kind="empty" title={t('manage.notSynced')} />);
+  if (!manager) return shell(<SettingsState kind="empty" title={t('sources.notAvailable')} />);
+  if (sources && !source) return shell(<SettingsState kind="empty" title={t('detail.notFound')} />);
+  if (error) return shell(<SettingsState kind="error" title={t('sources.storageError')} message={maskCredentials(error.message)} />);
+  if (!raw || !guide) return shell(<SettingsState kind="loading" />);
+  if (raw.length === 0) return shell(<SettingsState kind="empty" icon="guide" title={t('manage.notSynced')} />);
+  const manualCount = Object.keys(epgMap ?? {}).length;
 
-  return (
-    <div className="screen epgmap">
-      <div className="sticky-top">
-        {header}
-        <div className="pad epgmap__controls">
-          <SearchField aria-label={t('mapping.search')} placeholder={t('mapping.search')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
-          <Switch checked={unmatchedOnly} label={t('mapping.unmatchedOnly')} onChange={setUnmatchedOnly} />
-        </div>
-      </div>
-      <div className="pad epgmap__summary">
-        <p className="nx-caption" role="status">{t('mapping.matchedCount', { matched: formatNumber(matched), total: formatNumber(raw.length) })}</p>
-        {guide.channels.length === 0 && <p className="source-warning">{t('mapping.noGuideChannels')}</p>}
-        {stale && <p className="source-warning" role="note">{t('mapping.needsGuideUpdate')}</p>}
-      </div>
-      <div ref={listRef} className="epgmap__list">
-        {rows.length === 0 ? <StateView kind="empty" compact title={t('manage.noChannels')} /> : (
-          <VirtualList label={t('manage.channels')} items={rows} rowHeight={64} getKey={(c) => c.key} render={(c) => {
-            const gid = effective(c);
-            const manual = epgMap?.[c.key] !== undefined;
-            const label = known(gid) ? names.get(gid) ?? gid : t('mapping.noGuide');
-            return (
-              <button type="button" className={`epgmap-row${known(gid) ? '' : ' is-unmatched'}`} onClick={() => setEditing(c)}
-                aria-label={`${t('mapping.choose', { name: c.name })}: ${label}`}>
-                <span className="epgmap-row__main">
-                  <strong className="epgmap-row__name">{c.name}</strong>
-                  <span className="nx-caption nx-muted epgmap-row__guide">
-                    <Icon name={known(gid) ? 'link' : 'signalOff'} size={14} />{label}
-                    {known(gid) && <Badge tone={manual ? 'gold' : 'neutral'}>{manual ? t('mapping.manual') : t('mapping.auto')}</Badge>}
-                    {!known(gid) && manual && <Badge tone="gold">{t('mapping.manual')}</Badge>}
-                  </span>
-                </span>
-                <Icon name="chevronRight" size={18} />
-              </button>
-            );
-          }} />
-        )}
-      </div>
-      <div className="pad epgmap__reset">
-        {confirmReset ? (
-          <div className="source-alert">
-            <p>{t('mapping.reset')}?</p>
-            <div className="row">
-              <Button variant="secondary" onClick={() => setConfirmReset(false)}>{t('common.cancel')}</Button>
-              <Button variant="ghost" className="danger" onClick={() => { channelPrefs.resetGuideMappings(id); setConfirmReset(false); }}>{t('common.confirm')}</Button>
-            </div>
-          </div>
-        ) : (
-          <Button variant="ghost" icon="refresh" disabled={!epgMap || Object.keys(epgMap).length === 0} onClick={() => setConfirmReset(true)}>{t('mapping.reset')}</Button>
-        )}
-      </div>
-      <Sheet open={!!editing} size="full" title={editing ? t('mapping.choose', { name: editing.name }) : ''} onClose={() => setEditing(undefined)} closeLabel={t('common.close')}>
-        {editing && (
-          <GuidePicker key={editing.key} guide={guide.channels} current={effective(editing)} manual={epgMap?.[editing.key] !== undefined} suggestion={editing.name}
-            onPick={(gid) => { channelPrefs.setEpgMapping(id, editing.key, gid); setEditing(undefined); }} />
-        )}
-      </Sheet>
+  return shell(<>
+    <div className="set-group epgmap__summary">
+      <div className="epgmap__meter" aria-hidden="true"><span style={{ width: `${raw.length ? Math.round((matched / raw.length) * 100) : 0}%` }} /></div>
+      <p className="epgmap__count">{t('mapping.matchedCount', { matched: formatNumber(matched), total: formatNumber(raw.length) })}</p>
+      {guide.channels.length === 0 && <Notice tone="warn">{t('mapping.noGuideChannels')}</Notice>}
+      {stale && <Notice tone="warn" role="note">{t('mapping.needsGuideUpdate')}</Notice>}
     </div>
-  );
+    <div className="set-columns epgmap__controls">
+      <SearchField aria-label={t('mapping.search')} placeholder={t('mapping.search')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
+      <div className="set-group"><ToggleRow label={t('mapping.unmatchedOnly')} checked={unmatchedOnly} onChange={setUnmatchedOnly} /></div>
+    </div>
+    <div ref={listRef} className="set-group set-vlist epgmap__list">
+      {rows.length === 0 ? <SettingsState kind="empty" compact title={t('manage.noChannels')} /> : (
+        <VirtualList label={t('manage.channels')} items={rows} rowHeight={64} getKey={(c) => c.key} render={(c) => {
+          const gid = effective(c);
+          const manual = epgMap?.[c.key] !== undefined;
+          const label = known(gid) ? names.get(gid) ?? gid : t('mapping.noGuide');
+          return (
+            <button type="button" className={`epgmap-row${known(gid) ? '' : ' is-unmatched'}`} onClick={() => setEditing(c)}
+              aria-label={`${t('mapping.choose', { name: c.name })}: ${label}`}>
+              <span className="epgmap-row__main">
+                <strong className="epgmap-row__name">{c.name}</strong>
+                <span className="epgmap-row__guide">
+                  <Icon name={known(gid) ? 'link' : 'signalOff'} size={14} />{label}
+                  {known(gid) && <Badge tone={manual ? 'gold' : 'neutral'}>{manual ? t('mapping.manual') : t('mapping.auto')}</Badge>}
+                  {!known(gid) && manual && <Badge tone="gold">{t('mapping.manual')}</Badge>}
+                </span>
+              </span>
+              <Icon name="chevronRight" size={18} className="epgmap-row__chevron" />
+            </button>
+          );
+        }} />
+      )}
+    </div>
+    <div className="set-group">
+      <DestructiveRow icon="refresh" label={t('mapping.reset')} description={t('mappingUi.resetHint', { count: manualCount })} disabled={manualCount === 0}
+        confirmMessage={t('mappingUi.resetConfirm')} confirmLabel={t('common.confirm')} onConfirm={() => channelPrefs.resetGuideMappings(id)} />
+    </div>
+    <Sheet open={!!editing} className="set-sheet epgmap-sheet" title={editing ? t('mapping.choose', { name: editing.name }) : ''} onClose={() => setEditing(undefined)} closeLabel={t('common.close')}>
+      {editing && (
+        <GuidePicker key={editing.key} guide={guide.channels} current={effective(editing)} manual={epgMap?.[editing.key] !== undefined} suggestion={editing.name}
+          onPick={(gid) => { channelPrefs.setEpgMapping(id, editing.key, gid); setEditing(undefined); }} />
+      )}
+    </Sheet>
+  </>);
 }
 
 function GuidePicker({ guide, current, manual, suggestion, onPick }: { guide: GuideChannel[]; current: string; manual: boolean; suggestion: string; onPick: (gid: string | null | undefined) => void }) {
@@ -154,23 +141,23 @@ function GuidePicker({ guide, current, manual, suggestion, onPick }: { guide: Gu
   return (
     <div className="epgmap-picker">
       <SearchField aria-label={t('mapping.searchGuide')} placeholder={t('mapping.searchGuide')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
-      <div className="epgmap-picker__fixed">
-        <Button variant="secondary" disabled={!manual} onClick={() => onPick(undefined)}>{t('mapping.clear')}</Button>
-        <Button variant="ghost" onClick={() => onPick(null)}>{t('mapping.setNone')}</Button>
+      <div className="set-actions epgmap-picker__fixed">
+        <Button variant="secondary" icon="refresh" disabled={!manual} onClick={() => onPick(undefined)}>{t('mapping.clear')}</Button>
+        <Button variant="secondary" icon="signalOff" onClick={() => onPick(null)}>{t('mapping.setNone')}</Button>
       </div>
-      {guide.length === 0 ? <p className="source-warning">{t('mapping.noGuideChannels')}</p> : (
-        <ul className="epgmap-picker__list" aria-label={t('mapping.searchGuide')}>
+      {guide.length === 0 ? <Notice tone="warn">{t('mapping.noGuideChannels')}</Notice> : (
+        <ul className="epgmap-picker__list set-group" aria-label={t('mapping.searchGuide')}>
           {shown.map((g) => (
             <li key={g.id}>
               <button type="button" className={`epgmap-option${g.id === current ? ' is-selected' : ''}`} aria-pressed={g.id === current} onClick={() => onPick(g.id)}>
-                <span><strong>{g.name}</strong><small className="nx-caption nx-muted"> {g.id}</small></span>
+                <span className="epgmap-option__text"><strong>{g.name}</strong><small>{g.id}</small></span>
                 {g.id === current && <Icon name="check" size={18} />}
               </button>
             </li>
           ))}
         </ul>
       )}
-      {results.length > shown.length && <p className="nx-caption nx-muted">{t('mapping.more', { shown: formatNumber(shown.length), total: formatNumber(results.length) })}</p>}
+      {results.length > shown.length && <p className="set-count">{t('mapping.more', { shown: formatNumber(shown.length), total: formatNumber(results.length) })}</p>}
     </div>
   );
 }
