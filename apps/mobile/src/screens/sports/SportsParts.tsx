@@ -2,12 +2,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject
 import { Badge, ChannelLogo, Icon, ProgressBar, primaryImageSrc } from '@nexus/ui';
 import { FadeImage } from '../home/HomeHero';
 import { SPORT_PHOTOS } from '../../assets/sports/photos';
-import { useCrest } from '../../data/sportsCrests';
+import { CRESTS_BASE } from './sportsCrestIndex';
+import { isDecoded } from '../../data/crestIndex';
 import { formatDate, formatTime, useLocale, useT, type MessageKey } from '../../i18n';
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
 import { catchupAvailability, catchupUrl, type CrestSport, type Programme } from '@nexus/core';
-import { competitionBase, competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, shownStatus, type FollowKind, type Sport, type SportsEvent } from './sportsModel';
+import { competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, shownStatus, type FollowKind, type Sport, type SportsEvent } from './sportsModel';
 import { nationalFlags } from './sportsCountries';
 
 /**
@@ -120,38 +121,36 @@ export function EventArt({ event, className = '' }: { event: Pick<SportsEvent, '
   );
 }
 
+/** A crest of the bundled set (a file of the app: no proxy, no referrer games) rather than one from Wikimedia Commons. */
+export const isBundledCrest = (url: string): boolean => url.startsWith(CRESTS_BASE);
+
 /**
- * A team's, athlete's or competition's round badge: its initials on the Champagne-on-Carbon plate; for a team sport's
- * club or competition (`sport`: which sport's crests), a free crest from Wikimedia Commons fades in over them once one
- * is found (looked up only when the badge comes into view); for a national team, its country's flag (`flag`: the
- * device's emoji, nothing looked up). `onCrest`: a crest was shown (the page credits Commons then).
+ * A team's or competition's round badge: its crest when one is known (`src`: the bundled set, or Wikimedia Commons —
+ * resolved with the hub's data, so the first paint already has it, never initials first); otherwise its initials on
+ * the Champagne-on-Carbon plate; for a national team, its country's flag (`flag`: the device's emoji). A crest that
+ * arrives later (a Wikidata answer) fades in; one that fails to load leaves the initials.
  */
-export function SideBadge({ name, kind, sport, flag, country, className = '', onCrest }: {
-  name: string; kind: 'team' | 'competition' | 'athlete'; sport?: CrestSport; flag?: string;
-  /** The event's competition country: picks a club among namesakes. */
-  country?: string; className?: string; onCrest?: () => void;
-}) {
-  const locale = useLocale();
-  const [ref, seen] = useSeen<HTMLSpanElement>();
-  const query = useMemo(() => (sport && !flag && kind !== 'athlete'
-    ? { sport, kind: kind === 'competition' ? 'competition' as const : 'team' as const, name: kind === 'competition' ? competitionBase(name) : name, ...(country && kind !== 'competition' ? { country } : {}) }
-    : undefined), [sport, flag, kind, name, country]);
-  const url = useCrest(query, seen, locale);
-  const [shown, setShown] = useState<string | undefined>();
+export function SideBadge({ name, src, flag, className = '' }: { name: string; src?: string; flag?: string; className?: string }) {
+  const [loaded, setLoaded] = useState<string | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   if (flag) {
     return (
-      <span ref={ref} className={`sports-badge has-flag ${className}`} aria-hidden="true">
+      <span className={`sports-badge has-flag ${className}`} aria-hidden="true">
         <span className="sports-badge__flag">{flag}</span>
       </span>
     );
   }
+  const crest = src && failed !== src ? src : undefined;
+  const bundled = !!crest && isBundledCrest(crest);
+  // Decoded before the cards were revealed: painted at once. Otherwise it fades in once loaded (no layout jump: the
+  // plate keeps its size).
+  const ready = !!crest && (loaded === crest || isDecoded(crest));
   return (
-    <span ref={ref} className={`sports-badge ${shown && shown === url ? 'has-crest ' : ''}${className}`} aria-hidden="true">
-      <span className="sports-badge__mono">{badgeInitials(name)}</span>
-      {url && failed !== url && (
-        <img key={url} src={primaryImageSrc(url)} alt="" decoding="async" referrerPolicy="no-referrer" className={shown === url ? 'is-loaded' : undefined}
-          onLoad={() => { setShown(url); onCrest?.(); }} onError={() => setFailed(url)} />
+    <span className={`sports-badge${crest ? ' has-crest' : ''} ${className}`} aria-hidden="true">
+      {!crest && <span className="sports-badge__mono">{badgeInitials(name)}</span>}
+      {crest && (
+        <img key={crest} src={bundled ? crest : primaryImageSrc(crest)} alt="" decoding="async" referrerPolicy="no-referrer"
+          className={ready ? 'is-loaded' : undefined} onLoad={() => setLoaded(crest)} onError={() => setFailed(crest)} />
       )}
     </span>
   );
@@ -169,15 +168,15 @@ export function sideLook(event: Pick<SportsEvent, 'sport' | 'discipline' | 'part
 }
 
 /** The sides of a team sport's event as badges ("vs" between two), or its competition's badge without sides; nothing otherwise. */
-export function EventSides({ event, className = '', onCrest }: { event: SportsEvent; className?: string; onCrest?: () => void }) {
+export function EventSides({ event, className = '' }: { event: SportsEvent; className?: string }) {
   const look = sideLook(event);
   if (event.participants.length === 2) {
     if (!look.badges) return null;
     return (
       <span className={`sports-sides ${className}`} aria-hidden="true">
-        <SideBadge name={event.participants[0]!} kind={look.kind} sport={look.sport} flag={look.flags?.[0]} country={event.country} onCrest={onCrest} />
+        <SideBadge name={event.participants[0]!} src={event.crests?.sides?.[0]} flag={look.flags?.[0]} />
         <span className="sports-sides__vs">{event.separator === '@' ? '@' : 'vs'}</span>
-        <SideBadge name={event.participants[1]!} kind={look.kind} sport={look.sport} flag={look.flags?.[1]} country={event.country} onCrest={onCrest} />
+        <SideBadge name={event.participants[1]!} src={event.crests?.sides?.[1]} flag={look.flags?.[1]} />
       </span>
     );
   }
@@ -186,7 +185,7 @@ export function EventSides({ event, className = '', onCrest }: { event: SportsEv
   const name = event.competition ?? event.title;
   return (
     <span className={`sports-sides sports-sides--single ${className}`} aria-hidden="true">
-      <SideBadge name={name} kind="competition" sport={sport} onCrest={onCrest} />
+      <SideBadge name={name} src={event.crests?.comp} />
     </span>
   );
 }

@@ -18,3 +18,12 @@ volleyball photo on 2026-12-29). Changes made for the app: cropped to 16:9, resi
 None shows an identifiable person as its subject, and no crest, sponsor or livery is its focus (cars, crowd and boards
 are small, distant or blurred; in the volleyball hall the players are small and in the middle distance, the hall is the
 subject, and the wall banners and court sign are small).
+
+## Club and competition crests (`apps/mobile/public/crests/`)
+
+The football crests and competition logos bundled with the app come from the owner's own game data set
+(tactico-fc-app), converted by `scripts/build-crests.py` (downscaled to at most 128 px, WebP). They are the clubs' and
+competitions' own marks, **trademarks of their respective owners, shown only to identify the teams and competitions**
+of the listings; they are not licensed by Wikimedia nor under a free licence, and the owner chose to bundle them. The
+app says so on the event page and in About. Crests found on Wikimedia Commons (teams the set does not have, other team
+sports) are credited to Commons on the event page, as before.

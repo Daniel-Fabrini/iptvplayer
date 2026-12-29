@@ -10,7 +10,7 @@ import { LiveRow, longPress, remoteRowKeys, type RowActions } from '../live/Live
 import { ReminderControl } from '../live/ProgrammeDetails';
 import { Selection, type LiveChannel } from '../live/liveModel';
 import { competitionKey, crestSportOf, eventProgress, eventStatus, isMarkedLive, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
-import { EventArt, EventCard, SideBadge, StatusChip, airingOf as airingOfEvent, archiveAiring, archiveState, eventChannels, sideLook, useEventText, type CardActions } from './SportsParts';
+import { EventArt, EventCard, SideBadge, StatusChip, airingOf as airingOfEvent, archiveAiring, archiveState, eventChannels, isBundledCrest, sideLook, useEventText, type CardActions } from './SportsParts';
 import { FollowButtons } from './SportsSheets';
 import { runtime } from '../vodModel';
 import '../live/live.css';
@@ -92,7 +92,6 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   const rootRef = useRef<HTMLElement>(null);
   /** The channel whose airing the reminder sheet is for. */
   const [remindOn, setRemindOn] = useState<LiveChannel | null>(null);
-  const [crest, setCrest] = useState(false);
   const list = useMemo(() => eventChannels(event, channels), [event, channels]);
   const s = eventStatus(event, now);
   const first = list[0];
@@ -131,6 +130,8 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
     const rows = back ? [...(rootRef.current?.querySelectorAll<HTMLElement>('.sports-where__row') ?? [])] : [];
     const row = rows.find((r) => r.dataset.channelKey === back?.channelKey)?.querySelector<HTMLElement>('.nx-channel__main');
     if (main) main.scrollTop = row ? back!.scrollTop : 0;
+    // Focus is moved for a remote only (a touch screen, Android app included, keeps it where the finger left it).
+    if (!remoteLikely()) return;
     if (row && main) { row.focus({ preventScroll: true }); reveal(main, row); return; }
     rootRef.current?.querySelector<HTMLElement>('[data-nav-primary]')?.focus({ preventScroll: true });
   }, [event.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -140,6 +141,8 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   const kind = text.kind(event);
   const overline = [kind, event.competition && event.competition !== kind ? event.competition : '', event.international ? t('sports.sport.international') : ''].filter(Boolean);
   const look = sideLook(event);
+  // The crests drawn on this page (team sports only), for their credit lines.
+  const crests = look.badges || (event.participants.length !== 2 && crestSportOf(event)) ? [...(event.crests?.sides ?? []), event.crests?.comp].filter((u): u is string => !!u) : [];
   const rawDiffers = event.rawTitle.trim() !== event.title.trim();
   const remindProgramme = remindOn ? airingOf(remindOn) : undefined;
   const playArchive = (c: LiveChannel, p: Programme) => {
@@ -157,15 +160,15 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
         <p className="sports-page__overline">{overline.join(' · ')}</p>
         {event.participants.length === 2 ? (
           <h1 id="sports-page-title" className={`sports-page__title sports-page__title--duel${look.badges ? '' : ' is-plain'}`}>
-            <span className="sports-page__side">{look.badges && <SideBadge name={event.participants[0]!} kind={look.kind} sport={look.sport} flag={look.flags?.[0]} country={event.country} className="sports-page__badge" onCrest={() => setCrest(true)} />}<span className="sports-page__name">{event.participants[0]}</span></span>
+            <span className="sports-page__side">{look.badges && <SideBadge name={event.participants[0]!} src={event.crests?.sides?.[0]} flag={look.flags?.[0]} className="sports-page__badge" />}<span className="sports-page__name">{event.participants[0]}</span></span>
             <span className="sports-page__second">
               <span className="sports-page__vs">{event.separator === '@' ? '@' : 'vs'}</span>
-              <span className="sports-page__side">{look.badges && <SideBadge name={event.participants[1]!} kind={look.kind} sport={look.sport} flag={look.flags?.[1]} country={event.country} className="sports-page__badge" onCrest={() => setCrest(true)} />}<span className="sports-page__name">{event.participants[1]}</span></span>
+              <span className="sports-page__side">{look.badges && <SideBadge name={event.participants[1]!} src={event.crests?.sides?.[1]} flag={look.flags?.[1]} className="sports-page__badge" />}<span className="sports-page__name">{event.participants[1]}</span></span>
             </span>
           </h1>
         ) : (
           <h1 id="sports-page-title" className="sports-page__title">
-            <span className="sports-page__side">{crestSportOf(event) && <SideBadge name={event.competition ?? event.title} kind="competition" sport={crestSportOf(event)} className="sports-page__badge" onCrest={() => setCrest(true)} />}<span className="sports-page__name">{event.title}</span></span>
+            <span className="sports-page__side">{crestSportOf(event) && <SideBadge name={event.competition ?? event.title} src={event.crests?.comp} className="sports-page__badge" />}<span className="sports-page__name">{event.title}</span></span>
           </h1>
         )}
         <p className="sports-page__meta">
@@ -197,7 +200,8 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
           <h2 className="sports-page__label">{t('sports.about')}</h2>
           <p className={event.description ? 'sports-page__synopsis' : 'sports-page__note'}>{event.description ?? t('sports.noDescription')}</p>
           {rawDiffers && <p className="sports-page__raw">{t('sports.guideTitle', { title: event.rawTitle })}</p>}
-          {crest && <p className="sports-page__raw">{t('sports.crestsCredit')}</p>}
+          {crests.some((u) => !isBundledCrest(u)) && <p className="sports-page__raw">{t('sports.crestsCredit')}</p>}
+          {crests.some(isBundledCrest) && <p className="sports-page__raw">{t('sports.crestsMarks')}</p>}
         </section>
       </div>
 

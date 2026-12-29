@@ -36,6 +36,9 @@ export function About() {
           ))}
         </ul>
       </SettingsSection>
+      <SettingsSection title={t('about.crests')}>
+        <p className="about-text">{t('about.crestsBody')}</p>
+      </SettingsSection>
       <LicenseAboutSection />
     </SettingsPage>
   );

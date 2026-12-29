@@ -593,6 +593,9 @@ export function competitionCovers(followed: string, key: string): boolean {
 
 // ---------------------------------------------------------------- events
 
+/** An event's crests as URLs: its two sides (in its order) and its competition. */
+export interface EventCrests { sides?: [string | undefined, string | undefined]; comp?: string }
+
 export interface Airing {
   channelKey: string;
   programme: Programme;
@@ -627,6 +630,8 @@ export interface SportsEvent {
   guessedSport?: boolean;
   /** The country of its competition (ISO code), when the competition's — or a channel's — name says it ("Brasileirão" → BR): picks a club among namesakes. */
   country?: string;
+  /** Its crests, resolved while the hub's data is built (bundled set, else Wikidata answers already known). */
+  crests?: EventCrests;
   /** Every channel that carries it (first airing first). */
   airings: Airing[];
 }

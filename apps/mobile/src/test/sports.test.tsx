@@ -6,6 +6,8 @@ import type { ContentRepository } from '../data/repository';
 import { _resetSportsData } from '../screens/sports/sportsData';
 import { sportsView } from '../screens/sports/sportsView';
 import { sportsFollows } from '../state/sportsFollows';
+import { setCrestIndexForTests } from '../data/crestIndex';
+import { buildCrestIndex } from '../screens/sports/sportsCrestIndex';
 
 /**
  * Sports hub (Module 6): states, the hero and rails built from the list's own guide, the event page with every channel
@@ -46,6 +48,11 @@ class Repo implements ContentRepository {
   async media(): Promise<MediaItem[]> { return []; }
 }
 const full = () => new Repo([...LIVE_MATCH, ...OTHERS]);
+/** A TV with a remote (`pointer: none`): pages move the focus to their first control. Undone after each test. */
+const originalMatchMedia = window.matchMedia;
+const remote = () => {
+  window.matchMedia = ((q: string) => ({ matches: /pointer: none/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+};
 
 describe('Sports hub', () => {
   beforeEach(() => {
@@ -57,7 +64,7 @@ describe('Sports hub', () => {
     localStorage.removeItem('nexus.reminders.v1');
     sportsFollows.reload();
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { vi.useRealTimers(); window.matchMedia = originalMatchMedia; });
 
   it('without any guide: says so, with the way to the sources (as the TV guide)', async () => {
     renderApp('/sports', new Repo([]));
@@ -147,6 +154,7 @@ describe('Sports hub', () => {
   });
 
   it('the event page lists every channel carrying it (one event, two spellings); a channel row plays it', async () => {
+    remote(); // its focus checks are a TV's
     const user = userEvent.setup();
     const { router } = renderApp('/sports', full());
     const hero = await screen.findByRole('region', { name: 'Mock FC Aurora vs Mock United' });
@@ -163,7 +171,7 @@ describe('Sports hub', () => {
     expect(screen.getByRole('button', { name: 'Watch from the start (archive)' })).toBeInTheDocument();
     await user.click(within(rows[1]!).getAllByRole('button')[0]!);
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/live/s%3Atwo'));
-    // Back from the player lands on the row that started it (not the page's first action).
+    // Back from the player lands on the row that started it (not the page's first action) — with a remote.
     await router.navigate(-1);
     const back = await screen.findByRole('list', { name: 'Where to watch' });
     await waitFor(() => expect(document.activeElement).toBe(within(within(back).getAllByRole('listitem')[1]!).getAllByRole('button')[0]));
@@ -204,6 +212,39 @@ describe('Sports hub', () => {
     expect(container.querySelector('.sports-page__overline')).toHaveTextContent(/^MMA/);
   });
 
+  it('a bundled crest is on the card from its first paint (never initials first); a team without one keeps its initials', async () => {
+    setCrestIndexForTests(buildCrestIndex({
+      v: 1,
+      teams: [['Flamengo', 'Flamengo', 'BR', 0, 'RJ', 'teams/flamengo.webp'], ['Palmeiras', 'Palmeiras', 'BR', 0, 'SP', 'teams/palmeiras.webp']],
+      comps: [['L:BRA:0', 'BR', 0, '', 'comps/l-1-0_serie-a.webp', 'Brasileirão', 'Brasileirão Série A']],
+    }));
+    try {
+      const initials: string[] = [];
+      const seen = new MutationObserver(() => document.querySelectorAll('.sports-card .sports-badge__mono').forEach((m) => {
+        const card = m.closest('.sports-card');
+        if (card?.textContent?.includes('Palmeiras')) initials.push(m.textContent ?? '');
+      }));
+      seen.observe(document.body, { childList: true, subtree: true });
+      renderApp('/sports', new Repo([
+        p('one', '[Mock] Brasileirão Série A: Flamengo x Palmeiras', at(20), 2 * H, 'Futebol', { live: true }),
+        p('two', '[Mock] Brasileirão Série A: Flamengo x Mock Serra FC', at(23), 2 * H, 'Futebol'),
+      ]));
+      await screen.findByRole('list', { name: 'Featured' });
+      seen.disconnect();
+      const card = screen.getAllByRole('button', { name: /^Flamengo vs Palmeiras/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      const imgs = [...card.querySelectorAll<HTMLImageElement>('.sports-badge img')].map((i) => i.getAttribute('src'));
+      expect(imgs).toEqual(['./crests/teams/flamengo.webp', './crests/teams/palmeiras.webp']);
+      expect(card.querySelector('.sports-badge__mono')).toBeNull();
+      expect(initials).toEqual([]);
+      // The other match: Flamengo's crest, the unknown side's initials.
+      const other = screen.getAllByRole('button', { name: /^Flamengo vs Mock Serra FC/ }).map((b) => b.closest('.sports-card') as HTMLElement).find(Boolean)!;
+      expect(other.querySelector('.sports-badge img')?.getAttribute('src')).toBe('./crests/teams/flamengo.webp');
+      expect(other.querySelector('.sports-badge__mono')).toHaveTextContent('MS');
+    } finally {
+      setCrestIndexForTests(undefined);
+    }
+  });
+
   it('a finished event lists each channel\'s own airing: OK plays it from the archive; never what the channel shows now', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/sports?view=calendar', full());
@@ -223,6 +264,7 @@ describe('Sports hub', () => {
   });
 
   it('a finished event without an archive says so; its rows are not buttons and nothing offers "watch now"', async () => {
+    remote(); // its focus checks are a TV's
     const user = userEvent.setup();
     renderApp('/sports?view=calendar', new Repo([...LIVE_MATCH, ...OTHERS, p('two', '[Mock] Liga Mock: Mock Riverside vs Mock Vertex', at(14), 2 * H)]));
     await user.click(await screen.findByRole('button', { name: /^Mock Riverside vs Mock Vertex/ }));
@@ -263,7 +305,8 @@ describe('Sports hub', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/player/catchup/s%3Aone'));
   });
 
-  it('opening an event page focuses its first action; Back from "Watch now" returns to it', async () => {
+  it('with a remote, opening an event page focuses its first action; Back from "Watch now" returns to it', async () => {
+    remote();
     const user = userEvent.setup();
     const { router } = renderApp('/sports', full());
     const hero = await screen.findByRole('region', { name: 'Mock FC Aurora vs Mock United' });
@@ -274,6 +317,24 @@ describe('Sports hub', () => {
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/player\/live\//));
     await router.navigate(-1);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Watch now' })).toHaveFocus());
+  });
+
+  it('on a touch screen (the Android app included) opening an event page does not move the focus', async () => {
+    const touch = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints');
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 });
+    (window as { NexusAndroid?: unknown }).NexusAndroid = {};
+    try {
+      const user = userEvent.setup();
+      renderApp('/sports', full());
+      const hero = await screen.findByRole('region', { name: 'Mock FC Aurora vs Mock United' });
+      await user.click(within(hero).getByRole('button', { name: 'Details' }));
+      const watch = await screen.findByRole('button', { name: 'Watch now' });
+      expect(watch).not.toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument(); // the page's own back button, for touch
+    } finally {
+      delete (window as { NexusAndroid?: unknown }).NexusAndroid;
+      if (touch) Object.defineProperty(navigator, 'maxTouchPoints', touch); else delete (navigator as { maxTouchPoints?: number }).maxTouchPoints;
+    }
   });
 
   it('following a competition fills "My favourites" and is stored on the device', async () => {

@@ -5,9 +5,16 @@ import { useParental } from '../../state/parentalPin';
 import { useSources } from '../../sources/useSources';
 import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { lookupTeamSports, sportOfTeam } from '../../data/teamSports';
+import { loadCrestIndex, preloadImages, within } from '../../data/crestIndex';
+import { cachedCrest, lookupCrests, warmCrestCache } from '../../data/sportsCrests';
+import { eventCrests, knowsTeam, type CrestIndex } from './sportsCrestIndex';
 import { localeStore } from '../../i18n';
 import type { LiveChannel } from '../live/liveModel';
-import { DAY, EventCollector, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, channelHints, classifyProgramme, competitionCountry, isSportsChannel, teamSportCandidates, type SportsEvent } from './sportsModel';
+import {
+  DAY, EventCollector, HOUR, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, channelHints, classifyProgramme, competitionBase, competitionCountry, crestSportOf,
+  eventStatus, isSportsChannel, teamSportCandidates, type EventCrests, type SportsEvent,
+} from './sportsModel';
+import type { CrestQuery } from '@nexus/core';
 
 /**
  * The Sports hub's events, built from the channel list and the guide only when Sports (or Home's "Desporto em direto"
@@ -19,6 +26,12 @@ import { DAY, EventCollector, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, chann
  * Once the whole guide is read, matches whose sport nobody named (`guessedSport`, shown as "other") get the sport their
  * two teams play when Wikidata names the same single team sport for both (data/teamSports.ts: only team names are
  * sent, results kept 30 days, nothing changes offline). The hub, its filters and the photos follow.
+ *
+ * Crests are resolved here too, so the hub's and Home's cards share them and paint with them from the first frame: the
+ * bundled set (the owner's football crests, data/crestIndex.ts — loaded in parallel with the first pass, at most
+ * INDEX_CAP_MS waited for), else a Wikidata answer already known (data/sportsCrests.ts, read from memory). Before the
+ * first cards are revealed, their crests are decoded (at most PRELOAD_CAP_MS). Teams still without one are looked up on
+ * Wikidata in the background for the events on now and coming up; a crest found then fades in.
  */
 
 export interface SportsData {
@@ -148,6 +161,58 @@ const emit = () => listeners.forEach((l) => l());
 const IDLE: SportsState = { status: 'idle', progress: 0 };
 /** The first pass: listings from 5 hours ago (a match on air started at most that long ago) to 4 hours ahead. */
 const NEAR = { before: 5 * 60 * 60 * 1000, after: 4 * 60 * 60 * 1000 };
+/** The longest the first cards wait for the crest index (a file of the app: normally a few ms) and for their crests' images. */
+const INDEX_CAP_MS = 1200;
+const PRELOAD_CAP_MS = 400;
+/** The crest index once read (the background lookups and the teams' sports re-resolve crests with it). */
+let crestIndex: CrestIndex | undefined;
+
+/**
+ * The Wikidata queries of an event's sides / competition without a bundled crest (team sports only). A football side
+ * the bundled set knows but could not pick among namesakes is not asked: it keeps its initials.
+ */
+function wikidataQueries(e: SportsEvent, index = crestIndex): { at: 'a' | 'b' | 'comp'; q: CrestQuery }[] {
+  const sport = crestSportOf(e);
+  if (!sport) return [];
+  const out: { at: 'a' | 'b' | 'comp'; q: CrestQuery }[] = [];
+  const country = e.country ? { country: e.country } : {};
+  const ask = (i: 0 | 1) => !e.crests?.sides?.[i] && !(sport === 'football' && index && knowsTeam(index, e.participants[i]!));
+  if (e.participants.length === 2) {
+    if (ask(0)) out.push({ at: 'a', q: { sport, kind: 'team', name: e.participants[0]!, ...country } });
+    if (ask(1)) out.push({ at: 'b', q: { sport, kind: 'team', name: e.participants[1]!, ...country } });
+  } else if (e.competition && !e.crests?.comp) out.push({ at: 'comp', q: { sport, kind: 'competition', name: competitionBase(e.competition) } });
+  return out;
+}
+
+/** An event's crests: the bundled set first, then Wikidata answers already known. Undefined when it has none. */
+function crestsOf(e: SportsEvent, index: CrestIndex | undefined): EventCrests | undefined {
+  const bundled = index ? eventCrests(index, e) : undefined;
+  const sides: [string | undefined, string | undefined] = [bundled?.sides?.[0], bundled?.sides?.[1]];
+  let comp = bundled?.comp;
+  for (const { at, q } of wikidataQueries({ ...e, crests: bundled }, index)) {
+    const url = cachedCrest(q);
+    if (!url) continue;
+    if (at === 'a') sides[0] = url; else if (at === 'b') sides[1] = url; else comp = url;
+  }
+  return sides[0] || sides[1] || comp ? { ...(sides[0] || sides[1] ? { sides } : {}), ...(comp ? { comp } : {}) } : undefined;
+}
+
+/** Resolves every event's crests in place (events fresh from a build, not shown yet). */
+function resolveCrests(events: SportsEvent[], index: CrestIndex | undefined): void {
+  for (const e of events) { const c = crestsOf(e, index); if (c) e.crests = c; else delete e.crests; }
+}
+
+/**
+ * The crests of the cards the viewer sees first, to decode before they are revealed: what is on now, then the events
+ * nearest to now (just finished or about to start), replays last. A card with two sides shows their crests; one
+ * without, its competition's.
+ */
+function firstCrests(events: readonly SportsEvent[], now: number, limit = 24): string[] {
+  const order = (e: SportsEvent) => (e.replay ? 2 : eventStatus(e, now) === 'live' ? 0 : 1);
+  const near = (e: SportsEvent) => Math.min(Math.abs(e.start - now), Math.abs(e.stop - now));
+  const shown = [...events].sort((a, b) => order(a) - order(b) || near(a) - near(b)).slice(0, limit);
+  return shown.flatMap((e) => (e.participants.length === 2 ? e.crests?.sides ?? [] : [e.crests?.comp])).filter((u): u is string => !!u);
+}
 
 function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string, keep: (c: Channel) => boolean): void {
   if (entry && entry.channels === rawChannels && entry.epg === epgData && entry.sig === sig) return;
@@ -158,22 +223,41 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
   entry = { channels: rawChannels, epg: epgData, sig, token: mine, state: { status: 'loading', data: previous, progress: 0 } };
   emit();
   const at = Date.now();
+  // The crest index and the Wikidata answers already known are read in parallel with the first pass.
+  const indexP = loadCrestIndex().then((index) => { crestIndex = index ?? crestIndex; return crestIndex; });
+  const known = warmCrestCache();
   // First, with nothing to show yet, only what is on now and in the next hours (Home's "live" rail, the hub's top): on
   // a big list this is ready in a moment, while the full guide (days ahead, catch-up days back) is still being read.
+  // Its cards appear with their crests: resolved here, the first ones decoded (both waits capped).
   const quick = previous ? Promise.resolve(undefined)
-    : buildSportsData(rawChannels, epgData, at, { keep, isCancelled: () => token !== mine, around: NEAR }).catch(() => undefined); // the full pass still runs
+    : Promise.all([
+      buildSportsData(rawChannels, epgData, at, { keep, isCancelled: () => token !== mine, around: NEAR }).catch(() => undefined), // the full pass still runs
+      within(indexP, INDEX_CAP_MS, undefined), within(known, INDEX_CAP_MS, undefined),
+    ]).then(async ([partial, index]) => {
+      if (!partial) return undefined;
+      resolveCrests(partial.events, index);
+      await preloadImages(firstCrests(partial.events, Date.now()), PRELOAD_CAP_MS);
+      return partial;
+    });
   void quick.then((partial) => {
-    if (partial && entry?.token === mine && entry.state.status === 'loading' && !entry.state.data) { entry = { ...entry, state: { ...entry.state, data: partial } }; emit(); }
+    if (partial && entry?.token === mine && entry.state.status === 'loading' && !entry.state.data) {
+      entry = { ...entry, state: { ...entry.state, data: partial } };
+      emit();
+      fetchCrests(mine);
+    }
     return token === mine ? buildSportsData(rawChannels, epgData, at, {
       keep,
       isCancelled: () => token !== mine,
       onProgress: (progress) => { if (entry?.token === mine && entry.state.status === 'loading') { entry = { ...entry, state: { ...entry.state, progress } }; emit(); } },
     }) : undefined;
-  }).then((data) => {
+  }).then(async (data) => {
     if (!data || entry?.token !== mine) return;
+    resolveCrests(data.events, await within(indexP, INDEX_CAP_MS, crestIndex));
+    if (entry?.token !== mine) return;
     entry = { ...entry, state: { status: 'ready', data, progress: 1 } };
     emit();
     enrich(mine, data);
+    fetchCrests(mine);
   }, () => {
     if (entry?.token !== mine) return;
     entry = { ...entry, state: { status: 'ready', data: previous ?? { events: [], channels: new Map(), sportsChannels: [], programming: 0, catchupDays: 0 }, progress: 1 } };
@@ -190,7 +274,37 @@ function enrich(mine: number, data: SportsData): void {
     const current = entry.state.data;
     const events = applyTeamSports(current.events, sportOfTeam(found));
     if (events === current.events) return;
-    entry = { ...entry, state: { ...entry.state, data: { ...current, events: [...events] } } };
+    // A match that now has its sport may have crests (football: the bundled set).
+    const next = events.map((e) => (e.guessedSport || current.events.includes(e) ? e : { ...e, crests: crestsOf(e, crestIndex) }));
+    entry = { ...entry, state: { ...entry.state, data: { ...current, events: next } } };
+    emit();
+    fetchCrests(mine);
+  }, () => undefined);
+}
+
+/**
+ * Wikidata crests for the events on now and in the next two days that have none yet (at most 40 names per pass, in the
+ * background, after the cards are shown); the events that get one are re-published (their crest fades in).
+ */
+function fetchCrests(mine: number): void {
+  const data = entry?.token === mine ? entry.state.data : undefined;
+  if (!data) return;
+  const now = Date.now();
+  const near = data.events.filter((e) => e.stop > now - HOUR && e.start - now <= 2 * DAY).sort((a, b) => a.start - b.start);
+  const queries = near.flatMap((e) => wikidataQueries(e).map((x) => x.q).filter((q) => cachedCrest(q) === undefined)).slice(0, 40);
+  if (!queries.length) return;
+  void lookupCrests(queries, localeStore.get()).then((found) => {
+    if (![...found.values()].some(Boolean) || entry?.token !== mine || !entry.state.data) return;
+    const current = entry.state.data;
+    let changed = false;
+    const events = current.events.map((e) => {
+      const c = crestsOf(e, crestIndex);
+      if (JSON.stringify(c) === JSON.stringify(e.crests)) return e;
+      changed = true;
+      return { ...e, crests: c };
+    });
+    if (!changed) return;
+    entry = { ...entry, state: { ...entry.state, data: { ...current, events } } } as Entry;
     emit();
   }, () => undefined);
 }
@@ -199,7 +313,7 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 const snapshot = () => entry?.state ?? IDLE;
 
 /** Tests. */
-export function _resetSportsData(): void { entry = null; token++; emit(); }
+export function _resetSportsData(): void { entry = null; token++; crestIndex = undefined; emit(); }
 
 /**
  * The hub's data for the current channel list, guide and parental state. `enabled` false (Home before it is idle)

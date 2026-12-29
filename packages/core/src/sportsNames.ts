@@ -11,7 +11,7 @@
 /** Club-type words that are not part of a team's name for matching (pt / es / en / it / de abbreviations). */
 export const TEAM_CLUB_WORDS: ReadonlySet<string> = new Set([
   'fc', 'sc', 'cf', 'sad', 'saf', 'afc', 'cfc', 'ac', 'cd', 'ud', 'sl', 'fk', 'sk', 'sv', 'bk', 'ssc', 'as', 'rc', 'cp', 'ec', 'cr', 'ca', 'cs',
-  'gd', 'sd', 'rcd', 'us', 'bc', 'kk', 'vfb', 'vfl', 'tsg', 'fsv',
+  'gd', 'sd', 'rcd', 'us', 'bc', 'kk', 'vfb', 'vfl', 'tsg', 'fsv', 'sfc',
   'club', 'clube', 'futebol', 'football', 'calcio', 'futbol', 'esporte', 'esportes', 'esportivo', 'esportiva', 'sociedade', 'associacao', 'regatas',
 ]);
 

@@ -1,0 +1,196 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { buildCrestIndex, eventCrests, matchCompetition, matchTeam, type CrestIndexData } from './sportsCrestIndex';
+import { loadCrestIndex, setCrestIndexForTests } from '../../data/crestIndex';
+
+/** A small index in the generator's shape, with clubs as the owner's game names them (namesakes on purpose). */
+const DATA: CrestIndexData = {
+  v: 1,
+  teams: [
+    ['Botafogo', 'Botafogo', 'BR', 0, 'RJ', 'teams/botafogo.webp'],
+    ['Botafogo-SP', 'Botafogo-SP', 'BR', 1, 'SP', 'teams/botafogo-sp.webp'],
+    ['Botafogo-PB', 'Botafogo-PB', 'BR', 2, 'PB', 'teams/botafogo-pb.webp'],
+    ['Atlético Mineiro', 'Atlético-MG', 'BR', 0, 'MG', 'teams/atletico-mineiro.webp'],
+    ['Athletico Paranaense', 'Athletico-PR', 'BR', 0, 'PR', 'teams/athletico-paranaense.webp'],
+    ['Atlético Goianiense', 'Atlético-GO', 'BR', 1, 'GO', 'teams/atletico-goianiense.webp'],
+    ['Atlético CP', 'Atlético', 'PT', 2, '', 'teams/atletico-cp.webp'],
+    ['Atlético de Madrid', 'Atlético', 'ES', 0, '', 'teams/atletico-de-madrid.webp', ['Atletico Madrid']],
+    ['CD Nacional', 'Nacional', 'PT', 0, '', 'teams/cd-nacional.webp'],
+    ['Club Nacional', 'Nacional', 'UY', 0, '', 'teams/club-nacional.webp'],
+    ['Sporting CP', 'Sporting', 'PT', 0, '', 'teams/sporting-cp.webp'],
+    ['Sporting CP B', 'Sporting B', 'PT', 1, '', 'teams/sporting-cp-b.webp'],
+    ['Sporting Gijón', 'Gijón', 'ES', 1, '', 'teams/sporting-gijon.webp'],
+    ['Inter de Milão', 'Inter', 'IT', 0, '', 'teams/inter-de-milao.webp', ['Inter Milan']],
+    ['Inter Miami CF', 'Inter Miami', 'US', 0, '', 'teams/inter-miami-cf.webp'],
+    ['Inter de Limeira', 'Inter Limeira', 'BR', 1, '', 'teams/inter-de-limeira.webp'],
+    ['Internacional', 'Internacional', 'BR', 1, 'RS', 'teams/internacional.webp'],
+    ['Esporte Clube Internacional', 'Inter-SM', 'BR', -1, 'RS', 'teams/esporte-clube-internacional.webp'],
+    ['Fluminense', 'Fluminense', 'BR', 0, 'RJ', 'teams/fluminense.webp'],
+    ['Fluminense EC', 'Fluminense PI', 'BR', 3, 'PI', 'teams/fluminense-ec.webp'],
+    ['Vasco da Gama', 'Vasco', 'BR', 0, 'RJ', 'teams/vasco-da-gama.webp'],
+    ['AD Vasco da Gama', 'Vasco AC', 'BR', -1, 'AC', 'teams/ad-vasco-da-gama.webp'],
+    ['Al-Hilal SFC', 'Al-Hilal SFC', 'SA', 0, '', 'teams/al-hilal-sfc.webp'],
+    ['Al Hilal Omdurman', 'Al Hilal', 'SD', -1, '', 'teams/al-hilal-omdurman.webp'],
+    ['Al-Nassr FC', 'Al-Nassr', 'SA', 0, '', 'teams/al-nassr-fc.webp'],
+    ['São Paulo', 'São Paulo', 'BR', 0, 'SP', 'teams/sao-paulo.webp'],
+    ['Santos', 'Santos', 'BR', 0, 'SP', 'teams/santos.webp'],
+    ['Bayern de Munique', 'Bayern', 'DE', 0, '', 'teams/bayern-de-munique.webp', ['Bayern Munich']],
+  ],
+  comps: [
+    ['L:BRA:0', 'BR', 0, '', 'comps/l-1-0_serie-a.webp', 'Brasileirão', 'Brasileirão Série A', 'Campeonato Brasileiro Série A', 'Série A'],
+    ['L:ITA:0', 'IT', 0, '', 'comps/l-4-0_serie-a.webp', 'Serie A', 'Campeonato Italiano'],
+    ['E:SP', 'BR', -1, 'SP', 'comps/e-sp_campeonato-paulista.webp', 'Campeonato Paulista', 'Paulistão'],
+    ['LIB', '', -1, '', 'comps/lib_libertadores.webp', 'Libertadores', 'Copa Libertadores'],
+  ],
+};
+const index = buildCrestIndex(DATA);
+const team = (name: string, ctx = {}) => matchTeam(index, name, ctx)?.full;
+const football = (participants: [string, string], competition?: string, country?: string) => eventCrests(index, { participants, competition, country, discipline: 'football' });
+
+describe('bundled crests: matching (a wrong crest is worse than initials)', () => {
+  it('a full name or an alias, whatever the spelling (accents, club words, states, short forms)', () => {
+    expect(team('Atlético-MG')).toBe('Atlético Mineiro');
+    expect(team('Atlético Mineiro')).toBe('Atlético Mineiro');
+    expect(team('Atl. Mineiro')).toBe('Atlético Mineiro');
+    expect(team('ATLETICO MG')).toBe('Atlético Mineiro');
+    expect(team('Athletico-PR')).toBe('Athletico Paranaense');
+    expect(team('Sao Paulo FC')).toBe('São Paulo');
+    expect(team('Bayern Munich')).toBe('Bayern de Munique'); // an alias of the set
+    expect(team('Atletico Madrid')).toBe('Atlético de Madrid');
+    expect(team('Al Nassr')).toBe('Al-Nassr FC');
+    expect(team('Al-Nassr FC')).toBe('Al-Nassr FC');
+    // Arabic article spellings: space, hyphen, non-breaking hyphen (U+2011), club words — one key; "Alain" is another name.
+    expect(team('Al\u2011Nassr')).toBe('Al-Nassr FC');
+    expect(team('AL NASSR')).toBe('Al-Nassr FC');
+    expect(team('Al-Hilal SFC', { country: 'SA' })).toBe('Al-Hilal SFC');
+    expect(team('Al Hilal SFC', { country: 'SA' })).toBe('Al-Hilal SFC');
+    expect(team('Alnassr')).toBeUndefined();
+  });
+
+  it('B teams and youth sides never take the first team\'s crest', () => {
+    expect(team('Sporting B')).toBe('Sporting CP B');
+    expect(team('Sporting CP B')).toBe('Sporting CP B');
+    expect(team('Santos Sub-20')).toBeUndefined();
+    expect(team('Santos (F)')).toBeUndefined();
+    expect(team('Fluminense Feminino')).toBeUndefined();
+  });
+
+  it('namesakes need context: the competition\'s country / state, else the other side\'s country', () => {
+    expect(team('Nacional')).toBeUndefined();
+    expect(team('Nacional', { country: 'PT' })).toBe('CD Nacional');
+    expect(team('Nacional', { country: 'UY' })).toBe('Club Nacional');
+    expect(team('Atlético')).toBeUndefined();
+    expect(team('Atlético', { country: 'ES' })).toBe('Atlético de Madrid');
+    expect(team('Atlético', { country: 'PT' })).toBe('Atlético CP');
+    expect(team('Atlético', { country: 'BR' })).toBeUndefined();
+    // All in one country, one clearly higher (Série A / state level): that one.
+    expect(team('Fluminense')).toBe('Fluminense');
+    expect(team('Internacional', { country: 'BR' })).toBe('Internacional');
+  });
+
+  it('a short name only when it is the only one, or the context agrees', () => {
+    expect(team('Inter')).toBeUndefined(); // Inter Miami, Inter de Limeira, Inter-SM around
+    expect(team('Inter', { country: 'BR' })).toBeUndefined(); // "Inter" against a Brazilian side is not Inter de Milão
+    expect(team('Inter', { country: 'IT' })).toBe('Inter de Milão');
+    expect(team('Vasco')).toBe('Vasco da Gama'); // "Vasco AC" is a state-level club of the same country
+    expect(team('Al Hilal')).toBeUndefined(); // Al-Hilal SFC or Al Hilal Omdurman
+    expect(team('Al-Hilal', { country: 'SA' })).toBe('Al-Hilal SFC');
+  });
+
+  it('device report: Botafogo RJ for "Botafogo"; never in a Campeonato Paulista match (Botafogo-SP plays there)', () => {
+    expect(team('Botafogo')).toBe('Botafogo');
+    expect(team('Botafogo-SP')).toBe('Botafogo-SP');
+    expect(team('Botafogo', { country: 'BR', state: 'SP' })).toBeUndefined();
+    expect(football(['Santos', 'Botafogo'], undefined, 'BR')?.sides).toEqual(['./crests/teams/santos.webp', './crests/teams/botafogo.webp']);
+    expect(football(['Santos', 'Botafogo'], 'Campeonato Paulista')?.sides).toEqual(['./crests/teams/santos.webp', undefined]);
+  });
+
+  it('competitions: their names in pt / es / en, sponsored or longer forms; a shared name needs the country', () => {
+    expect(matchCompetition(index, 'Brasileirão Série A 2026')?.key).toBe('L:BRA:0');
+    expect(matchCompetition(index, 'Campeonato Brasileiro Série A')?.key).toBe('L:BRA:0');
+    expect(matchCompetition(index, 'Brasileirão Série A Betano')?.key).toBe('L:BRA:0');
+    expect(matchCompetition(index, 'Paulistão')?.key).toBe('E:SP');
+    expect(matchCompetition(index, 'Série A')).toBeUndefined(); // Brazil or Italy
+    expect(matchCompetition(index, 'Série A', { country: 'IT' })?.key).toBe('L:ITA:0');
+    expect(matchCompetition(index, 'Copa Libertadores')?.key).toBe('LIB');
+    expect(matchCompetition(index, 'Liga Mock')).toBeUndefined();
+  });
+
+  it('an event: the competition gives the context; the other side\'s country next; football only', () => {
+    expect(football(['Inter', 'Internacional'], 'Libertadores')?.sides).toEqual([undefined, './crests/teams/internacional.webp']);
+    expect(football(['Inter', 'Santos'])?.sides).toEqual([undefined, './crests/teams/santos.webp']); // Santos is Brazilian: "Inter" is not Inter de Milão
+    expect(football(['Nacional', 'Sporting'])?.sides).toEqual(['./crests/teams/cd-nacional.webp', './crests/teams/sporting-cp.webp']); // Sporting is Portuguese
+    expect(football(['Al-Hilal', 'Al-Nassr'])?.sides).toEqual(['./crests/teams/al-hilal-sfc.webp', './crests/teams/al-nassr-fc.webp']);
+    expect(football(['Santos', 'São Paulo'], 'Brasileirão Série A')?.comp).toBe('./crests/comps/l-1-0_serie-a.webp');
+    expect(eventCrests(index, { participants: ['Santos', 'São Paulo'], discipline: 'futsal' })).toBeUndefined();
+    expect(football(['Mock FC Aurora', 'Mock United'])).toBeUndefined();
+  });
+});
+
+describe('the generator\'s output (public/crests, scripts/build-crests.py)', () => {
+  const dir = resolve(__dirname, '../../../public/crests');
+  const data = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8')) as CrestIndexData;
+
+  it('index rows have the generator\'s shape and every file is there, a WebP of at most 128 px', () => {
+    expect(data.v).toBe(1);
+    expect(data.teams.length).toBeGreaterThan(1000);
+    expect(data.comps.length).toBeGreaterThan(90);
+    for (const row of data.teams) {
+      expect(typeof row[0]).toBe('string');
+      expect(typeof row[1]).toBe('string');
+      expect(row[2]).toMatch(/^(?:[A-Z]{2})?$/);
+      expect(typeof row[3]).toBe('number');
+      expect(row[5]).toMatch(/^teams\/[a-z0-9-]+\.webp$/);
+    }
+    for (const row of data.comps) expect(row[4]).toMatch(/^comps\/[a-z0-9_.-]+\.webp$/);
+    const files = [...data.teams.map((r) => r[5]), ...data.comps.map((r) => r[4] as string)];
+    expect(files.every((f) => existsSync(resolve(dir, f)))).toBe(true);
+    // WebP headers: a sample of files, their size (VP8X extended format: canvas width / height minus one, 24 bits each).
+    for (const f of files.filter((_, i) => i % 97 === 0)) {
+      const b = readFileSync(resolve(dir, f));
+      expect(b.subarray(0, 4).toString()).toBe('RIFF');
+      expect(b.subarray(8, 12).toString()).toBe('WEBP');
+      if (b.subarray(12, 16).toString() === 'VP8X') {
+        const w = 1 + b.readUIntLE(24, 3), h = 1 + b.readUIntLE(27, 3);
+        expect(Math.max(w, h)).toBeLessThanOrEqual(128);
+      }
+    }
+  });
+
+  it('the real set: the big clubs resolve, namesakes stay strict', () => {
+    const real = buildCrestIndex(data);
+    const name = (n: string, ctx = {}) => matchTeam(real, n, ctx)?.full;
+    for (const n of ['Flamengo', 'Palmeiras', 'Corinthians', 'São Paulo', 'Santos', 'Grêmio', 'Cruzeiro', 'Fluminense', 'Vasco', 'Bahia', 'Fortaleza',
+      'Benfica', 'FC Porto', 'Sporting', 'SC Braga', 'Real Madrid', 'Man. City', 'Man Utd', 'Liverpool', 'Arsenal', 'Chelsea', 'Crystal Palace', 'PSG',
+      'Juventus', 'AC Milan', 'Napoli', 'Boca Juniors', 'River Plate', 'Bayern Munich', 'Barça', 'Red Bull Bragantino', 'Al-Nassr']) {
+      expect(name(n), n).toBeDefined();
+    }
+    expect(name('Botafogo')).toBe('Botafogo');
+    expect(name('Botafogo', { country: 'BR', state: 'SP' })).toBeUndefined();
+    expect(name('Atlético-MG')).toBe('Atlético Mineiro');
+    expect(name('Nacional')).toBeUndefined();
+    expect(name('Inter')).toBeUndefined();
+    expect(name('Sporting B')).toBe('Sporting CP B');
+  });
+});
+
+describe('the crest index is loaded lazily', () => {
+  afterEach(() => setCrestIndexForTests(undefined));
+
+  it('nothing is fetched until asked; then once; a failure is asked again next time', async () => {
+    setCrestIndexForTests(undefined);
+    const ok = vi.fn(async (_url: string) => new Response(JSON.stringify(DATA), { status: 200 }));
+    const [a, b] = await Promise.all([loadCrestIndex(ok as unknown as typeof fetch), loadCrestIndex(ok as unknown as typeof fetch)]);
+    expect(ok).toHaveBeenCalledTimes(1);
+    expect(ok.mock.calls[0]![0]).toBe('./crests/index.json');
+    expect(a).toBe(b);
+    expect(a?.teams.length).toBe(DATA.teams.length);
+    setCrestIndexForTests(undefined);
+    const failing = vi.fn(async () => { throw new Error('offline'); });
+    expect(await loadCrestIndex(failing as unknown as typeof fetch)).toBeUndefined();
+    expect(await loadCrestIndex(ok as unknown as typeof fetch)).toBeDefined(); // asked again
+    // The app's own calls (no fetch given) never reach the network in unit tests.
+    setCrestIndexForTests(undefined);
+    expect(await loadCrestIndex()).toBeUndefined();
+  });
+});
