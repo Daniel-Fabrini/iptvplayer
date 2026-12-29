@@ -481,9 +481,13 @@ export function extractYear(...candidates: (string | number | undefined)[]): num
 const SAFE_EXT = /^[a-z0-9]{2,5}$/i;
 const genresOf = (genre: string | undefined, category: string | undefined) =>
   [...new Set([...(genre ?? '').split(/[,/|]/), category ?? ''].map((g) => g.trim()).filter(Boolean))];
+/**
+ * The provider's score out of 10 ("7.4" → "★ 7.4"). Anything else is left out rather than shown as a score: some
+ * panels put an age rating ("16") or a 0–100 value in this field, and "★ 16.0" means nothing to a viewer.
+ */
 const ratingOf = (r: string | number | undefined) => {
-  const n = Number(r);
-  return Number.isFinite(n) && n > 0 ? `★ ${n.toFixed(1)}` : undefined;
+  const n = typeof r === 'number' ? r : typeof r === 'string' && r.trim() ? Number(r.trim().replace(',', '.')) : NaN;
+  return Number.isFinite(n) && n > 0 && n <= 10 ? `★ ${n.toFixed(1)}` : undefined;
 };
 
 export function xtreamVodToMedia(creds: XtreamCredentials, streams: readonly XtreamVodStream[], categories: readonly XtreamCategory[]): MediaItem[] {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatClock, type MediaDetails, type MediaItem } from '@nexus/core';
 import { Artwork, Button, primaryImageSrc, sizedArtwork, useLazySrc } from '@nexus/ui';
@@ -9,6 +9,8 @@ import { nextUp, runtime, seasonsOf } from '../vodModel';
 
 /** Auto-advance interval of the carousel (only while the hero is not focused / hovered and the app is visible). */
 export const HERO_INTERVAL_MS = 8000;
+/** A touch that moves at least this far sideways (and mostly sideways) is a swipe to the next / previous title. */
+export const HERO_SWIPE_PX = 48;
 /** The first details request waits for the start-up work to settle; later slides ask almost at once. */
 const FIRST_DETAILS_DELAY_MS = 1500;
 const DETAILS_DELAY_MS = 250;
@@ -122,7 +124,15 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   const [index, setIndex] = useState(0);
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
+  /** A finger is on the hero (phones): no auto-advance until it lifts. */
+  const [touching, setTouching] = useState(false);
+  /** The way the last swipe went: the new title slides in from that side. */
+  const [swiped, setSwiped] = useState<'next' | 'prev' | undefined>();
   const rootRef = useRef<HTMLElement>(null);
+  /** The touch in progress (start point), and whether the focus that follows comes from a tap rather than the remote. */
+  const touch = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
+  const tapFocus = useRef(false);
+  const swallowClick = useRef(false);
   const count = slides.length;
   const i = count ? index % count : 0;
   const item = slides[i]!;
@@ -130,13 +140,36 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   const primary = usePrimaryAction(item, onDetails, onStartSeries);
 
   useEffect(() => {
-    if (count < 2 || focused || hovered) return;
+    if (count < 2 || focused || hovered || touching) return;
     const id = setInterval(() => {
       if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+      setSwiped(undefined);
       setIndex((n) => (n + 1) % count);
     }, HERO_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [count, focused, hovered, i]);
+  }, [count, focused, hovered, touching, i]);
+
+  // Phones: swipe left / right for the next / previous title (the page still scrolls up and down: touch-action pan-y).
+  // A tap on a button stays a tap, and keeps the carousel turning: only the remote's focus (or a mouse over it)
+  // holds a title, since a tapped button keeps the focus long after the finger has gone.
+  const onPointerDown = (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'touch') return;
+    touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    tapFocus.current = true;
+    setTouching(true);
+  };
+  const endTouch = (e: PointerEvent<HTMLElement>, cancelled: boolean) => {
+    const start = touch.current;
+    if (e.pointerType !== 'touch' || !start || start.id !== e.pointerId) return;
+    touch.current = undefined;
+    setTouching(false);
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (cancelled || count < 2 || Math.abs(dx) < HERO_SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    swallowClick.current = true; // the finger lifted over a button: that is the end of a swipe, not a tap
+    setTimeout(() => { swallowClick.current = false; }, 0);
+    setSwiped(dx < 0 ? 'next' : 'prev');
+    setIndex((n) => (dx < 0 ? n + 1 : n - 1 + count) % count);
+  };
 
   // The next slide's poster is fetched ahead (once the current one had time to load), so it never pops in.
   useEffect(() => {
@@ -158,9 +191,12 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
 
   return (
     <section ref={rootRef} className="home-hero" aria-roledescription={t('home.carousel')} aria-label={t('home.slides')}
-      data-nav-scroll-top="" data-nav-entry=""
-      onFocus={() => setFocused(true)} onBlur={(e) => { if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false); }}
-      onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
+      data-nav-scroll-top="" data-nav-entry="" data-swiped={swiped}
+      onFocus={() => { if (tapFocus.current) tapFocus.current = false; else setFocused(true); }}
+      onBlur={(e) => { if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false); }}
+      onPointerEnter={(e) => { if (e.pointerType !== 'touch') setHovered(true); }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHovered(false); }}
+      onPointerDown={onPointerDown} onPointerUp={(e) => endTouch(e, false)} onPointerCancel={(e) => endTouch(e, true)}
+      onClickCapture={(e) => { if (swallowClick.current) { e.preventDefault(); e.stopPropagation(); } }}>
       <HeroArt key={item.id} item={item} backdrop={details?.backdrop} />
       <div className="home-hero__scrim" aria-hidden="true" />
       <div className="home-hero__body" key={`body:${item.id}`} role="group" aria-roledescription={t('home.slideRole')} aria-label={t('home.slide', { n: i + 1, total: count, title: item.title })}>
@@ -189,7 +225,7 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
           {slides.map((s, n) => (
             <button key={s.id} type="button" className={`home-hero__dot${n === i ? ' is-active' : ''}`}
               aria-label={t('home.slide', { n: n + 1, total: count, title: s.title })} aria-current={n === i ? 'true' : undefined}
-              data-nav-entry-target={n === i ? '' : undefined} onFocus={() => setIndex(n)} onClick={() => setIndex(n)}>
+              data-nav-entry-target={n === i ? '' : undefined} onFocus={() => { setSwiped(undefined); setIndex(n); }} onClick={() => { setSwiped(undefined); setIndex(n); }}>
               <span className="home-hero__dot-mark" aria-hidden="true" />
             </button>
           ))}

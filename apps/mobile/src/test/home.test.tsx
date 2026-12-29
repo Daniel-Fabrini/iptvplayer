@@ -146,6 +146,72 @@ describe('Home', () => {
     }
   });
 
+  it('carousel on a phone: swipe left / right for the next / previous title; a tap does not stop it turning', async () => {
+    renderApp('/home', repoWithOwnSource([
+      own('xtvod:1', 'Alpha', { poster: 'https://img.example/a.jpg', rating: '★ 9.0' }),
+      own('xtvod:2', 'Bravo', { poster: 'https://img.example/b.jpg', rating: '★ 8.0' }),
+      own('xtvod:3', 'Charlie', { poster: 'https://img.example/c.jpg', rating: '★ 7.0' }),
+    ], []));
+    await screen.findByRole('heading', { name: 'Alpha', level: 1 });
+    // jsdom has no PointerEvent: a MouseEvent carrying the pointer's type and id stands in for it.
+    const Native = (window as { PointerEvent?: unknown }).PointerEvent;
+    if (!Native) {
+      (window as { PointerEvent?: unknown }).PointerEvent = class extends MouseEvent {
+        pointerType: string; pointerId: number;
+        constructor(type: string, init: PointerEventInit = {}) { super(type, init); this.pointerType = init.pointerType ?? ''; this.pointerId = init.pointerId ?? 0; }
+      };
+    }
+    const play = () => within(hero()).getByRole('button', { name: 'Play' });
+    const swipe = (from: Element, dx: number, dy = 0, end: 'pointerUp' | 'pointerCancel' = 'pointerUp') => {
+      fireEvent.pointerDown(from, { pointerType: 'touch', pointerId: 1, clientX: 200, clientY: 300 });
+      fireEvent[end](from, { pointerType: 'touch', pointerId: 1, clientX: 200 + dx, clientY: 300 + dy });
+    };
+    const heading = () => hero().querySelector('h1')!.textContent;
+
+    swipe(play(), -120); // started on Play: still a swipe, and Play is not pressed
+    expect(heading()).toBe('Bravo');
+    expect(hero()).toHaveAttribute('data-swiped', 'next');
+    swipe(hero(), -90);
+    expect(heading()).toBe('Charlie');
+    swipe(hero(), -90); // wraps round
+    expect(heading()).toBe('Alpha');
+    swipe(hero(), 100);
+    expect(heading()).toBe('Charlie');
+    expect(hero()).toHaveAttribute('data-swiped', 'prev');
+    swipe(hero(), 20); // too short
+    swipe(hero(), 60, 120); // mostly up / down: the page scrolls
+    swipe(hero(), -200, 0, 'pointerCancel'); // the browser took the gesture
+    swipe(hero(), -100, 0); fireEvent.pointerUp(hero(), { pointerType: 'mouse', pointerId: 2, clientX: 0, clientY: 0 });
+    expect(heading()).toBe('Alpha');
+    fireEvent.pointerDown(hero(), { pointerType: 'mouse', pointerId: 3, clientX: 200, clientY: 300 }); // a mouse drag is not a swipe
+    fireEvent.pointerUp(hero(), { pointerType: 'mouse', pointerId: 3, clientX: 40, clientY: 300 });
+    expect(heading()).toBe('Alpha');
+
+    const visible = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    vi.useFakeTimers();
+    try {
+      // A tap on a hero button: the button keeps the focus afterwards, but the carousel goes on turning.
+      fireEvent.pointerDown(play(), { pointerType: 'touch', pointerId: 4, clientX: 50, clientY: 50 });
+      act(() => play().focus());
+      fireEvent.pointerUp(play(), { pointerType: 'touch', pointerId: 4, clientX: 50, clientY: 50 });
+      act(() => { vi.advanceTimersByTime(HERO_INTERVAL_MS); });
+      expect(heading()).toBe('Bravo');
+      expect(hero()).not.toHaveAttribute('data-swiped'); // turned by itself: the usual fade
+      // While a finger rests on the hero: no turning.
+      fireEvent.pointerDown(hero(), { pointerType: 'touch', pointerId: 5, clientX: 50, clientY: 50 });
+      act(() => { vi.advanceTimersByTime(HERO_INTERVAL_MS * 2); });
+      expect(heading()).toBe('Bravo');
+      fireEvent.pointerUp(hero(), { pointerType: 'touch', pointerId: 5, clientX: 50, clientY: 50 });
+      act(() => { vi.advanceTimersByTime(HERO_INTERVAL_MS); });
+      expect(heading()).toBe('Charlie');
+    } finally {
+      vi.useRealTimers();
+      if (visible) Object.defineProperty(document, 'visibilityState', visible); else delete (document as { visibilityState?: string }).visibilityState;
+      if (!Native) delete (window as { PointerEvent?: unknown }).PointerEvent;
+    }
+  });
+
   it('continues in-progress titles with progress, time left and S·E; OK resumes; finished ones are out; items can be removed', async () => {
     const user = userEvent.setup();
     library.saveProgress('xtvod:1', 600, 6000);
