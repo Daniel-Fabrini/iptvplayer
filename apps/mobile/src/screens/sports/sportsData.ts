@@ -55,9 +55,11 @@ const toLive = (c: Channel): LiveChannel => ({ ...c, cat: (c.category as Canonic
  */
 export async function buildSportsData(
   all: readonly Channel[], epg: Pick<EpgIndex, 'range' | 'has'>, at: number,
-  { keep = () => true, yieldFn = defaultYield, sliceMs = 10, isCancelled = () => false, onProgress }: {
+  { keep = () => true, yieldFn = defaultYield, sliceMs = 10, isCancelled = () => false, onProgress, around }: {
     /** Channels the viewer may see (parental rules); the others never reach the hub. */
     keep?: (c: Channel) => boolean; yieldFn?: () => Promise<void>; sliceMs?: number; isCancelled?: () => boolean; onProgress?: (p: number) => void;
+    /** Only the listings this close to `at` (first pass: what is on now and soon, ready in a moment on a big guide). */
+    around?: { before: number; after: number };
   } = {},
 ): Promise<SportsData | undefined> {
   const byGuide = new Map<string, LiveChannel[]>();
@@ -87,11 +89,11 @@ export async function buildSportsData(
   let programming = 0;
   let done = 0;
   const total = byGuide.size || 1;
-  const to = at + 15 * DAY;
+  const to = around ? at + around.after : at + 15 * DAY;
   for (const [id, group] of byGuide) {
     const sports = group.some((c) => sportsKeys.has(c.key));
     const archive = Math.min(MAX_PAST_DAYS, group.reduce((m, c) => Math.max(m, catchupInfo(c)?.days ?? 0), 0));
-    const from = at - Math.max(PAST_WINDOW, archive * DAY);
+    const from = around ? at - around.before : at - Math.max(PAST_WINDOW, archive * DAY);
     const channelText = sports ? fold(group.map((c) => `${c.name} ${c.group}`).join(' ')) : '';
     const keys = group.map((c) => c.key);
     for (const p of epg.range(id, from, to)) {
@@ -132,6 +134,8 @@ let token = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 const IDLE: SportsState = { status: 'idle', progress: 0 };
+/** The first pass: listings from 5 hours ago (a match on air started at most that long ago) to 4 hours ahead. */
+const NEAR = { before: 5 * 60 * 60 * 1000, after: 4 * 60 * 60 * 1000 };
 
 function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string, keep: (c: Channel) => boolean): void {
   if (entry && entry.channels === rawChannels && entry.epg === epgData && entry.sig === sig) return;
@@ -141,10 +145,18 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
   const previous = entry?.sig === sig ? entry.state.data : undefined;
   entry = { channels: rawChannels, epg: epgData, sig, token: mine, state: { status: 'loading', data: previous, progress: 0 } };
   emit();
-  void buildSportsData(rawChannels, epgData, Date.now(), {
-    keep,
-    isCancelled: () => token !== mine,
-    onProgress: (progress) => { if (entry?.token === mine && entry.state.status === 'loading') { entry = { ...entry, state: { ...entry.state, progress } }; emit(); } },
+  const at = Date.now();
+  // First, with nothing to show yet, only what is on now and in the next hours (Home's "live" rail, the hub's top): on
+  // a big list this is ready in a moment, while the full guide (days ahead, catch-up days back) is still being read.
+  const quick = previous ? Promise.resolve(undefined)
+    : buildSportsData(rawChannels, epgData, at, { keep, isCancelled: () => token !== mine, around: NEAR }).catch(() => undefined); // the full pass still runs
+  void quick.then((partial) => {
+    if (partial && entry?.token === mine && entry.state.status === 'loading' && !entry.state.data) { entry = { ...entry, state: { ...entry.state, data: partial } }; emit(); }
+    return token === mine ? buildSportsData(rawChannels, epgData, at, {
+      keep,
+      isCancelled: () => token !== mine,
+      onProgress: (progress) => { if (entry?.token === mine && entry.state.status === 'loading') { entry = { ...entry, state: { ...entry.state, progress } }; emit(); } },
+    }) : undefined;
   }).then((data) => {
     if (!data || entry?.token !== mine) return;
     entry = { ...entry, state: { status: 'ready', data, progress: 1 } };

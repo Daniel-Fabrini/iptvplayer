@@ -74,13 +74,40 @@ describe('parseEventTitle', () => {
 });
 
 describe('classifyProgramme (conservative)', () => {
-  it('a match with a sports category or on a sports channel is an event; football by default for team sides', () => {
+  it('a match with a sports category or on a sports channel is an event; football only with a sign of football', () => {
     const c = cls('Liga Mock: Mock FC Aurora vs Mock United', 'Futebol');
     expect(c.kind).toBe('event');
     expect(c.sport).toBe('football');
     expect(c.discipline).toBe('football');
+    expect(c.guessedSport).toBeUndefined();
     expect(cls('Benfica - Porto', undefined, true).kind).toBe('event');
-    expect(cls('Benfica vs Porto', 'Sports').sport).toBe('football');
+    // Two teams and nothing saying which sport: not taken for football on a multi-sport channel ("other", guessed)…
+    expect(cls('Benfica vs Porto', 'Sports')).toMatchObject({ kind: 'event', sport: 'other', discipline: 'other', guessedSport: true });
+    expect(cls('São José x Suzano', 'Esportes', true, 'sportv 2 fhd esportes')).toMatchObject({ sport: 'other', guessedSport: true });
+    // …but a football channel, a football competition or the word say so.
+    expect(cls('Benfica vs Porto', 'Sports', true, 'benfica tv').sport).toBe('football');
+    expect(cls('Flamengo x Palmeiras', 'Esportes', true, 'premiere 2 hd').sport).toBe('football');
+    expect(cls('Brasileirão: Flamengo x Palmeiras', 'Esportes', true, 'sportv').sport).toBe('football');
+  });
+
+  it('the description names the sport when the title does not (device test: a volleyball match shown as football)', () => {
+    const vb = classifyProgramme({ title: 'São José x Suzano', category: 'Esportes', description: 'Superliga Masculina de Vôlei 26/27, 11ª rodada. São José recebe o Suzano.' }, true, 'sportv 2');
+    expect(vb).toMatchObject({ kind: 'event', sport: 'other', discipline: 'other' });
+    expect(vb.guessedSport).toBeUndefined();
+    expect(classifyProgramme({ title: 'Minas x Sesi', category: 'Esportes', description: 'Superliga Feminina: Minas recebe o Sesi.' }, true, 'sportv').sport).toBe('other');
+    expect(classifyProgramme({ title: 'Franca x Flamengo', category: 'Esportes', description: 'NBB: Franca recebe o Flamengo.' }, true, 'sportv').sport).toBe('basketball');
+    expect(classifyProgramme({ title: 'Santos x Atlético-MG', category: 'Esportes', description: 'Futebol ao vivo, Série A.' }, true, 'sportv').sport).toBe('football');
+    // The title's own sign comes first: a football title whose description mentions another sport stays football.
+    expect(classifyProgramme({ title: 'Liga Portugal: Benfica x Porto', category: 'Desporto', description: 'Depois do jogo, o resumo do basquetebol.' }, true, 'sport tv 1').sport).toBe('football');
+    // A description alone never makes a listing an event.
+    expect(classifyProgramme({ title: 'Grande Reportagem', category: 'Informação', description: 'Futebol: Benfica x Porto' }, false, '').kind).toBe('none');
+  });
+
+  it('a "‖" or "|" between the competition and the match (title or sub-title) separates them', () => {
+    expect(parseEventTitle('Campeonato Inglês ‖ Crystal Palace x Arsenal')).toMatchObject({ participants: ['Crystal Palace', 'Arsenal'], competition: 'Campeonato Inglês' });
+    expect(parseEventTitle('Crystal Palace x Arsenal', 'Campeonato Inglês ‖ Crystal Palace x Arsenal')).toMatchObject({ participants: ['Crystal Palace', 'Arsenal'], competition: 'Campeonato Inglês' });
+    expect(parseEventTitle('Premier League | Crystal Palace v Arsenal').competition).toBe('Premier League');
+    expect(parseEventTitle('Crystal Palace x Arsenal', 'Campeonato Inglês │ Arsenal x Crystal Palace').competition).toBe('Campeonato Inglês');
   });
 
   it('magazines, previews and news on a sports channel are programming, not events', () => {
@@ -182,6 +209,23 @@ describe('EventCollector (dedupe across channels)', () => {
     expect(events[0]!.liveFlag).toBe(true);
     expect(events[0]!.title).toBe('Mock FC Aurora vs Mock United');
     expect(events[0]!.id).toMatch(/^e[0-9a-z]+$/);
+    expect(events[0]!.sport).toBe('football'); // channel b did not say which sport: it joins the football match
+  });
+
+  it('a match first read where nothing says the sport takes the sport of a later channel that does (one event)', () => {
+    const col = new EventCollector();
+    add(col, ['b'], 'Mock FC Aurora x Mock United', 'Desporto', T0);
+    add(col, ['a'], 'Liga Mock: Mock FC Aurora vs Mock United', 'Futebol', T0 + MINUTE);
+    const events = col.finish();
+    expect(events).toHaveLength(1);
+    expect(events[0]!.sport).toBe('football');
+    expect(events[0]!.discipline).toBe('football');
+    expect(events[0]!.airings.map((a) => a.channelKey)).toEqual(['b', 'a']);
+    // A sport named on both sides stays apart: the same names in volleyball and in football are two events.
+    const two = new EventCollector();
+    add(two, ['v'], 'Superliga Masculina: Benfica x Porto', 'Vôlei', T0);
+    add(two, ['f'], 'Liga Portugal: Benfica x Porto', 'Futebol', T0);
+    expect(two.finish().map((e) => e.sport).sort()).toEqual(['football', 'other']);
   });
 
   it('a later broadcast is a separate event, a replay (flagged, or inferred within 36 h)', () => {

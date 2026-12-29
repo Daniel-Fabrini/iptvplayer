@@ -212,7 +212,8 @@
 @keyframes sports-page-in { from { opacity: 0; } }
 .sports-page__scrim { z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, rgba(9,9,9,.5) 0%, rgba(9,9,9,0) 24%), linear-gradient(0deg, var(--nx-color-semantic-background) 0%, rgba(9,9,9,.86) 28%, rgba(9,9,9,.3) 64%, rgba(9,9,9,.12) 82%); }
-.sports-page__top { position: relative; display: grid; gap: 12px; min-width: 0; padding: calc(var(--sp-art-h) - 150px) var(--nx-gutter) 0; }
+/* One column no wider than the screen: a long name (a follow toggle, a competition) wraps or ellipsizes, never widens the page. */
+.sports-page__top { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: calc(var(--sp-art-h) - 150px) var(--nx-gutter) 0; }
 .sports-page__back { position: absolute; top: 12px; left: var(--nx-gutter); display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: rgba(9,9,9,.62); color: var(--nx-color-semantic-text-primary); cursor: pointer; }
 .sports-page__back:focus-visible { outline: none; box-shadow: var(--nx-focus-ring-gap); }
 .sports-page__overline { margin: 0; color: var(--nx-color-semantic-accent); font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
@@ -222,13 +223,18 @@
 .sports-page__badge.sports-badge { --b: 46px; font-size: calc(var(--b) * .32); }
 .sports-page__second { display: inline-flex; align-items: center; gap: inherit; min-width: 0; }
 .sports-page__vs { color: var(--nx-color-semantic-text-secondary); font-size: .5em; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+/* Phones: the two sides stacked with their badges and names in one column; "vs" sits small between them, centred
+   under the first badge (it no longer pushes the second side to the right). TV keeps one line (below). */
+.sports-page__title--duel { flex-direction: column; align-items: flex-start; gap: 2px; }
+.sports-page__title--duel .sports-page__second { flex-direction: column; align-items: flex-start; gap: 2px; }
+.sports-page__title--duel .sports-page__vs { width: 46px; padding-left: .14em; text-align: center; line-height: 1.6; }
 .sports-page__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .sports-page__progress { max-width: 360px; height: 4px; }
 .sports-page__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
 .sports-page__actions > .nx-btn { flex: 1 1 auto; }
 .sports-page__note { margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-style: italic; line-height: 1.45; }
 .sports-page__label { margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 11.5px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
-.sports-page__follow, .sports-page__about { display: grid; gap: 10px; margin-top: 8px; }
+.sports-page__follow, .sports-page__about { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px; }
 .sports-page__synopsis { margin: 0; color: var(--nx-color-semantic-text-primary); opacity: .9; font-size: 14.5px; line-height: 1.6; max-width: 72ch; }
 .sports-page__raw { margin: 0; color: var(--nx-color-semantic-text-tertiary); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .sports-page__section { margin-top: 30px; }
@@ -401,6 +407,10 @@
   .sports-page__top > .sports-page__actions { max-width: none; }
   .sports-page__overline { font-size: calc(11.5 * var(--u, 1px)); }
   .sports-page__title { gap: calc(8 * var(--u, 1px)) calc(16 * var(--u, 1px)); font-size: calc(27 * var(--u, 1px)); }
+  .sports-page__title--duel, .sports-page__title--duel .sports-page__second { flex-direction: row; align-items: center; }
+  .sports-page__title--duel { gap: calc(8 * var(--u, 1px)) calc(16 * var(--u, 1px)); }
+  .sports-page__title--duel .sports-page__second { gap: inherit; }
+  .sports-page__title--duel .sports-page__vs { width: auto; padding-left: 0; line-height: inherit; }
   .sports-page__badge.sports-badge { --b: calc(50 * var(--u, 1px)); }
   .sports-page__side { gap: calc(12 * var(--u, 1px)); }
   .sports-page__meta { gap: calc(6 * var(--u, 1px)) calc(14 * var(--u, 1px)); font-size: calc(14 * var(--u, 1px)); }
