@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { Channel, Programme } from '@nexus/core';
 import { Badge, ChannelLogo, Icon, IconButton, ProgressBar, Spinner } from '@nexus/ui';
 import { nativeBridge } from '../../native/bridge';
@@ -11,27 +11,6 @@ export interface LivePreviewChannel extends PreviewChannel { channel: Channel }
 
 export function usePreview<C extends PreviewChannel>(ctl: PreviewController<C>): PreviewSnapshot<C> {
   return useSyncExternalStore(ctl.subscribe, ctl.get, ctl.get);
-}
-
-const scrollParent = (el: HTMLElement | null): HTMLElement | null => {
-  for (let p = el?.parentElement; p; p = p.parentElement) {
-    const o = getComputedStyle(p).overflowY;
-    if (o === 'auto' || o === 'scroll') return p;
-  }
-  return null;
-};
-
-/**
- * Phone: the preview appears above a list that may already be scrolled. It is inserted in the flow at the top,
- * so the scroller moves by its height to keep the tapped card where it was.
- */
-function useKeepListPosition(section: React.RefObject<HTMLElement | null>, shown: boolean) {
-  useLayoutEffect(() => {
-    if (!shown) return;
-    const scroller = scrollParent(section.current);
-    const h = section.current?.offsetHeight ?? 0;
-    if (scroller && scroller.scrollTop > 0 && h > 0) scroller.scrollTop += h;
-  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**
@@ -51,10 +30,10 @@ export function useRectReporting(box: React.RefObject<HTMLElement | null>, activ
       reporter.schedule();
     };
     schedule();
-    // The phone preview is pinned (sticky) once the list scrolls, and the TV hero never scrolls: scrolling a list
-    // then sends nothing. But the box does move until it is pinned (the toolbar above scrolls away first): while it
-    // moves the native video is hidden (a per-frame update made it trail the box), and it comes back at the box's
-    // new place once scrolling stops (device test: the list scrolled "under" a video left where the box had been).
+    // Neither the phone preview (the list scrolls in its own container below it) nor the TV hero moves when a list
+    // scrolls: scrolling then sends nothing. Should the box move all the same (a resize, the page settling), the native
+    // video is hidden while it moves (a per-frame update made it trail the box) and comes back at the box's new place
+    // once scrolling stops (device test: a list scrolled "under" a video left where the box had been).
     let settle: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
       const r = box.current?.getBoundingClientRect();
@@ -134,28 +113,11 @@ export function PreviewStage({ channel, status, statusText, boxRef, onOpen, clas
 }
 
 /**
- * Phone preview (tap a card): pinned at the top of the screen with the category chips, the stage with the
- * channel's name and programme over it, and its controls (sound, full screen, close). A second tap on the same
- * card or a tap on the video opens full screen. TV uses the preview hero (LiveHero.tsx) instead.
+ * Phone preview (tap a card): at the top of the screen with the category chips under it, both staying put while the
+ * channel list scrolls in its own container below (LiveTv's usePhoneListScroller), so it is always in view while it
+ * runs. The stage with the channel's name and programme over it, and its controls (sound, full screen, close). A
+ * second tap on the same card or a tap on the video opens full screen. TV uses the preview hero (LiveHero.tsx).
  */
-/**
- * Phone: the preview scrolls with the list; once it has been out of view for a moment it stops (no sound from a video
- * nobody sees). Coming back to it shows the stopped state with its resume button.
- */
-function useStopWhenScrolledAway(section: React.RefObject<HTMLElement | null>, ctl: PreviewController<LivePreviewChannel>, running: boolean) {
-  useEffect(() => {
-    const el = section.current;
-    if (!running || !el || typeof IntersectionObserver !== 'function') return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const io = new IntersectionObserver(([e]) => {
-      if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
-      if (e && !e.isIntersecting) timer = setTimeout(() => ctl.stop(), 800);
-    });
-    io.observe(el);
-    return () => { io.disconnect(); if (timer !== undefined) clearTimeout(timer); };
-  }, [section, ctl, running]);
-}
-
 export function LivePreview({ ctl, guide, now }: {
   ctl: PreviewController<LivePreviewChannel>;
   guide: (c: Channel) => NowNext | undefined;
@@ -165,18 +127,15 @@ export function LivePreview({ ctl, guide, now }: {
   const locale = useLocale();
   const snap = usePreview(ctl);
   const box = useRef<HTMLDivElement>(null);
-  const section = useRef<HTMLElement>(null);
   const c = snap.channel?.channel;
   const nn = c ? guide(c) : undefined;
   useRectReporting(box, !!snap.channel && ctl.hasNative, false, [snap.status, snap.channel?.key]);
-  useKeepListPosition(section, !!snap.channel);
-  useStopWhenScrolledAway(section, ctl, snap.status === 'playing' || snap.status === 'loading');
   const statusText = useStatusText(snap.status, snap.error);
   if (!snap.channel || !c) return null;
   const canRetry = snap.status === 'error' || snap.status === 'stopped';
   const on = nn?.now;
   return (
-    <section ref={section} className={`live-preview live-preview--phone is-${snap.status}`} aria-label={t('preview.label')}>
+    <section className={`live-preview live-preview--phone is-${snap.status}`} aria-label={t('preview.label')}>
       <PreviewStage channel={c} status={snap.status} statusText={statusText} boxRef={box} onOpen={() => ctl.open()}>
         <span className="live-stage__overlay">
           <strong className="live-stage__name">{c.name}</strong>

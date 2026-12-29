@@ -5,13 +5,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
  * Uniform rows: `rowHeight` is an estimate, replaced by the measured height of the first row so
  * the design's spacing is never clipped. Renders only rows near the viewport of the nearest scroller.
  */
-export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 8, label, getKey }: {
+export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 8, label, getKey, scrollKey }: {
   items: readonly T[];
   rowHeight: number;
   render: (item: T, index: number) => ReactNode;
   getKey: (item: T) => string;
   overscan?: number;
   label: string;
+  /** Changes when the list moves to another scroller (e.g. the phone Live TV list with a preview): found again. */
+  scrollKey?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [win, setWin] = useState({ start: 0, end: 40 });
@@ -47,7 +49,7 @@ export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 
     target.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     return () => { target.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
-  }, [rowHeight, overscan, items.length]);
+  }, [rowHeight, overscan, items.length, scrollKey]);
 
   // Scrolled far past a shortened list (filter changed): pull the window back.
   useEffect(() => { if (win.start > items.length) setWin({ start: 0, end: 40 }); }, [items.length, win.start]);

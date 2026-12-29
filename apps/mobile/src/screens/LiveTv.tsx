@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CATEGORY_ORDER, catchupAvailability, catchupInfo, canonicalCategory, channelLanguage, countBy, countryFlagEmoji, countryName,
@@ -67,6 +67,68 @@ function useMatch(query: string): boolean {
     return () => mq.removeEventListener?.('change', update);
   }, [query]);
   return on;
+}
+
+/** Phone list geometry: the pitch of the VirtualList inside `list` and the viewport top of row `i`. */
+function rowGeometry(list: HTMLElement | null, count: number): { pitch: number; top: (i: number) => number } | null {
+  const vlist = list?.querySelector<HTMLElement>('.vlist');
+  if (!vlist || count <= 0) return null;
+  const pitch = vlist.offsetHeight / count;
+  if (!(pitch > 0)) return null;
+  const top0 = vlist.getBoundingClientRect().top;
+  return { pitch, top: (i) => top0 + i * pitch };
+}
+
+/**
+ * Phone with a preview (the YouTube model, device tests): header, the preview and the category chips stay put and the
+ * channel list scrolls in its own container below them, so nothing ever passes under or over the preview and the
+ * preview is always in view (it always starts). Without a preview the page scrolls as usual. Switching keeps the list
+ * where it was: the tapped row stays under the finger (or just below the chips when it would be under the preview),
+ * and closing the preview brings the rows that were in view back to the same place on the page.
+ */
+function usePhoneListScroller(list: RefObject<HTMLDivElement | null>, open: boolean, count: number) {
+  const anchor = useRef<{ index: number; top: number } | null>(null);
+  const saved = useRef<{ index: number; offset: number } | null>(null);
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    if (open) {
+      wasOpen.current = true;
+      const geo = rowGeometry(el, count);
+      const a = anchor.current;
+      anchor.current = null;
+      if (geo && a && a.index < count) {
+        const want = Math.max(el.getBoundingClientRect().top, a.top);
+        el.scrollTop = Math.max(0, el.scrollTop + geo.top(a.index) - want);
+      }
+      const remember = () => {
+        const g = rowGeometry(el, count);
+        if (!g) return;
+        const listTop = el.getBoundingClientRect().top;
+        const index = Math.max(0, Math.min(count - 1, Math.floor((listTop - g.top(0)) / g.pitch)));
+        saved.current = { index, offset: g.top(index) - listTop };
+      };
+      remember();
+      el.addEventListener('scroll', remember, { passive: true });
+      return () => el.removeEventListener('scroll', remember);
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const geo = rowGeometry(el, count);
+    const main = document.getElementById('main');
+    const s = saved.current;
+    saved.current = null;
+    if (!geo || !main || !s || s.index >= count) return;
+    const chips = el.closest('.screen--live')?.querySelector<HTMLElement>('.live-chips');
+    const want = main.getBoundingClientRect().top + (chips?.offsetHeight ?? 0) + s.offset;
+    main.scrollTop = Math.max(0, main.scrollTop + geo.top(s.index) - want);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Called on the tap that opens the preview, before the layout changes: where the tapped row is on screen. */
+  return (index: number) => {
+    const geo = rowGeometry(list.current, count);
+    anchor.current = geo && index >= 0 ? { index, top: geo.top(index) } : null;
+  };
 }
 
 export function useCompactRows(): boolean {
@@ -216,6 +278,8 @@ export function LiveTv() {
   }, [split, preview, selection]);
   const asPreview = (c: LiveChannel): LivePreviewChannel => ({ key: c.key, name: c.name, url: c.url, locked: par.restricted(c), channel: c });
   const listRef = useRef<HTMLDivElement>(null);
+  // Set below, once the list is known (the phone list scroller needs the row count).
+  const anchorRow = useRef<(index: number) => void>(() => {});
 
   const country$ = (code: string) => regionName(code, locale, countryName(code));
   const language$ = (code: string) => languageDisplayName(code, locale, languageName(code));
@@ -322,8 +386,10 @@ export function LiveTv() {
   // Row activation: with the preview on, a touch tap previews first (a second tap opens); OK on TV opens at once.
   const selectRow = (c: LiveChannel) => {
     if (!previewOn) { play(c); return; }
-    if (interaction === 'focus') preview.open(asPreview(c));
-    else preview.tap(asPreview(c));
+    if (interaction === 'focus') { preview.open(asPreview(c)); return; }
+    // Phone: the first tap opens the preview and the list moves into its own scroller; keep this row where it is.
+    if (!split && !phonePreviewOpen) anchorRow.current(visible.indexOf(c));
+    preview.tap(asPreview(c));
   };
   const nowNextFor = (c: Channel) => epg.data?.nowNext(c.epgId, now);
   // "Guia de TV" (and "Open in the TV guide"): the guide screen on this very list, at now, on `key`'s row.
@@ -417,6 +483,7 @@ export function LiveTv() {
   );
 
   const ready = !!channels.data && all.length > 0;
+  anchorRow.current = usePhoneListScroller(listRef, phonePreviewOpen, visible.length);
   const summary = [listLabel, sourceName].filter(Boolean).join(' · ');
 
   return (
@@ -465,8 +532,8 @@ export function LiveTv() {
           </button>
         </div>
       </div>
-      {/* Phone: the preview scrolls with the list like the rest of the screen (nothing passes under it — device test;
-          it stops once scrolled out of view); the category chips stay pinned at the top. */}
+      {/* Phone with a preview: the preview and the chips stay put and the list scrolls in its own container below them
+          (usePhoneListScroller); without one, the page scrolls with the chips pinned. */}
       {previewOn && !split && <div className="live-preview-block"><LivePreview ctl={preview} guide={nowNextFor} now={now} /></div>}
       {!split && <div className="live-chips">{chipsRow}</div>}
       <div className={`live-layout${ready && visible.length === 0 ? ' is-empty' : ''}${ready ? '' : ' is-loading'}`}>
@@ -499,7 +566,7 @@ export function LiveTv() {
               ))}
             </div>
           ) : visible.length === 0 ? empty() : (
-            <VirtualList key={split ? `tv:${unit}` : 'card'} label={t('live.channels')} items={visible} getKey={(c) => c.key}
+            <VirtualList key={split ? `tv:${unit}` : 'card'} scrollKey={phonePreviewOpen ? 'inner' : 'page'} label={t('live.channels')} items={visible} getKey={(c) => c.key}
               rowHeight={split ? Math.round((TV_CARD + TV_GAP) * unit) : CARD_PITCH}
               render={(c) => (
                 <LiveRow channel={c} epg={epg.data} now={now} variant={split ? 'tv' : 'card'} selection={selection} actions={actions}

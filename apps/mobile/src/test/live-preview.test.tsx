@@ -87,17 +87,73 @@ describe('Live TV preview keeps its size', () => {
       scroller.scrollTop = 1200;
       fireEvent.scroll(scroller);
       expect(preview.className).not.toContain('collapsed');
-      // Device test: the list scrolled "under" a pinned preview. The preview is part of the page now (it scrolls away
-      // with the list); only the category chips stay pinned, once only.
-      expect(preview.closest('.live-preview-block')).not.toBeNull();
-      expect(preview.closest('.live-preview-sticky, .sticky-top, .live-chips')).toBeNull();
+      // Device tests: the list scrolled "under" a pinned preview, then a preview that scrolled away stopped. The YouTube
+      // model: preview and chips stay put above the list, which scrolls in its own container (the toolbar steps aside).
+      const screenEl = document.querySelector('.screen--live')!;
+      expect(screenEl.className).toContain('has-phone-preview');
+      expect(preview.closest('.live-preview-block')!.parentElement).toBe(screenEl);
       const groups = screen.getAllByRole('group', { name: 'Categories' });
       expect(groups).toHaveLength(1);
-      expect(groups[0]!.closest('.live-chips')).not.toBeNull();
-      expect(document.querySelector('.screen--live')!.className).toContain('has-phone-preview');
+      expect(groups[0]!.closest('.live-chips')!.parentElement).toBe(screenEl);
+      const list = screen.getByRole('list', { name: 'Channels' });
+      expect(list.closest('.live-list')!.closest('.live-layout')!.parentElement).toBe(screenEl);
+      expect(preview.contains(list)).toBe(false);
     } finally {
       window.matchMedia = original;
       delete (navigator as { maxTouchPoints?: number }).maxTouchPoints;
     }
+  });
+});
+
+describe('Live TV preview on a phone, scrolled far down (device test: "sometimes the preview does not start")', () => {
+  const original = window.matchMedia;
+  const io = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 599px'), media: q, addEventListener() {}, removeEventListener() {}, onchange: null, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true });
+    // As on the device after the tap: an observer would see the preview's box out of view.
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(private readonly cb: (e: { isIntersecting: boolean }[]) => void) {}
+      observe() { this.cb([{ isIntersecting: false }]); }
+      disconnect() {}
+      unobserve() {}
+    };
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+    delete (navigator as { maxTouchPoints?: number }).maxTouchPoints;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = io;
+    delete window.NexusAndroid;
+    vi.useRealTimers();
+  });
+
+  it('a tap far down the list starts the preview, it keeps running, and the list scrolls without stopping it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const bridge = {
+      play: vi.fn(() => true), version: () => 't', previewSupported: () => true,
+      previewStart: vi.fn((_j: string) => true), previewRect: vi.fn(() => true), previewMute: vi.fn(() => true), previewStop: vi.fn(() => true),
+    };
+    window.NexusAndroid = bridge;
+    renderApp('/live');
+    const rows = within(await screen.findByRole('list', { name: 'Channels' })).getAllByRole('button', { name: /, now: / });
+    const page = document.querySelector<HTMLElement>('.shell__content')!;
+    page.scrollTop = 2400;
+    fireEvent.scroll(page);
+    fireEvent.click(rows[rows.length - 1]!);
+    expect(bridge.previewStart).toHaveBeenCalledTimes(1);
+    const key = JSON.parse(bridge.previewStart.mock.calls[0]![0]).key as string;
+    act(() => { window.__nexusPreview?.(JSON.stringify({ key, state: 'playing' })); });
+    const list = document.querySelector<HTMLElement>('.has-phone-preview .live-list')!;
+    expect(list).not.toBeNull();
+    list.scrollTop = 600;
+    fireEvent.scroll(list);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(bridge.previewStop).not.toHaveBeenCalled();
+    const preview = screen.getByRole('region', { name: 'Channel preview' });
+    expect(preview.className).toContain('is-playing');
+    expect(within(preview).queryByRole('button', { name: 'Resume' })).toBeNull();
+    // Closing the preview brings the normal page back.
+    fireEvent.click(within(preview).getByRole('button', { name: 'Close preview' }));
+    await waitFor(() => expect(document.querySelector('.screen--live')!.className).not.toContain('has-phone-preview'));
   });
 });
