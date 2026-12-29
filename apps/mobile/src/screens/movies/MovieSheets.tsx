@@ -7,6 +7,7 @@ import { reorderFor, type CategoryOrder } from '../../layout/categoryOrder';
 import { formatNumber, useT, type MessageKey } from '../../i18n';
 import { ALL, FAVOURITES, SORT_KEYS, type RatingFilter, type SortKey } from '../vodModel';
 import { listCategory } from './moviesModel';
+import { titleIds } from '../titleVersions';
 
 export const SORT_LABELS: Record<SortKey, MessageKey> = { added: 'vod.sortAdded', az: 'vod.sortAz', year: 'vod.sortYear', rating: 'vod.sortRating' };
 
@@ -103,6 +104,7 @@ export function FiltersSheet({ open, years, ratings, year, rating, onYear, onRat
 export function ListsSheet({ open, item, onClose, onCreated }: { open: boolean; item?: MediaItem; onClose: () => void; onCreated?: (id: string, name: string) => void }) {
   const t = useT();
   const { lists } = useMediaLists();
+  const ids = item ? titleIds(item) : [];
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { if (open) { setName(''); setError(''); } }, [open, item?.id]);
@@ -131,7 +133,8 @@ export function ListsSheet({ open, item, onClose, onCreated }: { open: boolean; 
         {item && (lists.length ? <p className="nx-caption nx-muted">{t('movies.listSheetHint', { title: item.title })}</p> : <p className="nx-caption nx-muted">{t('movies.noListsYet')}</p>)}
         {item && lists.map((l) => (
           <div key={l.id} className="movies-lists__item">
-            <CheckField checked={l.items.includes(item.id)} onChange={(v) => (v ? mediaLists.add(l.id, item.id) : mediaLists.removeItem(l.id, item.id))}>
+            {/* A title with language versions is in a list when any version is; taking it out takes every version out. */}
+            <CheckField checked={ids.some((id) => l.items.includes(id))} onChange={(v) => { if (v) mediaLists.add(l.id, item.id); else for (const id of ids) mediaLists.removeItem(l.id, id); }}>
               <span className="movies-lists__name">{l.name}</span>
               <span className="movies-lists__count">{t('vod.titles', { count: l.items.length })}</span>
             </CheckField>

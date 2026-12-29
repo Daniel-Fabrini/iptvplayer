@@ -4,9 +4,9 @@ import { MAIN_PROFILE_ID, parental, useParental } from './parentalPin';
 /**
  * Per-profile storage for what belongs to one viewer: favourites, viewing progress / "continue watching", watched
  * marks, recently watched channels (state/library.ts), the lists of titles (mediaLists.ts), programme reminders
- * (reminders.ts), Sports follows (sportsFollows.ts) and the audio / subtitle track remembered per series
- * (playbackMemory.ts). Sources, channel organisation, player settings, zapping times, channel health, language,
- * parental settings and caches stay device-wide.
+ * (reminders.ts), Sports follows (sportsFollows.ts), the audio / subtitle track remembered per series
+ * (playbackMemory.ts) and the language version chosen per film / series (versionChoice.ts). Sources, channel
+ * organisation, player settings, zapping times, channel health, language, parental settings and caches stay device-wide.
  *
  * Keys: the main profile keeps the key each store has always used (`nexus.library.v1`, …), so everything on the
  * device before profiles had their own data is the main profile's, untouched, with nothing to migrate. Every other
@@ -32,6 +32,7 @@ export const PROFILE_DATA_KEYS: readonly string[] = [
   'nexus.reminders.notified.v1',
   'nexus.sportsFollows.v1',
   'nexus.player.seriesTracks.v1',
+  'nexus.vod.versionChoice.v1',
 ];
 
 /** The storage key of a profile's copy: the main profile keeps the original key. */

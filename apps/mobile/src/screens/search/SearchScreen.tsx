@@ -16,6 +16,7 @@ import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { armTextField, remoteLikely, reveal, sameLine } from '../../layout/remoteNavigation';
 import { GUIDE_WINDOW_MS } from '../guideLayout';
 import { isAdultMedia, isDemoMedia } from '../vodModel';
+import { titlesOf } from '../titleVersions';
 import { MovieCard } from '../movies/MovieCard';
 import { CastPhoto } from '../CastRow';
 import { freshMoviesView, moviesView, seriesView } from '../movies/moviesView';
@@ -108,7 +109,8 @@ function useSearchData(profileId: string, par: ParentalSnapshot) {
     const v = {
       key: listKey,
       visibleChannels: variantView((channels.data ?? []).filter((c) => (!ownSource || !isDemoChannel(c)) && !par.restricted(c)), variantGroups, { preferred: preferredVariants }).list,
-      catalogue: (media.data ?? []).filter((m) => (!ownSource || !isDemoMedia(m)) && (par.adultUnlocked || !isAdultMedia(m))),
+      // A title in several language versions is found once (titleVersions `titlesOf`, after the parental filter).
+      catalogue: titlesOf((media.data ?? []).filter((m) => (!ownSource || !isDemoMedia(m)) && (par.adultUnlocked || !isAdultMedia(m)))),
     };
     if (loaded) lastLists = v;
     return v;
@@ -641,7 +643,7 @@ function PersonView({ name, onOpen, onBack }: { name: string; onOpen: Openers['m
   const photo = usePersonPhoto(name);
   const par = useParental();
   const person = useMemo(() => {
-    const catalogue = (media.data ?? []).filter((m) => par.adultUnlocked || !isAdultMedia(m));
+    const catalogue = titlesOf((media.data ?? []).filter((m) => par.adultUnlocked || !isAdultMedia(m)));
     const key = normName(name);
     return buildPeople(catalogue, credits).find((p) => p.key === key);
   }, [media.data, credits, name, par.adultUnlocked]);

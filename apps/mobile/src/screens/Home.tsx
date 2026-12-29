@@ -16,6 +16,7 @@ import { LicenseCard } from '../layout/License';
 import { LoadErrorPanel, WelcomePanel, failureCause, ownSources } from '../layout/LibraryStates';
 import { reveal } from '../layout/remoteNavigation';
 import { cardMeta, cardScore, isAdultMedia, isDemoMedia, runtime } from './vodModel';
+import { titleIds, titleProgress, titlesOf, titleWatched, titleWatchedMap } from './titleVersions';
 import { HomeHero } from './home/HomeHero';
 import { SportsHomeRail } from './sports/SportsHomeRail';
 import {
@@ -88,10 +89,12 @@ export function Home() {
     || !!media.data?.some((m) => !isDemoMedia(m))
     || !!channels.data?.some((c) => !isDemoChannel(c));
 
-  const catalogue = useMemo(
+  const entries = useMemo(
     () => (media.data ?? []).filter((m) => (!ownSource || !isDemoMedia(m)) && (par.adultUnlocked || !isAdultMedia(m))),
     [media.data, ownSource, par.adultUnlocked],
   );
+  // One item per title: language versions ("Filme (Dublado)" / "(Legendado)") gathered, after the parental filter.
+  const catalogue = useMemo(() => titlesOf(entries), [entries]);
   const movies = useMemo(() => catalogue.filter((m) => m.kind === 'movie'), [catalogue]);
   const series = useMemo(() => catalogue.filter((m) => m.kind === 'series'), [catalogue]);
   // Adult channels (until unlocked) and channels locked with the parental PIN never appear on Home.
@@ -101,14 +104,16 @@ export function Home() {
   );
   const demoShown = catalogue.some(isDemoMedia) || liveChannels.some(isDemoChannel);
 
-  const slides = useMemo(() => heroSlides(movies, series, lib), [movies, series, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Finished titles last", whichever version of a title was watched.
+  const watchedTitles = useMemo(() => titleWatchedMap(lib.watched, catalogue), [lib.watched, catalogue]);
+  const slides = useMemo(() => heroSlides(movies, series, { watched: watchedTitles }), [movies, series, watchedTitles]);
   const continuing = useMemo(() => continueWatching(catalogue, lib), [catalogue, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Hide duplicate channels": a channel favourited (or watched) in several versions shows once, as its listed version.
   const channelView = useVariantView(liveChannels);
   const favouriteChannels = useMemo(() => channelsByKeys(channelView.list, channelView.mapKeys(lib.favoriteChannels)), [channelView, lib.favoriteChannels]);
   // The rails list the featured titles in full (the hero only showcases a few of them).
-  const featuredMovies = useMemo(() => topFeatured(movies, RAIL_SIZE, { watched: lib.watched }), [movies, lib.watched]);
-  const featuredSeries = useMemo(() => topFeatured(series, RAIL_SIZE, { watched: lib.watched }), [series, lib.watched]);
+  const featuredMovies = useMemo(() => topFeatured(movies, RAIL_SIZE, { watched: watchedTitles }), [movies, watchedTitles]);
+  const featuredSeries = useMemo(() => topFeatured(series, RAIL_SIZE, { watched: watchedTitles }), [series, watchedTitles]);
   // Recommendations: from the viewer's own history only (no history → no rail), after the first paint.
   const history = useMemo(() => (ready ? viewHistory(catalogue, lib) : []), [ready, catalogue, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
   const because = useMemo(() => (history.length ? becauseYouWatched(history, catalogue, { now, limit: RAIL_SIZE }) : undefined), [history, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -118,7 +123,7 @@ export function Home() {
   // A title opens its full details page (films in Movies, Module 3; series in Series, Module 4). Back returns here,
   // focus on the card or button that opened it. An old `/home?item=` link goes to that page.
   const selectedId = params.get('item');
-  const selected = selectedId ? catalogue.find((m) => m.id === selectedId) : undefined;
+  const selected = selectedId ? catalogue.find((m) => m.id === selectedId) ?? catalogue.find((m) => !!m.versions && titleIds(m).includes(selectedId)) : undefined;
   const detailsRoute = (m: MediaItem) => `${m.kind === 'movie' ? '/cinema' : '/series'}?item=${encodeURIComponent(m.id)}`;
   // Set by this Home when it opens a title: the restore below belongs to the Home that Back brings, never to this
   // one on its way out (its first load is a POP too, and a late re-render — the rails after the first paint — used
@@ -291,8 +296,9 @@ function MediaRail({ title, items, onSelect, seeAll }: { title: string; items: r
       <SectionHeader title={title} action={seeAll ? <Button variant="ghost" onClick={seeAll}>{t('home.seeAll')}</Button> : undefined} />
       <Rail label={title}>
         {items.map((m) => {
-          const p = lib.progress[m.id];
-          const watched = !!lib.watched[m.id] && !p;
+          // A title with language versions: its latest resume point / watched mark, whichever version.
+          const p = titleProgress(m, lib)?.progress;
+          const watched = titleWatched(m, lib) && !p;
           const meta = cardMeta(m);
           const score = cardScore(m);
           return (

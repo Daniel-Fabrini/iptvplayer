@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { formatClock, type MediaDetails, type MediaItem } from '@nexus/core';
 import { Artwork, Button, primaryImageSrc, sizedArtwork, useLazySrc } from '@nexus/ui';
 import { useSourceManager } from '../../data/DataContext';
-import { library, useLibrary } from '../../state/library';
+import { useLibrary } from '../../state/library';
 import { useT } from '../../i18n';
 import { nextUp, runtime, seasonsOf, shownRating } from '../vodModel';
+import { isFavouriteTitle, toggleFavouriteTitle } from '../titleVersions';
+import { useActiveVersion } from '../movies/VersionPicker';
 
 /** Auto-advance interval of the carousel (only while the hero is not focused / hovered and the app is visible). */
 export const HERO_INTERVAL_MS = 8000;
@@ -98,20 +100,22 @@ function HeroArt({ item, backdrop }: { item: MediaItem; backdrop?: string }) {
 
 /**
  * The play action of a slide: resume / continue when there is progress, episodes when they are not known yet (or,
- * with `onStart`, Play: the screen loads them and plays the first).
+ * with `onStart`, Play: the screen loads them and plays the first). A title with language versions plays the version
+ * its page would (the viewer's choice, else the one being watched, else the app language's default).
  */
 function usePrimaryAction(item: MediaItem, onDetails: (m: MediaItem) => void, onStart?: (m: MediaItem) => void) {
   const t = useT();
   const navigate = useNavigate();
   const lib = useLibrary();
+  const v = useActiveVersion(item)?.item ?? item;
   if (item.kind === 'movie') {
-    const p = lib.progress[item.id];
+    const p = lib.progress[v.id];
     return {
-      label: p ? t('vod.resumeAt', { time: formatClock(p.position) }) : t('vod.play'), icon: 'play' as const, disabled: !item.url,
-      run: () => navigate(`/player/movie/${encodeURIComponent(item.id)}`),
+      label: p ? t('vod.resumeAt', { time: formatClock(p.position) }) : t('vod.play'), icon: 'play' as const, disabled: !v.url,
+      run: () => navigate(`/player/movie/${encodeURIComponent(v.id)}`),
     };
   }
-  const next = nextUp(item, lib);
+  const next = nextUp(v, lib);
   if (next.kind === 'none') {
     return onStart ? { label: t('vod.play'), icon: 'play' as const, disabled: false, run: () => onStart(item) }
       : { label: t('home.episodesAction'), icon: 'play' as const, disabled: false, run: () => onDetails(item) };
@@ -207,7 +211,7 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   const seasons = item.kind === 'series' ? seasonsOf(item.episodes).length : 0;
   const length = item.kind === 'movie' ? runtime(item.durationSec || details?.durationSec, t) : seasons ? t('vod.seasons', { count: seasons }) : '';
   const meta = [genres, year ? String(year) : '', length].filter(Boolean);
-  const fav = lib.favoriteMedia.includes(item.id);
+  const fav = isFavouriteTitle(item, lib.favoriteMedia);
 
   return (
     <section ref={rootRef} className="home-hero" aria-roledescription={t('home.carousel')} aria-label={t('home.slides')}
@@ -238,7 +242,7 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
         <div className="home-hero__actions">
           <Button size="lg" icon={primary.icon} data-nav-primary="" data-nav-entry-target="" disabled={primary.disabled} onClick={primary.run}>{primary.label}</Button>
           <Button size="lg" variant="secondary" icon={fav ? 'check' : 'star'} aria-pressed={fav} aria-label={t('vod.favourite')}
-            onClick={() => library.toggleFavoriteMedia(item.id)}>{fav ? t('detail.inFavourites') : t('vod.favourite')}</Button>
+            onClick={() => toggleFavouriteTitle(item)}>{fav ? t('detail.inFavourites') : t('vod.favourite')}</Button>
           <Button size="lg" variant="secondary" icon="info" className="home-hero__details" aria-label={t('home.details')} onClick={() => onDetails(item)}>{t('home.details')}</Button>
           {extraActions?.(item)}
         </div>

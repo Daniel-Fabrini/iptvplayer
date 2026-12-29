@@ -151,6 +151,18 @@
 .movie-page__quality { margin-left: .75em; color: var(--nx-color-semantic-text-secondary); }
 .movie-page__progress { display: flex; align-items: center; gap: 12px; color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-weight: 600; }
 .movie-page__progress .nx-progress { flex: 0 1 220px; }
+/* "Versão": the title's language versions (Dublado · Legendado · Dual áudio…), the one Play uses selected. */
+.movie-versions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.movie-versions__label { color: var(--nx-color-semantic-text-secondary); font-size: 11.5px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+.movie-versions__list { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.movie-version {
+  min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--nx-radius-pill); background: var(--nx-fill-subtle);
+  box-shadow: inset 0 0 0 1px rgba(244,240,231,.22); color: var(--nx-color-semantic-text-primary); font: inherit; font-size: 13.5px; font-weight: 600;
+  white-space: nowrap; cursor: pointer; transition: background-color var(--nx-motion-duration-base, 160ms) var(--nx-ease), color var(--nx-motion-duration-base, 160ms);
+}
+.movie-version:hover { background: rgba(244,240,231,.14); }
+.movie-version.is-selected { background: var(--nx-color-semantic-selected); color: var(--nx-color-semantic-text-on-selected); box-shadow: none; }
+.movie-version:focus-visible { outline: none; box-shadow: var(--nx-focus-ring-gap); }
 /* Phones: Play across the screen; the other actions as captioned icons in one row. */
 .movie-page__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 10px 6px; margin-top: 4px; }
 .movie-page__actions > .movie-page__play { grid-column: 1 / -1; }
@@ -349,6 +361,10 @@ dialog.md-layer::backdrop { background: #000; }
   .movie-page__meta { font-size: clamp(13px, 1.12vw, 21px); }
   .movie-page__progress { font-size: clamp(12.5px, .98vw, 18px); }
   .movie-page__progress .nx-progress { flex-basis: clamp(180px, 16vw, 320px); }
+  .movie-versions { gap: clamp(8px, .7vw, 14px) clamp(10px, .9vw, 18px); }
+  .movie-versions__label { font-size: clamp(11px, .82vw, 15.5px); }
+  .movie-versions__list { gap: clamp(8px, .6vw, 12px); }
+  .movie-version { min-height: clamp(34px, 2.5vw, 50px); padding: 0 clamp(14px, 1.1vw, 22px); font-size: clamp(13px, .98vw, 18.5px); }
   .movie-page__actions { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(10px, .9vw, 16px); margin-top: clamp(2px, .6vh, 8px); }
   .movie-page__actions > .nx-btn, .movie-page__actions > .nx-btn--secondary {
     flex: 0 0 auto; flex-direction: row; gap: clamp(7px, .55vw, 11px); min-height: clamp(42px, 3.1vw, 62px); height: auto; padding: 0 clamp(16px, 1.35vw, 28px);

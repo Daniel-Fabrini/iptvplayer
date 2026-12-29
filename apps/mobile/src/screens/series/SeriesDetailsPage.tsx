@@ -14,6 +14,8 @@ import { TrailerOverlay } from '../movies/MovieOverlays';
 import { DetailsInfo, MediaArt, PhotosSection, SimilarSection, useAfterPaint, usePhotos } from '../movies/detailParts';
 import { detailContext, findRestoreTarget, recallFocus, rememberFocus, restoreSelector } from '../movies/moviesView';
 import { allWatched, bySeason, defaultSeason, latestWatched, nextEpisode, ownEpisodeTitle } from './seriesModel';
+import { inAnyList, isFavouriteTitle, toggleFavouriteTitle, versionDetails } from '../titleVersions';
+import { VersionPicker, chooseVersion, useActiveVersion } from '../movies/VersionPicker';
 import { EpisodeOptionsSheet, SeasonEpisodes } from './SeasonEpisodes';
 
 const mainEl = () => document.getElementById('main');
@@ -33,6 +35,14 @@ const EPISODE_RESTORE = 'episode';
  * (moving onto a season shows it), the episodes one by one (Right: the episode's watched tick; hold OK or Menu: its
  * options), then the cast, photos and suggestions. Back from the player lands on the episode just played (or on
  * Continue when it was used); Back from the page returns to the card that opened it.
+ *
+ * Language versions: a series the provider lists once per version ("Série (Dublada)", "Série (Legendada)", each with
+ * its own episodes) is one title with "Versão" above the actions. The seasons, the episodes, Continue and the trailer
+ * follow the version chosen (remembered per title and profile). Episode progress stays keyed by each version's own
+ * episode ids, exactly what the player records: switching version mid-season never moves, copies or overwrites a
+ * resume point or a watched mark; the other version shows its own history, and switching back finds everything as it
+ * was. Before any choice, the version watched most recently opens (else the default for the app language), so
+ * returning to a series resumes the version actually being watched. Favourite and lists belong to the title.
  */
 export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, onAddToList }: {
   item: MediaItem;
@@ -47,9 +57,15 @@ export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, 
   const navType = useNavigationType();
   const lib = useLibrary();
   const { lists } = useMediaLists();
-  const info = useDetails(item);
-  const loaded = useEpisodes(item);
-  const m = merged(item, info.details);
+  // The version whose episodes the page shows (a series without versions shows its own).
+  const active = useActiveVersion(item);
+  const v = active?.item ?? item;
+  const info = useDetails(v);
+  const same = v.id === item.id;
+  const titleInfo = useDetails(item, !same);
+  const details = useMemo(() => versionDetails(info.details, same ? info.details : titleInfo.details), [info.details, titleInfo.details, same]);
+  const loaded = useEpisodes(v);
+  const m = merged(item, details);
   const rootRef = useRef<HTMLElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
   const teaserRef = useRef<HTMLParagraphElement>(null);
@@ -61,12 +77,12 @@ export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, 
   const episodes = useMemo(() => ordered(loaded.episodes), [loaded.episodes]);
   const seasons = useMemo(() => bySeason(episodes), [episodes]);
   const seasonNumbers = useMemo(() => [...seasons.keys()], [seasons]);
-  const next = nextEpisode(item, episodes, lib);
+  const next = nextEpisode(v, episodes, lib);
   const [picked, setPicked] = useState<number | undefined>(() => seriesMemory.get(item.id)?.season);
   const season = defaultSeason(seasonNumbers, next, picked);
   const finished = allWatched(episodes, lib);
-  const fav = lib.favoriteMedia.includes(item.id);
-  const inList = lists.some((l) => l.items.includes(item.id));
+  const fav = isFavouriteTitle(item, lib.favoriteMedia);
+  const inList = inAnyList(item, lists);
   const score = m.rating?.startsWith('★') ? shownRating(m.rating) : undefined;
   const certificate = m.certification ?? (m.rating && !score ? m.rating : undefined);
   const meta = [m.genres.slice(0, 3).join(', '), m.year > 0 ? String(m.year) : '', seasonNumbers.length ? t('vod.seasons', { count: seasonNumbers.length }) : ''].filter(Boolean);
@@ -199,6 +215,7 @@ export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, 
             <span>{nextText}</span>
           </div>
         ) : waiting ? <div className="series-page__next" aria-hidden="true"><Skeleton height={14} width={220} /></div> : null}
+        {item.versions && <VersionPicker versions={item.versions} active={active} onPick={(x) => chooseVersion(item, x)} />}
         <div className="movie-page__actions" data-nav-scroll-top="">
           {(canPlay || waiting) && (
             <Button ref={playRef} size="lg" icon="play" data-md-play="" data-nav-primary="" disabled={!canPlay} onClick={playNext} className="movie-page__play" aria-label={primaryName}>{primaryLabel}</Button>
@@ -207,7 +224,7 @@ export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, 
             <Button size="lg" variant="secondary" icon="rewind" onClick={fromStart} disabled={!first.url} aria-label={t('series.fromStartOf', { code: code(first) })}>{t('movies.playFromStart')}</Button>
           )}
           {m.trailer && <Button size="lg" variant="secondary" icon="trailer" data-md-trailer="" onClick={() => setTrailer(true)}>{t('movies.trailer')}</Button>}
-          <Button size="lg" variant="secondary" icon={fav ? 'check' : 'star'} aria-pressed={fav} aria-label={t('vod.favourite')} onClick={() => library.toggleFavoriteMedia(item.id)}>
+          <Button size="lg" variant="secondary" icon={fav ? 'check' : 'star'} aria-pressed={fav} aria-label={t('vod.favourite')} onClick={() => toggleFavouriteTitle(item)}>
             {fav ? t('detail.inFavourites') : t('vod.favourite')}
           </Button>
           <Button size="lg" variant="secondary" icon={inList ? 'check' : 'listAdd'} aria-label={t('movies.addToList')} data-md-lists="" onClick={() => onAddToList(item)}>
@@ -227,7 +244,7 @@ export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, 
         onPickSeason={pickSeason} onPlay={playRow} onOptions={setOptions} onRetry={() => { loaded.retry(); if (info.status === 'error') info.retry(); }} />
 
       <div className="series-page__more">
-        <DetailsInfo item={item} m={m} info={info} people={people} synopsis={clamped || (!m.synopsis && info.status !== 'loading')}
+        <DetailsInfo item={v} m={m} info={info} people={people} synopsis={clamped || (!m.synopsis && info.status !== 'loading')}
           notice={loaded.status !== 'error' && loaded.status !== 'invalid'} />
       </div>
       <PhotosSection item={item} photos={photos} />

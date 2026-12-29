@@ -37,9 +37,20 @@ export function continuingSeries(series: readonly MediaItem[], lib: Lib, limit =
 
 /**
  * What a series card shows from the viewer's library: a tick once every known episode is watched; otherwise the
- * share of its episodes watched (an episode in progress counts by its progress), or nothing without history.
+ * share of its episodes watched (an episode in progress counts by its progress), or nothing without history. With
+ * language versions, the version the viewer is furthest in.
  */
 export function seriesCardState(item: MediaItem, lib: Lib): { watched: boolean; progress?: number } {
+  // A series with language versions: the version the viewer got furthest in (each keeps its own episodes).
+  if (item.versions?.length) {
+    let best: { watched: boolean; progress?: number } = { watched: false };
+    for (const v of item.versions) {
+      const s = seriesCardState(v.item, lib);
+      if (s.watched) return s;
+      if ((s.progress ?? 0) > (best.progress ?? 0)) best = s;
+    }
+    return best;
+  }
   const eps = item.episodes;
   if (!eps?.length) return { watched: false };
   let done = 0, partial = 0;

@@ -25,6 +25,8 @@ import { MovieCard } from './MovieCard';
 import { MovieDetailsPage } from './MovieDetailsPage';
 import { SeriesDetailsPage } from '../series/SeriesDetailsPage';
 import { continuingSeries } from '../series/seriesModel';
+import { activeItem, inAnyList, titleIndex, titlesOf, titleWatchedMap } from '../titleVersions';
+import { useVersionChoices } from '../../state/versionChoice';
 import { CategoriesSheet, CategoryItems, FiltersSheet, ListsSheet, ManageListSheet, SORT_LABELS, SortSheet, type CategoryCounts } from './MovieSheets';
 import '../vod.css';
 import '../home/home.css';
@@ -90,7 +92,9 @@ const SERIES: CatalogueConfig = {
  * watching, Favourites, the viewer's lists, Top rated, Recent releases, All movies, one per genre); a genre, a list,
  * Favourites, a search, a filter or a sort shows a poster grid instead (progressive, with the category column on TV
  * and chips on phones). A title opens its full details page (`?item=`; Back closes it and focus returns to the card
- * that opened it). Adult titles stay hidden until the parental PIN unlocks them.
+ * that opened it). Adult titles stay hidden until the parental PIN unlocks them. A title the provider lists once per
+ * language version ("Filme (Dublado)", "Filme (Legendado)"…) is one card (titleVersions `titlesOf`, after the
+ * parental filters); `?item=` of any of its versions opens it, and its page offers "Versão".
  */
 export function Movies() {
   return <Catalogue cfg={MOVIES} />;
@@ -143,19 +147,25 @@ function Catalogue({ cfg }: { cfg: CatalogueConfig }) {
     return () => clearTimeout(id);
   }, [input, query]);
 
-  const movies = useMemo(() => (media.data ?? []).filter((m) => m.kind === cfg.kind && (par.adultUnlocked || !isAdultMedia(m))), [media.data, cfg.kind, par.adultUnlocked]);
+  const entries = useMemo(() => (media.data ?? []).filter((m) => m.kind === cfg.kind && (par.adultUnlocked || !isAdultMedia(m))), [media.data, cfg.kind, par.adultUnlocked]);
+  // One item per title: its language versions gathered (after the parental filter, so a hidden version never joins).
+  const movies = useMemo(() => titlesOf(entries), [entries]);
   const hasDemo = useMemo(() => movies.some(isDemoMedia), [movies]);
   const mixed = useMemo(() => hasDemo && movies.some((m) => !isDemoMedia(m)), [movies, hasDemo]);
-  const byId = useMemo(() => new Map(movies.map((m) => [m.id, m])), [movies]);
+  // Every version's id finds its title (links, favourites and list entries made on any version).
+  const byId = useMemo(() => titleIndex(movies), [movies]);
+  const choices = useVersionChoices();
+  // "Finished titles last" in rankings, whichever version was watched.
+  const watchedTitles = useMemo(() => titleWatchedMap(lib.watched, movies), [lib.watched, movies]);
+  const rankLib = useMemo(() => ({ progress: lib.progress, favoriteMedia: lib.favoriteMedia, watched: watchedTitles }), [lib.progress, lib.favoriteMedia, watchedTitles]);
   const genres = useMemo(() => genresOf(movies), [movies]);
   const catOrder = useCategoryOrder(`${cfg.kind}:all`, genres);
   const genreCounts = useMemo(() => genreCountsOf(movies), [movies]);
-  const counts: CategoryCounts = useMemo(() => ({
-    all: movies.length,
-    favourites: lib.favoriteMedia.reduce((n, id) => n + (byId.has(id) ? 1 : 0), 0),
-    lists: new Map(lists.map((l) => [l.id, l.items.reduce((n, id) => n + (byId.has(id) ? 1 : 0), 0)])),
-    genres: genreCounts,
-  }), [movies.length, lib.favoriteMedia, lists, byId, genreCounts]);
+  const counts: CategoryCounts = useMemo(() => {
+    // Titles, not marks: a title marked under two of its versions counts once.
+    const titlesIn = (ids: readonly string[]) => { const s = new Set<MediaItem>(); for (const id of ids) { const m = byId.get(id); if (m) s.add(m); } return s.size; };
+    return { all: movies.length, favourites: titlesIn(lib.favoriteMedia), lists: new Map(lists.map((l) => [l.id, titlesIn(l.items)])), genres: genreCounts };
+  }, [movies.length, lib.favoriteMedia, lists, byId, genreCounts]);
 
   const listId = listIdOf(category);
   const activeList = listId !== undefined ? lists.find((l) => l.id === listId) : undefined;
@@ -175,10 +185,10 @@ function Catalogue({ cfg }: { cfg: CatalogueConfig }) {
   const ratings = useMemo(() => (sheet === 'filters' ? ratingOptions(optionsOf) : []), [sheet, optionsOf]);
 
   // ---- rails (the default view) ----
-  const slides = useMemo(() => (railsView ? heroMovies(movies, lib) : []), [railsView, movies, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slides = useMemo(() => (railsView ? heroMovies(movies, rankLib) : []), [railsView, movies, watchedTitles]); // eslint-disable-line react-hooks/exhaustive-deps
   const continuing = useMemo(() => (railsView ? (isSeries ? continuingSeries : continuingMovies)(movies, lib) : []), [railsView, isSeries, movies, lib.progress, lib.watched]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rails = useMemo(() => (railsView ? movieRails({ movies, lib, lists, genres: ready ? catOrder.ordered : [], genreCounts, byId }) : []),
-    [railsView, movies, lib.favoriteMedia, lib.watched, lists, ready, catOrder.ordered, genreCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rails = useMemo(() => (railsView ? movieRails({ movies, lib: rankLib, lists, genres: ready ? catOrder.ordered : [], genreCounts, byId }) : []),
+    [railsView, movies, lib.favoriteMedia, watchedTitles, lists, ready, catOrder.ordered, genreCounts, byId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new list (another category, search, filter or sort) starts at its top, from the first page.
   const filterKey = `${railsView}\n${activeCategory}\n${query}\n${sort}\n${year}\n${rating}`;
@@ -275,21 +285,24 @@ function Catalogue({ cfg }: { cfg: CatalogueConfig }) {
   const sources = useSourceManager();
   const [starting, setStarting] = useState<string | null>(null);
   const startSeries = (m: MediaItem) => {
-    if (!m.sourceId || typeof sources?.loadEpisodes !== 'function') { openDetails(m, '.movies-hero [data-nav-primary]'); return; }
-    setStarting(m.id);
-    sources.loadEpisodes(m.sourceId, m.id).then(
+    // A series with language versions starts in the version it opens in (the viewer's choice, history, language).
+    const v = activeItem(m, { choices, lib: library.get(), locale });
+    if (!v.sourceId || typeof sources?.loadEpisodes !== 'function') { openDetails(m, '.movies-hero [data-nav-primary]'); return; }
+    setStarting(v.id);
+    sources.loadEpisodes(v.sourceId, v.id).then(
       (eps) => { if (!eps.length) { setStarting(null); openDetails(m, '.movies-hero [data-nav-primary]'); } },
       () => { setStarting(null); openDetails(m, '.movies-hero [data-nav-primary]'); },
     );
   };
   useEffect(() => {
     if (!starting) return;
-    const s = byId.get(starting);
-    if (!s?.episodes?.length) return;
+    const title = byId.get(starting);
+    const s = title?.versions?.find((x) => x.item.id === starting)?.item ?? title;
+    if (!title || !s?.episodes?.length) return;
     setStarting(null);
     const next = nextUp(s, library.get());
     if (next.kind !== 'none' && next.episode.url) navigate(`/player/episode/${encodeURIComponent(next.episode.id)}`);
-    else openDetails(s, '.movies-hero [data-nav-primary]');
+    else openDetails(title, '.movies-hero [data-nav-primary]');
   }, [starting, byId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openLists = (m: MediaItem) => setListFor(m);
@@ -411,7 +424,7 @@ function Catalogue({ cfg }: { cfg: CatalogueConfig }) {
             <div className="movies-hero">
               <HomeHero slides={slides} demo={slides.some(isDemoMedia)} onDetails={(m) => openDetails(m, '.home-hero__details')} onStartSeries={isSeries ? startSeries : undefined}
                 extraActions={(m) => {
-                  const inList = lists.some((l) => l.items.includes(m.id));
+                  const inList = inAnyList(m, lists);
                   return (
                     <Button size="lg" variant="secondary" icon={inList ? 'check' : 'listAdd'} className="movies-hero__list" data-hero-list="" aria-label={t('movies.addToList')} onClick={() => openLists(m)}>
                       {inList ? t('movies.inLists') : t('movies.addToList')}

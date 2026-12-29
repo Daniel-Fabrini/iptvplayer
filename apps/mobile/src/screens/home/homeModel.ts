@@ -60,10 +60,14 @@ export interface ContinueEntry {
   remaining: number;
 }
 
+/** A title's provider entries: its language versions (core `collapseLanguageVersions`), or itself. */
+const entriesOf = (m: MediaItem): readonly MediaItem[] => (m.versions?.length ? m.versions.map((v) => v.item) : [m]);
+
 /**
  * "Continue watching": in-progress movies and episodes of the visible catalogue, most recent first.
  * Finished titles (watched after the last resume point) are left out. One lookup map, so a big
- * catalogue costs one pass.
+ * catalogue costs one pass. A title with language versions shows under its own name, and resumes the version
+ * actually watched (the route is that version's); a film started in two versions is listed once, its latest.
  */
 export function continueWatching(catalogue: readonly MediaItem[], lib: Pick<LibraryState, 'progress' | 'watched'>, limit = 20): ContinueEntry[] {
   const entries = Object.entries(lib.progress)
@@ -72,13 +76,17 @@ export function continueWatching(catalogue: readonly MediaItem[], lib: Pick<Libr
   if (!entries.length) return [];
   const byId = new Map<string, { item: MediaItem; episode?: Episode }>();
   for (const m of catalogue) {
-    if (m.kind === 'movie') byId.set(m.id, { item: m });
-    else for (const e of m.episodes ?? []) byId.set(e.id, { item: m, episode: e });
+    for (const x of entriesOf(m)) {
+      if (m.kind === 'movie') byId.set(x.id, { item: m });
+      else for (const e of x.episodes ?? []) byId.set(e.id, { item: m, episode: e });
+    }
   }
   const out: ContinueEntry[] = [];
+  const films = new Set<MediaItem>();
   for (const [id, p] of entries) {
     const hit = byId.get(id);
     if (!hit) continue;
+    if (!hit.episode) { if (films.has(hit.item)) continue; films.add(hit.item); }
     out.push({
       key: hit.episode ? `${hit.item.id}::${id}` : id, progressId: id, item: hit.item, episode: hit.episode, progress: p,
       route: hit.episode ? `/player/episode/${encodeURIComponent(id)}` : `/player/movie/${encodeURIComponent(id)}`,
@@ -91,15 +99,17 @@ export function continueWatching(catalogue: readonly MediaItem[], lib: Pick<Libr
 
 /**
  * The viewer's history as view events (recommend.ts input): resume points and finished titles, mapped
- * to their film / series with its genres. Episodes count for their series.
+ * to their film / series with its genres. Episodes count for their series, versions for their title.
  */
 export function viewHistory(catalogue: readonly MediaItem[], lib: Pick<LibraryState, 'progress' | 'watched'>): ViewEvent[] {
   const ids = new Set([...Object.keys(lib.progress), ...Object.keys(lib.watched)]);
   if (!ids.size) return [];
   const owner = new Map<string, MediaItem>();
   for (const m of catalogue) {
-    if (m.kind === 'movie') { if (ids.has(m.id)) owner.set(m.id, m); }
-    else for (const e of m.episodes ?? []) if (ids.has(e.id)) owner.set(e.id, m);
+    for (const x of entriesOf(m)) {
+      if (m.kind === 'movie') { if (ids.has(x.id)) owner.set(x.id, m); }
+      else for (const e of x.episodes ?? []) if (ids.has(e.id)) owner.set(e.id, m);
+    }
   }
   const out: ViewEvent[] = [];
   for (const [id, m] of owner) {

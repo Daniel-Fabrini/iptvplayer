@@ -7,6 +7,7 @@ import { setPlaybackList } from '../state/liveContext';
 import { useParental } from '../state/parentalPin';
 import { remoteLikely } from './remoteNavigation';
 import { suggest, type Suggestion, type SuggestionKind } from './searchSuggestions';
+import { titlesOf } from '../screens/titleVersions';
 import { TvSearch } from './TvSearch';
 import './search.css';
 
@@ -92,7 +93,9 @@ function SearchSuggestions({ query, kinds, onPicked }: { query: string; kinds?: 
   const par = useParental();
   const q = useDeferredValue(query);
   const visibleChannels = useMemo(() => (channels.data ?? []).filter((c) => !par.hidden(c)), [channels.data, par]);
-  const items = useMemo(() => suggest(q, { channels: visibleChannels, media: media.data ?? [], kinds }), [q, visibleChannels, media.data, kinds]);
+  // A title in several language versions is suggested once (titleVersions `titlesOf`; adult entries never join others).
+  const titles = useMemo(() => titlesOf(media.data ?? []), [media.data]);
+  const items = useMemo(() => suggest(q, { channels: visibleChannels, media: titles, kinds }), [q, visibleChannels, titles, kinds]);
   if (!items.length) return null;
   const pick = (s: Suggestion) => {
     onPicked();

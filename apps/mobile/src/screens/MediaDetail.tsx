@@ -24,23 +24,29 @@ export type DetailsState = { status: 'idle' | 'loading' | 'done' | 'error'; deta
 /**
  * Extra details from the provider (Xtream get_vod_info / get_series_info), fetched when the panel
  * opens and cached by the source manager. Titles without a source (demo) or from M3U lists have none.
+ * `enabled: false` asks nothing (a title's page asks its best version's details only when another version plays).
  */
-export function useDetails(item: MediaItem): DetailsState & { retry: () => void } {
+export function useDetails(item: MediaItem, enabled = true): DetailsState & { retry: () => void } {
   const sources = useSourceManager();
-  const can = typeof sources?.mediaDetails === 'function' && !!item.sourceId && /^xt(vod|series):/.test(item.id);
-  const [state, setState] = useState<DetailsState>({ status: can ? 'loading' : 'idle', details: {} });
+  const can = enabled && typeof sources?.mediaDetails === 'function' && !!item.sourceId && /^xt(vod|series):/.test(item.id);
+  const [state, setState] = useState<DetailsState & { for: string }>({ for: item.id, status: can ? 'loading' : 'idle', details: {} });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!can || !sources || !item.sourceId) return;
     let live = true;
-    setState((s) => ({ ...s, status: 'loading' }));
+    // A retry keeps what this title already showed; another title (a language version chosen) starts empty.
+    setState((s) => (s.for === item.id ? { ...s, status: 'loading' } : { for: item.id, status: 'loading', details: {} }));
     sources.mediaDetails(item.sourceId, item.id).then(
-      (details) => { rememberCredits(item.id, details.cast, details.director); if (live) setState({ status: 'done', details }); },
-      (error: unknown) => { if (live) setState((s) => ({ ...s, status: 'error', error })); },
+      (details) => { rememberCredits(item.id, details.cast, details.director); if (live) setState({ for: item.id, status: 'done', details }); },
+      (error: unknown) => { if (live) setState((s) => ({ ...(s.for === item.id ? s : { details: {} }), for: item.id, status: 'error', error })); },
     );
     return () => { live = false; };
   }, [can, sources, item.sourceId, item.id, attempt]);
-  return { ...state, retry: () => setAttempt((n) => n + 1) };
+  const retry = () => setAttempt((n) => n + 1);
+  // Never another title's details, even for the render before the effect runs.
+  if (state.for !== item.id) return { status: can ? 'loading' : 'idle', details: {}, retry };
+  const { for: _for, ...rest } = state;
+  return { ...rest, retry };
 }
 
 /** What the catalogue has, completed (never replaced by guesses) with what the provider's details add. */

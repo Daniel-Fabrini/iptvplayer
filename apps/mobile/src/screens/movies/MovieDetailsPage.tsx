@@ -9,6 +9,8 @@ import { useT } from '../../i18n';
 import { merged, useDetails } from '../MediaDetail';
 import { useCastPeople } from '../CastRow';
 import { runtime, shownRating } from '../vodModel';
+import { inAnyList, isFavouriteTitle, markTitleWatched, titleWatched, toggleFavouriteTitle, versionDetails } from '../titleVersions';
+import { VersionPicker, chooseVersion, useActiveVersion } from './VersionPicker';
 import { similarMovies } from './moviesModel';
 import { TrailerOverlay } from './MovieOverlays';
 import { DetailsInfo, MediaArt, PhotosSection, SimilarSection, useAfterPaint, usePhotos } from './detailParts';
@@ -23,6 +25,11 @@ const mainEl = () => document.getElementById('main');
  * Trailer, Favourite, Add to list, Mark as watched; then the synopsis with the director, the top cast with photos,
  * the provider's extra photos and "You might also like". Only what the catalogue and the provider's details
  * really have is shown. Remote: Play has focus on open; Down goes actions → cast → photos → suggestions.
+ *
+ * A title the provider lists in several language versions ("Filme (Dublado)", "Filme (Legendado)"…) shows "Versão"
+ * above the actions: Play / Resume, Watch from the start and the trailer follow the version chosen (remembered per
+ * title and profile; see titleVersions `activeVersion` for the one used before any choice). Favourite, lists and
+ * watched belong to the title (every version); a resume point is the version's own (the player records that file).
  */
 export function MovieDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, onAddToList }: {
   item: MediaItem;
@@ -37,17 +44,24 @@ export function MovieDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, o
   const navType = useNavigationType();
   const lib = useLibrary();
   const { lists } = useMediaLists();
-  const info = useDetails(item);
-  const m = merged(item, info.details);
+  // The version Play uses (a title without versions plays itself), its details and the best-populated version's.
+  const active = useActiveVersion(item);
+  const v = active?.item ?? item;
+  const info = useDetails(v);
+  const same = v.id === item.id;
+  const titleInfo = useDetails(item, !same);
+  const details = useMemo(() => versionDetails(info.details, same ? info.details : titleInfo.details), [info.details, titleInfo.details, same]);
+  const m = merged(v === item ? item : { ...item, durationSec: v.durationSec || item.durationSec }, details);
   const rootRef = useRef<HTMLElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
   const [trailer, setTrailer] = useState(false);
   const ready = useAfterPaint(item.id);
 
-  const p = lib.progress[item.id];
-  const finished = !!lib.watched[item.id] && !p;
-  const fav = lib.favoriteMedia.includes(item.id);
-  const inList = lists.some((l) => l.items.includes(item.id));
+  const p = lib.progress[v.id];
+  const watched = titleWatched(item, lib);
+  const finished = watched && !p;
+  const fav = isFavouriteTitle(item, lib.favoriteMedia);
+  const inList = inAnyList(item, lists);
   const score = m.rating?.startsWith('★') ? shownRating(m.rating) : undefined;
   const certificate = m.certification ?? (m.rating && !score ? m.rating : undefined);
   const length = runtime(m.durationSec, t);
@@ -80,8 +94,8 @@ export function MovieDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, o
 
   const remember = (restore: string) => rememberFocus(detailContext(item.id), { scrollTop: mainEl()?.scrollTop ?? 0, restore });
   const openSimilar = (s: MediaItem) => { remember(restoreSelector(`similar:${s.id}`)); onOpen(s); };
-  const play = () => { remember('[data-md-play]'); navigate(`/player/movie/${encodeURIComponent(item.id)}`); };
-  const fromStart = () => { library.removeFromContinue(item.id); play(); };
+  const play = () => { remember('[data-md-play]'); navigate(`/player/movie/${encodeURIComponent(v.id)}`); };
+  const fromStart = () => { library.removeFromContinue(v.id); play(); };
   const primaryLabel = p ? t('vod.resumeAt', { time: formatClock(p.position) }) : finished ? t('vod.watchAgain') : t('vod.play');
 
   return (
@@ -111,24 +125,25 @@ export function MovieDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, o
             <span>{t('vod.timeLeft', { time: runtime(Math.max(60, p.duration - p.position), t) })}</span>
           </div>
         )}
+        {item.versions && <VersionPicker versions={item.versions} active={active} onPick={(x) => chooseVersion(item, x)} />}
         <div className="movie-page__actions" data-nav-scroll-top="">
-          <Button ref={playRef} size="lg" icon="play" data-md-play="" data-nav-primary="" disabled={!item.url} onClick={play} className="movie-page__play">{primaryLabel}</Button>
+          <Button ref={playRef} size="lg" icon="play" data-md-play="" data-nav-primary="" disabled={!v.url} onClick={play} className="movie-page__play">{primaryLabel}</Button>
           {p && <Button size="lg" variant="secondary" icon="rewind" onClick={fromStart}>{t('movies.playFromStart')}</Button>}
           {m.trailer && <Button size="lg" variant="secondary" icon="trailer" data-md-trailer="" onClick={() => setTrailer(true)}>{t('movies.trailer')}</Button>}
-          <Button size="lg" variant="secondary" icon={fav ? 'check' : 'star'} aria-pressed={fav} aria-label={t('vod.favourite')} onClick={() => library.toggleFavoriteMedia(item.id)}>
+          <Button size="lg" variant="secondary" icon={fav ? 'check' : 'star'} aria-pressed={fav} aria-label={t('vod.favourite')} onClick={() => toggleFavouriteTitle(item)}>
             {fav ? t('detail.inFavourites') : t('vod.favourite')}
           </Button>
           <Button size="lg" variant="secondary" icon={inList ? 'check' : 'listAdd'} aria-label={t('movies.addToList')} data-md-lists="" onClick={() => onAddToList(item)}>
             {inList ? t('movies.inLists') : t('movies.addToList')}
           </Button>
-          <Button size="lg" variant="secondary" icon="check" aria-pressed={!!lib.watched[item.id]} className="movie-page__watched"
-            onClick={() => library.markWatched(item.id, !lib.watched[item.id])}>
-            {lib.watched[item.id] ? t('vod.markUnwatched') : t('vod.markWatched')}
+          <Button size="lg" variant="secondary" icon="check" aria-pressed={watched} className="movie-page__watched"
+            onClick={() => markTitleWatched(item, !watched)}>
+            {watched ? t('vod.markUnwatched') : t('vod.markWatched')}
           </Button>
         </div>
-        {!item.url && <p className="movie-page__note" role="note">{t('vod.noStream')}</p>}
+        {!v.url && <p className="movie-page__note" role="note">{t('vod.noStream')}</p>}
 
-        <DetailsInfo item={item} m={m} info={info} people={people} />
+        <DetailsInfo item={v} m={m} info={info} people={people} />
       </div>
 
       <PhotosSection item={item} photos={photos} />

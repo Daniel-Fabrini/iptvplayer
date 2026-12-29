@@ -76,10 +76,11 @@ export function buildPeople(media: readonly MediaItem[], extra?: ExtraCredits): 
   };
   for (const m of media) {
     if (!m.sourceId) continue;
-    const more = extra?.get(m.id);
-    for (const n of parseNames(more?.director, 3)) add(n, m);
+    // A title with language versions: the credits of whichever version's details were opened.
+    const more = (m.versions?.length ? m.versions.map((v) => extra?.get(v.item.id)) : [extra?.get(m.id)]);
+    for (const x of more) for (const n of parseNames(x?.director, 3)) add(n, m);
     for (const n of parseNames(m.credits, 24)) add(n, m);
-    for (const n of parseNames(more?.cast, 24)) add(n, m);
+    for (const x of more) for (const n of parseNames(x?.cast, 24)) add(n, m);
   }
   return [...byKey.values()].sort((a, b) => b.titles.length - a.titles.length || a.name.localeCompare(b.name));
 }

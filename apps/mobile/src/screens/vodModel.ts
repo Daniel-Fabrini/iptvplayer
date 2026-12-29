@@ -1,6 +1,7 @@
 import { type Episode, type MediaItem } from '@nexus/core';
 import type { MessageKey } from '../i18n';
 import type { LibraryState, ProgressEntry } from '../state/library';
+import { titleIds } from './titleVersions';
 
 /**
  * Pure helpers for Movies (Cinema), Series and Home: metadata lines, sorting, filtering and the
@@ -145,7 +146,7 @@ export function filterMedia(items: readonly MediaItem[], opts: { genre: string; 
   const fav = opts.genre === FAVOURITES ? new Set(opts.favourites) : undefined;
   return items.filter((m) =>
     (!year || m.year === year) && matchesRating(m, rating)
-    && (opts.genre === ALL || (fav ? fav.has(m.id) : m.genres.includes(opts.genre)))
+    && (opts.genre === ALL || (fav ? titleIds(m).some((id) => fav.has(id)) : m.genres.includes(opts.genre)))
     && (!q || fold(m.title).includes(q) || m.genres.some((g) => fold(g).includes(q)) || (m.year > 0 && String(m.year) === q)));
 }
 

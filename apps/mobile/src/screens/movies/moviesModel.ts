@@ -62,10 +62,14 @@ export function heroMovies(movies: readonly MediaItem[], lib: Pick<LibraryState,
   return topFeatured(movies, max, { watched: lib.watched });
 }
 
-/** Movies of `ids` (favourites, a list), in that order, among the visible catalogue. */
+/**
+ * Movies of `ids` (favourites, a list), in that order, among the visible catalogue. A title marked under several of
+ * its language versions (`byId` maps every version's id to its title) is listed once, where it first appears.
+ */
 export function resolveIds(ids: readonly string[], byId: ReadonlyMap<string, MediaItem>): MediaItem[] {
   const out: MediaItem[] = [];
-  for (const id of ids) { const m = byId.get(id); if (m) out.push(m); }
+  const seen = new Set<MediaItem>();
+  for (const id of ids) { const m = byId.get(id); if (m && !seen.has(m)) { seen.add(m); out.push(m); } }
   return out;
 }
 

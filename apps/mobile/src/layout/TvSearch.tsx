@@ -8,6 +8,7 @@ import { setPlaybackList } from '../state/liveContext';
 import { useParental } from '../state/parentalPin';
 import type { SuggestionKind } from './searchSuggestions';
 import { buildIndex, searchIndex } from './tvSearchIndex';
+import { titlesOf } from '../screens/titleVersions';
 import './tvSearch.css';
 
 /** Columns of the on-screen keyboard. */
@@ -253,8 +254,10 @@ function useSearchResults(open: boolean, q: string, kinds?: readonly SuggestionK
   const want = (k: SuggestionKind) => !kinds || kinds.includes(k);
   const wantCh = want('channel'), wantMv = want('movie'), wantSr = want('series');
   const chIndex = useMemo(() => (open && wantCh ? buildIndex((channels.data ?? []).filter((c) => !par.hidden(c)), (c) => c.name) : undefined), [open, wantCh, channels.data, par]);
-  const mvIndex = useMemo(() => (open && wantMv ? buildIndex((media.data ?? []).filter((m) => m.kind === 'movie'), (m) => m.title) : undefined), [open, wantMv, media.data]);
-  const srIndex = useMemo(() => (open && wantSr ? buildIndex((media.data ?? []).filter((m) => m.kind === 'series'), (m) => m.title) : undefined), [open, wantSr, media.data]);
+  // A title in several language versions is found once (titleVersions `titlesOf`; adult entries never join others).
+  const titles = useMemo(() => (open && (wantMv || wantSr) ? titlesOf(media.data ?? []) : []), [open, wantMv, wantSr, media.data]);
+  const mvIndex = useMemo(() => (open && wantMv ? buildIndex(titles.filter((m) => m.kind === 'movie'), (m) => m.title) : undefined), [open, wantMv, titles]);
+  const srIndex = useMemo(() => (open && wantSr ? buildIndex(titles.filter((m) => m.kind === 'series'), (m) => m.title) : undefined), [open, wantSr, titles]);
   return useMemo(() => {
     const kindsOn = [wantCh && 'channel', wantMv && 'movie', wantSr && 'series'].filter(Boolean) as SectionKind[];
     const single = kindsOn.length === 1;

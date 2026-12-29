@@ -53,6 +53,15 @@ export const en = {
   'movies.certification': 'Age rating {value}',
   'movies.detailsError': 'Could not get more details from the provider.',
   'movies.finished': 'Watched',
+  'movies.version': 'Version',
+  'movies.versionDub': 'Dubbed',
+  'movies.versionSub': 'Subtitled',
+  'movies.versionDual': 'Dual audio',
+  'movies.versionOriginal': 'Original',
+  'movies.versionNational': 'National',
+  'movies.versionOther': 'Other version',
+  'movies.versionNumbered': '{name} {n}',
+  'backup.part.versionChoice': 'Version chosen per movie and series',
 } satisfies Record<string, Msg>;
 
 type Keys = keyof typeof en;
@@ -109,6 +118,15 @@ export const ptPT: Record<Keys, Msg> = {
   'movies.certification': 'Classificação etária {value}',
   'movies.detailsError': 'Não foi possível obter mais detalhes do fornecedor.',
   'movies.finished': 'Visto',
+  'movies.version': 'Versão',
+  'movies.versionDub': 'Dobrado',
+  'movies.versionSub': 'Legendado',
+  'movies.versionDual': 'Dual áudio',
+  'movies.versionOriginal': 'Original',
+  'movies.versionNational': 'Nacional',
+  'movies.versionOther': 'Outra versão',
+  'movies.versionNumbered': '{name} {n}',
+  'backup.part.versionChoice': 'Versão escolhida por filme e série',
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -137,6 +155,7 @@ export const ptBR: Record<Keys, Msg> = {
   'movies.certification': 'Classificação indicativa {value}',
   'movies.detailsError': 'Não foi possível obter mais detalhes do provedor.',
   'movies.finished': 'Assistido',
+  'movies.versionDub': 'Dublado',
 };
 
 export const es: Record<Keys, Msg> = {
@@ -191,4 +210,13 @@ export const es: Record<Keys, Msg> = {
   'movies.certification': 'Clasificación por edad {value}',
   'movies.detailsError': 'No se pudieron obtener más detalles del proveedor.',
   'movies.finished': 'Vista',
+  'movies.version': 'Versión',
+  'movies.versionDub': 'Doblado',
+  'movies.versionSub': 'Subtitulado',
+  'movies.versionDual': 'Audio dual',
+  'movies.versionOriginal': 'Original',
+  'movies.versionNational': 'Nacional',
+  'movies.versionOther': 'Otra versión',
+  'movies.versionNumbered': '{name} {n}',
+  'backup.part.versionChoice': 'Versión elegida por película y serie',
 };
