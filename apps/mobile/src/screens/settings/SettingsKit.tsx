@@ -322,7 +322,7 @@ export interface FormFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   /** An error from outside (server answer) shown at once. */
   error?: string;
   hint?: ReactNode;
-  /** Password fields: a Show / Hide button under the field. */
+  /** Password fields: an eye button beside the field shows / hides what was typed (its name is the label given). */
   reveal?: { show: string; hide: string };
 }
 
@@ -337,12 +337,15 @@ export function FormField({ label, value, onChange, validate, showErrors, error,
     <div className={`set-field${reveal ? ' set-field--reveal' : ''} ${className}`}>
       <TextField label={label} type={reveal && shown ? 'text' : type} value={value} hint={hint} error={visible} {...rest}
         onChange={(e) => { setDirty(true); onChange(e.target.value); }}
-        onBlur={(e) => { setLeft(true); onBlur?.(e); }} />
-      {reveal && (
-        <Button variant="ghost" className="set-field__reveal" aria-pressed={shown} onClick={() => setShown((v) => !v)}>
-          {shown ? reveal.hide : reveal.show}
-        </Button>
-      )}
+        onBlur={(e) => { setLeft(true); onBlur?.(e); }}
+        end={reveal && (
+          // Beside the input (Right from the end of the text reaches it with the remote). A tap keeps the focus, and the
+          // phone keyboard, in the field: the viewer checks what they typed and carries on typing.
+          <button type="button" className="set-field__reveal" aria-label={shown ? reveal.hide : reveal.show} title={shown ? reveal.hide : reveal.show}
+            aria-pressed={shown} disabled={rest.disabled} onMouseDown={(e) => e.preventDefault()} onClick={() => setShown((v) => !v)}>
+            <Icon name={shown ? 'eyeOff' : 'eye'} size={22} />
+          </button>
+        )} />
     </div>
   );
 }

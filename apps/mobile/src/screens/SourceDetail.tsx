@@ -284,7 +284,8 @@ function ConnectionForm({ source: s }: { source: SourceRecord }) {
             <FormField label={t('add.server')} placeholder={s.displayHost ? mask(s.displayHost) : 'http://provider.example:8080'} inputMode="url" value={server} onChange={setServer}
               validate={(v) => (v.trim() ? fieldMessage(serverProblem(v), t, 'server') : undefined)} />
             <FormField label={t('add.username')} value={username} onChange={setUsername} autoCapitalize="none" />
-            <FormField label={t('add.password')} type="password" value={password} onChange={setPassword} autoComplete="new-password" />
+            <FormField label={t('add.password')} type="password" value={password} onChange={setPassword} autoComplete="new-password"
+              reveal={{ show: t('add.showPassword'), hide: t('add.hidePassword') }} />
           </>) : (
             <FormField label={t('add.playlistUrl')} placeholder="https://…/playlist.m3u" inputMode="url" value={url} onChange={setUrl} hint={t('add.playlistUrlHint')}
               validate={(v) => fieldMessage(httpUrlProblem(v, false), t)} />

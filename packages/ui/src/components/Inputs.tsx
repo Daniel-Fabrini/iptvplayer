@@ -58,16 +58,21 @@ export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   hint?: ReactNode;
   error?: string;
+  /** A control beside the input, on its line (a password's show / hide button). */
+  end?: ReactNode;
 }
 
 /** Labelled text input with hint and inline error (form fields: sources, accounts). */
-export function TextField({ label, hint, error, className = '', ...rest }: TextFieldProps) {
+export function TextField({ label, hint, error, end, className = '', ...rest }: TextFieldProps) {
   const id = useId();
+  const input = (
+    <input id={id} className="nx-field__input" aria-invalid={!!error || undefined}
+      aria-describedby={hint || error ? `${id}-d` : undefined} autoComplete="off" spellCheck={false} {...rest} />
+  );
   return (
     <div className={`nx-field${error ? ' is-invalid' : ''} ${className}`}>
       <label htmlFor={id} className="nx-field__label">{label}</label>
-      <input id={id} className="nx-field__input" aria-invalid={!!error || undefined}
-        aria-describedby={hint || error ? `${id}-d` : undefined} autoComplete="off" spellCheck={false} {...rest} />
+      {end ? <div className="nx-field__row">{input}{end}</div> : input}
       {(error || hint) && <p id={`${id}-d`} className={error ? 'nx-field__error' : 'nx-field__hint'}>{error ?? hint}</p>}
     </div>
   );

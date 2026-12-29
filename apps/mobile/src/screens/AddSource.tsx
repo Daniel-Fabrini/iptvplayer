@@ -45,9 +45,13 @@ export function AddSource() {
   const [filled, setFilled] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  /** Bumped once the password is saved and cleared from the form: the field starts again untouched (no "required"). */
+  const [secretRound, setSecretRound] = useState(0);
 
   const complete = kind === 'xtream' ? server.trim() && username.trim() && password : kind === 'm3u-url' ? url.trim() : text.trim();
   const busy = phase.step === 'saving' || phase.step === 'syncing';
+  /** The source (and its password) is saved: the cleared field is shown masked and locked, never as missing. */
+  const secretSaved = phase.step === 'syncing' || (phase.step === 'failed' && phase.saved);
   const countryOk = !country || /^[A-Za-z]{2}$/.test(country);
   const address = kind === 'xtream' ? server.trim() : kind === 'm3u-url' ? url.trim() : '';
   // Xtream servers without a scheme are contacted over http.
@@ -104,6 +108,8 @@ export function AddSource() {
       return setPhase({ step: 'failed', error: err, saved: false });
     }
     setPassword(''); // don't keep the secret in UI state longer than needed
+    setShowErrors(false);
+    setSecretRound((n) => n + 1);
     setPhase({ step: 'syncing' });
     try {
       await manager.sync(id);
@@ -133,8 +139,9 @@ export function AddSource() {
                 {filled && <Notice tone="ok" role="status">{t('add.linkFilled')}</Notice>}
                 <FormField data-field="username" label={t('add.username')} value={username} onChange={setUsername} autoCapitalize="none" required
                   validate={() => problems.username} showErrors={showErrors} />
-                <FormField data-field="password" label={t('add.password')} type="password" value={password} onChange={setPassword} autoComplete="new-password" required
-                  validate={() => problems.password} showErrors={showErrors} reveal={{ show: t('add.showPassword'), hide: t('add.hidePassword') }} />
+                <FormField key={secretRound} data-field="password" label={t('add.password')} type="password" value={password} onChange={setPassword} autoComplete="new-password" required
+                  disabled={secretSaved} placeholder={secretSaved ? '••••••••' : undefined}
+                  validate={() => (secretSaved ? undefined : problems.password)} showErrors={showErrors} reveal={{ show: t('add.showPassword'), hide: t('add.hidePassword') }} />
               </>)}
               {insecure && <Notice tone="warn" role="note">{t('add.insecure')}</Notice>}
 

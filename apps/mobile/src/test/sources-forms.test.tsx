@@ -83,6 +83,34 @@ describe('Credentials never reach the screen (Module 9)', () => {
     expect(onScreen()).not.toMatch(/s3cret|tok3n|alice:/);
   });
 
+  it('Xtream: once saved, the cleared password is shown masked and locked while the list imports, never as a missing field', async () => {
+    const user = userEvent.setup();
+    // The provider answers only when the test says so: the form stays on "importing" meanwhile.
+    const pending: ((e: Error) => void)[] = [];
+    let down = false;
+    const fail = (e: Error) => { down = true; pending.splice(0).forEach((reject) => reject(e)); };
+    const { manager } = setup('/sources/new', () => (down ? Promise.reject(new TypeError('Failed to fetch')) : new Promise((_, reject) => { pending.push(reject); })));
+    await user.type(await screen.findByLabelText('Server'), 'http://provider.test:8080');
+    await user.type(screen.getByLabelText('Username'), 'ana');
+    await user.type(screen.getByLabelText('Password'), 'p@ss');
+    await user.click(screen.getByText(/I declare that I am authorised/)); // the password field was edited and left
+    await user.click(screen.getByRole('button', { name: 'Add source' }));
+
+    await waitFor(() => expect(screen.getByLabelText('Password')).toBeDisabled());
+    const pw = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(pw.value).toBe(''); // the secret left the form state
+    expect(pw).toHaveAttribute('placeholder', '••••••••');
+    expect(pw).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText('Required.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show password' })).toBeDisabled();
+    expect((await manager.list()).map((s) => s.type)).toContain('xtream');
+
+    fail(new TypeError('Failed to fetch')); // saved, then the import fails: still no "required" on the saved password
+    expect(await screen.findByText(/The source was saved but couldn’t be synced/)).toBeInTheDocument();
+    expect(screen.queryByText('Required.')).toBeNull();
+    expect(screen.getByLabelText('Password')).toBeDisabled();
+  });
+
   it('a restored Xtream source asks for its connection details in empty fields, the password masked', async () => {
     const { manager } = setup('/sources');
     const { idMap } = await manager.importFromBackup([{ id: 'x', name: 'Restored', type: 'xtream', enabled: true, authorization: { level: 'declared' }, settings: {} }], 'merge');

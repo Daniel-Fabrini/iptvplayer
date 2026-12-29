@@ -86,7 +86,15 @@ button.set-row:hover:not(:disabled) { background: var(--nx-state-hover); }
 /* Forms. */
 .set-form { display: grid; gap: 16px; min-width: 0; }
 .set-field { display: grid; gap: 6px; min-width: 0; }
-.set-field__reveal { justify-self: start; min-height: 34px; padding: 0 8px; font-size: 13px; }
+/* Password show / hide: an eye button beside the field, as tall as the field (gold while the password is shown). */
+.set-field__reveal {
+  flex: none; display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; border-radius: var(--nx-radius-md);
+  background: var(--nx-color-semantic-surface-raised); border: 1px solid var(--nx-color-semantic-border); color: var(--nx-color-semantic-text-secondary);
+  cursor: pointer; transition: color var(--nx-motion-duration-base), box-shadow var(--nx-motion-duration-focus) var(--nx-ease), transform var(--nx-motion-duration-focus) var(--nx-ease);
+}
+.set-field__reveal[aria-pressed="true"] { color: var(--nx-color-semantic-accent); }
+.set-field__reveal:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); transform: scale(var(--nx-focus-scale)); }
+.set-field__reveal:disabled { opacity: var(--nx-opacity-disabled); cursor: default; transform: none; }
 .set-group > .set-form { padding: 12px; }
 .set-group .nx-check { padding: 10px 12px; border-radius: 12px; }
 .set-group .nx-check:has(input:focus-visible) { outline: none; background: var(--nx-fill-strong); box-shadow: inset 0 0 0 2px var(--nx-color-semantic-focus-ring); }
@@ -341,7 +349,8 @@ button.set-list-row__main:focus-visible { outline: none; background: var(--nx-fi
 
   .set-form { gap: calc(14 * var(--u)); }
   .set-group > .set-form { padding: calc(12 * var(--u)); }
-  .set-page .set-field__reveal { min-height: calc(30 * var(--u)); padding: 0 calc(8 * var(--u)); font-size: calc(12.5 * var(--u)); }
+  .set-page .set-field__reveal { width: calc(42 * var(--u)); min-height: calc(42 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .set-page .set-field__reveal svg { width: calc(19 * var(--u)); height: calc(19 * var(--u)); }
   .set-actions { gap: calc(10 * var(--u)); }
   .set-notice { gap: calc(10 * var(--u)); padding: calc(10 * var(--u)) calc(12 * var(--u)); border-radius: calc(12 * var(--u)); font-size: calc(12.5 * var(--u)); }
   .set-notice__icon { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }

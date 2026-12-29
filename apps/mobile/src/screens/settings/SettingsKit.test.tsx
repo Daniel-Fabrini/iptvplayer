@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { localeStore } from '../../i18n';
@@ -118,8 +118,17 @@ describe('settings primitives (Module 9)', () => {
 
     const pw = screen.getByLabelText('Password');
     expect(pw).toHaveAttribute('type', 'password');
-    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    // An eye button beside the input, on its line (Right from the end of the text reaches it with the remote).
+    const eye = screen.getByRole('button', { name: 'Show password' });
+    expect(eye.closest('.nx-field__row')).toBe(pw.parentElement);
+    expect(eye).toHaveAttribute('aria-pressed', 'false');
+    expect(eye.querySelector('svg')).not.toBeNull();
+    // A tap keeps the focus (and a phone's keyboard) in the field.
+    pw.focus();
+    expect(fireEvent.mouseDown(eye)).toBe(false);
+    await user.click(eye);
     expect(pw).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Hide password' }));
     expect(pw).toHaveAttribute('type', 'password');
   });

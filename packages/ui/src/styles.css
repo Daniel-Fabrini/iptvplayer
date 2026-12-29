@@ -195,6 +195,9 @@ a { color: inherit; text-decoration: none; }
   color: var(--nx-color-semantic-text-primary); font: inherit; outline: none; transition: border-color var(--nx-motion-duration-base), box-shadow var(--nx-motion-duration-base);
 }
 .nx-field__input--area { min-height: 120px; padding: var(--nx-space-md); resize: vertical; font-family: ui-monospace, monospace; font-size: 12px; }
+/* A control beside the input on its line (password show / hide): the input takes the rest of the line. */
+.nx-field__row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.nx-field__row > .nx-field__input { flex: 1 1 auto; min-width: 0; }
 .nx-field__input:focus { border-color: var(--nx-color-semantic-text-secondary); box-shadow: var(--nx-focus-ring); }
 .nx-field__input::placeholder { color: var(--nx-color-semantic-text-secondary); opacity: .7; }
 .nx-field.is-invalid .nx-field__input { border-color: var(--nx-color-functional-danger); }
