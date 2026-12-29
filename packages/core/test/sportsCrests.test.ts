@@ -62,14 +62,16 @@ describe('pickCrest (conservative)', () => {
     expect(pickCrest(cq, ['Q6'], { Q6: item({ p31: [CLUB], labels: ['Liga Portugal'], logo: 'l.png' }) })).toBeUndefined();
   });
 
-  it('two candidates: the one with clearly more sitelinks wins, otherwise nothing (initials)', () => {
+  it('two teams of that name: nothing (initials), however prominent one of them is; competitions may dominate', () => {
     const ents = {
       A: item({ p31: [NATIONAL], labels: ['Portugal'], logo: 'a.svg', links: 120 }),
       B: item({ p31: [CLUB], labels: ['Portugal'], logo: 'b.svg', links: 10 }),
-      C: item({ p31: [CLUB], labels: ['Portugal'], logo: 'c.svg', links: 80 }),
     };
-    expect(pickCrest({ ...q, name: 'Portugal' }, ['A', 'B'], ents)).toContain('/A.svg/'); // Commons file names start upper-case
-    expect(pickCrest({ ...q, name: 'Portugal' }, ['A', 'C'], ents)).toBeUndefined();
+    expect(pickCrest({ ...q, name: 'Portugal' }, ['A', 'B'], ents)).toBeUndefined();
+    expect(pickCrest({ ...q, name: 'Portugal' }, ['A'], ents)).toContain('/A.svg/'); // Commons file names start upper-case
+    const cq = { sport: 'football' as const, kind: 'competition' as const, name: 'Taça Mock' };
+    const comps = { L1: item({ p31: [LEAGUE], labels: ['Taça Mock'], logo: 'l1.svg', links: 60 }), L2: item({ p31: [LEAGUE], labels: ['Taça Mock'], logo: 'l2.svg', links: 4 }) };
+    expect(pickCrest(cq, ['L1', 'L2'], comps)).toContain('/L1.svg/');
   });
 
   it('a confident match without a free logo gives no crest', () => {
@@ -280,5 +282,72 @@ describe('the sport of a team (to tell which sport a match is)', () => {
     const failing = vi.fn<JsonFetch>(async () => { throw new Error('offline'); });
     expect((await resolveTeamSports(['Suzano'], { get: failing, cache, now: 5 })).size).toBe(0);
     expect(store.has('sport:suzano')).toBe(false);
+  });
+});
+
+describe('namesakes (device report: "Santos vs Botafogo" showed Botafogo-SP\'s crest for Botafogo RJ)', () => {
+  // Countries are read from P17's English label; these ids are placeholders whose labels the test provides.
+  const labels = new Map(Object.entries({ Q476028: 'association football club', BR: 'brazil', PT: 'portugal', UY: 'uruguay', CO: 'colombia', MX: 'mexico', ES: 'spain', IT: 'italy', US: 'united states' }));
+  const club = (o: { labels: string[]; aliases?: string[]; country: string; links: number; logo?: string }) => {
+    const e = item({ p31: [CLUB], labels: o.labels, aliases: o.aliases, logo: o.logo, links: o.links });
+    return { ...e, claims: { ...e.claims, P17: [{ mainsnak: { datavalue: { value: { id: o.country } } } }] } };
+  };
+  const q = (name: string, country?: string) => ({ sport: 'football' as const, kind: 'team' as const, name, ...(country ? { country } : {}) });
+
+  it('"Botafogo de Futebol e Regatas" and "Botafogo Futebol Clube" are both "Botafogo": the famous one without a free image never loses to the small one with one', () => {
+    expect(teamNameKey('Botafogo de Futebol e Regatas')).toBe('botafogo');
+    const ents = {
+      RJ: club({ labels: ['Botafogo de Futebol e Regatas'], country: 'BR', links: 90 }),
+      SP: club({ labels: ['Botafogo Futebol Clube'], country: 'BR', links: 12, logo: 'Botafogo SP.svg' }),
+    };
+    expect(pickCrest(q('Botafogo'), ['RJ', 'SP'], ents, labels)).toBeUndefined();
+    expect(pickCrest(q('Botafogo', 'BR'), ['RJ', 'SP'], ents, labels)).toBeUndefined(); // both Brazilian: initials
+    expect(pickCrest(q('Botafogo'), ['RJ'], ents, labels)).toBeUndefined(); // the right club has no free image: initials
+  });
+
+  it('Nacional (PT / URU), Sporting (CP / Gijón), Inter / Internacional: only the competition\'s country picks one', () => {
+    const ents = {
+      NPT: club({ labels: ['C.D. Nacional'], country: 'PT', links: 40, logo: 'Nacional PT.svg' }),
+      NUY: club({ labels: ['Club Nacional de Football'], country: 'UY', links: 70, logo: 'Nacional UY.svg' }),
+      SCP: club({ labels: ['Sporting CP'], country: 'PT', links: 110, logo: 'Sporting CP.svg' }),
+      SGI: club({ labels: ['Real Sporting de Gijón'], aliases: ['Sporting de Gijón'], country: 'ES', links: 55, logo: 'Gijon.svg' }),
+      INT: club({ labels: ['Sport Club Internacional'], aliases: ['Internacional', 'Inter'], country: 'BR', links: 80 }),
+      IMI: club({ labels: ['Inter Milan'], aliases: ['Inter', 'Internazionale'], country: 'IT', links: 150, logo: 'Inter.svg' }),
+    };
+    expect(pickCrest(q('Nacional'), ['NPT', 'NUY'], ents, labels)).toBeUndefined();
+    expect(pickCrest(q('Nacional', 'PT'), ['NPT', 'NUY'], ents, labels)).toContain('Nacional_PT.svg');
+    expect(pickCrest(q('Nacional', 'UY'), ['NPT', 'NUY'], ents, labels)).toContain('Nacional_UY.svg');
+    // "Sporting de Gijón" is a longer form of "Sporting", half as prominent: in the way without context.
+    expect(pickCrest(q('Sporting'), ['SCP'], ents, labels, 250, ['SGI'])).toBeUndefined();
+    expect(pickCrest(q('Sporting', 'PT'), ['SCP'], ents, labels, 250, ['SGI'])).toContain('Sporting_CP.svg');
+    expect(pickCrest(q('Inter'), ['INT', 'IMI'], ents, labels)).toBeUndefined();
+    expect(pickCrest(q('Inter', 'IT'), ['INT', 'IMI'], ents, labels)).toContain('Inter.svg');
+    expect(pickCrest(q('Internacional', 'BR'), ['INT'], ents, labels)).toBeUndefined(); // the right one has no free image
+  });
+
+  it('América / Atlético: a unique exact name does not win over more prominent clubs whose names are longer forms of it', () => {
+    const ents = {
+      MEX: club({ labels: ['Club América'], country: 'MX', links: 60, logo: 'America MX.svg' }),
+      AMG: club({ labels: ['América Futebol Clube (MG)'], aliases: ['América Mineiro'], country: 'BR', links: 30 }),
+      ARJ: club({ labels: ['America Football Club (RJ)'], country: 'BR', links: 15 }),
+      ATL: club({ labels: ['Atlético'], country: 'ES', links: 3, logo: 'Atletico small.svg' }),
+      CAM: club({ labels: ['Clube Atlético Mineiro'], aliases: ['Atlético Mineiro'], country: 'BR', links: 80 }),
+      CAP: club({ labels: ['Club Athletico Paranaense'], country: 'BR', links: 60 }),
+      ACG: club({ labels: ['Atlético Clube Goianiense'], country: 'BR', links: 30 }),
+    };
+    expect(pickCrest(q('América'), ['MEX'], ents, labels, 250, ['AMG', 'ARJ'])).toBeUndefined();
+    expect(pickCrest(q('América', 'BR'), ['MEX'], ents, labels, 250, ['AMG', 'ARJ'])).toBeUndefined();
+    expect(pickCrest(q('América', 'MX'), ['MEX'], ents, labels, 250, ['AMG', 'ARJ'])).toContain('America_MX.svg');
+    expect(pickCrest(q('Atlético'), ['ATL'], ents, labels, 250, ['CAM', 'CAP', 'ACG'])).toBeUndefined();
+    // "Atlético-MG" is Atlético Mineiro, not the other Atléticos.
+    expect(teamNameKey('Atlético-MG')).toBe(teamNameKey('Clube Atlético Mineiro'));
+    expect(teamNameKey('Atlético-MG')).not.toBe(teamNameKey('Club Athletico Paranaense'));
+  });
+
+  it('the team → sport lookup counts every namesake too', () => {
+    const tl = new Map([...labels, ['Q13393265', 'basketball team']]);
+    const ents = { F: club({ labels: ['Flamengo'], country: 'BR', links: 100 }), B: item({ p31: ['Q13393265'], labels: ['Flamengo Basketball'], links: 20 }) };
+    expect(pickTeamSport('Flamengo', ['F'], ents, tl)).toBe('football');
+    expect(pickTeamSport('Flamengo', ['F'], ents, tl, ['B'])).toBeNull(); // a basketball team with a longer form of the name
   });
 });

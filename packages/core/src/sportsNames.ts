@@ -27,6 +27,8 @@ const DEMONYM: Readonly<Record<string, string>> = {
   capixaba: 'es', tocantinense: 'to', rondoniense: 'ro', acreano: 'ac', amapaense: 'ap', roraimense: 'rr',
 };
 const JOINER = /^(?:do|da|de|del|dos|das|di)$/;
+/** At the end of a name, "e" / "y" / "and" / "of" are left over from a club-type phrase ("de Futebol e Regatas"). */
+const TAIL_JOINER = /^(?:do|da|de|del|dos|das|di|e|y|and|of)$/;
 
 /** Lower case, no accents, no punctuation, single spaces. */
 const words = (s: string): string[] => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ')
@@ -66,7 +68,7 @@ export function teamNameKey(name: string): string {
   // A name made only of such words ("SC") keeps them; joiners left at the edges go ("Clube de Regatas do Flamengo").
   const out = kept.length ? kept : w;
   while (out.length > 1 && JOINER.test(out[0]!)) out.shift();
-  while (out.length > 1 && JOINER.test(out[out.length - 1]!)) out.pop();
+  while (out.length > 1 && TAIL_JOINER.test(out[out.length - 1]!)) out.pop();
   if (uf && out.length) out.push(uf);
   return out.join(' ');
 }
