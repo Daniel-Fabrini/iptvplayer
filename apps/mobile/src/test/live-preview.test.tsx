@@ -157,3 +157,33 @@ describe('Live TV preview on a phone, scrolled far down (device test: "sometimes
     await waitFor(() => expect(document.querySelector('.screen--live')!.className).not.toContain('has-phone-preview'));
   });
 });
+
+/** TV (wide landscape + remote): OK on a channel whose preview has not started yet starts it; OK again opens it. */
+describe('Live TV preview on a TV: one OK previews, the next opens full screen (device test)', () => {
+  const original = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('min-width: 760px') || q.includes('pointer: none'), media: q, addEventListener() {}, removeEventListener() {}, onchange: null, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
+  });
+  afterEach(() => { window.matchMedia = original; delete window.NexusAndroid; });
+
+  it('the first OK starts the preview at once (no full screen); the second opens the player', async () => {
+    const bridge = {
+      play: vi.fn(() => true), version: () => 't',
+      previewSupported: () => true,
+      previewStart: vi.fn((_j: string) => true),
+      previewRect: vi.fn(() => true), previewMute: vi.fn(() => true), previewStop: vi.fn(() => true), previewHandoff: vi.fn(() => true),
+    };
+    window.NexusAndroid = bridge;
+    renderApp('/live');
+    const row = within(await screen.findByRole('list', { name: 'Channels' })).getAllByRole('button', { name: /, now: / })[1]!;
+    act(() => { row.focus(); });
+    fireEvent.click(row); // OK before the focus delay: preview now, not full screen
+    expect(bridge.previewStart).toHaveBeenCalledTimes(1);
+    expect(bridge.play).not.toHaveBeenCalled();
+    const key = JSON.parse(bridge.previewStart.mock.calls[0]![0]).key as string;
+    act(() => { window.__nexusPreview?.(JSON.stringify({ key, state: 'playing' })); });
+    fireEvent.click(row); // OK on the channel previewing: full screen, handing the native player over
+    await waitFor(() => expect(bridge.play).toHaveBeenCalledTimes(1));
+    expect(bridge.previewHandoff).toHaveBeenCalledTimes(1);
+  });
+});

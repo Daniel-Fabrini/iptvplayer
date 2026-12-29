@@ -386,7 +386,14 @@ export function LiveTv() {
   // Row activation: with the preview on, a touch tap previews first (a second tap opens); OK on TV opens at once.
   const selectRow = (c: LiveChannel) => {
     if (!previewOn) { play(c); return; }
-    if (interaction === 'focus') { preview.open(asPreview(c)); return; }
+    if (interaction === 'focus') {
+      // TV (device test: "one click loads the preview"): OK on the channel already previewing (or showing its lock /
+      // poster) opens it full screen; on one whose preview has not started yet it starts the preview now.
+      const s = preview.get();
+      const shown = s.channel?.key === c.key && (s.status === 'loading' || s.status === 'playing' || s.status === 'locked' || s.status === 'fallback');
+      if (shown) preview.open(asPreview(c)); else preview.select(asPreview(c));
+      return;
+    }
     // Phone: the first tap opens the preview and the list moves into its own scroller; keep this row where it is.
     if (!split && !phonePreviewOpen) anchorRow.current(visible.indexOf(c));
     preview.tap(asPreview(c));
