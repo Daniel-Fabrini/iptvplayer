@@ -56,6 +56,9 @@ describe('episode titles and seasons', () => {
   it('keeps the provider\'s own title, drops the generic "Episode N" ones', () => {
     expect(ownEpisodeTitle({ title: 'The Long Drive' })).toBe('The Long Drive');
     for (const t of ['Episode 3', 'episódio 12', 'Episodio 4', 'Ep. 7', 'EP 2', '', '  ']) expect(ownEpisodeTitle({ title: t })).toBeUndefined();
+    // Device test ("S1 · E1 — S01E01" in the player): a code alone is not a title either.
+    for (const t of ['S01E01', 's1e1', 'S01 E01', 'S1.E2', '1x01', 'T1 E1', 'Capítulo 3']) expect(ownEpisodeTitle({ title: t })).toBeUndefined();
+    expect(ownEpisodeTitle({ title: 'S01E01 - Pilot' })).toBe('S01E01 - Pilot'); // more than a code: kept
     expect(ownEpisodeTitle({ title: 'Episode 3: The Return' })).toBe('Episode 3: The Return');
   });
 

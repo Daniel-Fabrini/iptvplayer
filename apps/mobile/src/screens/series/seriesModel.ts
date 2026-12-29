@@ -54,7 +54,8 @@ export function seriesCardState(item: MediaItem, lib: Lib): { watched: boolean; 
 }
 
 /** The generic titles providers (and the Xtream normaliser) give episodes that have none: "Episode 3", "Ep. 3". */
-const GENERIC_TITLE = /^(episode|episódio|episodio|épisode|folge|ep\.?)\s*\d+$/i;
+/** Titles that only number the episode: "Episódio 3", "Ep. 3", "S01E01", "S1 E1", "1x01", "T1 E1", "Capítulo 3". */
+const GENERIC_TITLE = /^(?:(?:episode|episódio|episodio|épisode|folge|ep\.?|cap[ií]tulo)\s*\d+|s\d{1,2}\s*\.?\s*[ex]?\s*\d{1,3}|t\d{1,2}\s*e\s*\d{1,3}|\d{1,2}x\d{1,3})$/i;
 /** The provider's own episode title, or undefined when it sent none (or only "Episode N"). */
 export function ownEpisodeTitle(e: Pick<Episode, 'title'>): string | undefined {
   const t = e.title?.trim();

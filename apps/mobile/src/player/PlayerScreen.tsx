@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { playbackGate } from '../state/playbackGate';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, nextVariantToTry, variantFallbackOrder, variantIndex, variantView, VARIANT_AUTO_SWITCH_MS, type AspectMode, type Channel, type EpgIndex, type MediaItem } from '@nexus/core';
+import { ASPECT_MODES, INITIAL_SNAPSHOT, catchupUrl, choiceOf, pickSubtitle, pickTrack, isCatchupAvailable, formatClock, formatTimeOfDay, nextVariantToTry, variantFallbackOrder, variantIndex, variantView, VARIANT_AUTO_SWITCH_MS, type AspectMode, type Channel, type EpgIndex, type Episode, type MediaItem } from '@nexus/core';
 import { Badge, Button, ChannelLogo, IconButton, OptionList, Sheet, Spinner, StateView, ProgressBar } from '@nexus/ui';
 import { useChannels, useEpg, useAllMedia } from '../data/DataContext';
 import { library } from '../state/library';
@@ -23,6 +23,7 @@ import { seriesTracks, zapTimes } from '../state/playbackMemory';
 import { localeStore, useT, type MessageKey } from '../i18n';
 import { backspaceDigit, commitDigits, findByNumber, isTypingTarget, pressDigit as addDigit, zapTarget } from './channelEntry';
 import { isAdultMedia, runtime } from '../screens/vodModel';
+import { ownEpisodeTitle } from '../screens/series/seriesModel';
 import { playerOverlay } from './overlayState';
 import { liveInfo, vodTimes } from './infoBar';
 import './player.css';
@@ -123,9 +124,11 @@ function usePlayable(kind?: string, id?: string, start?: number, stop?: number):
         if (!e) continue;
         const ordered = [...(s.episodes ?? [])].filter((x) => !!x.url).sort((a, b) => a.season - b.season || a.episode - b.episode);
         const from = ordered.findIndex((x) => x.id === e.id);
+        // The episode's own title only when it says more than its code (device test: "S1 · E1 — S01E01").
+        const named = (x: Episode) => { const own = ownEpisodeTitle(x); return own ? ` — ${own}` : ''; };
         p = {
-          id: e.id, seriesId: s.id, title: s.title, subtitle: `S${e.season} · E${e.episode} — ${e.title}`, url: e.url, live: false, adult: isAdultMedia(s), media: s,
-          episodes: ordered.slice(Math.max(0, from)).map((x) => ({ id: x.id, title: `${s.title} · S${x.season} · E${x.episode} — ${x.title}`, url: x.url })),
+          id: e.id, seriesId: s.id, title: s.title, subtitle: `S${e.season} · E${e.episode}${named(e)}`, url: e.url, live: false, adult: isAdultMedia(s), media: s,
+          episodes: ordered.slice(Math.max(0, from)).map((x) => ({ id: x.id, title: `${s.title} · S${x.season} · E${x.episode}${named(x)}`, url: x.url })),
         };
       }
     }
