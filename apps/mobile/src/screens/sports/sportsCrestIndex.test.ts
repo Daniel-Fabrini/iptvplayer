@@ -117,6 +117,15 @@ const DATA: CrestIndexData = {
     ['Viapol Vôlei São José', 'São José', 'BR', 0, '', 'volleyball-m/viapol-volei-sao-jose.webp', ['São José', 'Vôlei São José', 'São José dos Campos']],
     ['Suzano Vôlei', 'Suzano', 'BR', 0, '', 'volleyball-m/suzano-volei.webp', ['Suzano']],
     ['Sada Cruzeiro', 'Cruzeiro', 'BR', 0, '', 'volleyball-m/sada-cruzeiro.webp', ['Cruzeiro', 'Sada Cruzeiro']],
+    ['Sesi Vôlei', 'Sesi', 'BR', 0, '', 'volleyball-m/sesi-volei.webp', ['Sesi']],
+  ] },
+  'superliga-b': { sport: 'volleyball', teams: [
+    ['Joinville Vôlei', 'Joinville', 'BR', 0, '', 'volleyball-b/joinville-volei.webp', ['Joinville']],
+    ['Praia Grande', 'Praia Grande', 'BR', 0, '', 'volleyball-b/praia-grande.webp', ['Praia Grande']],
+    ['Sesi', 'Sesi', 'BR', 0, '', 'volleyball-b/sesi.webp', ['Sesi', 'Sesi Vôlei']],
+    ['Flamengo', 'Flamengo', 'BR', 0, '', 'volleyball-b/flamengo.webp', ['Flamengo']],
+    ['Vila Nova F.C.', 'Vila Nova', 'BR', 0, '', 'volleyball-b/vila-nova-f-c.webp', ['Vila Nova']],
+    ['Elase', 'Elase', 'BR', 0, '', 'volleyball-b/elase.webp', ['Elase'], '#1414a8'],
   ] } },
   comps: [
     ['L:BRA:0', 'BR', 0, '', 'comps/l-1-0_serie-a.webp', 'Brasileirão', 'Brasileirão Série A', 'Campeonato Brasileiro Série A', 'Série A'],
@@ -410,6 +419,28 @@ describe('bundled Superliga logos: volleyball only, women\'s and men\'s', () => 
   });
 });
 
+describe('bundled Superliga B logos: volleyball only, the main Superliga first', () => {
+  const volley = (participants: [string, string], competition?: string) => eventCrests(index, { participants, competition, discipline: 'volleyball' });
+
+  it('a "Superliga B" listing uses its own clubs\' logos, also for names the main Superliga has', () => {
+    expect(volley(['Joinville', 'Praia Grande'], 'Superliga B')?.sides).toEqual(['./crests/volleyball-b/joinville-volei.webp', './crests/volleyball-b/praia-grande.webp']);
+    expect(volley(['Sesi', 'Flamengo'], 'Superliga B Masculina')?.sides).toEqual(['./crests/volleyball-b/sesi.webp', './crests/volleyball-b/flamengo.webp']);
+    expect(volley(['Elase', 'Joinville'], 'Superliga B')?.sides?.[0]).toBe('./crests/volleyball-b/elase.webp#plate=1414a8');
+  });
+
+  it('elsewhere a club both have takes the main Superliga\'s logo; Superliga B clubs alone still resolve', () => {
+    expect(volley(['Sesi', 'Suzano'], 'Superliga Masculina')?.sides).toEqual(['./crests/volleyball-m/sesi-volei.webp', './crests/volleyball-m/suzano-volei.webp']);
+    expect(volley(['Flamengo', 'Fluminense'])?.sides).toEqual(['./crests/volleyball-f/sesc-rj-flamengo.webp', './crests/volleyball-f/fluminense.webp']);
+    expect(volley(['Joinville', 'Vila Nova'])?.sides).toEqual(['./crests/volleyball-b/joinville-volei.webp', './crests/volleyball-b/vila-nova-f-c.webp']);
+  });
+
+  it('never across sports: Vila Nova and Flamengo of football, Brasília of the NBB', () => {
+    expect(eventCrests(index, { participants: ['Vila Nova', 'Flamengo'], discipline: 'football' })?.sides?.[0]).toBeUndefined();
+    expect(eventCrests(index, { participants: ['Vila Nova', 'Flamengo'], discipline: 'football' })?.sides?.[1]).toBe('./crests/teams/flamengo.webp');
+    expect(eventCrests(index, { participants: ['Joinville', 'Sesi'], discipline: 'basketball' })).toBeUndefined();
+  });
+});
+
 describe('the generator\'s output (public/crests, scripts/build-crests.py)', () => {
   const dir = resolve(__dirname, '../../../public/crests');
   const data = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8')) as CrestIndexData;
@@ -566,6 +597,24 @@ describe('the generator\'s output (public/crests, scripts/build-crests.py)', () 
         expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(96);
         for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, id)!, n)?.full, n).toBe(t.name);
       }
+    }
+  });
+
+  it('the Superliga B set: the 21 readable clubs (the uncertain tiles left out), WebP with transparency, ~50 px', () => {
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../../../scripts/crests-superliga-b.json'), 'utf8')) as { teams: { name: string; file: string; aliases: string[]; tile: [number, number] }[] };
+    expect(manifest.teams).toHaveLength(21);
+    const tiles = manifest.teams.map((t) => t.tile.join(','));
+    for (const left of ['1,1', '2,2', '2,7', '3,2', '3,7', '4,1', '4,4']) expect(tiles, `R${left} is not a club in the set`).not.toContain(left);
+    const rows = data.leagues!['superliga-b']!.teams;
+    expect(rows).toHaveLength(21);
+    const real = buildCrestIndex(data);
+    for (const t of manifest.teams) {
+      const file = `volleyball-b/${t.file}.webp`;
+      const b = readFileSync(resolve(dir, file));
+      expect(b.subarray(12, 16).toString(), file).toBe('VP8X');
+      expect(b[20]! & 0x10, `${file} alpha`).toBe(0x10);
+      expect(Math.max(1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3))).toBeLessThanOrEqual(64);
+      for (const n of [t.name, ...t.aliases]) expect(matchTeam(leagueSet(real, 'superliga-b')!, n)?.full, n).toBe(t.name);
     }
   });
 

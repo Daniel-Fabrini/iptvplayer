@@ -169,8 +169,11 @@ const LEAGUES: Record<string, { sport: Discipline; other: RegExp; family?: strin
   nhl: { sport: 'icehockey', other: /\b(?:khl|shl|liiga|ahl|echl|ohl|whl|qmjhl|chl|ncaa|college|universit\w*|pwhl|iihf|olymp\w*|extraliga|elitserien|deutsche eishockey|national league)\b/ },
   nfl: { sport: 'americanfootball', other: /\b(?:ncaa|college|universit\w*|cfl|ufl|xfl|usfl|elf|european league of football|arena football|high school)\b/ },
   // The Superliga's women's and men's clubs (Minas, Praia Clube, Sesi play both): a listing that says which uses its set.
-  'superliga-f': { sport: 'volleyball', family: 'superliga', other: /\b(?:masculin[oa]s?|men'?s|vnl|liga das nacoes|liga de las naciones|nations league|superlega|serie a1|ncaa|college)\b/ },
-  'superliga-m': { sport: 'volleyball', family: 'superliga', other: /\b(?:feminin[oa]s?|women'?s|vnl|liga das nacoes|liga de las naciones|nations league|superlega|serie a1|ncaa|college)\b/ },
+  'superliga-f': { sport: 'volleyball', family: 'superliga', other: /\b(?:masculin[oa]s?|men'?s|superliga b|vnl|liga das nacoes|liga de las naciones|nations league|superlega|serie a1|ncaa|college)\b/ },
+  'superliga-m': { sport: 'volleyball', family: 'superliga', other: /\b(?:feminin[oa]s?|women'?s|superliga b|vnl|liga das nacoes|liga de las naciones|nations league|superlega|serie a1|ncaa|college)\b/ },
+  // The men's Superliga B, after the main sets: a club both have takes the main set's logo unless the listing says
+  // "Superliga B" (then only this set is used).
+  'superliga-b': { sport: 'volleyball', family: 'superliga', other: /\b(?:feminin[oa]s?|women'?s|vnl|liga das nacoes|liga de las naciones|nations league|superlega|serie a1|ncaa|college)\b/ },
 };
 
 /** Whether an event is of another league than a league set's (its competition, or the guide's title naming one). */

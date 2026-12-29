@@ -475,11 +475,12 @@ def main():
     ap.add_argument('--nbb', help='the owner\'s image of the 20 NBB logos laid out as in scripts/crests-nbb.json (read only)')
     ap.add_argument('--superliga-f', dest='slf', help='the owner\'s Superliga Feminina poster (scripts/crests-superliga-f.json; read only)')
     ap.add_argument('--superliga-m', dest='slm', help='the owner\'s Superliga Masculina poster (scripts/crests-superliga-m.json; read only)')
+    ap.add_argument('--superliga-b', dest='slb', help='the owner\'s Superliga B poster (scripts/crests-superliga-b.json; read only)')
     ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'apps', 'mobile', 'public', 'crests'))
     a = ap.parse_args()
     src, out = os.path.abspath(a.src), os.path.abspath(a.out)
     if out.startswith(src + os.sep) or (a.nba and out.startswith(os.path.abspath(a.nba) + os.sep)) \
-            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl, a.nfl, a.nbb, a.slf, a.slm)):
+            or any(f and out.startswith(os.path.dirname(os.path.abspath(f)) + os.sep) for f in (a.mlb, a.nhl, a.nfl, a.nbb, a.slf, a.slm, a.slb)):
         sys.exit('refusing to write inside a source folder')
     art = read_js_object(os.path.join(src, 'data', 'art.js'))
     db = read_js_object(os.path.join(src, 'data', 'db.js'))
@@ -533,7 +534,7 @@ def main():
     leagues = {}
     plates = {}
     for manifest_file, source in (('crests-nba.json', a.nba), ('crests-mlb.json', a.mlb), ('crests-nhl.json', a.nhl), ('crests-nfl.json', a.nfl), ('crests-nbb.json', a.nbb),
-                                  ('crests-superliga-f.json', a.slf), ('crests-superliga-m.json', a.slm)):
+                                  ('crests-superliga-f.json', a.slf), ('crests-superliga-m.json', a.slm), ('crests-superliga-b.json', a.slb)):
         manifest = json.load(open(os.path.join(here, manifest_file), encoding='utf-8'))
         folder = manifest['folder']
         os.makedirs(os.path.join(out, folder), exist_ok=True)
@@ -571,7 +572,11 @@ def main():
                 g = manifest['tiles']
                 r, c = t['tile']
                 tile = sheet.crop((g['xs'][c - 1], g['ys'][r - 1], g['xs'][c], g['ys'][r]))
-                logo = cut_tile_logo(tile, **t.get('cut', {}))
+                if t.get('mode') == 'tile':      # too small and text-heavy to cut out cleanly: kept on its tile
+                    i = g.get('tile_inset', 2)
+                    logo = card_tile(tile.crop((i, i, tile.width - i, tile.height - i)))
+                else:
+                    logo = cut_tile_logo(tile, **{**g.get('cut', {}), **t.get('cut', {})})
                 save_crest(logo, os.path.join(out, file))
                 plates[file] = tile_colour(tile)
             elif sheet is not None:
@@ -590,7 +595,9 @@ def main():
             if os.path.exists(os.path.join(out, file)):
                 total += os.path.getsize(os.path.join(out, file))
                 row = [t['name'], t['short'], t['country'], 0, '', file, t['aliases']]
-                if t.get('mode') != 'tile' and mostly_white(os.path.join(out, file)):     # a tile has its own background
+                if t.get('plate') == 'tile' and (plates.get(file) or known_plates.get(file)):
+                    row.append(plates.get(file) or known_plates.get(file))     # white parts that matter (a wordmark): its tile colour
+                elif t.get('mode') != 'tile' and mostly_white(os.path.join(out, file)):     # a tile has its own background
                     # A mostly white logo would vanish on the light badge plate: drawn on its poster tile's colour
                     # (Maple Leafs on navy, Jets on green), or on the dark plate when it came from a white sheet.
                     row.append(plates.get(file) or known_plates.get(file) or 'dark')
