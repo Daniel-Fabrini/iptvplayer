@@ -81,6 +81,13 @@ describe('year normalisation', () => {
     expect(titleYear('Dune - 2021 [PT-PT] (L)', now)).toBe(2021);
     expect(titleYear('Wonder Woman 1984 - 2020', now)).toBe(2020);
     expect(titleYear('Movie - 1850', now)).toBe(0);
+    // The quick checks (no four digits / none at the end once tags are stripped) say nothing the full reading would not.
+    expect(titleYear('Dune (2021) (Dublado)', now)).toBe(2021);
+    expect(titleYear('Dune 2021 ) ', now)).toBe(0);
+    expect(titleYear('Dune 2021 HD', now)).toBe(2021);
+    expect(titleYear('Dune 2021 Parte 2', now)).toBe(0);
+    expect(titleYear('Dune 202', now)).toBe(0);
+    expect(titleYear(undefined, now)).toBe(0);
   });
   it('maps movies and series with the corrected year', () => {
     const vod = xtreamVodToMedia(creds, [

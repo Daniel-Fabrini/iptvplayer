@@ -455,7 +455,12 @@ function stripTrailingTags(name: string): string {
  * "2073") never count: the year must follow some other text, and lie in 1900..current year.
  */
 export function titleYear(name: string | undefined, now = new Date()): number {
-  const s = stripTrailingTags(String(name ?? ''));
+  const raw = String(name ?? '');
+  // Most titles hold no four digits, or none at the end: nothing to read, without the costly patterns below (a
+  // catalogue of tens of thousands of titles is read on every sync and when its language versions are gathered).
+  if (!/\d{4}/.test(raw)) return 0;
+  const s = stripTrailingTags(raw);
+  if (!/\d{4}\s*\)?$/.test(s)) return 0;
   const m = s.match(/\S.*?(?:\s+[-–]\s*|\s*\(\s*|\s+)(\d{4})\s*\)?$/);
   if (!m) return 0;
   // "(2017" without the closing bracket, or "2017)" without the opening one, is not a year tag.

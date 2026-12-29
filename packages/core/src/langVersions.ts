@@ -30,7 +30,9 @@ import { titleYear } from './xtream';
  * entries are never grouped together (the caller's `partition`).
  */
 
-const fold = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Plain ASCII: no accents to remove (most titles; skipping the Unicode work keeps a large catalogue cheap). */
+const ASCII = /^[\x00-\x7f]*$/;
+const fold = (s: string) => (ASCII.test(s) ? s.toLowerCase() : s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
 
 interface Word { lang?: LanguageVersion; dubLang?: 'pt' | 'es'; quality?: string; /** Portuguese marker: a dub only alone ("[PT]"), else it qualifies subtitles. */ pt?: true }
 
@@ -189,12 +191,22 @@ export function parseTitleVersion(title: string, now = new Date()): TitleVersion
   return { base: s, ...resolveLang(found), ...(found.quality ? { quality: found.quality } : {}) };
 }
 
+const categoryCache = new Map<string, { lang: LanguageVersion; dubLang?: 'pt' | 'es' } | undefined>();
 /**
  * The language a provider category names ("Filmes Legendados", "FILMES | DUBLADOS", "Séries Dubladas", "Filmes Dual
  * Áudio", "Cinema Nacional"). Undefined when it names none or several ("Dublados e Legendados" is a mixed category,
  * not a version). "Original" is not read from categories ("Netflix Originals" is not original audio).
  */
 export function categoryLanguage(category: string): { lang: LanguageVersion; dubLang?: 'pt' | 'es' } | undefined {
+  // Thousands of titles share a few dozen categories: each name is read once.
+  if (categoryCache.has(category)) return categoryCache.get(category);
+  const out = readCategoryLanguage(category);
+  if (categoryCache.size >= 5_000) categoryCache.clear();
+  categoryCache.set(category, out);
+  return out;
+}
+
+function readCategoryLanguage(category: string): { lang: LanguageVersion; dubLang?: 'pt' | 'es' } | undefined {
   const f = joinPhrases(fold(category));
   const found: { lang: LanguageVersion; dubLang?: 'pt' | 'es' }[] = [];
   if (/\b(?:dublad[oa]s?|dobrad[oa]s?)\b/.test(f)) found.push({ lang: 'dub', dubLang: 'pt' });
@@ -232,6 +244,8 @@ export function detectLanguageVersion(item: Pick<MediaItem, 'title' | 'genres'>,
  * ("filme 2" ≠ "filme ii" ≠ "filme"), so sequels and parts never meet.
  */
 export function versionTitleKey(base: string): string {
+  // Plain ASCII: its letters and digits are [a-z0-9] once lower-cased (the same key, without the Unicode classes).
+  if (ASCII.test(base)) return base.toLowerCase().replace(/&/g, ' e ').replace(/['`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   return fold(base).replace(/&/g, ' e ').replace(/['’`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
@@ -269,6 +283,28 @@ export interface CollapseOptions {
 }
 
 interface Entry { item: MediaItem; index: number; info: DetectedVersion }
+
+/**
+ * What an entry's title and categories say (`detectLanguageVersion`, `versionTitleKey`), read once per title: the
+ * catalogue is gathered again for every snapshot (a sync, a series' episodes arriving, another profile) and every
+ * screen, and reading tens of thousands of titles each time was the slowest part. Keyed by what the reading depends
+ * on (the title, the categories and the current year: a year tag is only a year up to the current one).
+ */
+const readings = new Map<string, { info: DetectedVersion; key: string }>();
+let readingsYear = 0;
+function readEntry(item: MediaItem, now: Date): { info: DetectedVersion; key: string } {
+  const year = now.getFullYear();
+  if (year !== readingsYear) { readings.clear(); readingsYear = year; }
+  const id = item.genres?.length ? `${String(item.title ?? '')}\u0001${item.genres.join('\u0001')}` : String(item.title ?? '');
+  let r = readings.get(id);
+  if (!r) {
+    const info = detectLanguageVersion(item, now);
+    r = { info, key: versionTitleKey(info.base) };
+    if (readings.size >= 200_000) readings.clear();
+    readings.set(id, r);
+  }
+  return r;
+}
 
 /** Within one title bucket: clusters by TMDB id, then by year (an entry without a TMDB id joins the only TMDB cluster of its year). */
 function clusters(entries: readonly Entry[]): Entry[][] {
@@ -348,8 +384,7 @@ export function collapseLanguageVersions(items: readonly MediaItem[], opts: Coll
   const buckets = new Map<string, Entry[]>();
   items.forEach((item, index) => {
     if (item.versions || (item.kind !== 'movie' && item.kind !== 'series')) return;
-    const info = detectLanguageVersion(item, now);
-    const key = versionTitleKey(info.base);
+    const { info, key } = readEntry(item, now);
     if (!key) return;
     const bucket = `${item.sourceId ?? ''}\u0001${opts.partition?.(item) ?? ''}\u0001${item.kind}\u0001${key}`;
     const e = { item, index, info };

@@ -205,6 +205,40 @@ describe('collapseLanguageVersions', () => {
     expect(performance.now() - t0).toBeLessThan(2000);
     expect(out.length).toBeLessThan(items.length);
   });
+
+  it('reads each title once: a new snapshot of the same catalogue gives the same titles, faster', () => {
+    const make = () => {
+      const items: MediaItem[] = [];
+      for (let i = 0; i < 20_000; i++) items.push(movie(`n${i}`, `Obra ${i % 7000} ${i % 3 ? '(Dublado)' : '[DUAL]'}`, { year: 1990 + (i % 30), genres: [`Filmes ${i % 40}`] }));
+      return items;
+    };
+    const t0 = performance.now();
+    const first = collapse(make());
+    const firstMs = performance.now() - t0;
+    const t1 = performance.now();
+    const again = collapse(make()); // new objects (a sync, a series' episodes arriving): the readings are kept
+    const againMs = performance.now() - t1;
+    const shape = (list: MediaItem[]) => list.map((m) => [m.id, m.title, m.versionKey, m.versions?.map((v) => `${v.item.id}:${v.lang}`).join(',')]);
+    expect(shape(again)).toEqual(shape(first));
+    expect(againMs).toBeLessThan(firstMs);
+  });
+
+  it('a remembered reading follows the year: a year tag counts only up to the current year', () => {
+    const items = [movie('a', 'Filme 2027 (Dublado)'), movie('b', 'Filme 2027 (Legendado)')];
+    const in2026 = collapseLanguageVersions(items, { now });
+    expect(in2026[0]!.title).toBe('Filme 2027'); // not a year yet: part of the title
+    const in2027 = collapseLanguageVersions(items, { now: new Date('2027-06-01T12:00:00Z') });
+    expect(in2027[0]!.title).toBe('Filme');
+    expect(collapseLanguageVersions(items, { now })[0]!.title).toBe('Filme 2027');
+  });
+
+  it('the same title in other categories is read with its own categories', () => {
+    const items = [movie('a', 'Filme', { genres: ['Filmes Dublados'] }), movie('b', 'Filme', { genres: ['Filmes Legendados'] }), movie('c', 'Filme', { genres: ['Filmes Legendados'] })];
+    const out = collapse(items);
+    expect(out[0]!.versions!.map((v) => `${v.item.id}:${v.lang}`)).toEqual(['a:dub', 'b:sub', 'c:sub']);
+    expect(categoryLanguage('Filmes Legendados')).toEqual({ lang: 'sub' });
+    expect(categoryLanguage('Filmes Legendados')).toEqual({ lang: 'sub' });
+  });
 });
 
 describe('default version', () => {
