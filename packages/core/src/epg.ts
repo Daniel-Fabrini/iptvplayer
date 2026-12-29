@@ -43,6 +43,19 @@ const tag = (body: string, name: string) => {
   return m ? decode(m[1]!) : undefined;
 };
 
+/**
+ * The programme's category. A guide may give several (`<category>Esportes</category><category>Vôlei</category>`): on a
+ * sports listing all of them are kept ("Esportes / Vôlei", at most three), so the sport is not lost behind "Sports";
+ * any other listing keeps its first one (the stored guide does not grow).
+ */
+const categories = (body: string): string | undefined => {
+  const first = tag(body, 'category');
+  if (first === undefined || body.indexOf('<category', body.indexOf('</category>')) < 0) return first;
+  const all = [...body.matchAll(/<category\b[^>]*>([\s\S]*?)<\/category>/g)].map((m) => decode(m[1]!).trim()).filter(Boolean);
+  if (!all.some((c) => isSportsCategory(c))) return first;
+  return [...new Set(all)].slice(0, 3).join(' / ');
+};
+
 const attr = (attrs: string, name: string) => attrs.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
 
 export interface XmltvParseOptions {
@@ -80,7 +93,7 @@ class ProgrammeCollector {
     if (rawStop !== undefined && (Number.isNaN(stop) || stop <= start)) return; // invalid or zero-length
     const title = tag(body, 'title');
     if (!title) return;
-    const p: Programme = { channelId, title, description: tag(body, 'desc'), category: tag(body, 'category'), start, stop };
+    const p: Programme = { channelId, title, description: tag(body, 'desc'), category: categories(body), start, stop };
     const subtitle = tag(body, 'sub-title');
     if (subtitle) p.subtitle = subtitle;
     const episode = episodeLabel(body);
@@ -125,7 +138,7 @@ const foldCategory = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]
  * sport names): "Sports", "Sport", "Sports event", "Desporto", "Deportes", "Esportes", "Futebol", "Football/Soccer",
  * "Motorsport", "MMA"… Programme categories come from the provider's own guide (XMLTV `<category>`).
  */
-const SPORTS_CATEGORY = /(?:^|[^a-z])(?:sports?|sporting events?|desportos?|desportivo|deportes?|deportivos?|esportes?|esportivos?|futebol|football|soccer|futbol|calcio|fussball|motor ?sports?|automobilismo|automovilismo|formula ?1|f1|motogp|mma|ufc|artes marciais|artes marciales|boxe|boxing|boxeo|wrestling|tenis|tennis|basquetebol|basquete|basketball|baloncesto|andebol|handball|balonmano|voleibol|volleyball|ciclismo|cycling|rugby|golfe?|atletismo|athletics|hockey|nfl|nba|cricket|snooker|darts|padel)(?=$|[^a-z])/;
+const SPORTS_CATEGORY = /(?:^|[^a-z])(?:sports?|sporting events?|desportos?|desportivo|deportes?|deportivos?|esportes?|esportivos?|futebol|football|soccer|futbol|calcio|fussball|futsal|motor ?sports?|automobilismo|automovilismo|motociclismo|formula ?1|f1|motogp|mma|ufc|lutas?|artes marciais|artes marciales|boxe|boxing|boxeo|wrestling|tenis|tennis|basquetebol|basquete|basketball|baloncesto|andebol|handebol|handball|balonmano|voleibol|volei|voley|volleyball|ciclismo|cycling|rugby|golfe?|atletismo|athletics|natacao|swimming|hockey|hoquei|nfl|nba|nhl|mlb|beisebol|baseball|cricket|snooker|darts|padel|e-?sports?)(?=$|[^a-z])/;
 const categoryCache = new Map<string, boolean>();
 
 /** True when a programme category names sports (see SPORTS_CATEGORY). Cached per distinct category string. */

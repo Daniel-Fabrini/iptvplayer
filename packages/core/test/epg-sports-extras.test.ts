@@ -34,8 +34,16 @@ describe('programme image and live / replay flags (sports-like programmes only)'
 
   it('sports categories in en / pt / es; others not', () => {
     for (const c of ['Sports', 'Sport', 'Sports event', 'Desporto', 'Deportes', 'Esportes', 'Futebol', 'Football/Soccer', 'Motorsport', 'MMA', 'Fútbol', 'Basquetebol']) expect(isSportsCategory(c), c).toBe(true);
+    for (const c of ['Vôlei', 'Futsal', 'Lutas', 'Handebol', 'Natação', 'Hóquei', 'Beisebol', 'eSports']) expect(isSportsCategory(c), c).toBe(true);
     for (const c of ['News', 'Movie', 'Kids', 'Documentário', 'Transport', undefined]) expect(isSportsCategory(c), String(c)).toBe(false);
     expect(keepsProgrammeExtras(undefined, 'UFC 300: A vs B')).toBe(true);
     expect(keepsProgrammeExtras('Talk', 'Late Review')).toBe(false);
+  });
+
+  it('a sports listing keeps all its categories ("Esportes / Vôlei"); any other keeps its first one', () => {
+    const [p] = parseXmltv(xml(prog('São José x Suzano', '<category>Vôlei</category><category>Esportes</category>', 'Esportes')));
+    expect(p!.category).toBe('Esportes / Vôlei');
+    const [n] = parseXmltv(xml(prog('Telejornal', '<category>Notícias</category>', 'Informação')));
+    expect(n!.category).toBe('Informação');
   });
 });

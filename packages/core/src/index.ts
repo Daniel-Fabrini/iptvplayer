@@ -25,4 +25,5 @@ export * from './cleanup';
 export * from './reminders';
 export * from './trackMemory';
 export * from './castPhotos';
+export * from './sportsNames';
 export * from './sportsCrests';
