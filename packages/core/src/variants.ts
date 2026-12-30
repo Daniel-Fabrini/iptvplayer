@@ -100,6 +100,29 @@ function numberedApart(a: string, b: string): boolean {
   return !!a && !!b && a !== b && a.replace(/\d+/g, '') === b.replace(/\d+/g, '');
 }
 
+/** Length of the longest run of characters two (short) names share. */
+function commonRun(a: string, b: string): number {
+  let best = 0;
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      let k = 0;
+      while (i + k < a.length && j + k < b.length && a[i + k] === b[j + k]) k++;
+      if (k > best) best = k;
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether two channels sharing a tvg-id can be versions of one channel by their names: one name holds the other, or
+ * they share a word-sized run ("globosp" / "tvglobosaopaulo"), and never names that differ only by their number.
+ * Providers give unrelated channels the same guide id: device test, six "Brasileirão" channels on ESPN 4's id.
+ */
+function sameChannelNames(a: string, b: string): boolean {
+  if (!a || !b || numberedApart(a, b)) return false;
+  return a.includes(b) || b.includes(a) || commonRun(a, b) >= 4;
+}
+
 /**
  * Groups variants of the same channel: same base name within the same country (or language), or
  * same tvg-id within the same country (and, with `sameUrl`, the same stream address). Returns only
@@ -131,7 +154,7 @@ export function groupVariants<T extends Channel>(channels: readonly T[], opts: V
       const f = byEpg.get(ek);
       // A shared tvg-id never joins channels whose names differ only by their number: providers often give "ESPN",
       // "ESPN 2" … "ESPN 4" one guide id, and they are different channels, not versions of one (device test: ESPN 4).
-      if (f && !numberedApart(base, epgBase.get(f) ?? '')) union(f, c.key);
+      if (f && sameChannelNames(base, epgBase.get(f) ?? '')) union(f, c.key);
       else if (!f) { byEpg.set(ek, c.key); epgBase.set(c.key, base); }
     }
     const url = opts.sameUrl ? c.url?.trim() : '';

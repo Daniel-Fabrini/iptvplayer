@@ -62,10 +62,12 @@ describe('channels named after one competition / sport, quality versions', () =>
     // A remembered choice is the version shown.
     const id = variantIndex(groups).get('e4-hd')!.id;
     expect(collapseChannels(eventChannels(game!, data.channels), variantIndex(groups), { [id]: 'e4-hd' }).map((c) => c.name)).toEqual(['ESPN 4 HD']);
-    // A Brasileirão match on the same guide is theirs too (Live TV groups channels of one guide id: one entry).
+    // A Brasileirão match on the same guide is theirs too. A shared guide id no longer makes them versions of ESPN 4
+    // (unrelated names), so they are listed as their own channels.
     expect(match!.competition).toBe('Brasileirão');
     expect(match!.airings.map((a) => a.channelKey)).toEqual(['e4-fhd2', 'e4-fhd', 'e4-hd', 'br1', 'br2', 'br3', 'br4', 'br5', 'br6']);
-    expect(collapseChannels(eventChannels(match!, data.channels), variantIndex(groups), {}).map((c) => c.name)).toEqual(['ESPN 4 FHD²']);
+    expect(collapseChannels(eventChannels(match!, data.channels), variantIndex(groups), {}).map((c) => c.name))
+      .toEqual(['ESPN 4 FHD²', 'Brasileirão 1', 'Brasileirão 2', 'Brasileirão 3', 'Brasileirão 4', 'Brasileirão 5', 'Brasileirão 6']);
   });
 
   it('nothing says the sport of "Pinheiros x Franca" (both clubs play volleyball and basketball): the general look, no guess', async () => {

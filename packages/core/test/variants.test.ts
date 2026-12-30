@@ -168,3 +168,17 @@ describe('a shared tvg-id never joins numbered channels of one brand (device tes
     expect(groups).toContain('g1,g2'); // different names, one guide id: still one channel
   });
 });
+
+describe('a shared tvg-id never joins unrelated channels (device test: six "Brasileirão" channels on ESPN 4\'s id)', () => {
+  it('Brasileirão channels stay apart from ESPN 4; related names with one id still group', () => {
+    const v = [
+      ch('e4', 'ESPN 4 FHD', { epgId: 'espn4.br' }), ch('e4h', 'ESPN 4 HD', { epgId: 'espn4.br' }),
+      ch('b1', 'Brasileirão 01', { epgId: 'espn4.br' }), ch('b2', 'Brasileirão 02', { epgId: 'espn4.br' }),
+      ch('g1', 'Globo SP HD', { epgId: 'globo.sp' }), ch('g2', 'TV Globo São Paulo', { epgId: 'globo.sp' }),
+    ];
+    const groups = groupVariants(v).map((g) => g.variants.map((c) => c.key).sort().join(','));
+    expect(groups).toContain('e4,e4h');
+    expect(groups.some((g) => g.includes('b1') && g.includes('e4'))).toBe(false);
+    expect(groups).toContain('g1,g2');
+  });
+});
