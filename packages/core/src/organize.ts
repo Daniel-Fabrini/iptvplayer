@@ -99,7 +99,7 @@ export const CATEGORY_ORDER: readonly CanonicalCategory[] = [
 const CATEGORY_KEYWORDS: [CanonicalCategory, RegExp][] = [
   // Provider spellings seen in pt/es/br lists too: "Adultos", "Adulto", "+18", "18 +", "Pornô", "Eróticos".
   ['adult', /(?:^|[^a-z0-9])(?:adult(?:s|os?|as?|es)?|xxx+|\+ ?18|18 ?\+|porn\w*|erotic\w*|erotik\w*|for adults|playboy|hustler)(?=$|[^a-z0-9])/],
-  ['sports', /\b(sports?|desporto|deportes?|esportes?|futebol|football|soccer|futbol|calcio|fussball|f1|formula ?1|motogp|nba|nfl|nhl|mlb|ufc|boxing|boxe|boxeo|tennis|tenis|golf|cricket|rugby|eurosport|dazn|espn|sport ?tv|eleven|arena sport|racing|liga|premier league|champions)\b/],
+  ['sports', /\b(sports?|desporto|deportes?|esportes?|futebol|football|soccer|futbol|calcio|fussball|f1|formula ?1|motogp|nba|nfl|nhl|mlb|ufc|boxing|boxe|boxeo|tennis|tenis|golf|cricket|rugby|eurosport|dazn|espn|sport ?tv|eleven|arena sport|racing|laliga|la liga|primeira liga|liga (?:portugal|nos|bpi|mx|profesional|betplay|revelacao|[123]|f|de campeones|dos campeoes|europa|conferencia|endesa|acb|pro)|premier league|champions)\b/],
   ['news', /\b(news|noticias|informacao|info|nachrichten|actualites|notizie|journal|cnn|bbc world|euronews|sky news|al jazeera|cnbc|bloomberg|france ?24|dw)\b/],
   ['kids', /\b(kids?|infantil|criancas|ninos|enfants|kinder|bambini|cartoons?|junior|disney (?:junior|channel)|nickelodeon|nick ?jr|baby ?tv|panda|boomerang|cartoon network)\b/],
   ['documentary', /\b(documentar(?:y|ies|io|ios)|docs?|discovery|national geographic|nat ?geo|history|odisseia|animal planet|nature|science|ciencia)\b/],
@@ -128,6 +128,17 @@ const SPORTS_CHANNEL_NAME = new RegExp(
   ].join('|') + ')\\d*(?=$|[^a-z0-9])',
 );
 
+/**
+ * Cartoons and kids' channels, even when a sports word is in their name or group ("Pokémon: Liga Índigo 24h" under
+ * "Esportes"). Device test: Pokémon was in Sports.
+ */
+const KIDS_MARKER = /\b(?:pokemon|desenhos?(?: animados)?|animes?|cartoons?|infantil|infantis|kids|criancas|ninos|bob esponja|peppa|patrulha canina|dragon ball|naruto|disney ?(?:junior|channel|xd)|nickelodeon|nick ?jr|gloob\w*|discovery kids|cartoon network|boomerang|tooncast|baby ?tv)\b/;
+
+/** True when a channel's name or group says cartoons / kids (see KIDS_MARKER). */
+export function looksLikeKidsChannel(group: string, name: string): boolean {
+  return KIDS_MARKER.test(fold(`${group} ${name}`));
+}
+
 /** True when a channel's name alone says it is a sports channel (see SPORTS_CHANNEL_NAME). */
 export function isSportsChannelName(name: string): boolean {
   return !!name && SPORTS_CHANNEL_NAME.test(fold(name));
@@ -139,7 +150,10 @@ export function isSportsChannelName(name: string): boolean {
  */
 export function channelCategory(c: { category?: string; group: string; name: string }): CanonicalCategory {
   const stored = (c.category as CanonicalCategory | undefined) ?? canonicalCategory(c.group, c.name);
-  return stored !== 'adult' && stored !== 'sports' && isSportsChannelName(c.name) ? 'sports' : stored;
+  if (stored === 'adult') return stored;
+  if (stored !== 'sports' && isSportsChannelName(c.name)) return 'sports';
+  // A cartoon stored as sports by an older import ("Pokémon: Liga Índigo" under "Esportes") is a kids' channel.
+  return stored === 'sports' && !isSportsChannelName(c.name) && looksLikeKidsChannel(c.group, c.name) ? 'kids' : stored;
 }
 
 export function canonicalCategory(group: string, name = ''): CanonicalCategory {
@@ -148,6 +162,8 @@ export function canonicalCategory(group: string, name = ''): CanonicalCategory {
   if (fromGroup === 'adult') return fromGroup;
   // A sports channel by name is sports wherever the provider filed it (see SPORTS_CHANNEL_NAME).
   if (name && isSportsChannelName(name)) return 'sports';
+  // Cartoons are kids' channels even under a sports group or with a sports word in the name (see KIDS_MARKER).
+  if (looksLikeKidsChannel(group, name)) return 'kids';
   if (fromGroup && fromGroup !== 'entertainment') return fromGroup;
   const fromName = match(fold(name));
   if (fromName && fromName !== 'entertainment') return fromName;

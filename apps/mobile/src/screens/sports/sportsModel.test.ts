@@ -163,6 +163,11 @@ describe('classifyProgramme (conservative)', () => {
     expect(isSportsChannel({ name: 'PT: Mock Desporto 1 HD', group: 'Portugal | Desporto' })).toBe(true);
     expect(isSportsChannel({ name: 'Eleven 1', group: 'PT' })).toBe(true);
     expect(isSportsChannel({ name: 'RTP 1', group: 'Generalistas' })).toBe(false);
+    // Device test: Pokémon was in Sports (a cartoon under a sports group, or with "Liga" in its name).
+    expect(isSportsChannel({ name: 'Pokémon: Liga Índigo 24h', group: '24 Horas' })).toBe(false);
+    expect(isSportsChannel({ name: 'Pokémon 24h', group: 'BR | Esportes', category: 'sports' })).toBe(false);
+    expect(isSportsChannel({ name: 'SporTV 2', group: 'Infantil' })).toBe(true);
+    expect(isSportsChannel({ name: 'Liga da Justiça', group: 'Séries 24h' })).toBe(false);
     expect(isSportsChannel({ name: 'X', group: 'Y', category: 'sports' })).toBe(true);
   });
 });

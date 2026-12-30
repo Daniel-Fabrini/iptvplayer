@@ -1,4 +1,4 @@
-import { isSportsCategory, isSportsChannelName, teamNameKey, type Channel, type CrestSport, type Programme } from '@nexus/core';
+import { isSportsCategory, isSportsChannelName, looksLikeKidsChannel, teamNameKey, type Channel, type CrestSport, type Programme } from '@nexus/core';
 import { nationalTeams } from './sportsCountries';
 
 /**
@@ -230,7 +230,7 @@ const GENERIC = /^(?:futebol|football|soccer|futbol|desporto|desportos|deportes?
 // ---------------------------------------------------------------- channels
 
 /** Sports channels by name / group, as providers name them (en / pt / es) — hints, not a list of brands. */
-const SPORTS_CHANNEL = /\b(?:sports?|desporto|deportes?|esportes?|sportv|sport ?tv|bandsports|xsports|teledeporte|eleven|dazn|eurosport|espn|bein|arena ?sports?|sky ?sports?|tnt ?sports?|premier ?sports?|(?<!cinema |sky )premiere(?! (?:movies?|filmes?|cinema))|laliga ?tv|movistar ?(?:deportes|laliga|liga|f1|futbol)|benfica ?tv|btv|canal ?11|sporting ?tv|porto ?canal|a bola tv|f1 ?tv|f1|formula ?1|ufc|fight ?(?:network|channel|pass)|combate|motor ?(?:sport|tv)?|motorvision|racing|golf|tennis|nba ?tv|nba|nfl|nhl|mlb|futebol|football|soccer|fussball|calcio|liga)\b/;
+const SPORTS_CHANNEL = /\b(?:sports?|desporto|deportes?|esportes?|sportv|sport ?tv|bandsports|xsports|teledeporte|eleven|dazn|eurosport|espn|bein|arena ?sports?|sky ?sports?|tnt ?sports?|premier ?sports?|(?<!cinema |sky )premiere(?! (?:movies?|filmes?|cinema))|laliga ?tv|movistar ?(?:deportes|laliga|liga|f1|futbol)|benfica ?tv|btv|canal ?11|sporting ?tv|porto ?canal|a bola tv|f1 ?tv|f1|formula ?1|ufc|fight ?(?:network|channel|pass)|combate|motor ?(?:sport|tv)?|motorvision|racing|golf|tennis|nba ?tv|nba|nfl|nhl|mlb|futebol|football|soccer|fussball|calcio|laliga|la liga|primeira liga|liga (?:portugal|nos|bpi|mx|profesional|betplay|revelacao|[123]|f|de campeones|dos campeoes|europa|conferencia|endesa|acb|pro))\b/;
 
 /**
  * The text the classifier reads a guide's channel hints from ("Premiere", "NBA TV", "Combate", "F1"…): the folded names
@@ -245,7 +245,10 @@ const MIXED_GROUP = /\b(?:esportes?|desportos?|deportes?|sports?|outros|others|v
 export function isSportsChannel(c: Pick<Channel, 'name' | 'group' | 'category'>): boolean {
   // A channel named after a football competition ("Brasileirão", "Premier League") is a sports channel too.
   // Or a sports channel by name wherever the provider filed it ("SporTV 2", "Premiere 3", "CazéTV"; device test).
-  return c.category === 'sports' || isSportsChannelName(c.name) || SPORTS_CHANNEL.test(fold(`${c.group} ${c.name}`)) || FOOTBALL_COMP.test(fold(c.name));
+  if (isSportsChannelName(c.name)) return true;
+  // Never a cartoon, even under a sports group or with a sports word in its name ("Pokémon: Liga Índigo"; device test).
+  if (looksLikeKidsChannel(c.group, c.name)) return false;
+  return c.category === 'sports' || SPORTS_CHANNEL.test(fold(`${c.group} ${c.name}`)) || FOOTBALL_COMP.test(fold(c.name));
 }
 
 // ---------------------------------------------------------------- titles

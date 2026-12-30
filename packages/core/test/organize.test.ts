@@ -1,4 +1,4 @@
-import { canonicalCategory, channelCategory, cleanGroupLabel, isSportsChannelName, countBy, countryFlagEmoji, detectCountry, normalizeChannels, parseM3U } from '../src';
+import { canonicalCategory, channelCategory, cleanGroupLabel, isSportsChannelName, looksLikeKidsChannel, countBy, countryFlagEmoji, detectCountry, normalizeChannels, parseM3U } from '../src';
 import { fixture } from './fixtures';
 
 describe('country detection', () => {
@@ -117,5 +117,20 @@ describe('sports channels by name, wherever the provider filed them (device test
     expect(channelCategory({ category: 'adult', group: 'XXX', name: 'ESPN XXX' })).toBe('adult');
     expect(channelCategory({ category: 'news', group: 'Notícias', name: 'CNN' })).toBe('news');
     expect(channelCategory({ group: 'Globo', name: 'Globo SP' })).toBe('general');
+  });
+});
+
+describe('cartoons are never sports (device test: Pokémon in Sports)', () => {
+  it('a cartoon with a sports word, or under a sports group, is a kids channel; real sports channels stay sports', () => {
+    expect(canonicalCategory('Esportes', 'Pokémon: Liga Índigo 24h')).toBe('kids');
+    expect(canonicalCategory('24 Horas', 'Pokémon Liga Laranja')).toBe('kids');
+    expect(canonicalCategory('Desenhos 24h', 'Dragon Ball Super')).toBe('kids');
+    expect(canonicalCategory('Infantil', 'ESPN')).toBe('sports');
+    expect(canonicalCategory('BR | Esportes', 'Liga Portugal Betclic')).toBe('sports');
+    expect(canonicalCategory('Variedades', 'Liga da Justiça 24h')).not.toBe('sports'); // bare "liga" is no sport
+    expect(channelCategory({ category: 'sports', group: 'Esportes', name: 'Pokémon 24h' })).toBe('kids');
+    expect(channelCategory({ category: 'sports', group: 'Esportes', name: 'ESPN 2' })).toBe('sports');
+    expect(looksLikeKidsChannel('Esportes', 'Pokémon')).toBe(true);
+    expect(looksLikeKidsChannel('Esportes', 'SporTV')).toBe(false);
   });
 });
