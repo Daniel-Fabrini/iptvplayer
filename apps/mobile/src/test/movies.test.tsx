@@ -154,6 +154,16 @@ describe('Movie details page', () => {
     expect(within(page).getByRole('button', { name: 'Manage sources' })).toBeInTheDocument();
   });
 
+  it('the details page has the film\'s server name looked up ahead of Play (DNS only, in the shell)', async () => {
+    const prewarm = vi.fn((_key: string, _url: string) => true);
+    window.NexusAndroid = { play: () => true, version: () => 't', prewarm };
+    try {
+      renderApp('/cinema?item=xtvod%3A1', repo(catalogue));
+      await screen.findByRole('article', { name: 'Film 1' });
+      await waitFor(() => expect(prewarm).toHaveBeenCalledWith('xtvod:1', 'https://cdn.example/xtvod:1.mp4'));
+    } finally { delete window.NexusAndroid; }
+  });
+
   it('no artwork: the initials stand in for the poster (never a broken image)', async () => {
     renderApp('/cinema?item=bare', repo([movie('bare', 'The Gilded Hour', { poster: undefined })]));
     const page = await screen.findByRole('article', { name: 'The Gilded Hour' });

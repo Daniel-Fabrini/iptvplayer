@@ -17,6 +17,7 @@ import { allWatched, bySeason, defaultSeason, latestWatched, nextEpisode, ownEpi
 import { inAnyList, isFavouriteTitle, toggleFavouriteTitle, versionDetails } from '../titleVersions';
 import { VersionPicker, chooseVersion, useActiveVersion } from '../movies/VersionPicker';
 import { EpisodeOptionsSheet, SeasonEpisodes } from './SeasonEpisodes';
+import { usePrewarm } from '../../native/prewarm';
 
 const mainEl = () => document.getElementById('main');
 /** Focus memory marker: Back from the player lands on the episode just played (see `seriesMemory`). */
@@ -90,6 +91,7 @@ export function SeriesDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, 
   const people = useCastPeople(m.director, m.cast, item.title, m.year || undefined, true);
   const similar = useMemo(() => (ready ? similarMovies(item, catalogue, { watched: lib.watched }) : []), [ready, item, catalogue, lib.watched]);
   const canPlay = next.kind !== 'none' && !!next.episode.url;
+  usePrewarm(canPlay ? next.episode : undefined);
   const first = episodes[0];
 
   // The synopsis is shown whole below only when the three lines above cut it.

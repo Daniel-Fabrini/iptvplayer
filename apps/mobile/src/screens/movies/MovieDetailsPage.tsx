@@ -15,6 +15,7 @@ import { similarMovies } from './moviesModel';
 import { TrailerOverlay } from './MovieOverlays';
 import { DetailsInfo, MediaArt, PhotosSection, SimilarSection, useAfterPaint, usePhotos } from './detailParts';
 import { detailContext, findRestoreTarget, recallFocus, rememberFocus, restoreSelector } from './moviesView';
+import { usePrewarm } from '../../native/prewarm';
 
 const mainEl = () => document.getElementById('main');
 
@@ -47,6 +48,7 @@ export function MovieDetailsPage({ item, catalogue, onClose, onOpen, onSeeAll, o
   // The version Play uses (a title without versions plays itself), its details and the best-populated version's.
   const active = useActiveVersion(item);
   const v = active?.item ?? item;
+  usePrewarm(v.url ? v : undefined);
   const info = useDetails(v);
   const same = v.id === item.id;
   const titleInfo = useDetails(item, !same);

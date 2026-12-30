@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildPlayRequest, handleSystemBack, MAX_VARIANTS, installSystemBack, MAX_PROGRAMMES, nativeFailureKind, nativeFetch, receiveNativePlayerPref, receiveNativeProgress, syncNativeLocale, type NexusAndroidBridge } from './bridge';
+import { buildPlayRequest, handleSystemBack, MAX_VARIANTS, installSystemBack, MAX_PROGRAMMES, nativeFailureKind, nativeFetch, prewarmStream, receiveNativePlayerPref, receiveNativeProgress, syncNativeLocale, type NexusAndroidBridge } from './bridge';
 import { library } from '../state/library';
 import { playerPrefs } from '../state/playerPrefs';
 import { localeStore } from '../i18n';
@@ -143,5 +143,19 @@ describe('the versions sent with a channel (device test: ESPN 4 without "Quality
     expect(sent).toContain('v19');
     expect(sent).not.toContain('v0'); // last in the default order: left out
     expect(r.items[0]!.variantGroup).toBe('g');
+  });
+});
+
+describe('prewarmStream', () => {
+  it('asks the shell for http(s) addresses only and never throws', () => {
+    const prewarm = vi.fn((_k: string, _u: string) => true);
+    const bridge: NexusAndroidBridge = { play: () => true, version: () => 't', prewarm };
+    expect(prewarmStream('c1', 'http://h/live/u/p/1.m3u8', bridge)).toBe(true);
+    expect(prewarm).toHaveBeenCalledWith('c1', 'http://h/live/u/p/1.m3u8');
+    expect(prewarmStream('c2', 'rtmp://h/x', bridge)).toBe(false);
+    expect(prewarmStream('c3', undefined, bridge)).toBe(false);
+    expect(prewarmStream('c4', 'http://h/x', { play: () => true, version: () => 'old' })).toBe(false);
+    expect(prewarmStream('c5', 'http://h/x', { play: () => true, version: () => 't', prewarm: () => { throw new Error('x'); } })).toBe(false);
+    expect(prewarmStream('c6', 'http://h/x', undefined)).toBe(false);
   });
 });

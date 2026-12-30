@@ -1,4 +1,5 @@
-import type { NativePreviewRequest, NexusAndroidBridge } from '../../native/bridge';
+import { prewarmStream, type NativePreviewRequest, type NexusAndroidBridge } from '../../native/bridge';
+import { isIncognito } from '../../state/incognito';
 
 /**
  * Live TV channel preview (docs/tv-navigation.md, "Pré-visualização"): a preview (with sound, mutable) of one channel without
@@ -79,6 +80,7 @@ export class PreviewController<C extends PreviewChannel = PreviewChannel> {
 
   /** Phone: first tap previews, a second tap on the same channel opens it. Disabled → opens at once. */
   tap(c: C): 'preview' | 'fullscreen' {
+    this.prewarm(c);
     if (!this.opts.enabled || this.snap.channel?.key === c.key) { this.open(c); return 'fullscreen'; }
     this.select(c);
     return 'preview';
@@ -86,6 +88,8 @@ export class PreviewController<C extends PreviewChannel = PreviewChannel> {
 
   /** TV: focus rested on a channel. Shows its guide now; the video only after FOCUS_DELAY_MS without moving. */
   focus(c: C): void {
+    // The servers' names are looked up at once (DNS only, never a stream connection), before the preview or OK.
+    this.prewarm(c);
     if (!this.opts.enabled || this.snap.channel?.key === c.key) return;
     this.cancelTimer();
     this.stopNative();
@@ -101,7 +105,8 @@ export class PreviewController<C extends PreviewChannel = PreviewChannel> {
     if (c.locked) { this.stopNative(); this.set({ channel: c, status: 'locked', error: undefined }); return; }
     if (!this.native) { this.set({ channel: c, status: 'fallback', error: undefined }); return; }
     let ok = false;
-    try { ok = this.opts.bridge!.previewStart!(JSON.stringify(this.opts.request(c, this.snap.muted))); } catch { ok = false; }
+    const request: NativePreviewRequest = { ...this.opts.request(c, this.snap.muted), ...(isIncognito() ? { incognito: true } : {}) };
+    try { ok = this.opts.bridge!.previewStart!(JSON.stringify(request)); } catch { ok = false; }
     this.running = ok;
     this.set({ channel: c, status: ok ? 'loading' : 'error', error: ok ? undefined : 'unsupported' });
   }
@@ -153,6 +158,10 @@ export class PreviewController<C extends PreviewChannel = PreviewChannel> {
   }
 
   dispose(): void { this.stop(); this.listeners.clear(); }
+
+  private prewarm(c: C) {
+    if (this.native && !c.locked) prewarmStream(c.key, c.url, this.opts.bridge);
+  }
 
   private cancelTimer() {
     if (this.timer !== undefined) (this.opts.clearTimer ?? clearTimeout)(this.timer);

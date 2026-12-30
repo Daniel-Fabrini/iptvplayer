@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NexusAndroidBridge } from '../../native/bridge';
 import { FOCUS_DELAY_MS, PreviewController, previewRect, previewSupported, rectReporter, type PreviewChannel } from './preview';
+import { endIncognito, setIncognito } from '../../state/incognito';
 import { previewInteractionFor } from '../LiveTv';
 
 const ch = (key: string, locked = false): PreviewChannel => ({ key, name: key.toUpperCase(), url: `http://x/${key}.ts`, locked });
@@ -267,5 +268,36 @@ describe('rect reporting', () => {
     expect(bridge.previewRect).toHaveBeenCalledTimes(2);
     rep.hide();
     expect(bridge.previewRect).toHaveBeenLastCalledWith(0, 0, 0, 0, false);
+  });
+});
+
+describe('faster starts', () => {
+  it('focus and tap have the channel\'s server name looked up at once (DNS only), never for a locked channel', () => {
+    const prewarm = vi.fn((_key: string, _url: string) => true);
+    const bridge = { ...nativeBridge(), prewarm };
+    const { ctl } = make({ bridge });
+    ctl.focus(ch('a'));
+    expect(prewarm).toHaveBeenCalledWith('a', 'http://x/a.ts');
+    expect(bridge.previewStart).not.toHaveBeenCalled(); // the preview itself still waits for the focus to rest
+    ctl.tap(ch('b'));
+    expect(prewarm).toHaveBeenLastCalledWith('b', 'http://x/b.ts');
+    prewarm.mockClear();
+    ctl.focus(ch('c', true));
+    expect(prewarm).not.toHaveBeenCalled();
+    ctl.dispose();
+  });
+
+  it('an incognito preview tells the shell to remember nothing', () => {
+    const bridge = nativeBridge();
+    const { ctl } = make({ bridge });
+    expect(setIncognito(true)).toBe(true);
+    try {
+      ctl.select(ch('a'));
+      expect(JSON.parse(bridge.previewStart.mock.calls[0]![0])).toMatchObject({ key: 'a', incognito: true });
+    } finally { endIncognito(); ctl.dispose(); }
+    const { ctl: ctl2 } = make({ bridge });
+    ctl2.select(ch('b'));
+    expect(JSON.parse(bridge.previewStart.mock.calls[1]![0]).incognito).toBeUndefined();
+    ctl2.dispose();
   });
 });

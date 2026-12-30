@@ -93,6 +93,11 @@ export interface NexusAndroidBridge {
   subtitlesSearch?(request: string): boolean;
   /** JSON {id, fileId, incognito?}. Result (the subtitle's text) via window.__nexusSubtitles. */
   subtitlesDownload?(request: string): boolean;
+  /**
+   * A channel or film is about to be played (focus, preview, details page): the shell looks up its servers' names now
+   * (DNS only; never a connection to the stream), so the start does not wait for them. Newer shells only.
+   */
+  prewarm?(key: string, url: string): boolean;
 }
 
 /** One channel for the native Live TV preview. */
@@ -106,6 +111,8 @@ export interface NativePreviewRequest {
   referrer?: string;
   prefs?: NativePlayerPrefs;
   muted: boolean;
+  /** Incognito (state/incognito.ts): the shell remembers nothing about this preview. */
+  incognito?: boolean;
 }
 
 /** Per-series track memory sent with episode requests (see @nexus/core trackMemory). */
@@ -306,6 +313,15 @@ export function buildPlayRequest(
     ...(opts.series ? { series: opts.series } : {}),
     ...(opts.incognito ? { incognito: true } : {}),
   };
+}
+
+/**
+ * Asks the shell to look up a stream's server names ahead of playback (DNS only, throttled in the shell). Only http(s)
+ * addresses; harmless in a browser or an older shell.
+ */
+export function prewarmStream(key: string, url: string | undefined, bridge: NexusAndroidBridge | undefined = nativeBridge()): boolean {
+  if (!bridge?.prewarm || !url || !/^https?:\/\//i.test(url)) return false;
+  try { return bridge.prewarm(key, url) === true; } catch { return false; }
 }
 
 export const NATIVE_FETCH_PATH = '/__nexus/fetch';
