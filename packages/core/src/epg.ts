@@ -387,6 +387,67 @@ export function matchEpgChannels(
   return out;
 }
 
+/**
+ * Guides that copy a sibling's schedule. Providers sometimes fill a channel's guide with another number of the same
+ * family: device test, the guide id "ESPN" carried exactly the programmes of "ESPN 2" (the same titles at the same
+ * times), so ESPN showed ESPN 2's games. When two guide ids used by channels of one family with different numbers
+ * ("ESPN" / "ESPN 2") have the same next programmes, the id that names its channel's number ("ESPN 2" for ESPN 2) keeps
+ * them, and the channels on the other id get no guide (never another channel's programmes). Nothing changes when
+ * neither or both ids name their numbers, or when fewer than three programmes are known.
+ */
+export function dropCopiedGuides(
+  matched: readonly (string | null)[], wanted: readonly EpgMatchCandidate[], programmes: readonly Programme[],
+  channels: readonly XmltvChannel[], now: number,
+): (string | null)[] {
+  const out = [...matched];
+  const used = new Set(out.filter((x): x is string => !!x));
+  if (used.size < 2) return out;
+  const upcoming = new Map<string, Programme[]>();
+  for (const p of programmes) {
+    if (!used.has(p.channelId) || p.stop <= now) continue;
+    const l = upcoming.get(p.channelId);
+    if (l) l.push(p); else upcoming.set(p.channelId, [p]);
+  }
+  const fingerprint = new Map<string, string>();
+  for (const [id, l] of upcoming) {
+    if (l.length < 3) continue;
+    l.sort((a, b) => a.start - b.start);
+    fingerprint.set(id, l.slice(0, 6).map((p) => `${p.start}|${p.title.trim().toLowerCase()}`).join('\n'));
+  }
+  const namesOf = new Map<string, string[]>();
+  for (const c of channels) {
+    const l = namesOf.get(c.id) ?? [guideIdAlias(c.id)];
+    for (const n of c.names) { const k = normalizeChannelName(n); if (k) l.push(k); }
+    namesOf.set(c.id, l);
+  }
+  // Per family: the guide ids its channels use, with their channels' numbers.
+  const families = new Map<string, Map<string, { nums: Set<string | undefined>; idx: number[] }>>();
+  out.forEach((id, i) => {
+    if (!id || !fingerprint.has(id)) return;
+    const fam = familyOf(normalizeChannelName(wanted[i]!.name));
+    let ids = families.get(fam.base);
+    if (!ids) families.set(fam.base, (ids = new Map()));
+    const e = ids.get(id) ?? { nums: new Set<string | undefined>(), idx: [] };
+    e.nums.add(fam.num); e.idx.push(i); ids.set(id, e);
+  });
+  for (const [base, ids] of families) {
+    if (ids.size < 2) continue;
+    const names = (id: string) => namesOf.get(id) ?? [guideIdAlias(id)];
+    const namesOwn = (id: string, e: { nums: Set<string | undefined> }) => names(id).some((s) => { const n = numberAfter(base, s); return !!n && e.nums.has(n); });
+    const byPrint = new Map<string, string[]>();
+    for (const id of ids.keys()) { const f = fingerprint.get(id)!; const l = byPrint.get(f); if (l) l.push(id); else byPrint.set(f, [id]); }
+    for (const same of byPrint.values()) {
+      if (same.length < 2) continue;
+      const nums = new Set(same.flatMap((id) => [...ids.get(id)!.nums]));
+      if (nums.size < 2) continue; // one channel number: versions of one channel, not a copy
+      const owners = same.filter((id) => namesOwn(id, ids.get(id)!));
+      if (!owners.length || owners.length === same.length) continue;
+      for (const id of same) if (!owners.includes(id)) for (const i of ids.get(id)!.idx) out[i] = '';
+    }
+  }
+  return out;
+}
+
 export interface NowNext {
   now?: Programme;
   next?: Programme;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { Channel } from '@nexus/core';
+import { groupVariants, variantIndex, type Channel } from '@nexus/core';
 import { Badge, Button, Icon, SearchField, Sheet } from '@nexus/ui';
 import { useSourceManager } from '../data/DataContext';
 import { VirtualList } from '../layout/VirtualList';
@@ -49,6 +49,12 @@ export function EpgMapping() {
   }, [manager, id]);
 
   const names = useMemo(() => new Map((guide?.channels ?? []).map((g) => [g.id, g.name])), [guide]);
+  // The versions of each channel (SD, HD, FHD, FHD²…): a choice made for one applies to all of them (device test: ESPN
+  // was set to "no guide" on one version while the list showed another, which kept the wrong programmes).
+  const versionsOf = useMemo(() => {
+    const index = variantIndex(groupVariants(raw ?? []));
+    return (key: string) => index.get(key)?.variants.map((v) => v.key) ?? [key];
+  }, [raw]);
   const effective = (c: Channel): string => {
     const m = epgMap?.[c.key];
     return m === undefined ? c.epgId : m ?? '';
@@ -119,13 +125,14 @@ export function EpgMapping() {
     <Sheet open={!!editing} className="set-sheet epgmap-sheet" title={editing ? t('mapping.choose', { name: editing.name }) : ''} onClose={() => setEditing(undefined)} closeLabel={t('common.close')}>
       {editing && (
         <GuidePicker key={editing.key} guide={guide.channels} current={effective(editing)} manual={epgMap?.[editing.key] !== undefined} suggestion={editing.name}
-          onPick={(gid) => { channelPrefs.setEpgMapping(id, editing.key, gid); setEditing(undefined); }} />
+          versions={versionsOf(editing.key).length}
+          onPick={(gid) => { for (const k of versionsOf(editing.key)) channelPrefs.setEpgMapping(id, k, gid); setEditing(undefined); }} />
       )}
     </Sheet>
   </>);
 }
 
-function GuidePicker({ guide, current, manual, suggestion, onPick }: { guide: GuideChannel[]; current: string; manual: boolean; suggestion: string; onPick: (gid: string | null | undefined) => void }) {
+function GuidePicker({ guide, current, manual, suggestion, versions, onPick }: { guide: GuideChannel[]; current: string; manual: boolean; suggestion: string; versions: number; onPick: (gid: string | null | undefined) => void }) {
   const t = useT();
   const [query, setQuery] = useState('');
   const q = useDebounced(query, 200);
@@ -141,6 +148,7 @@ function GuidePicker({ guide, current, manual, suggestion, onPick }: { guide: Gu
   return (
     <div className="epgmap-picker">
       <SearchField aria-label={t('mapping.searchGuide')} placeholder={t('mapping.searchGuide')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
+      {versions > 1 && <p className="set-count">{t('mapping.allVersions', { count: formatNumber(versions) })}</p>}
       <div className="set-actions epgmap-picker__fixed">
         <Button variant="secondary" icon="refresh" disabled={!manual} onClick={() => onPick(undefined)}>{t('mapping.clear')}</Button>
         <Button variant="secondary" icon="signalOff" onClick={() => onPick(null)}>{t('mapping.setNone')}</Button>

@@ -1,4 +1,4 @@
-import { matchEpgChannels, parseXmltv, parseXmltvChannels, parseXmltvChunked, isXmltv, SourceError, type Programme, type XmltvChannel } from '@nexus/core';
+import { dropCopiedGuides, matchEpgChannels, parseXmltv, parseXmltvChannels, parseXmltvChunked, isXmltv, SourceError, type Programme, type XmltvChannel } from '@nexus/core';
 
 export interface GuideJob {
   text: string;
@@ -30,23 +30,24 @@ function prepare({ text, wanted, keepIds = [] }: GuideJob) {
   const ids = new Set<string>(keepIds);
   matched.forEach((m) => { if (m) ids.add(m); });
   const guideChannels = toGuideChannels(declared);
-  return { matched, ids, guideChannels };
+  return { matched, ids, guideChannels, declared };
 }
 
 const toGuideChannels = (list: readonly XmltvChannel[]): GuideChannel[] => list.map((c) => ({ id: c.id, name: c.names[0] ?? c.id }));
 
 /** Pure guide processing: match channels (id, normalised name, aliases) and keep only a time window of their programmes. */
 export function runGuideJob(job: GuideJob): GuideResult {
-  const { matched, ids, guideChannels } = prepare(job);
-  return { matched, guideChannels, programmes: parseXmltv(job.text, { from: job.from, to: job.to, channels: ids }) };
+  const { matched, ids, guideChannels, declared } = prepare(job);
+  const programmes = parseXmltv(job.text, { from: job.from, to: job.to, channels: ids });
+  return { matched: dropCopiedGuides(matched, job.wanted, programmes, declared, Date.now()), guideChannels, programmes };
 }
 
 /** Same as runGuideJob, but yields to the event loop while parsing (main-thread fallback: the UI keeps responding). */
 export async function runGuideJobChunked(job: GuideJob, signal?: AbortSignal): Promise<GuideResult> {
   await new Promise((r) => setTimeout(r, 0));
-  const { matched, ids, guideChannels } = prepare(job);
+  const { matched, ids, guideChannels, declared } = prepare(job);
   const programmes = await parseXmltvChunked(job.text, { from: job.from, to: job.to, channels: ids }, { signal });
-  return { matched, guideChannels, programmes };
+  return { matched: dropCopiedGuides(matched, job.wanted, programmes, declared, Date.now()), guideChannels, programmes };
 }
 
 export type GuideParser = (job: GuideJob, signal?: AbortSignal) => Promise<GuideResult>;

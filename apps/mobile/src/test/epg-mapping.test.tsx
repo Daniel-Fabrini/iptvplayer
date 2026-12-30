@@ -57,4 +57,24 @@ describe('Guide mapping (/sources/:id/epg)', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Back to automatic' }));
     expect(channelPrefs.forSource(s.id).epgMap ?? {}).toEqual({});
   });
+
+  it('a choice made for one version of a channel applies to all its versions (device test: ESPN FHD / FHD² / HD…)', async () => {
+    const user = userEvent.setup();
+    const list3 = '#EXTM3U url-tvg="https://epg.test/g.xml"\n#EXTINF:-1 tvg-id="one.pt",ESPN FHD\nhttp://h/1.m3u8\n#EXTINF:-1 tvg-id="one.pt",ESPN FHD²\nhttp://h/2.m3u8\n#EXTINF:-1 tvg-id="one.pt",ESPN HD\nhttp://h/3.m3u8\n';
+    const fetch: FetchLike = async (url) => new Response(url.includes('epg.test') ? XMLTV : list3);
+    const manager = new SourceManager({ fetch, parseGuide: async (j) => runGuideJob(j), manualGuideIds: (id) => channelPrefs.manualGuideIds(id) });
+    const repo = new SourcesRepository(manager, new DemoRepository({ latency: 0, fail: false }));
+    const s = await manager.add({ type: 'm3u-url', name: 'Mine', url: 'https://p.test/l.m3u', declaredAuthorized: true });
+    await manager.sync(s.id);
+    renderApp(`/sources/${s.id}/epg`, repo);
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    await user.click(await within(list).findByRole('button', { name: /^Choose guide channel for ESPN HD/ }));
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByText('Applies to the 3 versions of this channel.')).toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: 'No guide for this channel' }));
+    const map = channelPrefs.forSource(s.id).epgMap ?? {};
+    expect(Object.keys(map)).toHaveLength(3);
+    expect(Object.values(map).every((v) => v === null)).toBe(true);
+  });
 });
+

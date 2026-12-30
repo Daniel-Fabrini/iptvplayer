@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchEpgChannels, normalizeChannelName, type XmltvChannel } from '../src';
+import { dropCopiedGuides, matchEpgChannels, normalizeChannelName, type XmltvChannel } from '../src';
 
 const ch = (id: string, ...names: string[]): XmltvChannel => ({ id, names } as XmltvChannel);
 
@@ -81,5 +81,22 @@ describe('guide ids naming the number with more after it (ESPN2Brasil.br)', () =
     const guide: XmltvChannel[] = [{ id: 'ESPN2Brasil.br', names: ['ESPN 2 Brasil'] }];
     const wanted = [{ name: 'ESPN FHD²', epgId: 'ESPN2Brasil.br' }, { name: 'ESPN 2 HD', epgId: 'ESPN2Brasil.br' }];
     expect(matchEpgChannels(guide, wanted)).toEqual(['', 'ESPN2Brasil.br']);
+  });
+});
+
+describe('a guide that copies a sibling\'s schedule (device test: "ESPN" carried ESPN 2\'s programmes)', () => {
+  const H = 3_600_000, now = Date.UTC(2026, 11, 30, 12);
+  const sched = (id: string, titles: string[]) => titles.map((title, k) => ({ channelId: id, title, start: now + k * H, stop: now + (k + 1) * H }));
+  const guide: XmltvChannel[] = [{ id: 'ESPN', names: ['ESPN FHD', 'Brasileirão'] }, { id: 'ESPN 2', names: ['ESPN 2 FHD'] }, { id: 'ESPN 4', names: ['ESPN 4'] }];
+  const wanted = [{ name: 'ESPN FHD²' }, { name: 'ESPN 2 FHD²' }, { name: 'ESPN 4 FHD' }];
+  it('the id naming its channel\'s number keeps the schedule; the copy gives no guide', () => {
+    const progs = [...sched('ESPN', ['Bowl', 'Wrexham x Blackburn', 'SportsCenter']), ...sched('ESPN 2', ['Bowl', 'Wrexham x Blackburn', 'SportsCenter']), ...sched('ESPN 4', ['NBA', 'NASCAR', 'NFL'])];
+    expect(dropCopiedGuides(['ESPN', 'ESPN 2', 'ESPN 4'], wanted, progs, guide, now)).toEqual(['', 'ESPN 2', 'ESPN 4']);
+  });
+  it('different schedules, or versions of one channel on two ids: nothing changes', () => {
+    const progs = [...sched('ESPN', ['A', 'B', 'C']), ...sched('ESPN 2', ['Bowl', 'Wrexham x Blackburn', 'SportsCenter'])];
+    expect(dropCopiedGuides(['ESPN', 'ESPN 2'], wanted.slice(0, 2), progs, guide, now)).toEqual(['ESPN', 'ESPN 2']);
+    const same = [...sched('ESPN', ['A', 'B', 'C']), ...sched('ESPN.alt', ['A', 'B', 'C'])];
+    expect(dropCopiedGuides(['ESPN', 'ESPN.alt'], [{ name: 'ESPN FHD' }, { name: 'ESPN HD' }], same, [...guide, { id: 'ESPN.alt', names: ['ESPN HD'] }], now)).toEqual(['ESPN', 'ESPN.alt']);
   });
 });
