@@ -358,6 +358,22 @@ export function matchEpgChannels(
       out[f.i] = own && own.toLowerCase() !== id.toLowerCase() ? own : '';
     }
   }
+  // A guide id that names another number of the same family than the channel's own name ("ESPN FHD²" given
+  // "ESPN2.br", "ESPN 4" given "ESPN2.br"): the channel takes the guide channel of its own name when there is one;
+  // else, when the playlist has the channel that number belongs to, no guide (never another channel's programmes).
+  // Device test: ESPN showed ESPN 2's programmes ("Pop-Tarts Bowl" on both).
+  const families = wanted.map((w) => familyOf(normalizeChannelName(w.name)));
+  out.forEach((id, i) => {
+    if (!id) return;
+    const fam = families[i]!;
+    const idFam = familyOf(guideIdAlias(id));
+    if (!idFam.num || idFam.base !== fam.base || idFam.num === fam.num) return;
+    const key = normalizeChannelName(wanted[i]!.name);
+    if (namesOf.get(id)?.has(key)) return; // the guide itself calls this channel by the playlist's name
+    const own = byName.get(key);
+    if (own && own.toLowerCase() !== id.toLowerCase()) { out[i] = own; return; }
+    if (families.some((f) => f.base === fam.base && f.num === idFam.num)) out[i] = '';
+  });
   return out;
 }
 

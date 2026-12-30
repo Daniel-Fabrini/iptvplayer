@@ -50,3 +50,23 @@ describe('numbered channel families (Cine SKY 10…14 bug)', () => {
     expect(matchEpgChannels(guide, ['Globo HD', 'Globo SD'].map((name) => ({ name, epgId: 'Globo.br' })))).toEqual(['Globo.br', 'Globo.br']);
   });
 });
+
+describe('a guide id naming another number of the channel family (device test: ESPN showed ESPN 2\'s programmes)', () => {
+  const guide: XmltvChannel[] = [
+    { id: 'ESPN.br', names: ['ESPN'] },
+    { id: 'ESPN2.br', names: ['ESPN 2'] },
+    { id: 'ESPN4.br', names: ['ESPN 4'] },
+  ];
+  it('"ESPN FHD²" given ESPN 2\'s id takes the ESPN guide; ESPN 2 keeps its own', () => {
+    const wanted = [{ name: 'ESPN FHD²', epgId: 'ESPN2.br' }, { name: 'ESPN 2 FHD²', epgId: 'ESPN2.br' }];
+    expect(matchEpgChannels(guide, wanted)).toEqual(['ESPN.br', 'ESPN2.br']);
+  });
+  it('without a guide channel of its own name, and ESPN 2 in the list: no guide rather than ESPN 2\'s', () => {
+    const wanted = [{ name: 'ESPN FHD²', epgId: 'ESPN2.br' }, { name: 'ESPN 2 HD', epgId: 'ESPN2.br' }];
+    expect(matchEpgChannels(guide.slice(1), wanted)).toEqual(['', 'ESPN2.br']);
+  });
+  it('a channel whose name matches its id is untouched', () => {
+    expect(matchEpgChannels(guide, [{ name: 'ESPN 4 HD', epgId: 'ESPN4.br' }])).toEqual(['ESPN4.br']);
+    expect(matchEpgChannels(guide, [{ name: 'ESPN', epgId: 'ESPN.br' }])).toEqual(['ESPN.br']);
+  });
+});
