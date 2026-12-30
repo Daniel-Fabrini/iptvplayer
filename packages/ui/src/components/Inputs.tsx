@@ -27,11 +27,23 @@ export function Chip({ selected, onClick, children }: ChipProps) {
   );
 }
 
-/** Horizontally scrolling chip row that keeps the selected chip in view. */
+/**
+ * Horizontally scrolling chip row that brings the selected chip to its middle when the row appears and whenever
+ * another chip is selected. It scrolls only itself, sideways: `scrollIntoView` would also scroll the page to the row,
+ * and it ran after every render of the screen around it, so a screen that re-rendered while the viewer was further
+ * down (Filmes mounting more rails as a fling reached them, a tap on a poster) threw them back up to the chips
+ * (device test, phone). A re-render with the same chip selected leaves the row where the viewer swiped it.
+ */
 export function ChipRow({ children, label }: { children: ReactNode; label: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const centred = useRef<Element | null>(null);
   useEffect(() => {
-    ref.current?.querySelector('.is-selected')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+    const row = ref.current;
+    const chip = row?.querySelector<HTMLElement>('.is-selected');
+    if (!row || !chip || chip === centred.current || !row.clientWidth) return;
+    centred.current = chip;
+    const r = row.getBoundingClientRect(), c = chip.getBoundingClientRect();
+    row.scrollLeft += c.left + c.width / 2 - (r.left + r.width / 2);
   });
   return <div ref={ref} className="nx-chip-row" role="group" aria-label={label}>{children}</div>;
 }

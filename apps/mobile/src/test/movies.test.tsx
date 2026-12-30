@@ -61,6 +61,44 @@ describe('Movies catalogue', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it('more rails mounting further down (a fling reaching them, a tap on a poster) never moves the page back up', async () => {
+    // Device test (phone): each time Filmes mounted more rails, the page jumped back up to the chips and the tapped
+    // poster did not open. The chip row scrolled its selected chip into view on every render, page included.
+    const observers: { cb: IntersectionObserverCallback; els: Element[] }[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      cb: IntersectionObserverCallback; els: Element[] = [];
+      constructor(cb: IntersectionObserverCallback) { this.cb = cb; observers.push(this); }
+      observe(el: Element) { this.els.push(el); } unobserve() {} disconnect() { this.els = []; } takeRecords() { return []; }
+    });
+    const reach = (selector: string) => { // the observers watching it now (not the ones created as a result)
+      const now = observers.flatMap((o) => o.els.filter((el) => el.matches(selector) && el.isConnected).map((el) => [o, el] as const));
+      for (const [o, el] of now) act(() => o.cb([{ isIntersecting: true, target: el } as unknown as IntersectionObserverEntry], o as unknown as IntersectionObserver));
+    };
+    // As a browser would: scrolling an element into view moves the page to it.
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { document.getElementById('main')!.scrollTop = 60; });
+    try {
+      const many = Array.from({ length: 600 }, (_, i) => movie(`m${i}`, `M ${i}`, { genres: [`G${i % 24}`], year: 1990 + (i % 30), poster: `https://img.example/${i}.jpg` }));
+      const { router } = renderApp('/cinema', repo(many));
+      const rails = await screen.findByRole('region', { name: 'Movie collections' });
+      await waitFor(() => expect(rails.querySelectorAll('.movies-rail').length).toBe(5));
+      const main = document.getElementById('main')!;
+      main.scrollTop = 2400; // the viewer has flung down to the last rails mounted so far
+      reach('.movies-rails__more');
+      await waitFor(() => expect(rails.querySelectorAll('.movies-rail').length).toBe(7));
+      reach('.movies-rails__more');
+      await waitFor(() => expect(rails.querySelectorAll('.movies-rail').length).toBe(9));
+      expect(main.scrollTop).toBe(2400);
+      // A tap on a poster of the last rail: it takes the focus (more rails mount), then the click opens it.
+      const card = [...rails.querySelectorAll<HTMLElement>('.movies-rail')].at(-1)!.querySelector<HTMLElement>('.nx-card')!;
+      act(() => card.focus());
+      await waitFor(() => expect(rails.querySelectorAll('.movies-rail').length).toBeGreaterThan(9));
+      expect(main.scrollTop).toBe(2400);
+      fireEvent.click(card);
+      await waitFor(() => expect(router.state.location.search).toMatch(/^\?item=/));
+      expect(into).not.toHaveBeenCalled();
+    } finally { into.mockRestore(); vi.unstubAllGlobals(); }
+  });
+
   it('"See all" of a genre rail opens that genre\'s grid with focus on its first poster', async () => {
     const user = userEvent.setup();
     renderApp('/cinema', repo(catalogue));
