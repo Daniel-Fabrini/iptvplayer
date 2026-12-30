@@ -7,7 +7,7 @@ import type { SourceManager } from '../sources/SourceManager';
 import { library } from '../state/library';
 import { playbackList, setPlaybackList } from '../state/liveContext';
 import { setChannelLocked } from '../state/parentalPin';
-import { HERO_INTERVAL_MS, _resetHeroInput } from '../screens/home/HomeHero';
+import { HERO_INTERVAL_MS, HERO_SCROLL_PAUSE_MS, _resetHeroInput } from '../screens/home/HomeHero';
 
 const own = (id: string, title: string, extra: Partial<MediaItem> = {}): MediaItem =>
   ({ id, kind: 'movie', title, year: 2020, genres: ['Drama'], synopsis: '', url: `https://cdn.example/${id}.mp4`, sourceId: 'x1', ...extra });
@@ -242,6 +242,79 @@ describe('Home', () => {
       vi.useRealTimers();
       if (visible) Object.defineProperty(document, 'visibilityState', visible); else delete (document as { visibilityState?: string }).visibilityState;
       if (!Native) delete (window as { PointerEvent?: unknown }).PointerEvent;
+    }
+  });
+
+  it('carousel: it does not turn while off screen or while the page scrolls, and a new title never moves the page or the focus', async () => {
+    // The hero's IntersectionObserver, driven by the test (jsdom has none).
+    const observers: { cb: IntersectionObserverCallback; els: Element[] }[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      cb: IntersectionObserverCallback; els: Element[] = [];
+      constructor(cb: IntersectionObserverCallback) { this.cb = cb; observers.push(this); }
+      observe(el: Element) { this.els.push(el); } unobserve() {} disconnect() { this.els = []; } takeRecords() { return []; }
+    });
+    const onScreen = (visible: boolean) => {
+      for (const o of observers) for (const el of o.els) {
+        if (el.classList.contains('home-hero') && el.isConnected) act(() => o.cb([{ isIntersecting: visible, target: el } as unknown as IntersectionObserverEntry], o as unknown as IntersectionObserver));
+      }
+    };
+    _resetHeroInput();
+    const touch = Object.getOwnPropertyDescriptor(Navigator.prototype, 'maxTouchPoints');
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => 5 }); // a phone
+    const visible = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView');
+    try {
+      renderApp('/home', repoWithOwnSource([
+        own('xtvod:1', 'Alpha', { poster: 'https://img.example/a.jpg' }), own('xtvod:2', 'Bravo', { poster: 'https://img.example/b.jpg' }),
+        own('xtvod:3', 'Charlie', { poster: 'https://img.example/c.jpg' }),
+      ], []));
+      await screen.findByRole('heading', { name: 'Alpha', level: 1 });
+      const heading = () => hero().querySelector('h1')!.textContent;
+      const main = document.getElementById('main')!;
+      const rail = within(screen.getByRole('list', { name: 'Featured movies' })).getAllByRole('button')[0]!.closest('.nx-rail')!;
+      vi.useFakeTimers();
+      try {
+        fireEvent.click(within(screen.getByRole('group', { name: 'Choose a featured title' })).getAllByRole('button')[1]!); // restarts the timer
+        expect(heading()).toBe('Bravo');
+        // Off screen (the viewer is further down the page): no turning at all.
+        onScreen(false);
+        act(() => { vi.advanceTimersByTime(HERO_INTERVAL_MS * 2); });
+        expect(heading()).toBe('Bravo');
+        // Back on screen: the title shown gets a full interval first.
+        onScreen(true);
+        act(() => { vi.advanceTimersByTime(HERO_INTERVAL_MS - 500); });
+        expect(heading()).toBe('Bravo');
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(heading()).toBe('Charlie');
+
+        // While the page scrolls (a fling, the remote revealing a rail), the title holds; it turns once the page is still.
+        main.scrollTop = 300;
+        for (let k = 0; k < 30; k++) { act(() => { vi.advanceTimersByTime(500); }); fireEvent.scroll(main); }
+        expect(heading()).toBe('Charlie');
+        act(() => { vi.advanceTimersByTime(HERO_SCROLL_PAUSE_MS * 2); });
+        expect(heading()).toBe('Alpha');
+        // A rail scrolled sideways beside it is not the page moving.
+        for (let k = 0; k < 16; k++) { act(() => { vi.advanceTimersByTime(500); }); fireEvent.scroll(rail); }
+        expect(heading()).toBe('Bravo');
+
+        // A tapped hero button keeps the focus when the title changes by itself (only the picture and text are new),
+        // and the page stays where it is.
+        const favourite = within(hero()).getByRole('button', { name: 'Favourite' });
+        act(() => favourite.focus());
+        act(() => { vi.advanceTimersByTime(HERO_INTERVAL_MS); });
+        expect(heading()).toBe('Charlie');
+        expect(favourite.isConnected).toBe(true);
+        expect(document.activeElement).toBe(favourite);
+        expect(main.scrollTop).toBe(300);
+        expect(into).not.toHaveBeenCalled();
+      } finally { vi.useRealTimers(); }
+    } finally {
+      into.mockRestore();
+      vi.unstubAllGlobals();
+      if (visible) Object.defineProperty(document, 'visibilityState', visible); else delete (document as { visibilityState?: string }).visibilityState;
+      if (touch) Object.defineProperty(navigator, 'maxTouchPoints', touch); else delete (navigator as { maxTouchPoints?: number }).maxTouchPoints;
+      _resetHeroInput();
     }
   });
 

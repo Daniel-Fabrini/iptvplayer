@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatClock, type MediaDetails, type MediaItem } from '@nexus/core';
 import { Artwork, Button, primaryImageSrc, sizedArtwork, useLazySrc } from '@nexus/ui';
@@ -9,8 +9,10 @@ import { nextUp, runtime, seasonsOf, shownRating } from '../vodModel';
 import { isFavouriteTitle, toggleFavouriteTitle } from '../titleVersions';
 import { useActiveVersion } from '../movies/VersionPicker';
 
-/** Auto-advance interval of the carousel (only while the hero is not focused / hovered and the app is visible). */
+/** Auto-advance interval of the carousel (only while the hero is in view, not focused / hovered, and the app is visible). */
 export const HERO_INTERVAL_MS = 8000;
+/** While the page around the hero scrolls, and for this long after its last scroll, the carousel holds its title. */
+export const HERO_SCROLL_PAUSE_MS = 1500;
 /** A touch that moves at least this far sideways (and mostly sideways) is a swipe to the next / previous title. */
 export const HERO_SWIPE_PX = 48;
 
@@ -62,6 +64,40 @@ function useHeroDetails(item: MediaItem | undefined): MediaDetails | undefined {
     return () => { live = false; clearTimeout(timer); };
   }, [key, sources]); // eslint-disable-line react-hooks/exhaustive-deps
   return details;
+}
+
+/** Whether any part of the hero is on screen (always true without IntersectionObserver). */
+function useInView(ref: RefObject<HTMLElement | null>): boolean {
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => { const e = entries.at(-1); if (e) setInView(e.isIntersecting); });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  return inView;
+}
+
+/**
+ * True while the page around the hero scrolls (its scroll area or the document, not a rail beside it) and for
+ * HERO_SCROLL_PAUSE_MS after the last scroll. A ref, read when the carousel is due to turn: no render per scroll event.
+ */
+function usePageScrolling(ref: RefObject<HTMLElement | null>): RefObject<boolean> {
+  const scrolling = useRef(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = (e: Event) => {
+      const root = ref.current, target = e.target;
+      if (!root || !(target === document || (target instanceof Node && target !== root && target.contains(root)))) return;
+      scrolling.current = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => { scrolling.current = false; }, HERO_SCROLL_PAUSE_MS);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => { document.removeEventListener('scroll', onScroll, { capture: true }); clearTimeout(timer); };
+  }, [ref]);
+  return scrolling;
 }
 
 /** A decorative full-bleed image that fades in once loaded and disappears if it fails (the layer below stays). */
@@ -132,9 +168,12 @@ function usePrimaryAction(item: MediaItem, onDetails: (m: MediaItem) => void, on
  * (or poster key art) under left→right and bottom gradients; kind · "Featured", the title in display type,
  * genre · year · rating · duration, a three-line synopsis, then Play / Resume (gold), Favourite (toggle) and
  * Details (the existing detail sheet). Indicators sit at the right end of the action row: focusing one (remote)
- * or tapping it shows that title. It advances every 8 s only while nothing in it is focused or hovered and
- * the app is visible. Remote: the hero is one entry block (`data-nav-entry`): Up from the first rail lands on
- * Play, Right from the actions lands on the current indicator; Up from the hero reaches the header.
+ * or tapping it shows that title. It advances every 8 s only while it is (at least partly) on screen, nothing in it
+ * is focused (remote) or hovered, the page is not scrolling and the app is visible. A new title never moves the page
+ * or the focus: the hero's height is fixed, and only its picture and text are replaced (the action buttons and the
+ * indicators stay, so a focused button keeps the focus). Remote: the hero is one entry block (`data-nav-entry`): Up
+ * from the first rail lands on Play, Right from the actions lands on the current indicator; Up from the hero reaches
+ * the header.
  */
 export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries }: {
   slides: readonly MediaItem[]; demo?: boolean; onDetails: (m: MediaItem) => void;
@@ -160,19 +199,28 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
   const item = slides[i]!;
   const details = useHeroDetails(item);
   const primary = usePrimaryAction(item, onDetails, onStartSeries);
+  const inView = useInView(rootRef);
+  const scrolling = usePageScrolling(rootRef);
 
+  // Off screen (the viewer is further down) the carousel stops; back on screen, the title shown gets a full interval.
   useEffect(() => {
-    if (count < 2 || hovered || touching) return;
-    const id = setInterval(() => {
-      if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+    if (count < 2 || hovered || touching || !inView) return;
+    let id: ReturnType<typeof setTimeout>;
+    const turn = () => {
+      // The page is moving (a fling, the remote revealing a rail): turn once it has been still for a moment.
+      if (scrolling.current) { id = setTimeout(turn, HERO_SCROLL_PAUSE_MS); return; }
       // A remote's focus on the hero holds the title (the viewer is about to press Play); a tapped or auto-focused
       // control on a touch screen does not.
-      if (keyDriven() && rootRef.current?.contains(document.activeElement)) return;
+      if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]') || (keyDriven() && rootRef.current?.contains(document.activeElement))) {
+        id = setTimeout(turn, HERO_INTERVAL_MS);
+        return;
+      }
       setSwiped(undefined);
       setIndex((n) => (n + 1) % count);
-    }, HERO_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [count, hovered, touching, i]);
+    };
+    id = setTimeout(turn, HERO_INTERVAL_MS);
+    return () => clearTimeout(id);
+  }, [count, hovered, touching, inView, i, scrolling]);
 
   // Phones: swipe left / right for the next / previous title (the page still scrolls up and down: touch-action pan-y).
   // A tap on a button stays a tap, and keeps the carousel turning: only the remote's focus (or a mouse over it)
@@ -226,19 +274,22 @@ export function HomeHero({ slides, demo, onDetails, extraActions, onStartSeries 
       }}>
       <HeroArt key={item.id} item={item} backdrop={details?.backdrop} />
       <div className="home-hero__scrim" aria-hidden="true" />
-      <div className="home-hero__body" key={`body:${item.id}`} role="group" aria-roledescription={t('home.slideRole')} aria-label={t('home.slide', { n: i + 1, total: count, title: item.title })}>
-        <p className="home-hero__overline">
-          {demo ? t('home.featuredDemo') : <>{item.kind === 'movie' ? t('home.kindMovie') : t('home.kindSeries')}<span aria-hidden="true"> · </span>{t('home.heroFeatured')}</>}
-        </p>
-        <h1 className="home-hero__title">{item.title}</h1>
-        {(meta.length > 0 || rating) && (
-          <p className="home-hero__meta">
-            {meta.map((m) => <span key={m}>{m}</span>)}
-            {/* A provider score ("★ 7.4") in Champagne; an age certificate ("12", "M/16") as an outlined tag. */}
-            {rating && <span className={rating.startsWith('★') ? 'home-hero__rating' : 'home-hero__cert'}>{rating}</span>}
+      <div className="home-hero__body" role="group" aria-roledescription={t('home.slideRole')} aria-label={t('home.slide', { n: i + 1, total: count, title: item.title })}>
+        {/* Only the text is new per title (it fades / slides in); the buttons below stay, with the focus they hold. */}
+        <div className="home-hero__copy" key={`copy:${item.id}`}>
+          <p className="home-hero__overline">
+            {demo ? t('home.featuredDemo') : <>{item.kind === 'movie' ? t('home.kindMovie') : t('home.kindSeries')}<span aria-hidden="true"> · </span>{t('home.heroFeatured')}</>}
           </p>
-        )}
-        {synopsis && <p className="home-hero__synopsis">{synopsis}</p>}
+          <h1 className="home-hero__title">{item.title}</h1>
+          {(meta.length > 0 || rating) && (
+            <p className="home-hero__meta">
+              {meta.map((m) => <span key={m}>{m}</span>)}
+              {/* A provider score ("★ 7.4") in Champagne; an age certificate ("12", "M/16") as an outlined tag. */}
+              {rating && <span className={rating.startsWith('★') ? 'home-hero__rating' : 'home-hero__cert'}>{rating}</span>}
+            </p>
+          )}
+          {synopsis && <p className="home-hero__synopsis">{synopsis}</p>}
+        </div>
         <div className="home-hero__actions">
           <Button size="lg" icon={primary.icon} data-nav-primary="" data-nav-entry-target="" disabled={primary.disabled} onClick={primary.run}>{primary.label}</Button>
           <Button size="lg" variant="secondary" icon={fav ? 'check' : 'star'} aria-pressed={fav} aria-label={t('vod.favourite')}

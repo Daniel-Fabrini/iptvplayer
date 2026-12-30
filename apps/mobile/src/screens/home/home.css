@@ -22,8 +22,8 @@
 @keyframes home-hero-in { from { opacity: 0; } }
 /* Phones: the hero takes sideways swipes (next / previous title); up and down still scroll the page. */
 .home-hero { touch-action: pan-y pinch-zoom; cursor: pointer; }
-.home-hero[data-swiped="next"] .home-hero__body { animation-name: home-hero-from-right; }
-.home-hero[data-swiped="prev"] .home-hero__body { animation-name: home-hero-from-left; }
+.home-hero[data-swiped="next"] .home-hero__copy { animation-name: home-hero-from-right; }
+.home-hero[data-swiped="prev"] .home-hero__copy { animation-name: home-hero-from-left; }
 @keyframes home-hero-from-right { from { opacity: 0; transform: translateX(32px); } }
 @keyframes home-hero-from-left { from { opacity: 0; transform: translateX(-32px); } }
 .home-hero__ambient img, .home-hero__backdrop img {
@@ -37,7 +37,10 @@
 .home-hero__keyart .nx-art__img { bottom: auto; height: 136%; object-position: 50% 0; }
 .home-hero__keyart .nx-art__mono { font-size: clamp(56px, 22vw, 120px); letter-spacing: .08em; }
 
-.home-hero__body { position: relative; display: grid; gap: 10px; min-width: 0; animation: home-hero-in 360ms var(--nx-motion-easing-decelerate) both; }
+.home-hero__body { position: relative; display: grid; gap: 10px; min-width: 0; }
+/* The text of a title fades in (slides in after a swipe) each time; the buttons stay, so they fade in once. */
+.home-hero__copy { display: grid; gap: inherit; min-width: 0; }
+.home-hero__copy, .home-hero__actions { animation: home-hero-in 360ms var(--nx-motion-easing-decelerate) both; }
 .home-hero__overline {
   margin: 0; color: var(--nx-color-semantic-accent); font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase;
 }
@@ -136,7 +139,7 @@
   .home-hero__dot.is-active .home-hero__dot-mark { width: clamp(20px, 1.5vw, 30px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-hero__art, .home-hero__body, .home-hero[data-swiped] .home-hero__body { animation: none; }
+  .home-hero__art, .home-hero__copy, .home-hero__actions, .home-hero[data-swiped] .home-hero__copy { animation: none; }
   .home-hero__ambient img, .home-hero__backdrop img { transition: none; }
 }
 
