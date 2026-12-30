@@ -410,8 +410,10 @@ export function dropCopiedGuides(
   }
   const fingerprint = new Map<string, string>();
   for (const [id, l] of upcoming) {
-    if (l.length < 3) continue;
     l.sort((a, b) => a.start - b.start);
+    // A guide listing each programme once per stream that shares the id (Xtream panels): one per start time.
+    for (let k = l.length - 1; k > 0; k--) if (l[k]!.start === l[k - 1]!.start) l.splice(k, 1);
+    if (l.length < 3) continue;
     // The programme on now and the next two: three identical titles at identical times are no coincidence, and later
     // programmes may differ (a guide filled only for the next hours from its sibling).
     fingerprint.set(id, l.slice(0, 3).map((p) => `${p.start}|${p.title.trim().replace(/\s+/g, ' ').toLowerCase()}`).join('\n'));
@@ -424,9 +426,11 @@ export function dropCopiedGuides(
   }
   // Per family: the guide ids its channels use, with their channels' numbers.
   const families = new Map<string, Map<string, { nums: Set<string | undefined>; idx: number[] }>>();
+  const families0: (string | undefined)[] = [];
   out.forEach((id, i) => {
     if (!id || !fingerprint.has(id)) return;
     const fam = familyOf(normalizeChannelName(wanted[i]!.name));
+    families0[i] = fam.num;
     let ids = families.get(fam.base);
     if (!ids) families.set(fam.base, (ids = new Map()));
     const e = ids.get(id) ?? { nums: new Set<string | undefined>(), idx: [] };
@@ -442,9 +446,19 @@ export function dropCopiedGuides(
       if (same.length < 2) continue;
       const nums = new Set(same.flatMap((id) => [...ids.get(id)!.nums]));
       if (nums.size < 2) continue; // one channel number: versions of one channel, not a copy
-      const owners = same.filter((id) => namesOwn(id, ids.get(id)!));
-      if (!owners.length || owners.length === same.length) continue;
-      for (const id of same) if (!owners.includes(id)) for (const i of ids.get(id)!.idx) out[i] = '';
+      // The owner: an id used only by channels of one number, which the id names ("ESPN 2" for ESPN 2's versions).
+      // Providers also put a stray stream of that number on the copied id ("ESPN 2 SD" on "ESPN"): that one keeps the
+      // (right) schedule; the channels of any other number on these ids get no guide.
+      const ownerNums = new Set<string>();
+      for (const id of same) {
+        const e = ids.get(id)!;
+        if (e.nums.size !== 1) continue;
+        const [n] = [...e.nums];
+        if (n !== undefined && namesOwn(id, e)) ownerNums.add(n);
+      }
+      if (ownerNums.size !== 1) continue;
+      const [owner] = [...ownerNums];
+      for (const id of same) for (const i of ids.get(id)!.idx) if (families0[i] !== owner) out[i] = '';
     }
   }
   return out;

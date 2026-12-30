@@ -108,3 +108,21 @@ it('a copy of the next three programmes is enough, even when later ones differ',
   const progs = [...sched('ESPN', ['Bowl', 'Wrexham x Blackburn', 'SportsCenter', 'NBA']), ...sched('ESPN 2', ['Bowl', 'Wrexham  x Blackburn', 'SportsCenter', 'NFL'])];
   expect(dropCopiedGuides(['ESPN', 'ESPN 2'], [{ name: 'ESPN FHD²' }, { name: 'ESPN 2 FHD²' }], progs, guide, now)).toEqual(['', 'ESPN 2']);
 });
+
+it('a stray stream of the owner\'s number on the copied id keeps the schedule; the others lose it', () => {
+  const H = 3_600_000, now = Date.UTC(2026, 11, 30, 12);
+  const sched = (id: string, titles: string[]) => titles.map((title, k) => ({ channelId: id, title, start: now + k * H, stop: now + (k + 1) * H }));
+  const guide: XmltvChannel[] = [{ id: 'ESPN', names: ['ESPN FHD', 'ESPN 2 SD', 'Brasileirão'] }, { id: 'ESPN 2', names: ['ESPN 2 FHD'] }];
+  const progs = [...sched('ESPN', ['Bowl', 'Wrexham x Blackburn', 'SportsCenter']), ...sched('ESPN 2', ['Bowl', 'Wrexham x Blackburn', 'SportsCenter'])];
+  const wanted = [{ name: 'ESPN FHD²' }, { name: 'ESPN 2 SD' }, { name: 'ESPN 2 FHD²' }, { name: 'Brasileirão' }];
+  expect(dropCopiedGuides(['ESPN', 'ESPN', 'ESPN 2', 'ESPN'], wanted, progs, guide, now)).toEqual(['', 'ESPN', 'ESPN 2', 'ESPN']);
+});
+
+it('programmes listed once per stream sharing the id still count as one schedule', () => {
+  const H = 3_600_000, now = Date.UTC(2026, 11, 30, 12);
+  const sched = (id: string, titles: string[]) => titles.map((title, k) => ({ channelId: id, title, start: now + k * H, stop: now + (k + 1) * H }));
+  const guide: XmltvChannel[] = [{ id: 'ESPN', names: ['ESPN FHD'] }, { id: 'ESPN 2', names: ['ESPN 2 FHD'] }];
+  const espn = sched('ESPN', ['Bowl', 'Wrexham x Blackburn', 'SportsCenter']);
+  const progs = [...espn, ...espn, ...espn, ...sched('ESPN 2', ['Bowl', 'Wrexham x Blackburn', 'SportsCenter'])];
+  expect(dropCopiedGuides(['ESPN', 'ESPN 2'], [{ name: 'ESPN FHD²' }, { name: 'ESPN 2 FHD²' }], progs, guide, now)).toEqual(['', 'ESPN 2']);
+});
