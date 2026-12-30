@@ -303,6 +303,13 @@ function familyOf(key: string): { base: string; num?: string } {
   return m ? { base: m[1]!, num: String(Number(m[2])) } : { base: key };
 }
 
+/** The number right after `base` at the start of `s` ("espn" in "espn2brasil" → "2"), without leading zeros; else undefined. */
+function numberAfter(base: string, s: string): string | undefined {
+  if (!base || !s.startsWith(base)) return undefined;
+  const m = /^(\d+)/.exec(s.slice(base.length));
+  return m ? String(Number(m[1])) : undefined;
+}
+
 /** True when a guide/provider id carries this channel number as its own token: "CineSky10.br" / "cine.sky.10" for 10. */
 function idEncodesNumber(id: string, num: string): boolean {
   const alias = guideIdAlias(id);
@@ -354,25 +361,28 @@ export function matchEpgChannels(
       const names = namesOf.get(id);
       const provider = wanted[f.i]!.epgId;
       if (names?.has(f.key) || idEncodesNumber(id, f.num) || (provider && idEncodesNumber(provider, f.num))) continue;
+      // The number right after the family name ("ESPN2Brasil.br" for ESPN 2) is this channel's too.
+      if ([...(names ?? [guideIdAlias(id)])].some((s) => numberAfter(f.base, s) === f.num)) continue;
       const own = byName.get(f.key);
       out[f.i] = own && own.toLowerCase() !== id.toLowerCase() ? own : '';
     }
   }
-  // A guide id that names another number of the same family than the channel's own name ("ESPN FHD²" given
-  // "ESPN2.br", "ESPN 4" given "ESPN2.br"): the channel takes the guide channel of its own name when there is one;
-  // else, when the playlist has the channel that number belongs to, no guide (never another channel's programmes).
-  // Device test: ESPN showed ESPN 2's programmes ("Pop-Tarts Bowl" on both).
+  // A guide channel that names another number of the same family than the channel's own name ("ESPN FHD²" given
+  // ESPN 2's id — "ESPN2.br", "ESPN.2.br", "ESPN2Brasil.br" —, "ESPN 4" given ESPN 2's): the channel takes the guide
+  // channel of its own name when there is one; else, when the playlist has the channel that number belongs to, no guide
+  // (never another channel's programmes). Device test: ESPN showed ESPN 2's programmes ("Pop-Tarts Bowl" on both).
   const families = wanted.map((w) => familyOf(normalizeChannelName(w.name)));
   out.forEach((id, i) => {
     if (!id) return;
     const fam = families[i]!;
-    const idFam = familyOf(guideIdAlias(id));
-    if (!idFam.num || idFam.base !== fam.base || idFam.num === fam.num) return;
     const key = normalizeChannelName(wanted[i]!.name);
-    if (namesOf.get(id)?.has(key)) return; // the guide itself calls this channel by the playlist's name
+    const names = namesOf.get(id) ?? new Set([guideIdAlias(id)]);
+    if (names.has(key)) return; // the guide itself calls this channel by the playlist's name
+    const nums = [...names].map((s) => numberAfter(fam.base, s)).filter((n): n is string => !!n);
+    if (!nums.length || nums.some((n) => n === fam.num)) return; // no number, or this channel's own number
     const own = byName.get(key);
     if (own && own.toLowerCase() !== id.toLowerCase()) { out[i] = own; return; }
-    if (families.some((f) => f.base === fam.base && f.num === idFam.num)) out[i] = '';
+    if (families.some((f) => f.base === fam.base && f.num !== undefined && nums.includes(f.num))) out[i] = '';
   });
   return out;
 }

@@ -70,3 +70,16 @@ describe('a guide id naming another number of the channel family (device test: E
     expect(matchEpgChannels(guide, [{ name: 'ESPN', epgId: 'ESPN.br' }])).toEqual(['ESPN.br']);
   });
 });
+
+describe('guide ids naming the number with more after it (ESPN2Brasil.br)', () => {
+  it('"ESPN FHD²" given "ESPN2Brasil.br" takes "ESPNBrasil.br" when the guide calls it "ESPN"', () => {
+    const guide: XmltvChannel[] = [{ id: 'ESPNBrasil.br', names: ['ESPN'] }, { id: 'ESPN2Brasil.br', names: ['ESPN 2 Brasil'] }];
+    const wanted = [{ name: 'ESPN FHD²', epgId: 'ESPN2Brasil.br' }, { name: 'ESPN 2 FHD²', epgId: 'ESPN2Brasil.br' }];
+    expect(matchEpgChannels(guide, wanted)).toEqual(['ESPNBrasil.br', 'ESPN2Brasil.br']);
+  });
+  it('no guide channel of its own name: no guide rather than ESPN 2\'s', () => {
+    const guide: XmltvChannel[] = [{ id: 'ESPN2Brasil.br', names: ['ESPN 2 Brasil'] }];
+    const wanted = [{ name: 'ESPN FHD²', epgId: 'ESPN2Brasil.br' }, { name: 'ESPN 2 HD', epgId: 'ESPN2Brasil.br' }];
+    expect(matchEpgChannels(guide, wanted)).toEqual(['', 'ESPN2Brasil.br']);
+  });
+});
