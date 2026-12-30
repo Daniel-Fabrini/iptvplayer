@@ -86,6 +86,9 @@ const GUIDE_HOURS = 12;
 /** Viewer profiles (when available) block channels outright: no PIN can unlock them. */
 const profileBlocked = (par: ParentalSnapshot, c: Channel) => par.blocked(c);
 
+/** At most this long before a first guide load lets the player open without programmes (PlayerScreen). */
+export const GUIDE_WAIT_MS = 400;
+
 function usePlayable(kind?: string, id?: string, start?: number, stop?: number): { playable?: Playable; loading: boolean; notFound: boolean; channels: Channel[] } {
   const channels = useChannels();
   const t = useT();
@@ -291,10 +294,12 @@ export function PlayerScreen() {
   // Android shell: playback is handed to the native Media3 player; the web player is not mounted.
   const native = nativeBridge();
   const [nativeRefused, setNativeRefused] = useState(false);
-  // Give the guide a moment to load so the native mini-guide has programmes, without holding playback up.
+  // The native mini-guide gets the programmes known now. A guide already loaded (even while it refreshes in the
+  // background) never holds playback up; only a first load gets a short moment (device test: "demora muito para
+  // iniciar" — every channel waited up to 1.5 s for a background guide refresh before the player even opened).
   const [guideWaitOver, setGuideWaitOver] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setGuideWaitOver(true), 1500); return () => clearTimeout(timer); }, []);
-  const guideReady = guideWaitOver || epg.status === 'success' || epg.status === 'error' || !playable?.channel;
+  useEffect(() => { const timer = setTimeout(() => setGuideWaitOver(true), GUIDE_WAIT_MS); return () => clearTimeout(timer); }, []);
+  const guideReady = guideWaitOver || !!epg.data || epg.status === 'success' || epg.status === 'error' || !playable?.channel;
   const handedOff = useRef<string>(undefined);
   useEffect(() => {
     if (!native || !playable || blocked || !guideReady || handedOff.current === playable.id) return;
