@@ -5,7 +5,7 @@ import { VirtualList } from '../../layout/VirtualList';
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
 import { nowIndex, shownStatus, type CalendarDay, type SportsEvent } from './sportsModel';
-import { eventChannels, useEventText, type CardActions } from './SportsParts';
+import { useEventChannels, useEventText, type CardActions } from './SportsParts';
 
 /**
  * "Calendário" of the Sports hub (Module 6, `/sports?view=calendar`): day chips (Hoje, Amanhã, weekdays, as far as
@@ -21,6 +21,7 @@ export function SportsCalendar({ days, day, onDay, events, now, channels, follow
 }) {
   const t = useT();
   const locale = useLocale();
+  const channelsOf = useEventChannels(channels);
   const text = useEventText();
   const listRef = useRef<HTMLDivElement>(null);
   const current = days.find((d) => d.start === day) ?? days.find((d) => d.offset === 0)!;
@@ -104,7 +105,7 @@ export function SportsCalendar({ days, day, onDay, events, now, channels, follow
         ) : (
           <VirtualList items={events} rowHeight={rowHeight} overscan={6} label={t('sports.agenda', { day: formatDate(current.start, locale, { weekday: 'long', day: 'numeric', month: 'long' }) })}
             getKey={(e) => e.id}
-            render={(e, i) => <AgendaRow event={e} prev={events[i - 1]} now={now} channels={eventChannels(e, channels)} followed={followedIds.has(e.id)} primary={i === start} maxLogos={tv ? 3 : 1} actions={actions} />} />
+            render={(e, i) => <AgendaRow event={e} prev={events[i - 1]} now={now} channels={channelsOf(e)} followed={followedIds.has(e.id)} primary={i === start} maxLogos={tv ? 3 : 1} actions={actions} />} />
         )}
       </div>
     </div>

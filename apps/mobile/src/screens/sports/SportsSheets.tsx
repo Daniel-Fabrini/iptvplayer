@@ -5,7 +5,7 @@ import { sportsFollows, useSportsFollows, type Follow } from '../../state/sports
 import { ReminderControl } from '../live/ProgrammeDetails';
 import type { LiveChannel } from '../live/liveModel';
 import { eventStatus, followTargets, type FollowKind, type FollowTarget, type SportsEvent } from './sportsModel';
-import { EventSides, StatusChip, archiveAiring, eventChannels, useEventText } from './SportsParts';
+import { EventSides, StatusChip, archiveAiring, useEventChannels, useEventText } from './SportsParts';
 
 /**
  * Sheets of the Sports hub (Module 6): an event's options (watch / remind, details, follow its competition and sides)
@@ -57,7 +57,8 @@ export function EventSheet({ event, now, channels, followOnly, onClose, onWatch,
 }) {
   const t = useT();
   const text = useEventText();
-  const list = event ? eventChannels(event, channels) : [];
+  const channelsOf = useEventChannels(channels);
+  const list = event ? channelsOf(event) : [];
   const s = event ? eventStatus(event, now) : 'upcoming';
   const first = list[0];
   const airing = event && first ? event.airings.find((a) => a.channelKey === first.key) : undefined;

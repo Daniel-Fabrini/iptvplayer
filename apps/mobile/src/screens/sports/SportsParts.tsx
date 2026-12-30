@@ -7,8 +7,12 @@ import { isDecoded } from '../../data/crestIndex';
 import { formatDate, formatTime, useLocale, useT, type MessageKey } from '../../i18n';
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
-import { catchupAvailability, catchupUrl, type CrestSport, type Programme } from '@nexus/core';
-import { competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, shownStatus, type FollowKind, type SportFilter, type SportsEvent } from './sportsModel';
+import { catchupAvailability, catchupUrl, defaultVariant, variantIndex, type Channel, type CrestSport, type Programme, type VariantGroup } from '@nexus/core';
+import { usePreferredVariants, variantGroupsFor } from '../../state/channelVariants';
+import { useChannels } from '../../data/DataContext';
+import { useChannelPrefs } from '../../state/channelPrefs';
+import { useOrganize } from '../../state/organize';
+import { channelDedication, competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, shownStatus, type FollowKind, type SportFilter, type SportsEvent } from './sportsModel';
 import { nationalFlags } from './sportsCountries';
 
 /**
@@ -223,11 +227,47 @@ export function ChannelStack({ channels, className = '' }: { channels: readonly 
 }
 
 /** The channels of an event that the viewer may see (parental rules applied upstream), first airing first. */
-export function eventChannels(e: SportsEvent, byKey: ReadonlyMap<string, LiveChannel>): LiveChannel[] {
+export function eventChannels(e: Pick<SportsEvent, 'airings'>, byKey: ReadonlyMap<string, LiveChannel>): LiveChannel[] {
   const out: LiveChannel[] = [];
   for (const a of e.airings) { const c = byKey.get(a.channelKey); if (c && !out.includes(c)) out.push(c); }
   return out;
 }
+
+/**
+ * Each channel once, as Live TV lists it ("Hide duplicate channels"): of a channel's quality versions that carry the
+ * event, the one the viewer gets — the remembered choice, else the default (FHD², FHD, HD², HD…); the others stay in the
+ * player's "Quality". A channel named after one competition ("Brasileirão") comes last: never the event's main one.
+ */
+export function collapseChannels(list: readonly LiveChannel[], index: ReadonlyMap<string, VariantGroup>, preferred: Readonly<Record<string, string>>): LiveChannel[] {
+  const byGroup = new Map<string, LiveChannel[]>();
+  for (const c of list) {
+    const id = index.get(c.key)?.id ?? c.key;
+    const l = byGroup.get(id);
+    if (l) l.push(c); else byGroup.set(id, [c]);
+  }
+  const out = [...byGroup].map(([id, members]) => (members.length === 1 ? members[0]! : members.find((c) => c.key === preferred[id]) ?? defaultVariant(members)));
+  const named = (c: LiveChannel) => channelDedication(c)?.kind === 'competition';
+  return [...out.filter((c) => !named(c)), ...out.filter(named)];
+}
+
+/**
+ * An event's channels as the hub lists them (versions collapsed; see collapseChannels). The version groups (Live TV's,
+ * shared and cached) are read at the first card drawn, not on mount: Home's sports rail costs nothing until it shows.
+ */
+export function useEventChannels(byKey: ReadonlyMap<string, LiveChannel>): (e: Pick<SportsEvent, 'airings'>) => LiveChannel[] {
+  const all = useChannels().data ?? NO_CHANNELS;
+  const split = useOrganize().splitVariants;
+  const prefs = useChannelPrefs();
+  const preferred = usePreferredVariants();
+  return useMemo(() => {
+    let index: ReadonlyMap<string, VariantGroup> | undefined;
+    return (e: Pick<SportsEvent, 'airings'>) => {
+      index ??= variantIndex(variantGroupsFor(all, split, prefs));
+      return collapseChannels(eventChannels(e, byKey), index, preferred);
+    };
+  }, [byKey, all, split, prefs, preferred]);
+}
+const NO_CHANNELS: readonly Channel[] = [];
 
 /** A channel's own airing of an event (its time and title in that channel's guide). */
 export const airingOf = (e: Pick<SportsEvent, 'airings'>, c: Pick<LiveChannel, 'key'>): Programme | undefined => e.airings.find((a) => a.channelKey === c.key)?.programme;

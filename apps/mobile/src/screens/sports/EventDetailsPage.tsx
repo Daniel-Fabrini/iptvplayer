@@ -9,8 +9,8 @@ import { useReminders } from '../../state/reminders';
 import { LiveRow, longPress, remoteRowKeys, type RowActions } from '../live/LiveRow';
 import { ReminderControl } from '../live/ProgrammeDetails';
 import { Selection, type LiveChannel } from '../live/liveModel';
-import { competitionKey, crestSportOf, eventProgress, eventStatus, isMarkedLive, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
-import { EventArt, EventCard, SideBadge, StatusChip, airingOf as airingOfEvent, archiveAiring, archiveState, eventChannels, isBundledCrest, sideLook, useEventText, type CardActions } from './SportsParts';
+import { competitionKey, crestSportOf, eventProgress, eventStatus, eventOccurrences, isMarkedLive, oneCardPerEvent, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
+import { EventArt, EventCard, SideBadge, StatusChip, airingOf as airingOfEvent, archiveAiring, archiveState, isBundledCrest, useEventChannels, sideLook, useEventText, type CardActions } from './SportsParts';
 import { FollowButtons } from './SportsSheets';
 import { runtime } from '../vodModel';
 import '../live/live.css';
@@ -92,7 +92,8 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   const rootRef = useRef<HTMLElement>(null);
   /** The channel whose airing the reminder sheet is for. */
   const [remindOn, setRemindOn] = useState<LiveChannel | null>(null);
-  const list = useMemo(() => eventChannels(event, channels), [event, channels]);
+  const channelsOf = useEventChannels(channels);
+  const list = useMemo(() => channelsOf(event), [event, channelsOf]);
   const s = eventStatus(event, now);
   const first = list[0];
   const airingOf = (c: LiveChannel) => airingOfEvent(event, c);
@@ -113,12 +114,17 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   const cardActions = useMemo<CardActions>(() => ({ open: onOpen, options: onOptions }), [onOpen, onOptions]);
 
   const compKey = event.competition ? competitionKey(event.competition) : '';
-  const more = useMemo(() => (compKey ? events.filter((e) => e.id !== event.id && e.stop > now && e.competition && competitionKey(e.competition) === compKey).slice(0, 16) : []), [events, event.id, compKey, now]);
+  // The event's other airings (the same event at other times: a replay, another channel's repeat): listed under its
+  // channels, never as other events in the rails below.
+  const occurrences = useMemo(() => eventOccurrences(events).get(event) ?? [event], [events, event]);
+  const others = useMemo(() => occurrences.filter((e) => e !== event), [occurrences, event]);
+  const cardsOf = useMemo(() => oneCardPerEvent(events.filter((e) => !occurrences.includes(e)), now), [events, occurrences, now]);
+  const more = useMemo(() => (compKey ? cardsOf.filter((e) => e.stop > now && e.competition && competitionKey(e.competition) === compKey).slice(0, 16) : []), [cardsOf, compKey, now]);
   const today = useMemo(() => {
     const day = startOfDay(event.start);
     const skip = new Set(more.map((e) => e.id));
-    return events.filter((e) => e.id !== event.id && !skip.has(e.id) && e.stop > now && startOfDay(e.start) === day).slice(0, 16);
-  }, [events, event.id, event.start, more, now]);
+    return cardsOf.filter((e) => !skip.has(e.id) && e.stop > now && startOfDay(e.start) === day).slice(0, 16);
+  }, [cardsOf, event.start, more, now]);
 
   // Opening: the top of the page, its first action focused (remote). Back from the player started on an "Onde ver"
   // row: that row again, where it was.
@@ -228,11 +234,35 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
         </div>
       </section>
 
+      {others.length > 0 && (
+        <section className="sports-page__section sports-where" data-nav-section="" aria-label={t('sports.otherAirings')}>
+          <SectionHeader title={t('sports.otherAirings')} overline={t('sports.airingsCount', { count: others.length })} />
+          <div className="sports-where__rows" role="list" aria-label={t('sports.otherAirings')}>
+            {others.flatMap((o) => channelsOf(o).map((c) => {
+              const p = airingOfEvent(o, c);
+              const os = eventStatus(o, now);
+              return (
+                <div role="listitem" key={`${o.id}:${c.key}`} className="sports-where__row" data-channel-key={c.key}>
+                  {os === 'live' || !p ? (
+                    <LiveRow channel={c} epg={epg} now={now} variant={tv ? 'tv' : 'card'} favorite={favourites.has(c.key)} recent={false}
+                      unavailable={false} locked={false} tag={[qualityOf(c.name), p ? text.time(p.start) : ''].filter(Boolean).join(' · ') || undefined}
+                      guideLoading={guideLoading} primary={false} selection={selection} actions={rowActions} />
+                  ) : (
+                    <AiringRow channel={c} programme={p} finished={os === 'finished'} now={now} tv={tv} tag={[qualityOf(c.name), o.replay ? text.replayLabel(o) : ''].filter(Boolean).join(' · ') || undefined}
+                      reminderOn={!!findReminder(reminders, c.key, p.start)} onPlay={playArchive} onRemind={setRemindOn} onOptions={onChannelOptions} />
+                  )}
+                </div>
+              );
+            }))}
+          </div>
+        </section>
+      )}
+
       {more.length > 0 && (
         <section className="sports-page__section vod-rail sports-rail" data-nav-section="" aria-label={t('sports.rail.moreOf', { name: event.competition ?? '' })}>
           <SectionHeader title={t('sports.rail.moreOf', { name: event.competition ?? '' })} />
           <Rail label={t('sports.rail.moreOf', { name: event.competition ?? '' })}>
-            {more.map((e) => <EventCard key={e.id} event={e} now={now} channels={eventChannels(e, channels)} followed={followedIds.has(e.id)} restoreKey={`more:${e.id}`} actions={cardActions} />)}
+            {more.map((e) => <EventCard key={e.id} event={e} now={now} channels={channelsOf(e)} followed={followedIds.has(e.id)} restoreKey={`more:${e.id}`} actions={cardActions} />)}
           </Rail>
         </section>
       )}
@@ -240,7 +270,7 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
         <section className="sports-page__section vod-rail sports-rail" data-nav-section="" aria-label={t('sports.rail.alsoToday')}>
           <SectionHeader title={t('sports.rail.alsoToday')} />
           <Rail label={t('sports.rail.alsoToday')}>
-            {today.map((e) => <EventCard key={e.id} event={e} now={now} channels={eventChannels(e, channels)} followed={followedIds.has(e.id)} restoreKey={`today:${e.id}`} actions={cardActions} />)}
+            {today.map((e) => <EventCard key={e.id} event={e} now={now} channels={channelsOf(e)} followed={followedIds.has(e.id)} restoreKey={`today:${e.id}`} actions={cardActions} />)}
           </Rail>
         </section>
       )}

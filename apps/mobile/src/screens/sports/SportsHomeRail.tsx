@@ -5,12 +5,14 @@ import { useT } from '../../i18n';
 import { whenIdle } from '../../state/playbackGate';
 import { followIndex, useSportsFollows } from '../../state/sportsFollows';
 import { useSportsData } from './sportsData';
-import { HOUR, eventStatus, importance, isFollowedEvent, isMarkedLive, type SportsEvent } from './sportsModel';
-import { EventCard, eventChannels, type CardActions } from './SportsParts';
+import { HOUR, eventStatus, importance, isFollowedEvent, isMarkedLive, oneCardPerEvent, type SportsEvent } from './sportsModel';
+import { EventCard, useEventChannels, type CardActions } from './SportsParts';
+import type { LiveChannel } from '../live/liveModel';
 import './sports.css';
 
 /** Home waits this long after its first paint (then for an idle moment) before the guide is read for sports. */
 const HOME_DELAY_MS = 2500;
+const NO_CHANNELS: ReadonlyMap<string, LiveChannel> = new Map();
 /** Live events and those starting within this. */
 const SOON = 3 * HOUR;
 
@@ -36,10 +38,11 @@ export function SportsHomeRail({ ready }: { ready: boolean }) {
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(id); }, []);
   const index = useMemo(() => followIndex(follows), [follows]);
   const data = enabled ? sports.data : undefined;
+  const channelsOf = useEventChannels(data?.channels ?? NO_CHANNELS);
   const items = useMemo(() => {
     if (!data) return [];
     const isFollowed = (e: SportsEvent) => isFollowedEvent(e, index);
-    return data.events
+    return oneCardPerEvent(data.events, now)
       .filter((e) => !e.replay && e.stop > now && e.start - now <= SOON)
       .sort((a, b) => {
         // What the guide marks live first, then the rest on now, then what starts soon (by time).
@@ -60,7 +63,7 @@ export function SportsHomeRail({ ready }: { ready: boolean }) {
     <section className="vod-rail home-rail sports-home-rail" data-nav-section="" aria-label={title}>
       <SectionHeader title={title} action={<Button variant="ghost" onClick={() => navigate('/sports')}>{t('home.seeAll')}</Button>} />
       <Rail label={title}>
-        {items.map((e) => <EventCard key={e.id} event={e} now={now} channels={eventChannels(e, data.channels)} followed={isFollowedEvent(e, index)} restoreKey={`home-sports:${e.id}`} actions={actions} />)}
+        {items.map((e) => <EventCard key={e.id} event={e} now={now} channels={channelsOf(e)} followed={isFollowedEvent(e, index)} restoreKey={`home-sports:${e.id}`} actions={actions} />)}
       </Rail>
     </section>
   );

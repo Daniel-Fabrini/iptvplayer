@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { catchupInfo, channelCategory, type Channel, type EpgIndex } from '@nexus/core';
+import { catchupInfo, channelCategory, defaultVariant, variantIndex, type Channel, type EpgIndex, type VariantGroup } from '@nexus/core';
 import { useChannels, useEpg } from '../../data/DataContext';
 import { useParental } from '../../state/parentalPin';
 import { useSources } from '../../sources/useSources';
@@ -7,12 +7,15 @@ import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { lookupTeamSports, sportOfTeam } from '../../data/teamSports';
 import { loadCrestIndex, preloadImages, within } from '../../data/crestIndex';
 import { cachedCrest, lookupCrests, warmCrestCache } from '../../data/sportsCrests';
-import { eventCrests, knowsTeam, teamSetsFor, type CrestIndex } from './sportsCrestIndex';
+import { eventCrests, knowsTeam, sportsKnowing, teamIdentity, teamSetsFor, type CrestIndex } from './sportsCrestIndex';
+import { variantGroupsFor } from '../../state/channelVariants';
+import { useChannelPrefs } from '../../state/channelPrefs';
+import { useOrganize } from '../../state/organize';
 import { localeStore } from '../../i18n';
 import type { LiveChannel } from '../live/liveModel';
 import {
-  DAY, EventCollector, HOUR, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, channelHints, classifyProgramme, competitionBase, competitionCountry, crestSportOf,
-  eventStatus, isSportsChannel, teamSportCandidates, type EventCrests, type SportsEvent,
+  DAY, EventCollector, HOUR, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, carries, channelDedication, channelHints, classifyProgramme, competitionBase, competitionCountry, crestSportOf,
+  eventStatus, isSportsChannel, teamSportCandidates, type CollectorOptions, type EventCrests, type SportsEvent,
 } from './sportsModel';
 import type { CrestQuery } from '@nexus/core';
 
@@ -74,9 +77,11 @@ const toLive = (c: Channel): LiveChannel => ({ ...c, cat: channelCategory(c) });
  */
 export async function buildSportsData(
   all: readonly Channel[], epg: Pick<EpgIndex, 'range' | 'has'>, at: number,
-  { keep = () => true, yieldFn = defaultYield, sliceMs = 10, isCancelled = () => false, onProgress, around }: {
+  { keep = () => true, yieldFn = defaultYield, sliceMs = 10, isCancelled = () => false, onProgress, around, collect }: {
     /** Channels the viewer may see (parental rules); the others never reach the hub. */
     keep?: (c: Channel) => boolean; yieldFn?: () => Promise<void>; sliceMs?: number; isCancelled?: () => boolean; onProgress?: (p: number) => void;
+    /** What the event collector may know: the channels' quality versions, the teams' identities (bundled crests). */
+    collect?: CollectorOptions;
     /** Only the listings this close to `at` (first pass: what is on now and soon, ready in a moment on a big guide). */
     around?: { before: number; after: number };
   } = {},
@@ -104,7 +109,7 @@ export async function buildSportsData(
       sliceStart = now();
     }
   }
-  const collector = new EventCollector();
+  const collector = new EventCollector(collect);
   let programming = 0;
   let done = 0;
   const total = byGuide.size || 1;
@@ -113,12 +118,22 @@ export async function buildSportsData(
     const sports = group.some((c) => sportsKeys.has(c.key));
     const archive = Math.min(MAX_PAST_DAYS, group.reduce((m, c) => Math.max(m, catchupInfo(c)?.days ?? 0), 0));
     const from = around ? at - around.before : at - Math.max(PAST_WINDOW, archive * DAY);
-    const channelText = sports ? channelHints(group) : '';
-    const keys = group.map((c) => c.key);
+    // Channels named after one competition / sport ("Brasileirão", "Premiere", "NBA TV") often carry another channel's
+    // guide (the same id): the listings are read with the general channels' hints, and such a channel is listed only for
+    // an event of its own competition / sport — last, never as the event's main channel.
+    const dedication = group.map((c) => channelDedication(c));
+    const general = group.filter((_, i) => !dedication[i]);
+    const channelText = sports ? channelHints(general.length ? general : group) : '';
+    const borrowed = general.length > 0;
+    const order = group.map((_, i) => i).sort((a, b) => Number(!!dedication[a]) - Number(!!dedication[b]));
+    const allKeys = order.map((i) => group[i]!.key);
+    const dedicated = general.length < group.length;
     for (const p of epg.range(id, from, to)) {
       const c = classifyProgramme(p, sports, channelText);
-      if (c.kind === 'event') collector.add(keys, p, c);
-      else if (c.kind === 'programming') programming++;
+      if (c.kind === 'event') {
+        const keys = dedicated ? order.filter((i) => carries(dedication[i], c, borrowed)).map((i) => group[i]!.key) : allKeys;
+        if (keys.length) collector.add(keys, p, c);
+      } else if (c.kind === 'programming') programming++;
     }
     done++;
     if (now() - sliceStart >= sliceMs) {
@@ -153,7 +168,8 @@ export async function buildSportsData(
 
 // ---------------------------------------------------------------- shared cache
 
-interface Entry { channels: unknown; epg: unknown; sig: string; state: SportsState; token: number }
+const NO_GROUPS: readonly VariantGroup[] = [];
+interface Entry { channels: unknown; epg: unknown; sig: string; groups: unknown; state: SportsState; token: number }
 let entry: Entry | null = null;
 let token = 0;
 const listeners = new Set<() => void>();
@@ -215,13 +231,31 @@ function firstCrests(events: readonly SportsEvent[], now: number, limit = 24): s
   return shown.flatMap((e) => (e.participants.length === 2 ? e.crests?.sides ?? [] : [e.crests?.comp])).filter((u): u is string => !!u);
 }
 
-function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string, keep: (c: Channel) => boolean): void {
-  if (entry && entry.channels === rawChannels && entry.epg === epgData && entry.sig === sig) return;
+/**
+ * What the collector may know: a channel's quality-version group and the default version among some (the same groups as
+ * Live TV's "Hide duplicate channels"), a team's identity in a sport from the bundled crests (once the index is read).
+ */
+export function collectorOptions(groups: readonly VariantGroup[]): CollectorOptions {
+  const index = variantIndex(groups);
+  return {
+    channelGroup: (key) => index.get(key)?.id ?? key,
+    defaultVersion: (keys) => {
+      const g = index.get(keys[0] ?? '');
+      const present = g ? g.variants.filter((v) => keys.includes(v.key)) : [];
+      return present.length ? defaultVariant(present).key : undefined;
+    },
+    sideId: (name, discipline) => (crestIndex ? teamIdentity(crestIndex, name, discipline) : undefined),
+  };
+}
+
+function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string, keep: (c: Channel) => boolean, groups: readonly VariantGroup[]): void {
+  if (entry && entry.channels === rawChannels && entry.epg === epgData && entry.sig === sig && entry.groups === groups) return;
   const mine = ++token;
   // A refreshed guide / list keeps showing the last events meanwhile; a parental change never does (a channel locked
   // a moment ago must not stay on a card while the hub is rebuilt).
   const previous = entry?.sig === sig ? entry.state.data : undefined;
-  entry = { channels: rawChannels, epg: epgData, sig, token: mine, state: { status: 'loading', data: previous, progress: 0 } };
+  entry = { channels: rawChannels, epg: epgData, sig, groups, token: mine, state: { status: 'loading', data: previous, progress: 0 } };
+  const collect = collectorOptions(groups);
   emit();
   const at = Date.now();
   // The crest index and the Wikidata answers already known are read in parallel with the first pass.
@@ -232,7 +266,7 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
   // Its cards appear with their crests: resolved here, the first ones decoded (both waits capped).
   const quick = previous ? Promise.resolve(undefined)
     : Promise.all([
-      buildSportsData(rawChannels, epgData, at, { keep, isCancelled: () => token !== mine, around: NEAR }).catch(() => undefined), // the full pass still runs
+      buildSportsData(rawChannels, epgData, at, { keep, collect, isCancelled: () => token !== mine, around: NEAR }).catch(() => undefined), // the full pass still runs
       within(indexP, INDEX_CAP_MS, undefined), within(known, INDEX_CAP_MS, undefined),
     ]).then(async ([partial, index]) => {
       if (!partial) return undefined;
@@ -248,6 +282,7 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
     }
     return token === mine ? buildSportsData(rawChannels, epgData, at, {
       keep,
+      collect,
       isCancelled: () => token !== mine,
       onProgress: (progress) => { if (entry?.token === mine && entry.state.status === 'loading') { entry = { ...entry, state: { ...entry.state, progress } }; emit(); } },
     }) : undefined;
@@ -268,12 +303,16 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
 
 /** The teams' sports (Wikidata) for the matches whose sport nobody named; applied to the shared data when found. */
 function enrich(mine: number, data: SportsData): void {
-  const names = teamSportCandidates(data.events, Date.now());
+  // A club the bundled sets know in several sports ("Pinheiros": basketball and volleyball) says nothing about which
+  // one a match is: not asked, and it gives no sport (the match keeps the general look unless its listing says).
+  const multi = (name: string) => !!crestIndex && sportsKnowing(crestIndex, name).size > 1;
+  const names = teamSportCandidates(data.events, Date.now()).filter((n) => !multi(n));
   if (!names.length) return;
   void lookupTeamSports(names, localeStore.get()).then((found) => {
     if (!found.size || entry?.token !== mine || entry.state.status !== 'ready') return;
     const current = entry.state.data;
-    const events = applyTeamSports(current.events, sportOfTeam(found));
+    const known = sportOfTeam(found);
+    const events = applyTeamSports(current.events, (team) => (multi(team) ? undefined : known(team)));
     if (events === current.events) return;
     // A match that now has its sport may have crests (football: the bundled set).
     const next = events.map((e) => (e.guessedSport || current.events.includes(e) ? e : { ...e, crests: crestsOf(e, crestIndex) }));
@@ -331,12 +370,17 @@ export function useSportsData(enabled = true): SportsState & { channelsStatus: s
   const keep = useMemo(() => (c: Channel) => (!ownSource || !isDemoChannel(c)) && !par.restricted(c), [ownSource, par]);
   const state = useSyncExternalStore(subscribe, snapshot, snapshot);
   const epgData = epg.data;
+  // The channels' quality versions (Live TV's groups, shared and cached): versions whose guides keep different clocks
+  // give one airing. Read only once the hub is wanted (Home's rail waits; nothing is computed on its start-up path).
+  const split = useOrganize().splitVariants;
+  const prefs = useChannelPrefs();
+  const groups = useMemo(() => (enabled && channels.data ? variantGroupsFor(channels.data, split, prefs) : NO_GROUPS), [enabled, channels.data, split, prefs]);
   useEffect(() => {
     if (!enabled || !channels.data || !epgData) return;
-    ensure(channels.data, epgData, sig, keep);
-  }, [enabled, channels.data, epgData, sig, keep]);
+    ensure(channels.data, epgData, sig, keep, groups);
+  }, [enabled, channels.data, epgData, sig, keep, groups]);
   // A different guide / list than the one cached (another source, a refresh) is "loading" until rebuilt.
-  const current = !!entry && entry.channels === channels.data && entry.epg === epgData && entry.sig === sig;
+  const current = !!entry && entry.channels === channels.data && entry.epg === epgData && entry.sig === sig && entry.groups === groups;
   const shown: SportsState = current ? state : { status: enabled && channels.data && epgData ? 'loading' : 'idle', data: entry?.sig === sig ? state.data : undefined, progress: 0 };
   return { ...shown, channelsStatus: channels.status, epgStatus: epg.status, epgError: epg.status === 'error' ? epg.error : undefined, retryEpg: epg.retry, hasChannels: !!channels.data?.length };
 }

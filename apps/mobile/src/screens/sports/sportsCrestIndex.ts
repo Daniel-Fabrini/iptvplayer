@@ -189,6 +189,24 @@ export function teamSetsFor(index: CrestIndex, e: Pick<SportsEvent, 'discipline'
 }
 const leagueSetsFor = (index: CrestIndex, e: Pick<SportsEvent, 'discipline' | 'competition'> & { rawTitle?: string }): LeagueSet[] =>
   index.leagues.filter((l) => l.sport === e.discipline && l.teams.length && !otherLeague(l, e.competition, e.rawTitle));
+/**
+ * A team's identity in a sport when the bundled sets know it surely (one family of sets claims the name): "Minas",
+ * "KTO Minas" and "Minas Tênis Clube" in basketball are the same club. Undefined when unknown or ambiguous.
+ */
+export function teamIdentity(index: CrestIndex, name: string, discipline: SportsEvent['discipline']): string | undefined {
+  if (discipline === 'football') { const t = matchTeam(index, name); return t && `football:${t.file}`; }
+  const found = index.leagues.filter((l) => l.sport === discipline).flatMap((l) => { const t = matchTeam(l, name); return t ? [{ family: l.family, id: `${l.id}:${t.file}` }] : []; });
+  return found.length && found.every((f) => f.family === found[0]!.family) ? found[0]!.id : undefined;
+}
+
+/** The sports whose bundled sets know a team of this name ("Pinheiros": basketball and volleyball). */
+export function sportsKnowing(index: CrestIndex, name: string): Set<string> {
+  const out = new Set<string>();
+  if (knowsTeam(index, name)) out.add('football');
+  for (const l of index.leagues) if (knowsTeam(l, name)) out.add(l.sport);
+  return out;
+}
+
 /** A league set by its id (tests, tools). */
 export const leagueSet = (index: CrestIndex, id: string): LeagueSet | undefined => index.leagues.find((l) => l.id === id);
 

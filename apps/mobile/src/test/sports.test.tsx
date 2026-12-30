@@ -28,6 +28,8 @@ const CHANNELS: Channel[] = [
   ch('s:gen', 'Mock Generalista', 'gen', 4, 'Generalistas'),
   ch('s:adult', 'Mock Night', 'adult', 5, 'Adultos'),
 ];
+/** A third general sports channel (a channel named after one sport — "Mock Motor" — never shows another sport). */
+const WITH_THIRD: Channel[] = [...CHANNELS, ch('s:three', 'Mock Desporto 3', 'three', 6)];
 const LIVE_MATCH = [
   p('one', '[Mock] Liga Mock: Mock FC Aurora vs Mock United', at(19, 45), 2 * H, 'Futebol', { live: true }),
   p('two', '[Mock] Mock FC Aurora x Mock United', at(19, 47), 2 * H, 'Desporto'),
@@ -180,9 +182,9 @@ describe('Sports hub', () => {
   it('red "Live" only for an airing the guide marks live; on now without that mark is "On air"; a replay says so', async () => {
     renderApp('/sports?view=calendar', new Repo([
       ...LIVE_MATCH, // <live/> on one of its channels
-      p('motor', '[Mock] Mock Riverside vs Mock Vertex', at(20), 2 * H, 'Futebol'), // on now, nothing says live
+      p('three', '[Mock] Mock Riverside vs Mock Vertex', at(20), 2 * H, 'Futebol'), // on now, nothing says live
       p('gen', '[Mock] Mock Cobalt vs Mock Ember (VT)', at(20, 15), 2 * H, 'Futebol'), // a replay on now
-    ]));
+    ], WITH_THIRD));
     const row = async (name: RegExp) => (await screen.findByRole('button', { name })).closest('.sports-row') as HTMLElement;
     expect(await row(/^Mock FC Aurora vs Mock United/)).toHaveTextContent('Live');
     const onAir = await row(/^Mock Riverside vs Mock Vertex/);
@@ -347,8 +349,8 @@ describe('Sports hub', () => {
       p('gen', 'NHL: Boston Bruins x Toronto Maple Leafs', at(21), 3 * H, 'Hóquei no gelo'),
       p('gen', 'Râguebi: Taça Mock - Mock Leões XV vs Mock Lobos XV', at(22), 2 * H, 'Desporto'),
       p('gen', 'Râguebi: Taça Mock - Mock Norte XV vs Mock Sul XV', at(14, 0, 1), 2 * H, 'Desporto'),
-      p('motor', 'Golfe: Mock Open — 3.ª volta', at(21), 4 * H, 'Golfe'),
-    ]));
+      p('three', 'Golfe: Mock Open — 3.ª volta', at(21), 4 * H, 'Golfe'),
+    ], WITH_THIRD));
     const chips = await screen.findByRole('group', { name: 'Sport' });
     // Football first, then the US leagues, then the rest by how many events they have (rugby 2, golf 1).
     expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Football', 'American football', 'Ice hockey', 'Rugby', 'Golf']);

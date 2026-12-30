@@ -17,12 +17,12 @@ import { guidePath } from './guide/guideScope';
 import type { LiveChannel } from './live/liveModel';
 import { useSportsData } from './sports/sportsData';
 import {
-  PAST_WINDOW, calendarDays, dominantLeague, eventsOnDay, featuredEvents, heroEvent, isFollowedEvent, matchesFilter, recentlyFinished, sectionOf, sectionOrder,
+  PAST_WINDOW, calendarDays, dominantLeague, eventsOnDay, featuredEvents, heroEvent, isFollowedEvent, matchesFilter, oneCardPerEvent, recentlyFinished, sectionOf, sectionOrder,
   startOfDay, upcomingOf,
   type SportFilter, type SportsEvent,
 } from './sports/sportsModel';
 import { rememberOpener, restoreSelector, sportsView, takeOpener } from './sports/sportsView';
-import { EventCard, eventChannels, useEventText, type CardActions } from './sports/SportsParts';
+import { EventCard, useEventChannels, useEventText, type CardActions } from './sports/SportsParts';
 import { SportsHero } from './sports/SportsHero';
 import { SportsCalendar } from './sports/SportsCalendar';
 import { EventDetailsPage } from './sports/EventDetailsPage';
@@ -95,6 +95,8 @@ export function Sports() {
   const data = sports.data;
   const events = useMemo(() => data?.events ?? [], [data]);
   const channels = useMemo(() => data?.channels ?? new Map<string, LiveChannel>(), [data]);
+  // Each channel once (quality versions collapsed, as Live TV lists them).
+  const channelsOf = useEventChannels(channels);
   const index = useMemo(() => followIndex(follows), [follows]);
   const isFollowed = useCallback((e: SportsEvent) => isFollowedEvent(e, index), [index]);
   const followedIds = useMemo(() => new Set(events.filter(isFollowed).map((e) => e.id)), [events, isFollowed]);
@@ -108,6 +110,8 @@ export function Sports() {
   }, [events, now]);
   const activeFilter: SportFilter = filter === 'all' || present.includes(filter) ? filter : 'all';
   const filtered = useMemo(() => (activeFilter === 'all' ? events : events.filter((e) => matchesFilter(e, activeFilter))), [events, activeFilter]);
+  // One card per event (its other airings are on its page).
+  const cards = useMemo(() => oneCardPerEvent(filtered, now), [filtered, now]);
   const demo = useMemo(() => !!data && data.sportsChannels.concat([...channels.values()]).some(isDemoChannel), [data, channels]);
 
   const view = params.get('view') === 'calendar' ? 'calendar' : 'highlights';
@@ -115,30 +119,30 @@ export function Sports() {
   const selected = eventId ? events.find((e) => e.id === eventId) : undefined;
 
   // ---------------------------------------------------------------- highlights
-  const hero = useMemo(() => heroEvent(filtered, now, isFollowed), [filtered, now, isFollowed]);
-  const featured = useMemo(() => featuredEvents(filtered, now, isFollowed, RAIL), [filtered, now, isFollowed]);
-  const favouriteEvents = useMemo(() => upcomingOf(filtered, now, isFollowed, RAIL), [filtered, now, isFollowed]);
+  const hero = useMemo(() => heroEvent(cards, now, isFollowed), [cards, now, isFollowed]);
+  const featured = useMemo(() => featuredEvents(cards, now, isFollowed, RAIL), [cards, now, isFollowed]);
+  const favouriteEvents = useMemo(() => upcomingOf(cards, now, isFollowed, RAIL), [cards, now, isFollowed]);
   // One rail per section, in the chips' order (international competitions before "other sports"); a section most of
   // whose events are one league names it ("Futebol americano · NFL").
   const sportRails = useMemo(() => {
     const out: { id: string; filter: SportFilter; title: string; items: SportsEvent[] }[] = [];
     for (const s of present) {
       if (activeFilter !== 'all' && activeFilter !== s) continue;
-      const items = upcomingOf(filtered, now, s === 'international' ? (e) => e.international : (e) => sectionOf(e) === s, RAIL);
+      const items = upcomingOf(cards, now, s === 'international' ? (e) => e.international : (e) => sectionOf(e) === s, RAIL);
       if (!items.length) continue;
       const base = t(`sports.rail.${s}` as MessageKey);
       const league = s === 'international' || s === 'other' || s === 'football' ? undefined : dominantLeague(items);
       out.push({ id: s, filter: s, title: league && !base.includes(league) ? `${base} · ${league}` : base, items });
     }
     return out;
-  }, [filtered, now, activeFilter, t, present]);
-  const finished = useMemo(() => recentlyFinished(filtered, now, PAST_WINDOW, RAIL), [filtered, now]);
+  }, [cards, now, activeFilter, t, present]);
+  const finished = useMemo(() => recentlyFinished(cards, now, PAST_WINDOW, RAIL), [cards, now]);
 
   // ---------------------------------------------------------------- calendar
   const calendarPool = useMemo(() => (favouritesOnly ? filtered.filter(isFollowed) : filtered), [filtered, favouritesOnly, isFollowed]);
   const days = useMemo(() => calendarDays(filtered, now, data?.catchupDays ?? 0), [filtered, now, data?.catchupDays]);
   const dayStart = days.some((d) => d.start === day) ? day : startOfDay(now);
-  const dayEvents = useMemo(() => eventsOnDay(calendarPool, dayStart, now), [calendarPool, dayStart, now]);
+  const dayEvents = useMemo(() => oneCardPerEvent(eventsOnDay(calendarPool, dayStart, now), now), [calendarPool, dayStart, now]);
 
   // ---------------------------------------------------------------- actions
   const setFilter = (f: SportFilter) => setFilterState(f);
@@ -171,7 +175,7 @@ export function Sports() {
     navigate(`/player/live/${encodeURIComponent(c.key)}`);
   };
   const watch = (e: SportsEvent, c?: LiveChannel) => {
-    const list = eventChannels(e, channels);
+    const list = channelsOf(e);
     const target = c ?? list[0];
     if (!target) return;
     setSheet(null);
@@ -213,7 +217,7 @@ export function Sports() {
       <ManageFollowsSheet open={manage} onClose={() => setManage(false)} onNote={setNote} />
       <Sheet open={!!remindFor} title={remindFor?.title ?? ''} closeLabel={t('common.close')} onClose={() => setRemindFor(null)}>
         {remindFor && (() => {
-          const c = eventChannels(remindFor, channels)[0];
+          const c = channelsOf(remindFor)[0];
           const p = c ? remindFor.airings.find((a) => a.channelKey === c.key)?.programme : undefined;
           return c && p ? (
             <div className="sports-remind">
@@ -371,7 +375,7 @@ export function Sports() {
       <section key={id} className="vod-rail sports-rail" data-nav-section="" data-rail={id} aria-label={title}>
         <SectionHeader title={title} overline={note} action={more ? <Button variant="ghost" onClick={more}>{t('home.seeAll')}</Button> : undefined} />
         <Rail label={title}>
-          {items.map((e) => <EventCard key={e.id} event={e} now={now} channels={eventChannels(e, channels)} followed={followedIds.has(e.id)} restoreKey={`${id}:${e.id}`} actions={cardActions} />)}
+          {items.map((e) => <EventCard key={e.id} event={e} now={now} channels={channelsOf(e)} followed={followedIds.has(e.id)} restoreKey={`${id}:${e.id}`} actions={cardActions} />)}
         </Rail>
       </section>
     );
@@ -379,7 +383,7 @@ export function Sports() {
       <>
         {hero ? (
           <div className="sports-hero-wrap">
-            <SportsHero event={hero} now={now} channels={eventChannels(hero, channels)} followed={isFollowed(hero)} demo={demo && eventChannels(hero, channels).every(isDemoChannel)}
+            <SportsHero event={hero} now={now} channels={channelsOf(hero)} followed={isFollowed(hero)} demo={demo && channelsOf(hero).every(isDemoChannel)}
               onWatch={(e) => watch(e)} onRemind={setRemindFor} onDetails={openEvent} onFollow={(e) => setSheet({ event: e, followOnly: true })} />
           </div>
         ) : <div className="sports-hero-spacer" />}

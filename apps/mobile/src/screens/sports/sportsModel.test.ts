@@ -3,7 +3,7 @@ import {
   DAY, EventCollector, HOUR, MINUTE, applyTeamSports, calendarDays, classifyProgramme, crestSportOf, displayTitle, competitionBase, competitionCovers, competitionKey,
   eventStatus, eventsOnDay, featuredEvents, followTargets, heroEvent, isAthleteEvent, isFollowedEvent, isSportsChannel, matchesFilter, nowIndex, parseEventTitle,
   competitionCountry, competitionNamesSport, dominantLeague, qualityOf, recentlyFinished, sectionOf, sectionOrder, shownStatus, sidesMatch, startOfDay, teamKey,
-  teamSportCandidates, upcomingOf, type SportsEvent,
+  teamSportCandidates, upcomingOf, eventOccurrences, oneCardPerEvent, carries, channelDedication, type SportsEvent,
 } from './sportsModel';
 import { countryCodeOf, nationalFlags } from './sportsCountries';
 
@@ -263,6 +263,117 @@ describe('EventCollector (dedupe across channels)', () => {
     const col = new EventCollector();
     add(col, ['a'], 'Benfica vs Porto', 'Futebol', T0, { rerun: true });
     expect(col.finish()[0]!.replay).toBe('replay');
+  });
+});
+
+describe('channels named after one competition / sport', () => {
+  it('reads what a channel is dedicated to from its name; club and general channels are not', () => {
+    expect(channelDedication({ name: 'BR: Brasileirão 3 FHD' })).toMatchObject({ kind: 'competition', family: 'brasileirao' });
+    expect(channelDedication({ name: 'Sky Sports Premier League' })).toMatchObject({ kind: 'competition', family: 'premier-league' });
+    expect(channelDedication({ name: 'Premiere Clubes' })).toMatchObject({ kind: 'sport', sport: 'football' });
+    expect(channelDedication({ name: 'NBA TV' })).toMatchObject({ kind: 'sport', sport: 'basketball' });
+    expect(channelDedication({ name: 'F1 TV' })).toMatchObject({ kind: 'sport', sport: 'formula1' });
+    for (const name of ['ESPN 4 FHD²', 'SporTV 2', 'BTV', 'Sporting TV', 'Benfica TV', 'TNT Sports']) expect(channelDedication({ name })).toBeUndefined();
+  });
+
+  it('a competition channel carries its competition only; a sport channel its sport only; nothing unsure on a borrowed guide', () => {
+    const br = channelDedication({ name: 'Brasileirão 1' });
+    const of = (title: string, category: string) => classifyProgramme({ title, category }, true, '');
+    expect(carries(br, of('Brasileirão: Flamengo x Palmeiras', 'Futebol'), true)).toBe(true);
+    expect(carries(br, of('Campeonato Brasileiro: Flamengo x Palmeiras', 'Futebol'), true)).toBe(true);
+    expect(carries(br, of('Campeonato Inglês: Everton x Manchester City', 'Futebol'), true)).toBe(false);
+    expect(carries(br, of('Superliga: Pinheiros x Franca', 'Vôlei'), true)).toBe(false);
+    expect(carries(br, of('Flamengo x Vasco', 'Futebol'), true)).toBe(false); // which competition? not on a borrowed guide
+    expect(carries(br, of('Flamengo x Vasco', 'Futebol'), false)).toBe(true); // its own guide
+    const motor = channelDedication({ name: 'Mock Motor' });
+    expect(carries(motor, of('Fórmula 1: GP Mock', 'Motorsport'), false)).toBe(true);
+    expect(carries(motor, of('Mock Riverside vs Mock Vertex', 'Futebol'), false)).toBe(false);
+    expect(carries(undefined, of('Superliga: Pinheiros x Franca', 'Vôlei'), true)).toBe(true);
+  });
+});
+
+describe('one event, one card (device reports: "Tudo duplicado", Minas x Botafogo twice)', () => {
+  const add = (col: EventCollector, keys: string[], title: string, category: string, start: number, extra: Partial<Programme> = {}) => {
+    const p = prog(title, { category, start, stop: start + 2 * HOUR, ...extra });
+    col.add(keys, p, classifyProgramme(p, true));
+  };
+  // Quality versions of one channel: "sv2-fhd" / "sv2-hd" are SporTV 2; "sv3" another channel.
+  const groupOf: Record<string, string> = { 'sv2-fhd': 'sv2', 'sv2-hd': 'sv2', 'sv2-sd': 'sv2', sv3: 'sv3' };
+  const opts = { channelGroup: (k: string) => groupOf[k] ?? k, defaultVersion: (keys: readonly string[]) => (keys.includes('sv2-fhd') ? 'sv2-fhd' : keys[0]) };
+
+  it('the same match spelled with and without a sponsor / a competition ("NBB: Minas x Botafogo", "KTO Minas x Botafogo") is ONE event', () => {
+    const col = new EventCollector();
+    add(col, ['a'], 'NBB: Minas x Botafogo', 'Basquete', T0, { live: true });
+    add(col, ['b'], 'KTO Minas x Botafogo', 'Basquete', T0);
+    add(col, ['c'], 'Minas Tênis Clube x Botafogo-RJ', 'Desporto', T0 + 5 * MINUTE);
+    const events = col.finish();
+    expect(events).toHaveLength(1);
+    expect(events[0]!.sport).toBe('basketball');
+    expect(events[0]!.liveFlag).toBe(true);
+    expect(events[0]!.airings.map((a) => a.channelKey).sort()).toEqual(['a', 'b', 'c']);
+    // The bundled sets know a team under other names: "Gerdau Minas" and "Minas" are one side there.
+    const known = new EventCollector({ sideId: (n) => (/minas/i.test(n) ? 'nbb:minas' : /botafogo/i.test(n) ? 'nbb:botafogo' : undefined) });
+    add(known, ['a'], 'NBB: Minas x Botafogo', 'Basquete', T0);
+    add(known, ['b'], 'NBB: Botafogo x Gerdau Minas', 'Basquete', T0);
+    expect(known.finish()).toHaveLength(1);
+    // Other teams, or the same names in two sports the guide names, stay apart.
+    const apart = new EventCollector();
+    add(apart, ['a'], 'NBB: Minas x Botafogo', 'Basquete', T0);
+    add(apart, ['b'], 'Superliga: Minas x Botafogo', 'Vôlei', T0);
+    add(apart, ['c'], 'NBB: Minas x Flamengo', 'Basquete', T0);
+    expect(apart.finish()).toHaveLength(3);
+  });
+
+  it('the same match on two versions of one channel 1 h apart (guides with different clocks) is one card with one airing', () => {
+    const col = new EventCollector(opts);
+    add(col, ['sv2-fhd'], 'Vôlei: Argentina x Brasil (R)', 'Vôlei', T0);
+    add(col, ['sv2-sd'], 'Vôlei: Argentina x Brasil (R)', 'Vôlei', T0 + HOUR);
+    add(col, ['sv2-hd'], 'Vôlei: Argentina x Brasil (R)', 'Vôlei', T0 + HOUR);
+    const events = col.finish();
+    expect(events).toHaveLength(1);
+    // Two versions of three say T0 + 1 h: that is the time.
+    expect(events[0]!.start).toBe(T0 + HOUR);
+    expect(events[0]!.airings.map((a) => [a.channelKey, a.programme.start])).toEqual([['sv2-sd', T0 + HOUR], ['sv2-hd', T0 + HOUR], ['sv2-fhd', T0 + HOUR]]);
+    expect(events[0]!.replay).toBe('replay');
+    // A tie: the channel's default version gives the time.
+    const tie = new EventCollector(opts);
+    add(tie, ['sv2-hd'], 'Fórmula 1: GP do Catar', 'Fórmula 1', T0 + HOUR);
+    add(tie, ['sv2-fhd'], 'Fórmula 1: GP do Catar', 'Fórmula 1', T0);
+    const one = tie.finish();
+    expect(one).toHaveLength(1);
+    expect(one[0]!.start).toBe(T0);
+    expect(one[0]!.airings.map((a) => a.channelKey).sort()).toEqual(['sv2-fhd', 'sv2-hd']);
+  });
+
+  it('the same match on two different channels at different times stays two airings, one card (the other on its page)', () => {
+    const col = new EventCollector(opts);
+    add(col, ['sv2-fhd'], 'Vôlei: Argentina x Brasil (R)', 'Vôlei', T0);
+    add(col, ['sv3'], 'Vôlei: Argentina x Brasil (R)', 'Vôlei', T0 + HOUR);
+    const events = col.finish();
+    expect(events).toHaveLength(2);
+    expect(events.map((e) => e.start)).toEqual([T0, T0 + HOUR]);
+    expect(new Set(events.map((e) => e.key)).size).toBe(1);
+    const cards = oneCardPerEvent(events, T0 - HOUR);
+    expect(cards).toEqual([events[0]]); // the next one
+    expect(oneCardPerEvent(events, T0 + 90 * MINUTE)).toEqual([events[0]]); // both on now: the first
+    expect(oneCardPerEvent(events, T0 + 150 * MINUTE)).toEqual([events[1]]); // the first over: the one still on
+    expect(eventOccurrences(events).get(events[0]!)).toEqual(events);
+    // The same channel version showing it twice is a real repeat, not a clock offset.
+    const twice = new EventCollector(opts);
+    add(twice, ['sv2-fhd'], 'Vôlei: Argentina x Brasil (R)', 'Vôlei', T0);
+    add(twice, ['sv2-fhd', 'sv2-hd'], 'Vôlei: Argentina x Brasil (R)', 'Vôlei', T0 + 2 * HOUR);
+    expect(twice.finish().map((e) => e.airings.length)).toEqual([1, 2]);
+  });
+
+  it('the next game of a series (the same sides, nothing marks a replay) keeps its own card', () => {
+    const col = new EventCollector();
+    add(col, ['a'], 'MLB: Yankees x Red Sox', 'Beisebol', T0);
+    add(col, ['a'], 'MLB: Yankees x Red Sox', 'Beisebol', T0 + 24 * HOUR);
+    add(col, ['b'], 'MLB: Yankees x Red Sox (R)', 'Beisebol', T0 + 10 * HOUR);
+    const events = col.finish();
+    expect(events).toHaveLength(3);
+    const cards = oneCardPerEvent(events, T0 - HOUR);
+    expect(cards.map((e) => e.start)).toEqual([T0, T0 + 24 * HOUR]); // the marked replay is on the first game's page
   });
 });
 

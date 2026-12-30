@@ -546,6 +546,64 @@ export function detectSport(text: string, channelText: string, participants: rea
   return { sport: 'other', discipline: 'other', guessed: true };
 }
 
+// ---------------------------------------------------------------- channels dedicated to one competition / sport
+
+/**
+ * The same competition under the names guides and channels give it: a channel named after one ("Brasileirão",
+ * "Premier League") carries that competition's events only.
+ */
+const COMPETITION_FAMILIES: readonly [string, RegExp][] = [
+  ['brasileirao', words(['brasileirao', 'campeonato brasileiro'])],
+  ['copa-do-brasil', words(['copa do brasil'])],
+  ['libertadores', words(['libertadores'])],
+  ['sul-americana', words(['sul-?americana', 'sudamericana'])],
+  ['premier-league', words(['premier league', 'campeonato ingles'])],
+  ['laliga', words(['laliga', 'la liga', 'campeonato espanhol'])],
+  ['champions', words(['champions league', 'liga dos campeoes', 'liga de campeones'])],
+  ['europa-league', words(['europa league', 'liga europa'])],
+  ['bundesliga', words(['bundesliga', 'campeonato alemao'])],
+  ['ligue-1', words(['ligue 1', 'campeonato frances'])],
+  ['liga-portugal', words(['liga portugal', 'primeira liga', 'i liga', 'campeonato portugues'])],
+  ['paulistao', words(['paulistao', 'campeonato paulista'])],
+  ['cariocao', words(['cariocao', 'campeonato carioca'])],
+  ['copa-do-nordeste', words(['copa do nordeste', 'nordestao'])],
+  ['mls', words(['mls', 'major league soccer'])],
+  ['saudi', words(['saudi pro league', 'campeonato saudita'])],
+];
+
+/**
+ * What a channel is dedicated to, by its name: one football competition ("Brasileirão", "Premier League TV"), one
+ * sport ("Premiere", "Nosso Futebol", "NBA TV", "F1 TV", "Combate"…), or nothing (SporTV, ESPN, a club's channel —
+ * BTV, Sporting TV — that shows several sports).
+ */
+export type Dedication = { kind: 'competition'; family: string; test: RegExp } | { kind: 'sport'; sport: Sport; discipline: Discipline };
+export function channelDedication(c: Pick<Channel, 'name'>): Dedication | undefined {
+  const name = fold(c.name);
+  const comp = FOOTBALL_COMP.exec(name);
+  if (comp) {
+    const family = COMPETITION_FAMILIES.find(([, re]) => re.test(name));
+    return family ? { kind: 'competition', family: family[0], test: family[1] } : { kind: 'competition', family: comp[0], test: words([comp[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')]) };
+  }
+  for (const [re, sport, discipline] of CHANNEL_SPORTS) if (re.test(name)) return { kind: 'sport', sport, discipline };
+  if (FOOTBALL_CHANNEL.test(name)) return { kind: 'sport', sport: 'football', discipline: 'football' };
+  return undefined;
+}
+
+/**
+ * Whether a channel dedicated to a competition / sport carries a classified listing of its guide. Providers lend such
+ * channels another channel's guide (six "Brasileirão" channels on ESPN 4's): a volleyball game, a Premier League match
+ * there is not theirs. `borrowed`: the guide is also another, general channel's — what it does not say surely (an
+ * unknown sport or competition) is then not the dedicated channel's either.
+ */
+export function carries(d: Dedication | undefined, c: Pick<Classified, 'sport' | 'discipline' | 'guessedSport' | 'parsed'>, borrowed: boolean): boolean {
+  if (!d) return true;
+  // One sport: its discipline (a motorsport channel shows F1 and MotoGP, "Combate" MMA and boxing); an F1 channel, F1.
+  if (d.kind === 'sport') return !c.guessedSport && c.discipline === d.discipline && (d.sport !== 'formula1' || c.sport === 'formula1');
+  if (c.guessedSport || c.discipline !== 'football') return false;
+  const competition = c.parsed?.competition;
+  return competition ? d.test.test(fold(competition)) : !borrowed;
+}
+
 /** Whether an event's competition name already says its sport ("Superliga Feminina", "NBA", "ATP Finals", "UFC 300"). */
 export function competitionNamesSport(e: Pick<SportsEvent, 'competition' | 'sport' | 'discipline'>): boolean {
   const named = e.competition ? namedSport(fold(e.competition), '') : undefined;
@@ -660,6 +718,8 @@ export interface SportsEvent {
   liveFlag: boolean;
   /** A replay, highlights or a delayed broadcast: never featured as live. */
   replay?: ReplayKind;
+  /** The replay was inferred (a later broadcast of the same sides), not marked by the guide: maybe another game of a series. */
+  replayInferred?: boolean;
   /** Nothing in the guide said which sport ("other" until another airing or the teams tell). */
   guessedSport?: boolean;
   /** The country of its competition (ISO code), when the competition's — or a channel's — name says it ("Brasileirão" → BR): picks a club among namesakes. */
@@ -719,7 +779,18 @@ export function sidesMatch(a: readonly string[], b: readonly string[]): boolean 
  * later broadcast of an event already seen (starting after the first one ended, within 36 h) is a replay even when the
  * guide does not say so, and takes that event's sport when its own channel named none.
  */
+/** What the collector may know of the teams and the channels (the hub's data layer gives it; tests may leave it out). */
+export interface CollectorOptions {
+  /** A team's identity in a sport when it is known surely (a bundled crest's team), so "Minas" and "KTO Minas" are one side. */
+  sideId?: (name: string, discipline: Discipline) => string | undefined;
+  /** A channel's quality-version group: versions of one channel (SD / HD / FHD / ²…) share it. */
+  channelGroup?: (key: string) => string;
+  /** The version a viewer gets by default among some versions of one channel (FHD², FHD, HD², HD…). */
+  defaultVersion?: (keys: readonly string[]) => string | undefined;
+}
+
 export class EventCollector {
+  constructor(private readonly opts: CollectorOptions = {}) {}
   private readonly events: SportsEvent[] = [];
   /** Events by 15-minute slot of their start (dedupe looks at the neighbouring slots only). */
   private readonly slots = new Map<number, SportsEvent[]>();
@@ -807,6 +878,116 @@ export class EventCollector {
     for (const k of channelKeys) if (!e.airings.some((a) => a.channelKey === k)) e.airings.push({ channelKey: k, programme: p });
   }
 
+  /** Whether two names are the same team: the same key, a longer spelling, a sponsor in front ("KTO Minas"), the same crest. */
+  private sameTeam(x: string, y: string, discipline: Discipline): boolean {
+    const kx = teamKey(x), ky = teamKey(y);
+    if (sideMatch(kx, ky) > 0) return true;
+    const [sh, lo] = kx.length < ky.length ? [kx, ky] : [ky, kx];
+    if (sh && lo.endsWith(` ${sh}`) && !lo.slice(0, lo.length - sh.length - 1).split(' ').some((w) => TEAM_VARIANT.test(w))) return true;
+    const id = discipline !== 'other' ? this.opts.sideId : undefined;
+    const ix = id?.(x, discipline);
+    return !!ix && ix === id!(y, discipline);
+  }
+
+  /**
+   * One event per match on air at one time: two events of the same match (a channel spelled the teams differently —
+   * "Minas" / "KTO Minas", "NBB: Minas x Botafogo" / "Minas x Botafogo"; one did not know the sport) starting within the
+   * dedupe window become one, with every channel. The one gone gives its key to the one kept (its other airings follow).
+   */
+  private mergeSame(): void {
+    const list = [...this.events].sort((a, b) => a.start - b.start);
+    const gone = new Set<SportsEvent>();
+    const remap = new Map<string, string>();
+    for (let i = 0; i < list.length; i++) {
+      let a = list[i]!;
+      if (gone.has(a) || a.participants.length !== 2) continue;
+      for (let j = i + 1; j < list.length && list[j]!.start - a.start <= DEDUPE_WINDOW; j++) {
+        const b = list[j]!;
+        if (gone.has(b) || b.participants.length !== 2) continue;
+        const sameSport = a.sport === b.sport && a.discipline === b.discipline;
+        if (!sameSport && !a.guessedSport && !b.guessedSport) continue;
+        const d = a.guessedSport ? b.discipline : a.discipline;
+        const [a0, a1] = a.participants as [string, string], [b0, b1] = b.participants as [string, string];
+        const same = (this.sameTeam(a0, b0, d) && this.sameTeam(a1, b1, d)) || (this.sameTeam(a0, b1, d) && this.sameTeam(a1, b0, d));
+        if (!same) continue;
+        const [keep, drop] = a.guessedSport && !b.guessedSport ? [b, a] : [a, b];
+        for (const air of drop.airings) {
+          if (!keep.airings.some((x) => x.channelKey === air.channelKey && x.programme.start === air.programme.start)) keep.airings.push(air);
+        }
+        keep.start = Math.min(keep.start, drop.start);
+        keep.stop = Math.max(keep.stop, drop.stop);
+        keep.competition ??= drop.competition;
+        keep.phase ??= drop.phase;
+        keep.icon ??= drop.icon;
+        keep.international ||= drop.international;
+        keep.liveFlag ||= drop.liveFlag;
+        if (!drop.replay) keep.replay = undefined;
+        if (drop.description && (!keep.description || drop.description.length > keep.description.length)) keep.description = drop.description;
+        gone.add(drop);
+        remap.set(drop.key, keep.key);
+        if (drop === a) a = keep;
+      }
+    }
+    if (!gone.size) return;
+    this.events.splice(0, this.events.length, ...this.events.filter((e) => !gone.has(e)));
+    for (const e of this.events) {
+      let k = e.key;
+      for (let n = 0; remap.has(k) && n < 8; n++) k = remap.get(k)!;
+      e.key = k;
+    }
+  }
+
+  /**
+   * Versions of one channel whose guides keep different clocks (two guide sources, a whole-hour shift): the same event
+   * on them 1–3 hours apart, with the same length, is ONE airing — at the time most of that channel's versions give
+   * (a tie: its default version's). Other channels' airings at other times stay (a real repeat).
+   */
+  private foldClockOffsets(): void {
+    const groupOf = this.opts.channelGroup;
+    if (!groupOf) return;
+    const byKey = new Map<string, SportsEvent[]>();
+    for (const e of this.events) { const l = byKey.get(e.key); if (l) l.push(e); else byKey.set(e.key, [e]); }
+    const gone = new Set<SportsEvent>();
+    const groupsOf = (e: SportsEvent) => {
+      const m = new Map<string, string[]>();
+      for (const a of e.airings) { const g = groupOf(a.channelKey); const l = m.get(g); if (l) { if (!l.includes(a.channelKey)) l.push(a.channelKey); } else m.set(g, [a.channelKey]); }
+      return m;
+    };
+    for (const list of byKey.values()) {
+      if (list.length < 2) continue;
+      list.sort((x, y) => x.start - y.start);
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i]!, b = list[j]!;
+          if (gone.has(a) || gone.has(b)) continue;
+          const d = b.start - a.start;
+          const h = Math.round(d / HOUR);
+          if (h < 1 || h > 3 || Math.abs(d - h * HOUR) > 2 * MINUTE || Math.abs((b.stop - b.start) - (a.stop - a.start)) > 2 * MINUTE) continue;
+          const ga = groupsOf(a), gb = groupsOf(b);
+          for (const [g, ka] of ga) {
+            const kb = gb.get(g);
+            // Not when one version has both (its own guide shows it twice: a real repeat).
+            if (!kb || kb.some((k) => ka.includes(k))) continue;
+            const def = this.opts.defaultVersion?.([...ka, ...kb]);
+            const toA = ka.length > kb.length || (ka.length === kb.length && !!def && ka.includes(def));
+            const [into, from, shift, moving] = toA ? [a, b, -d, new Set(kb)] : [b, a, d, new Set(ka)];
+            for (const air of from.airings) {
+              if (!moving.has(air.channelKey) || into.airings.some((x) => x.channelKey === air.channelKey)) continue;
+              into.airings.push({ channelKey: air.channelKey, programme: { ...air.programme, start: air.programme.start + shift, stop: air.programme.stop + shift } });
+            }
+            from.airings = from.airings.filter((x) => !moving.has(x.channelKey));
+          }
+          for (const e of [a, b]) {
+            if (!e.airings.length) { gone.add(e); continue; }
+            e.start = Math.min(...e.airings.map((x) => x.programme.start));
+            e.stop = Math.max(...e.airings.map((x) => x.programme.stop));
+          }
+        }
+      }
+    }
+    if (gone.size) this.events.splice(0, this.events.length, ...this.events.filter((e) => !gone.has(e)));
+  }
+
   /** The events, sorted by start, with their ids and inferred replays. */
   finish(): SportsEvent[] {
     // Another airing of the same match (its replay, its archive, its highlights) whose channel named the sport gives
@@ -827,6 +1008,8 @@ export class EventCollector {
       g.sport = k!.sport; g.discipline = k!.discipline; g.key = k!.key;
       delete g.guessedSport;
     }
+    this.mergeSame();
+    this.foldClockOffsets();
     const groups = new Map<string, SportsEvent[]>();
     for (const e of this.events) { const l = groups.get(e.key); if (l) l.push(e); else groups.set(e.key, [e]); }
     const out: SportsEvent[] = [];
@@ -835,7 +1018,7 @@ export class EventCollector {
       list.sort((a, b) => a.start - b.start);
       const first = list[0]!;
       list.forEach((e, i) => {
-        if (i > 0 && !e.replay && !e.liveFlag && e.start >= first.stop && e.start - first.stop <= 36 * HOUR) e.replay = 'replay';
+        if (i > 0 && !e.replay && !e.liveFlag && e.start >= first.stop && e.start - first.stop <= 36 * HOUR) { e.replay = 'replay'; e.replayInferred = true; }
         e.airings.sort((a, b) => a.programme.start - b.programme.start);
         // The id comes from the sides (or the name) and the start, not the sport: a match read as "other" in the first
         // pass keeps its page when a later pass or its teams give it a sport. The same sides at the same minute in two
@@ -933,6 +1116,43 @@ export function applyTeamSports(events: readonly SportsEvent[], sportOf: (team: 
     return { ...rest, ...OF_CREST[a] };
   });
   return changed ? out : events;
+}
+
+type Occurrence = Pick<SportsEvent, 'key' | 'start' | 'stop' | 'replay' | 'replayInferred'>;
+/**
+ * The occurrences of one event (the collector gives them one key): broadcasts on at the same time (another channel a
+ * little later), and the replays, highlights, delayed broadcasts the guide marks as such within 48 hours. Another
+ * broadcast of the same sides that nothing marks (the next game of a series: MLB, NHL, NBA playoffs) is its own event.
+ * Each event maps to its occurrences (itself included), by start.
+ */
+export function eventOccurrences<T extends Occurrence>(events: readonly T[]): Map<T, T[]> {
+  const byKey = new Map<string, T[]>();
+  for (const e of events) { const l = byKey.get(e.key); if (l) l.push(e); else byKey.set(e.key, [e]); }
+  const out = new Map<T, T[]>();
+  for (const list of byKey.values()) {
+    let cur: T[] = [], first = 0, end = 0;
+    for (const e of [...list].sort((a, b) => a.start - b.start)) {
+      const joins = cur.length > 0 && (e.start < end || (!!e.replay && !e.replayInferred && e.start - first <= 48 * HOUR));
+      if (!joins) { cur = []; first = e.start; end = e.stop; }
+      cur.push(e);
+      end = Math.max(end, e.stop);
+      out.set(e, cur);
+    }
+  }
+  return out;
+}
+
+/**
+ * One card per event: its occurrences (eventOccurrences) are shown once, by the one that matters now — on now, else the
+ * next, else the latest. The others are the event page's "other airings". Order kept.
+ */
+export function oneCardPerEvent<T extends Occurrence>(events: readonly T[], now: number): T[] {
+  const rank = (e: T) => (e.start <= now && e.stop > now ? 0 : e.start > now ? 1 : 2);
+  const better = (a: T, b: T) => (rank(a) !== rank(b) ? rank(a) < rank(b) : rank(a) === 2 ? a.start > b.start : a.start < b.start);
+  const occ = eventOccurrences(events);
+  const best = new Map<T[], T>();
+  for (const e of events) { const g = occ.get(e)!; const b = best.get(g); if (!b || better(e, b)) best.set(g, e); }
+  return events.filter((e) => best.get(occ.get(e)!) === e);
 }
 
 /** Live, still to come or over at `now` (from the times only). */
