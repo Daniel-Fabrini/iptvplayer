@@ -384,6 +384,23 @@ export function nowNext(programmes: readonly Programme[], channelId: string, at:
 }
 
 /**
+ * A channel's programmes (sorted by start) with no overlaps: a programme that runs past the start of the next one ends
+ * where the next one starts, and of several starting at the same time only the last listed is kept. Device test: the
+ * guide had "NBB: Minas x Botafogo 23:00–01:30" and then "Olheiros Olímpicos 00:30–01:00"; the player showed the game
+ * until 01:30 ("faltam 65 min" at 00:25) with the next programme starting before it ended.
+ */
+function withoutOverlaps(list: Programme[]): Programme[] {
+  const out: Programme[] = [];
+  for (let k = 0; k < list.length; k++) {
+    const p = list[k]!;
+    const next = list[k + 1];
+    if (next && next.start === p.start) continue;
+    out.push(next && next.start < p.stop ? { ...p, stop: next.start } : p);
+  }
+  return out;
+}
+
+/**
  * Programme guide indexed by channel, sorted by start time.
  * nowNext() is O(log n) per channel, so a 10k-channel list stays responsive.
  */
@@ -398,7 +415,12 @@ export class EpgIndex {
       if (list) list.push(p); else this.byChannel.set(p.channelId, [p]);
       n++;
     }
-    for (const list of this.byChannel.values()) list.sort((a, b) => a.start - b.start);
+    for (const [id, list] of this.byChannel) {
+      list.sort((a, b) => a.start - b.start);
+      const clean = withoutOverlaps(list);
+      n -= list.length - clean.length;
+      this.byChannel.set(id, clean);
+    }
     this.size = n;
   }
 
