@@ -45,10 +45,23 @@ object PlayerEvents {
     }
 
     /** A "selection → first frame" measurement; [seq] keeps each one in its own queue slot. */
-    fun zap(ms: Long, start: Boolean, seq: Long): JSONObject? {
+    fun zap(ms: Long, start: Boolean, seq: Long, format: String? = null, cached: Boolean = false): JSONObject? {
         if (ms < 0 || ms > MAX_ZAP_MS) return null
-        return JSONObject().put("type", TYPE_ZAP).put("key", "z$seq").put("ms", ms).put("kind", if (start) "start" else "zap")
+        val o = JSONObject().put("type", TYPE_ZAP).put("key", "z$seq").put("ms", ms).put("kind", if (start) "start" else "zap")
+        if (format != null && format in ZAP_FORMATS) o.put("format", format)
+        if (cached) o.put("cached", true)
+        return o
     }
+
+    /** How a stream was opened, for the measurements in Settings → Player: "ts", "hls", "dash" or "file". */
+    fun zapFormat(url: String): String = when (detectStreamKind(url)) {
+        StreamKind.HLS -> "hls"
+        StreamKind.DASH -> "dash"
+        StreamKind.PROGRESSIVE -> if (TS_PATH.containsMatchIn(url)) "ts" else "file"
+    }
+
+    private val ZAP_FORMATS = setOf("ts", "hls", "dash", "file")
+    private val TS_PATH = Regex("\\.ts(?:[?#]|$)", RegexOption.IGNORE_CASE)
 
     /**
      * The version of a channel chosen in the player's "Quality" list, or ([automatic]) the one that opened by itself after

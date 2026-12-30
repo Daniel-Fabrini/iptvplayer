@@ -60,6 +60,13 @@ describe('zap times', () => {
     expect(JSON.parse(localStorage.getItem(ZAP_TIMES_KEY)!)).toHaveLength(20);
   });
 
+  it('keeps how the native player opened the stream (TS / HLS) and whether the remembered address was used', () => {
+    zapTimes.clear();
+    expect(receiveZapTime(JSON.stringify({ ms: 900, kind: 'zap', format: 'ts', cached: true }))).toBe(true);
+    expect(receiveZapTime(JSON.stringify({ ms: 2100, kind: 'start', format: 'rtmp', cached: 'yes' }))).toBe(true);
+    expect(zapTimes.get().map((z) => [z.ms, z.format, z.cached])).toEqual([[900, 'ts', true], [2100, undefined, undefined]]);
+  });
+
   it('are listed with their median in Settings → Player and can be cleared', async () => {
     zapTimes.record({ ms: 1000, engine: 'native', kind: 'zap' });
     zapTimes.record({ ms: 3000, engine: 'native', kind: 'zap' });

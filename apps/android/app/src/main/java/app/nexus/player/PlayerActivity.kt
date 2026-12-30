@@ -819,7 +819,9 @@ class PlayerActivity : AppCompatActivity() {
             val started = zapStartedAt
             if (started <= 0L) return
             zapStartedAt = 0L
-            if (!request.incognito) PlayerEvents.zap(SystemClock.elapsedRealtime() - started, zapIsStart, System.currentTimeMillis())?.let { PlayerSettingsStore.queueEvent(this@PlayerActivity, it) }
+            // With how the stream was opened (TS / HLS…) and whether the remembered address was used: the owner reads them.
+            val format = request.items.getOrNull(currentIndex)?.let { PlayerEvents.zapFormat(requestedUrl ?: it.url) }
+            if (!request.incognito) PlayerEvents.zap(SystemClock.elapsedRealtime() - started, zapIsStart, System.currentTimeMillis(), format, infoFromCache)?.let { PlayerSettingsStore.queueEvent(this@PlayerActivity, it) }
             zapIsStart = false
         }
 

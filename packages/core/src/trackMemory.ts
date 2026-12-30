@@ -109,7 +109,14 @@ export interface ZapSample {
   engine: 'web' | 'native';
   /** "start" = first channel after opening the player, "zap" = a change inside the player. */
   kind: 'start' | 'zap';
+  /** How the stream was opened (native player): MPEG-TS, HLS, DASH or another file. Absent for older samples. */
+  format?: ZapFormat;
+  /** The channel's remembered final address was used (no redirect hop). */
+  cached?: boolean;
 }
+
+export type ZapFormat = 'ts' | 'hls' | 'dash' | 'file';
+const ZAP_FORMATS: readonly ZapFormat[] = ['ts', 'hls', 'dash', 'file'];
 
 export const MAX_ZAP_SAMPLES = 20;
 /** Anything slower is a stall or a timeout, not a zap time. */
@@ -127,6 +134,8 @@ export function sanitizeZapSamples(v: unknown, max = MAX_ZAP_SAMPLES): ZapSample
       at: typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0,
       engine: o.engine === 'native' ? 'native' : 'web',
       kind: o.kind === 'start' ? 'start' : 'zap',
+      ...(ZAP_FORMATS.includes(o.format as ZapFormat) ? { format: o.format as ZapFormat } : {}),
+      ...(o.cached === true ? { cached: true } : {}),
     });
   }
   return out.slice(-max);

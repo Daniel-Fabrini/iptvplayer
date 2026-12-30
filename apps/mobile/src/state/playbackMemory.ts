@@ -98,9 +98,10 @@ export const zapTimes = {
 export function receiveZapTime(json: string): boolean {
   let o: unknown;
   try { o = JSON.parse(json); } catch { return false; }
-  const { ms, kind } = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>;
+  const { ms, kind, format, cached } = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>;
   if (typeof ms !== 'number') return false;
-  return zapTimes.record({ ms, engine: 'native', kind: kind === 'start' ? 'start' : 'zap' });
+  // format / cached are checked by sanitizeZapSamples (record).
+  return zapTimes.record({ ms, engine: 'native', kind: kind === 'start' ? 'start' : 'zap', ...({ format, cached } as object) });
 }
 
 export function useZapTimes(): ZapSample[] {

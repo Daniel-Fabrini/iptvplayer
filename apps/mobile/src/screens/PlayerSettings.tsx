@@ -158,7 +158,7 @@ function ZapTimes() {
           {[...samples].reverse().map((z, i) => (
             <li key={i} className="nx-caption">
               <span>{formatTimeOfDay(z.at)}</span>
-              <span>{t(z.kind === 'start' ? 'playerSettings.zap.start' : 'playerSettings.zap.change')} · {t(z.engine === 'native' ? 'playerSettings.zap.native' : 'playerSettings.zap.web')}</span>
+              <span>{t(z.kind === 'start' ? 'playerSettings.zap.start' : 'playerSettings.zap.change')} · {t(z.engine === 'native' ? 'playerSettings.zap.native' : 'playerSettings.zap.web')}{z.format ? ` · ${z.format.toUpperCase()}${z.cached ? ' ↺' : ''}` : ''}</span>
               <strong>{ms(z.ms)}</strong>
             </li>
           ))}
