@@ -412,7 +412,9 @@ export function dropCopiedGuides(
   for (const [id, l] of upcoming) {
     if (l.length < 3) continue;
     l.sort((a, b) => a.start - b.start);
-    fingerprint.set(id, l.slice(0, 6).map((p) => `${p.start}|${p.title.trim().toLowerCase()}`).join('\n'));
+    // The programme on now and the next two: three identical titles at identical times are no coincidence, and later
+    // programmes may differ (a guide filled only for the next hours from its sibling).
+    fingerprint.set(id, l.slice(0, 3).map((p) => `${p.start}|${p.title.trim().replace(/\s+/g, ' ').toLowerCase()}`).join('\n'));
   }
   const namesOf = new Map<string, string[]>();
   for (const c of channels) {
