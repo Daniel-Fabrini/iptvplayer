@@ -11,13 +11,14 @@ import org.json.JSONObject
  */
 object StartupLogic {
     /**
-     * Built-in live start: playback starts once 1 s is buffered (Media3's default is 2.5 s) and resumes after a
-     * rebuffer at 2 s, while the 15–50 s target keeps the stream as resilient once running. VOD keeps a bit more
-     * (files are usually on slower CDNs with seeking) but still below Media3's 2.5 / 5 s. A custom buffer chosen in
-     * Settings always wins.
+     * Built-in start ("Automático" in Settings → Player): live playback starts once 0.5 s is buffered (Media3's default
+     * is 2.5 s; 1 s before 1.6) — a live TS stream arrives at about real time after its first burst, so every 0.1 s asked
+     * for is about 0.1 s more of waiting. After a rebuffer it still waits for 2 s, and the 15–50 s target keeps the stream
+     * as resilient once running, so a weak network does not stutter more after the start. VOD starts at 0.8 s (was 1.5 s)
+     * and resumes after a rebuffer at 3 s. A profile or custom buffer chosen in Settings always wins.
      */
-    val LIVE_FAST = BufferMs(15_000, 50_000, 1_000, 2_000)
-    val VOD_FAST = BufferMs(25_000, 60_000, 1_500, 3_000)
+    val LIVE_FAST = BufferMs(15_000, 50_000, 500, 2_000)
+    val VOD_FAST = BufferMs(25_000, 60_000, 800, 3_000)
 
     fun loadControl(live: Boolean, custom: BufferMs?): BufferMs = custom ?: if (live) LIVE_FAST else VOD_FAST
 

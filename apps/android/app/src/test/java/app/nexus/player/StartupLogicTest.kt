@@ -7,14 +7,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StartupLogicTest {
-    @Test fun liveStartsOnOneSecondAndKeepsTheTarget() {
+    @Test fun startsAtHalfASecondLiveAndPointEightVodKeepingTheRebufferAndTargets() {
         val b = StartupLogic.loadControl(live = true, custom = null)
-        assertTrue(b.playbackMs in 500..1_000)
-        assertTrue(b.rebufferMs in 1_500..2_000)
+        assertEquals(BufferMs(15_000, 50_000, 500, 2_000), b)
         assertTrue(b.playbackMs <= b.minMs && b.rebufferMs <= b.minMs && b.minMs <= b.maxMs)
-        assertEquals(15_000, b.minMs)
         val v = StartupLogic.loadControl(live = false, custom = null)
-        assertTrue(v.playbackMs < 2_500 && v.rebufferMs < 5_000 && v.rebufferMs <= v.minMs)
+        assertEquals(BufferMs(25_000, 60_000, 800, 3_000), v)
+        assertTrue(v.playbackMs <= v.minMs && v.rebufferMs <= v.minMs && v.minMs <= v.maxMs)
+        // A weak network after the start waits as long as before (2 s live, 3 s VOD) before playing again.
+        assertTrue(b.rebufferMs >= 2_000 && v.rebufferMs >= 3_000)
+    }
+
+    @Test fun explicitProfilesKeepTheirMeaning() {
+        // "Estável" / "Instável" / custom arrive as a custom buffer and are used as they are.
+        val stable = BufferMs.of(4_000, 15_000, 1_000)!!
+        assertEquals(stable, StartupLogic.loadControl(live = true, custom = stable))
+        assertEquals(1_000, stable.playbackMs)
     }
 
     @Test fun customBufferWins() {

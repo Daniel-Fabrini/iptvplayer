@@ -7,46 +7,61 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * Hands a play request from the bridge to PlayerActivity without putting it in the Intent (a request
- * with guide data can exceed the Binder transaction limit). The JSON is kept in memory and in a file in
- * cacheDir (for process death while the player is open); the Intent only carries a random token.
+ * with guide data can exceed the Binder transaction limit). The JSON, and the request the bridge already parsed, are
+ * kept in memory, so the player starts without parsing it a second time. A copy goes to a file in cacheDir only for
+ * process death while the player is open; it is written off the start path (one background writer, in order), so the
+ * tap no longer waits for the disk. The Intent only carries a random token.
  */
 object PlayRequestStore {
     private const val FILE = "nexus-play-request.json"
     private const val TOKEN_FILE = "nexus-play-request.token"
-    private var memory: Pair<String, String>? = null
+    private class Held(val token: String, val json: String, val parsed: PlayRequest?)
+    private var memory: Held? = null
+    private val writer: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "nexus-play-request").apply { isDaemon = true } }
 
-    @Synchronized
-    fun put(context: Context, json: String): String {
+    fun put(context: Context, json: String, parsed: PlayRequest? = null): String {
         val token = UUID.randomUUID().toString()
-        memory = token to json
-        runCatching {
-            File(context.cacheDir, FILE).writeText(json)
-            File(context.cacheDir, TOKEN_FILE).writeText(token)
+        synchronized(this) { memory = Held(token, json, parsed) }
+        val dir = context.cacheDir
+        writer.execute {
+            // A newer request replaced this one before it was written: nothing to keep.
+            if (synchronized(this) { memory?.token } != token) return@execute
+            runCatching {
+                File(dir, FILE).writeText(json)
+                File(dir, TOKEN_FILE).writeText(token)
+            }
         }
         return token
     }
 
-    /** The request for this token, from memory or (after process death) from the cache file. */
+    /** The request the bridge parsed for this token (same process, not restored after process death); else null. */
     @Synchronized
+    fun parsed(token: String?): PlayRequest? = memory?.takeIf { token != null && it.token == token }?.parsed
+
+    /** The request for this token, from memory or (after process death) from the cache file. */
     fun get(context: Context, token: String?): String? {
         if (token.isNullOrBlank()) return null
-        memory?.let { (t, json) -> if (t == token) return json }
+        synchronized(this) { memory?.let { if (it.token == token) return it.json } }
         return runCatching {
             if (File(context.cacheDir, TOKEN_FILE).readText() == token) File(context.cacheDir, FILE).readText() else null
         }.getOrNull()
     }
 
     /** Forgets the request for this token (the player closed for good). A newer request is kept. */
-    @Synchronized
     fun clear(context: Context, token: String?) {
         if (token.isNullOrBlank()) return
-        if (memory?.first == token) memory = null
-        runCatching {
-            val tokenFile = File(context.cacheDir, TOKEN_FILE)
-            if (tokenFile.readText() == token) { File(context.cacheDir, FILE).delete(); tokenFile.delete() }
+        synchronized(this) { if (memory?.token == token) memory = null }
+        val dir = context.cacheDir
+        writer.execute {
+            runCatching {
+                val tokenFile = File(dir, TOKEN_FILE)
+                if (tokenFile.readText() == token) { File(dir, FILE).delete(); tokenFile.delete() }
+            }
         }
     }
 }

@@ -220,6 +220,8 @@ class PlayerActivity : AppCompatActivity() {
     private val timeFormat by lazy { android.text.format.DateFormat.getTimeFormat(this) }
 
     private val reconnectRunnable = Runnable { reconnect() }
+    /** Xtream live channels open as TS, with the HLS address once after a TS failure (LiveStreamFormat). */
+    private val liveTs = TsFallback()
     // Online subtitles, this player session only.
     private var subtitleRows: List<SubRow> = emptyList()
     private var subtitleResultsMode = false
@@ -333,7 +335,10 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun readRequest(intent: Intent): PlayRequest? {
-        val json = PlayRequestStore.get(this, intent.getStringExtra(EXTRA_TOKEN)) ?: intent.getStringExtra(EXTRA_REQUEST) ?: return null
+        val token = intent.getStringExtra(EXTRA_TOKEN)
+        // The request the bridge already parsed (same process): no second parse of a large JSON before the start.
+        PlayRequestStore.parsed(token)?.let { return it.takeIf { r -> r.items.isNotEmpty() && r.index >= 0 } }
+        val json = PlayRequestStore.get(this, token) ?: intent.getStringExtra(EXTRA_REQUEST) ?: return null
         return runCatching { PlayRequest.parse(json) }.getOrNull()?.takeIf { it.items.isNotEmpty() && it.index >= 0 }
     }
 
@@ -563,6 +568,7 @@ class PlayerActivity : AppCompatActivity() {
         hideGuide()
         hideQualityPanel()
         hideSubtitlesPanel()
+        liveTs.cancel()
         subtitleBusy = null
         subtitleResults.clear()
         onlineSubs.clear()
@@ -604,7 +610,8 @@ class PlayerActivity : AppCompatActivity() {
             setWakeMode(C.WAKE_MODE_NETWORK)
             volume = 1f
         } ?: ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            // Live: MPEG-TS keyframe rule and endless-stream reading for a faster first frame (NexusMedia); VOD as before.
+            .setMediaSourceFactory(NexusMedia.sourceFactory(http, request.live))
             .setLoadControl(loadControl)
             // Audio focus: pauses for calls and other apps; pauses when headphones are unplugged.
             .setAudioAttributes(audio, true)
@@ -622,6 +629,8 @@ class PlayerActivity : AppCompatActivity() {
         exo.addListener(listener)
         view.player = exo
         player = exo
+        // A preview handed over while opening a channel as TS keeps the TS → HLS fallback.
+        if (adopted != null) request.items.getOrNull(startIndex)?.let { liveTs.adopted(it.key, it.url, adopted.currentMediaItem?.localConfiguration?.uri?.toString()) }
         val status = if (statusKind == StatusKind.RECOVERING) statusText.text.toString() else null
         playItem(startIndex, if (request.live) C.TIME_UNSET else savedPositionMs, status, adopted = adopted != null)
     }
@@ -665,7 +674,11 @@ class PlayerActivity : AppCompatActivity() {
             infoKey = key
             infoFromCache = cached != null
             useInfoCache = true
-            val url = cached?.finalUrl ?: item.url
+            // Xtream live channels open as TS (LiveStreamFormat), unless a remembered address is used, this opening went
+            // back to HLS after a TS failure, or the server is known to refuse TS.
+            val opening = liveTs.addressFor(item.key, item.url, cached == null && request.live && !request.catchup && !TsHostStore.refusesTs(this, item.url))
+            val url = cached?.finalUrl ?: opening
+            val kind = cached?.kind ?: if (url != item.url) detectStreamKind(url) else null
             requestedUrl = url
             resolvedUrl = null
             if (tapAt == 0L) tapAt = SystemClock.elapsedRealtime()
@@ -674,7 +687,7 @@ class PlayerActivity : AppCompatActivity() {
             // loaded through sideLoadingSourceFactory, every other one through setMediaItem as always.
             val sub = onlineSubtitleFor(item)
             val sideLoad = if (sub != null) sideLoadingSourceFactory() else null
-            val mediaItem = toMediaItem(item, url, cached?.kind, if (sideLoad != null) sub else null)
+            val mediaItem = toMediaItem(item, url, kind, if (sideLoad != null) sub else null)
             onlineSelectKey = if (sideLoad != null) item.key else null
             if (sideLoad == null) p.setMediaItem(mediaItem, startMs) else p.setMediaSource(sideLoad.createMediaSource(mediaItem), startMs)
             p.prepare()
@@ -794,6 +807,10 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onRenderedFirstFrame() {
             firstFrameShown = true
+            // TS played on this server, or its HLS played after it refused TS (remembered per server; never in incognito).
+            request.items.getOrNull(currentIndex)?.let { item ->
+                liveTs.onFirstFrame(item.key)?.let { if (!request.incognito) TsHostStore.record(this@PlayerActivity, it) }
+            }
             if (tapAt > 0L && prepareAt >= tapAt) {
                 val kind = request.items.getOrNull(currentIndex)?.let { detectStreamKind(requestedUrl ?: it.url).name } ?: "?"
                 Log.i(START_TAG, StartupLogic.startLine(kind, request.live, prepareAt - tapAt, SystemClock.elapsedRealtime() - prepareAt, infoFromCache))
@@ -837,6 +854,16 @@ class PlayerActivity : AppCompatActivity() {
             useInfoCache = false
             Log.i(START_TAG, "cached stream info failed ($cause): retrying the playlist URL")
             main.post { if (player === p) playItem(currentIndex, if (request.live) C.TIME_UNSET else savedPositionMs, adopted = false) }
+            return
+        }
+        // A TS opening that failed before its first frame: the channel's HLS address once, on the same path as above and
+        // without spending the reconnect budget; the recovery below then applies to the HLS address as before.
+        val current = request.items.getOrNull(currentIndex)
+        if (current != null && liveTs.onFailure(current.key, cause, firstFrameShown, offline)) {
+            infoKey?.let { StreamInfoStore.invalidate(this, it) }
+            infoKey = null
+            Log.i(START_TAG, "TS start failed ($cause): opening the HLS address")
+            main.post { if (player === p) playItem(currentIndex, C.TIME_UNSET, adopted = false) }
             return
         }
         infoKey?.let { StreamInfoStore.invalidate(this, it) }

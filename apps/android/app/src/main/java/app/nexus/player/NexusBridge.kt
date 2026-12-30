@@ -29,7 +29,8 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
         val parsed = runCatching { PlayRequest.parse(request) }.getOrNull() ?: return false
         // The request's language is a fallback for shells where setLocale was never called.
         parsed.locale?.let { if (PlayerSettingsStore.locale(activity) == null) PlayerSettingsStore.setLocale(activity, it) }
-        val token = PlayRequestStore.put(activity.applicationContext, request)
+        // The parsed request goes along: the player does not parse the same JSON again before it can start.
+        val token = PlayRequestStore.put(activity.applicationContext, request, parsed)
         activity.runOnUiThread {
             // The Live TV preview hands its player over (same channel: no reload) or is released (PlayerActivity
             // releases a handed-off player it cannot use before loading): single-connection providers never see two.
@@ -191,6 +192,17 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
      * Online subtitles (OpenSubtitles.com): true only when this build has the API key (BuildConfig, CI secret). The key
      * itself never crosses this interface: the page gets this flag, the results and the subtitle text.
      */
+    /**
+     * A channel or a film is about to be played (focus, a preview, a details page): the names of its servers are looked up
+     * now (DNS only, StreamPrewarm), so the start does not wait for them. Never a connection to the stream address.
+     */
+    @JavascriptInterface
+    fun prewarm(key: String?, url: String?): Boolean {
+        if (url == null || url.length > MAX_PREWARM_URL || !PlayRequest.isAllowedUrl(url) || (key?.length ?: 0) > MAX_PREWARM_URL) return false
+        activity.runOnUiThread { runCatching { StreamPrewarm.prewarm(activity, key, url) } }
+        return true
+    }
+
     @JavascriptInterface
     fun subtitlesAvailable(): Boolean = OpenSubtitles.available
 
@@ -250,6 +262,7 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
         const val MAX_DOCUMENT = 50 * 1024 * 1024
         val FILE_NAME = Regex("^[A-Za-z0-9._-]{1,80}\\.json$")
         const val MAX_SUBTITLE_REQUEST = 8 * 1024
+        const val MAX_PREWARM_URL = 4096
         val SUBTITLE_ID = Regex("^[A-Za-z0-9_-]{1,40}$")
     }
 }

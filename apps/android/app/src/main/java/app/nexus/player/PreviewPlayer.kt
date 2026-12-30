@@ -26,7 +26,6 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 
 /**
@@ -50,6 +49,12 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
     /** One connection at a time; stale retries / opens of an older channel are ignored. */
     private val seq = PreviewSequencer()
     private var pendingOpen: Runnable? = null
+    /** Xtream live channels open as TS, with the HLS address once after a TS failure (LiveStreamFormat). */
+    private val liveTs = TsFallback()
+    /** The current connection uses the final address remembered for the channel (StreamInfoStore: no redirect hop). */
+    private var usedCache = false
+    /** False for the one reopen after a remembered address failed: that one takes the channel's own address. */
+    private var useCache = true
     private val tick = object : Runnable {
         override fun run() { updateOverlay(); main.postDelayed(this, 30_000) }
     }
@@ -60,7 +65,11 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
             if (playbackState == Player.STATE_BUFFERING) transition(PreviewEvent.BUFFERING)
         }
 
-        override fun onRenderedFirstFrame() { log("first frame"); transition(PreviewEvent.READY) }
+        override fun onRenderedFirstFrame() {
+            log("first frame")
+            request?.let { r -> liveTs.onFirstFrame(r.key)?.let { if (!r.incognito) TsHostStore.record(activity, it) } }
+            transition(PreviewEvent.READY)
+        }
 
         override fun onPlayerError(error: PlaybackException) {
             val p = player ?: return
@@ -73,10 +82,23 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
             if (cause == PlaybackCause.BEHIND_LIVE_WINDOW) { p.seekToDefaultPosition(); p.prepare(); return }
             val gen = seq.generation
             // Not from inside the player's own callback: release it first, then retry or report.
+            val firstFrame = state == PreviewState.PLAYING
             main.post {
                 if (!seq.isCurrent(gen) || player !== p) return@post
                 releasePlayer()
                 val req = request ?: return@post
+                // A remembered final address that went stale, or a TS opening that failed before its first frame: the
+                // next address at once (the channel's own, then its HLS form), without using the quiet retry.
+                if (usedCache) {
+                    usedCache = false
+                    StreamInfoStore.invalidate(activity, StreamInfo.keyOf(req.key, req.url))
+                    if (!firstFrame) { useCache = false; scheduleOpen(req, gen, seq.openDelay(SystemClock.elapsedRealtime())); return@post }
+                }
+                if (liveTs.onFailure(req.key, cause, firstFrame, deviceOffline())) {
+                    log("TS failed ($cause): opening the HLS address")
+                    scheduleOpen(req, gen, seq.openDelay(SystemClock.elapsedRealtime()))
+                    return@post
+                }
                 val retry = seq.onFailure(gen, status)
                 if (retry != null) {
                     log("quiet retry in ${retry}ms after $detail")
@@ -98,6 +120,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         PlayerActivity.releaseForPreview()
         request = req
         paused = false
+        useCache = true
         state = PreviewState.IDLE // a new channel always reports "loading", even when replacing one that was loading
         val view = ensureBox()
         view.findViewById<TextView>(R.id.preview_title).text = req.title
@@ -133,7 +156,7 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         val http = NexusHttp.factory(req.prefs.userAgent ?: req.userAgent ?: "NEXUS/${BuildConfig.VERSION_NAME} (Android; Media3)", headers)
         val b = req.prefs.bufferFor(live = true)
         val exo = ExoPlayer.Builder(activity, DefaultRenderersFactory(activity).setEnableDecoderFallback(true))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            .setMediaSourceFactory(NexusMedia.sourceFactory(http, live = true))
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(b.minMs, b.maxMs, b.playbackMs, b.rebufferMs).build())
             .build()
         applyMuted(exo, req.muted)
@@ -141,10 +164,18 @@ class PreviewPlayer(private val activity: MainActivity, private val root: FrameL
         exo.addListener(listener)
         view.findViewById<PlayerView>(R.id.preview_view).player = exo
         player = exo
-        log("open key=${req.key} gen=$gen host=${redactHost(req.url)} kind=${detectStreamKind(req.url)} muted=${req.muted} rect=$rect")
+        // As the full player (PlayerActivity.playItem): the final address remembered for the channel (no redirect hop),
+        // else the TS form of an Xtream live address (HLS after a TS failure or for a server that refuses TS).
+        val cached = if (useCache) StreamInfoStore.get(activity, StreamInfo.keyOf(req.key, req.url)) else null
+        useCache = true
+        usedCache = cached != null
+        val opening = liveTs.addressFor(req.key, req.url, cached == null && !TsHostStore.refusesTs(activity, req.url))
+        val url = cached?.finalUrl ?: opening
+        val kind = cached?.kind ?: detectStreamKind(url)
+        log("open key=${req.key} gen=$gen host=${redactHost(url)} kind=$kind cached=$usedCache muted=${req.muted} rect=$rect")
         // Same item as the full player (PlayerActivity.toMediaItem): extensionless HLS / DASH need the MIME type.
-        val item = MediaItem.Builder().setUri(req.url).setMediaId(req.key)
-        when (detectStreamKind(req.url)) {
+        val item = MediaItem.Builder().setUri(url).setMediaId(req.key)
+        when (kind) {
             StreamKind.HLS -> item.setMimeType(MimeTypes.APPLICATION_M3U8)
             StreamKind.DASH -> item.setMimeType(MimeTypes.APPLICATION_MPD)
             StreamKind.PROGRESSIVE -> Unit

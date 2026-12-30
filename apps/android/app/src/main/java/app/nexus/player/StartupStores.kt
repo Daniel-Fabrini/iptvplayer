@@ -3,11 +3,18 @@ package app.nexus.player
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import java.net.InetAddress
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * One HTTP DataSource.Factory per (User-Agent, headers), shared by the full player and the Live TV preview, so
@@ -78,5 +85,79 @@ object StreamInfoStore {
     private fun save(context: Context, now: Long) {
         val l = lru ?: return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, l.serialize(now)).apply()
+    }
+}
+
+/**
+ * The media source factory of the full player and of the Live TV preview: built the same way, so a preview player
+ * handed over to the full player (PreviewHandoff) behaves exactly like one the full player would have built.
+ */
+@OptIn(UnstableApi::class)
+object NexusMedia {
+    /**
+     * Live: in MPEG-TS, H.264 I-frames that are not IDR count as keyframes, so a restreamed broadcast (open GOP, an IDR
+     * only every few seconds) shows its first picture at the first I-frame instead of waiting for the next IDR. VOD keeps
+     * Media3's defaults (exact seeking), exactly as before.
+     */
+    fun sourceFactory(http: DataSource.Factory, live: Boolean): DefaultMediaSourceFactory {
+        if (!live) return DefaultMediaSourceFactory(http)
+        val extractors = DefaultExtractorsFactory().setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
+        return DefaultMediaSourceFactory(DataSource.Factory { LiveTsDataSource(http.createDataSource()) }, extractors)
+    }
+}
+
+/**
+ * Live only: an Xtream live TS response (".../live/.../<id>.ts") is read as an endless stream whatever length the server
+ * announces, so TsExtractor never seeks to the "end" of a live channel to read a duration before the first frame (it only
+ * does that when a length is known). Everything else passes through unchanged.
+ */
+@OptIn(UnstableApi::class)
+private class LiveTsDataSource(private val upstream: DataSource) : DataSource {
+    override fun addTransferListener(transferListener: TransferListener) = upstream.addTransferListener(transferListener)
+    override fun open(dataSpec: DataSpec): Long {
+        val length = upstream.open(dataSpec)
+        return if (LiveStreamFormat.isLiveTsAddress(dataSpec.uri.toString())) C.LENGTH_UNSET.toLong() else length
+    }
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = upstream.read(buffer, offset, length)
+    override fun getUri(): Uri? = upstream.uri
+    override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
+    override fun close() = upstream.close()
+}
+
+/** Servers that refuse TS (TsHostMemory), persisted. Main thread only. */
+object TsHostStore {
+    private const val PREFS = "nexus-startup"
+    private const val KEY = "tsHosts"
+    private var memory: TsHostMemory? = null
+
+    private fun memory(context: Context): TsHostMemory = memory ?: TsHostMemory.parse(
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null),
+    ).also { memory = it }
+
+    /** True when the server of [url] is known to refuse TS: open its HLS address directly. */
+    fun refusesTs(context: Context, url: String): Boolean = memory(context).refusesTs(LiveStreamFormat.serverOf(url), System.currentTimeMillis())
+
+    fun record(context: Context, outcome: TsOutcome) {
+        val m = memory(context)
+        m.record(outcome, System.currentTimeMillis())
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, m.serialize()).apply()
+    }
+}
+
+/**
+ * DNS pre-resolution (DnsPrewarm) of a channel's or a film's servers when it is about to be played: its address's host and
+ * the host of the final address remembered for it (StreamInfoStore, after redirects). Name lookups only, off the main
+ * thread; never a connection to a stream address.
+ */
+object StreamPrewarm {
+    private val dns = DnsPrewarm()
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "nexus-dns").apply { isDaemon = true } }
+
+    /** UI thread (StreamInfoStore). */
+    fun prewarm(context: Context, key: String?, url: String) {
+        val remembered = key?.let { StreamInfoStore.get(context, StreamInfo.keyOf(it, url))?.finalUrl }
+        val hosts = dns.hostsToResolve(listOf(url, remembered), System.currentTimeMillis())
+        if (hosts.isEmpty()) return
+        worker.execute { for (h in hosts) runCatching { InetAddress.getAllByName(h) } }
     }
 }

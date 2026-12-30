@@ -20,6 +20,8 @@ data class PreviewRequest(
     val referrer: String?,
     val prefs: PlayerPrefs,
     val muted: Boolean,
+    /** Incognito in the web app: nothing about this preview is remembered (TsHostStore). */
+    val incognito: Boolean = false,
 ) {
     companion object {
         const val MAX_CHARS = 64_000
@@ -48,6 +50,7 @@ data class PreviewRequest(
                 referrer = o.optString("referrer").ifBlank { null },
                 prefs = PlayerPrefs.parse(o.optJSONObject("prefs")),
                 muted = o.optBoolean("muted", true),
+                incognito = o.optBoolean("incognito", false),
             )
         }
     }
