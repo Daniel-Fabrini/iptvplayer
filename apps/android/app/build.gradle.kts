@@ -41,8 +41,8 @@ android {
         applicationId = "app.nexus.player"
         minSdk = 24
         targetSdk = 36
-        versionCode = 53
-        versionName = "1.5.0"
+        versionCode = 54
+        versionName = "1.5.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "NEXUS_CHANNEL", "\"$nexusChannel\"")
         buildConfigField("String", "NEXUS_TRIAL_URL", "\"$nexusTrialUrl\"")
