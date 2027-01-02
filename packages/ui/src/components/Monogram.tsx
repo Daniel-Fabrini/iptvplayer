@@ -8,10 +8,9 @@ export interface MonogramProps {
 }
 
 /**
- * Geometric golden "N" monogram following the NEXUS identity direction.
- * PLACEHOLDER VECTOR — swap for the official monogram asset once delivered by design.
+ * Geometric golden "P" monogram (PIPO identity) inside the premium diamond frame.
  */
-export function Monogram({ size = 64, animated = false, title = 'NEXUS' }: MonogramProps) {
+export function Monogram({ size = 64, animated = false, title = 'PIPO' }: MonogramProps) {
   const id = useId();
   return (
     <svg className={`nx-monogram${animated ? ' nx-monogram--animated' : ''}`} width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={title}>
@@ -23,11 +22,11 @@ export function Monogram({ size = 64, animated = false, title = 'NEXUS' }: Monog
         </linearGradient>
       </defs>
       <path className="nx-monogram__frame" d="M32 2 62 32 32 62 2 32Z" fill="none" stroke={`url(#${id}-g)`} strokeWidth="1.2" />
-      <path className="nx-monogram__n" d="M20 46V18l24 28V18" fill="none" stroke={`url(#${id}-g)`} strokeWidth="4.2" strokeLinecap="square" strokeLinejoin="miter" />
+      <path className="nx-monogram__n" d="M23 47V17h11a9 9 0 0 1 0 18H23" fill="none" stroke={`url(#${id}-g)`} strokeWidth="4.6" strokeLinecap="square" strokeLinejoin="miter" />
     </svg>
   );
 }
 
 export function Wordmark({ size = 18 }: { size?: number }) {
-  return <span className="nx-wordmark" style={{ fontSize: size }}>NEXUS</span>;
+  return <span className="nx-wordmark" style={{ fontSize: size }}>PIPO</span>;
 }

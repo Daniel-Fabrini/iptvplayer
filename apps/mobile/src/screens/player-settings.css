@@ -1,0 +1,20 @@
+/* Settings → Player (Module 9: built on settings/settings.css; only what is particular to this screen). */
+.player-settings__group { display: grid; gap: 2px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.player-settings__group:disabled { opacity: .6; }
+.player-settings__custom { display: grid; gap: 10px; }
+.player-settings__hint { margin: 0; }
+.player-settings__headers { display: grid; gap: 8px; }
+.player-settings__apply { gap: 12px; }
+.player-settings__range { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; font-size: 14px; }
+.player-settings__range input { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: var(--nx-color-semantic-accent); }
+.player-settings__range input:focus-visible { outline: 2px solid var(--nx-color-semantic-focus-ring); outline-offset: 4px; border-radius: 4px; }
+.player-settings__range output { color: var(--nx-color-semantic-accent); font-weight: 650; font-variant-numeric: tabular-nums; }
+.player-settings__zaps { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.player-settings__zaps li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: baseline; color: var(--nx-color-semantic-text-secondary); }
+.player-settings__zaps strong { color: var(--nx-color-brand-champagne); font-variant-numeric: tabular-nums; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .player-settings__custom { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(10 * var(--u)); }
+  .player-settings__custom > .player-settings__hint { grid-column: 1 / -1; }
+  .player-settings__range { gap: calc(8 * var(--u)) calc(12 * var(--u)); font-size: calc(13 * var(--u)); }
+  .player-settings__zaps li { gap: calc(12 * var(--u)); font-size: calc(12 * var(--u)); }
+}

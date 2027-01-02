@@ -1,0 +1,74 @@
+/* Splash (Module 10). Obsidian with a slow Champagne glow; the monogram is centred on the screen (its middle on the
+   screen's middle, like the Android launch icon and index.html's boot splash), the wordmark and credit under it, the
+   progress line and step at the bottom. Error: the brand settles at the top, the load error takes the centre.
+   Only opacity / transform animate (cheap on TV GPUs); reduced motion keeps everything still. */
+.splash {
+  --mono: 112px;
+  position: relative; height: 100%; overflow: hidden; display: grid;
+  background: radial-gradient(ellipse 70% 60% at 50% 50%, #15120d 0%, var(--nx-color-semantic-background) 70%);
+}
+.splash__glow {
+  position: absolute; inset: -20%; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(214,181,110,.15), transparent 30%);
+  animation: splash-glow 2.6s ease-in-out infinite alternate;
+}
+@keyframes splash-glow { from { opacity: .5; transform: scale(.96); } to { opacity: 1; transform: scale(1.04); } }
+
+.splash__brand {
+  position: absolute; left: 50%; top: 50%; display: grid; justify-items: center; gap: 22px;
+  transform: translate(-50%, calc(var(--mono) / -2));
+}
+.splash .nx-monogram { width: var(--mono); height: var(--mono); filter: drop-shadow(0 10px 30px rgba(214,181,110,.16)); }
+.splash .nx-wordmark { line-height: 1.25; }
+.splash__reveal { display: grid; justify-items: center; gap: 10px; animation: splash-rise 700ms var(--nx-motion-easing-decelerate) 120ms both; }
+.splash__credit { color: var(--nx-color-semantic-text-secondary); font-size: 12.5px; font-weight: 500; letter-spacing: .16em; }
+@keyframes splash-rise { from { opacity: 0; transform: translateY(10px); } }
+
+.splash__status {
+  position: absolute; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom));
+  display: grid; justify-items: center; gap: 12px; animation: splash-fade 500ms ease 300ms both;
+}
+/* The progress line itself: .progress-line (layout/libraryStates.css), shared with the licence check. */
+.splash__label { font-size: 13px; font-weight: 500; letter-spacing: .04em; color: var(--nx-color-semantic-text-secondary); }
+@keyframes splash-fade { from { opacity: 0; } }
+
+/* Boot splash (index.html, before the code runs): the monogram alone, at the same place. */
+.splash--boot .splash__brand { gap: 0; }
+
+/* ---------- failure: brand at the top, the load error in the middle ---------- */
+.splash--error {
+  --mono: 52px; align-content: center; gap: 26px; overflow-y: auto;
+  padding: calc(28px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom));
+}
+.splash--error .splash__brand {
+  position: relative; left: auto; top: auto; transform: none; justify-self: center; gap: 12px;
+  animation: splash-settle 480ms var(--nx-motion-easing-decelerate) both;
+}
+.splash--error .splash__reveal { gap: 0; animation: none; }
+.splash--error .nx-wordmark { font-size: 15px !important; }
+.splash--error .splash__credit { display: none; }
+@keyframes splash-settle { from { opacity: 0; transform: translateY(28px) scale(1.4); } }
+.splash__error {
+  display: grid; justify-items: center; min-width: 0; padding: 0 16px;
+  animation: splash-panel 420ms var(--nx-motion-easing-decelerate) 120ms both;
+}
+@keyframes splash-panel { from { opacity: 0; transform: translateY(14px); } }
+
+/* ---------- TV / landscape: drawn at 960×540 and scaled by --u ---------- */
+@media (min-width: 760px) and (orientation: landscape) {
+  .splash { --u: clamp(1px, .10417vw, 2px); --mono: calc(112 * var(--u)); }
+  .splash__brand { gap: calc(22 * var(--u)); }
+  .splash__reveal { gap: calc(10 * var(--u)); }
+  .splash .nx-wordmark { font-size: calc(22 * var(--u)) !important; }
+  .splash__credit { font-size: calc(12.5 * var(--u)); }
+  .splash__status { bottom: calc(44 * var(--u)); gap: calc(12 * var(--u)); }
+  .splash__label { font-size: calc(12.5 * var(--u)); }
+  .splash--error { --mono: calc(42 * var(--u)); gap: calc(24 * var(--u)); padding: calc(20 * var(--u)) 0; }
+  .splash--error .splash__brand { gap: calc(10 * var(--u)); }
+  .splash--error .nx-wordmark { font-size: calc(13 * var(--u)) !important; }
+  .splash__error { padding: 0 var(--nx-gutter); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash__glow, .splash__reveal, .splash__status, .splash--error .splash__brand, .splash__error { animation: none; }
+}

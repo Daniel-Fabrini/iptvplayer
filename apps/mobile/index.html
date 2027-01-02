@@ -6,10 +6,12 @@
     <meta name="theme-color" content="#090909" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="/monogram.svg" type="image/svg+xml" />
-    <title>NEXUS</title>
+    <title>PIPO IPTV</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Boot splash (Module 10): painted as soon as the stylesheet has loaded, before the app's code runs; same classes as
+         screens/Splash.tsx, so the monogram stays put when the app takes over (React replaces this on its first render). -->
+    <div id="root"><div class="app-frame"><div class="splash splash--boot" aria-hidden="true"><div class="splash__glow"></div><div class="splash__brand"><svg class="nx-monogram" width="112" height="112" viewBox="0 0 64 64" focusable="false"><defs><linearGradient id="boot-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D6B56E"/><stop offset="0.55" stop-color="#E8CF95"/><stop offset="1" stop-color="#927442"/></linearGradient></defs><path d="M32 2 62 32 32 62 2 32Z" fill="none" stroke="url(#boot-g)" stroke-width="1.2"/><path d="M23 47V17h11a9 9 0 0 1 0 18H23" fill="none" stroke="url(#boot-g)" stroke-width="4.6" stroke-linecap="square" stroke-linejoin="miter"/></svg></div></div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

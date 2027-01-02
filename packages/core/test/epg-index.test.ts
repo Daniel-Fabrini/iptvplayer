@@ -92,3 +92,23 @@ describe('payload decoding', () => {
     expect(await decodePayload(new TextEncoder().encode('plain'))).toBe('plain');
   });
 });
+
+describe('overlapping programmes (device test: "NBB 23:00–01:30" with the next one at 00:30)', () => {
+  const H = 3_600_000;
+  const at = (h: number) => Date.UTC(2026, 11, 29, 0, 0) + h * H;
+  it('a programme ends where the next one starts; same-start duplicates keep the last', () => {
+    const idx = new EpgIndex([
+      { channelId: 'sv2', title: 'NBB: Minas x Botafogo', start: at(23), stop: at(25.5) },
+      { channelId: 'sv2', title: 'Olheiros Olímpicos', start: at(24.5), stop: at(25) },
+      { channelId: 'sv2', title: 'Dup A', start: at(26), stop: at(27) },
+      { channelId: 'sv2', title: 'Dup B', start: at(26), stop: at(27) },
+    ]);
+    const nn = idx.nowNext('sv2', at(24.4));
+    expect(nn.now?.title).toBe('NBB: Minas x Botafogo');
+    expect(nn.now?.stop).toBe(at(24.5));
+    expect(nn.next?.title).toBe('Olheiros Olímpicos');
+    expect(idx.nowNext('sv2', at(24.6)).now?.title).toBe('Olheiros Olímpicos');
+    expect(idx.range('sv2', at(26), at(27)).map((p) => p.title)).toEqual(['Dup B']);
+    expect(idx.size).toBe(3);
+  });
+});

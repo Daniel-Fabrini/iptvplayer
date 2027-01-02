@@ -8,6 +8,7 @@ import { SourceManager } from '../sources/SourceManager';
 import { runGuideJob } from '../sources/guide';
 import { health } from '../state/health';
 import { DEMO_CHANNELS } from '../data/demo';
+import { LEGACY_DEDUPE_KEY, channelPrefs, hideDuplicatesOn, reloadLegacyDedupe } from '../state/channelPrefs';
 
 const PLAYLIST = readFileSync(join(__dirname, '../../../../packages/core/fixtures/provider-playlist.m3u'), 'utf8');
 
@@ -33,14 +34,16 @@ describe('Sources', () => {
     await addPlaylistByPaste(user);
     await user.click(screen.getByText(/I declare that I am authorised/));
     await user.click(screen.getByRole('button', { name: 'Add source' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/live'));
+    // A successful import goes straight to Home (no completion step).
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    await act(() => router.navigate('/live'));
     await screen.findByRole('list', { name: 'Channels' });
     expect(screen.queryByRole('button', { name: /Add your playlist/ })).toBeNull();
   });
 
-  it('adds a pasted M3U playlist and shows its channels in Live TV next to the demo', async () => {
+  it('adds a pasted M3U playlist, switches the fictional demo off once, and tags demo channels if it is turned back on', async () => {
     const user = userEvent.setup();
-    const { router } = setup('/sources/new');
+    const { router, manager } = setup('/sources/new');
     await addPlaylistByPaste(user);
     const submit = screen.getByRole('button', { name: 'Add source' });
     expect(submit).toBeDisabled(); // authorisation attestation required
@@ -48,12 +51,21 @@ describe('Sources', () => {
     expect(submit).toBeEnabled();
     await user.click(submit);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/live'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    await act(() => router.navigate('/live'));
     const list = await screen.findByRole('list', { name: 'Channels' });
-    expect(await within(list).findAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2); // the fixture lists it twice
+    // The fixture lists it twice: "Hide duplicate channels" is on by default, so it is listed once.
+    expect(await within(list).findAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(1);
+    // The user's own list replaced the demo…
+    expect(within(list).queryByRole('button', { name: /^Aurora News/ })).toBeNull();
+    expect((await manager.get('demo'))!.enabled).toBe(false);
+    // …and turning the demo back on is respected (no second automatic switch-off).
+    await manager.update('demo', { enabled: true });
+    await manager.list();
+    expect((await manager.get('demo'))!.enabled).toBe(true);
     // Fictional demo channels shown next to real ones are tagged individually.
-    expect(within(list).getByRole('button', { name: /^Aurora News \(Demo\)/ })).toBeInTheDocument();
-    expect(within(list).getAllByRole('button', { name: 'PT: RTP UM HD' })).toHaveLength(2); // real channels: no tag
+    expect(await within(list).findByRole('button', { name: /^Aurora News \(Demo\)/ })).toBeInTheDocument();
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD(,|$)/ })).toHaveLength(1); // real channels: no tag
   });
 
   it('shows a user declaration as declared, never as verified rights', async () => {
@@ -61,21 +73,23 @@ describe('Sources', () => {
     const { manager } = setup('/sources');
     await manager.add({ type: 'm3u-url', name: 'Mine', url: 'http://provider.test/l.m3u', declaredAuthorized: true });
     await user.click(await screen.findByRole('button', { name: /^Mine,/ }));
-    const sheet = screen.getByRole('dialog', { name: 'Mine' });
+    const sheet = await screen.findByRole('main');
+    expect(await within(sheet).findByRole('heading', { name: 'Mine' })).toBeInTheDocument();
     expect(within(sheet).getByText('Declared by you')).toBeInTheDocument();
-    expect(within(sheet).getByText(/NEXUS has not verified the broadcast rights/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/PIPO has not verified the broadcast rights/)).toBeInTheDocument();
     expect(within(sheet).queryByText('Rights verified')).not.toBeInTheDocument();
     expect(within(sheet).getByText(/Unencrypted \(http\)/)).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Withdraw my declaration' }));
     expect((await within(sheet).findAllByText('Not verified')).length).toBeGreaterThan(0);
-    expect(within(sheet).getByRole('button', { name: 'Sync now' })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: 'Update now' })).toBeDisabled();
   });
 
   it('labels the demo source as fictional with verified public test streams', async () => {
     const user = userEvent.setup();
     setup('/sources');
-    await user.click(await screen.findByRole('button', { name: /^NEXUS Demo \(fictional\),/ }));
-    const sheet = screen.getByRole('dialog', { name: 'NEXUS Demo (fictional)' });
+    await user.click(await screen.findByRole('button', { name: /^PIPO Demo \(fictional\),/ }));
+    const sheet = await screen.findByRole('main');
+    expect(await within(sheet).findByRole('heading', { name: 'PIPO Demo (fictional)' })).toBeInTheDocument();
     expect(within(sheet).getByText('Rights verified')).toBeInTheDocument();
     expect(within(sheet).getByText(/No provider, account or subscription is involved/)).toBeInTheDocument();
   });
@@ -87,24 +101,75 @@ describe('Sources', () => {
     await act(() => manager.sync(s.id));
     await screen.findByRole('button', { name: /^PT: SPORT TV 1 FHD/ });
 
-    await user.click(screen.getByRole('button', { name: 'Filters' }));
-    await user.click(screen.getByRole('radio', { name: /^Portugal/ }));
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    // The country chooser opens its own sheet (search + list); choosing a country closes it.
+    await user.click(screen.getByRole('button', { name: 'Filter channels by country' }));
+    const countrySearch = screen.getByRole('searchbox', { name: 'Search countries' });
+    await user.type(countrySearch, 'Brazil');
+    expect(screen.getByRole('radio', { name: /Brazil/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Portugal/ })).not.toBeInTheDocument();
+    await user.clear(countrySearch);
+    expect(screen.getByRole('radio', { name: /Portugal/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /Portugal/ }));
+    expect(screen.getByRole('button', { name: /Filter by Portugal/ })).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Channels' });
     expect(within(list).queryByRole('button', { name: /^BBC News/ })).not.toBeInTheDocument();
     expect(within(list).queryByRole('button', { name: /^Aurora News/ })).not.toBeInTheDocument(); // demo channels have no country
     expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ }).length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('button', { name: 'Sports' }));
+    await user.click(within(await screen.findByRole('complementary', { name: 'Categories' })).getByRole('button', { name: 'Sports' }));
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('SPORT TV 1')]);
+  });
+
+  it('filters by language; duplicate channels are hidden by default and can be listed again', async () => {
+    localStorage.removeItem(LEGACY_DEDUPE_KEY);
+    reloadLegacyDedupe();
+    const user = userEvent.setup();
+    const { manager } = setup('/live');
+    const s = await manager.add({ type: 'm3u-file', name: 'P', text: PLAYLIST, declaredAuthorized: true });
+    await act(() => manager.sync(s.id));
+    const list = await screen.findByRole('list', { name: 'Channels' });
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(1); // listed twice by the provider, shown once
+
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.getByText(/matched by their country’s main language/)).toBeInTheDocument();
+    const dedupe = screen.getByRole('switch', { name: 'Hide duplicate channels' });
+    expect(dedupe).toBeChecked();
+    expect(screen.getByText(/its other qualities \(SD, HD, FHD…\) are inside the channel/)).toBeInTheDocument();
+    await user.click(dedupe);
+    await user.click(screen.getByRole('radio', { name: /^English/ }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(within(list).queryByRole('button', { name: /^PT: RTP UM HD/ })).not.toBeInTheDocument();
+    expect(within(list).getAllByRole('button', { name: /^BBC News/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('status')).toHaveTextContent('English');
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(within(list).getAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2); // every version listed on request
+    // One setting per source (the same as Manage channels), stored as an explicit choice.
+    expect(channelPrefs.forSource(s.id).hideDuplicates).toBe(false);
+  });
+
+  it('keeps duplicates listed for a viewer who had turned the old app-wide switch off', async () => {
+    localStorage.setItem(LEGACY_DEDUPE_KEY, '0');
+    reloadLegacyDedupe();
+    try {
+      const { manager } = setup('/live');
+      const s = await manager.add({ type: 'm3u-file', name: 'P', text: PLAYLIST, declaredAuthorized: true });
+      await act(() => manager.sync(s.id));
+      const list = await screen.findByRole('list', { name: 'Channels' });
+      expect(await within(list).findAllByRole('button', { name: /^PT: RTP UM HD/ })).toHaveLength(2);
+      expect(hideDuplicatesOn(channelPrefs.get(), s.id)).toBe(false);
+    } finally {
+      localStorage.removeItem(LEGACY_DEDUPE_KEY);
+      reloadLegacyDedupe();
+    }
   });
 
   it('lists sources with their status and toggles a source on and off', async () => {
     const user = userEvent.setup();
     setup('/sources');
-    expect(await screen.findByRole('button', { name: /^NEXUS Demo \(fictional\), Ready/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('switch', { name: 'Show NEXUS Demo (fictional) in Live TV' }));
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Show NEXUS Demo (fictional) in Live TV' })).toHaveAttribute('aria-checked', 'false'));
+    expect(await screen.findByRole('button', { name: /^PIPO Demo \(fictional\), Ready/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Show PIPO Demo (fictional) in Live TV' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Show PIPO Demo (fictional) in Live TV' })).toHaveAttribute('aria-checked', 'false'));
 
   });
 
@@ -129,15 +194,33 @@ describe('Sources', () => {
     expect(await screen.findByRole('button', { name: /^provider\.test, Error/ })).toBeInTheDocument();
   });
 
+  it('shows a clear error when syncing an existing source fails', async () => {
+    const user = userEvent.setup();
+    const { manager } = setup('/sources');
+    const source = await manager.add({
+      type: 'm3u-url',
+      name: 'Provider',
+      url: 'https://provider.test/playlist.m3u',
+      declaredAuthorized: true,
+    });
+
+    await user.click(await screen.findByRole('button', { name: /^Provider,/ }));
+    const sheet = await screen.findByRole('main');
+    await user.click(await within(sheet).findByRole('button', { name: 'Update now' }));
+
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent(/Failed to fetch|could not be reached/i);
+    expect(await manager.get(source.id)).toMatchObject({ status: 'error' });
+  });
+
   it('removes a source after confirmation', async () => {
     const user = userEvent.setup();
     const { manager } = setup('/sources');
     await manager.add({ type: 'm3u-file', name: 'Temp', text: PLAYLIST, declaredAuthorized: true });
     await user.click(await screen.findByRole('button', { name: /^Temp,/ }));
-    await user.click(screen.getByRole('button', { name: 'Remove source' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove source' }));
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Temp,/ })).not.toBeInTheDocument());
-    expect((await manager.list()).map((s) => s.name)).toEqual(['NEXUS Demo (fictional)']);
+    expect((await manager.list()).map((s) => s.name)).toEqual(['PIPO Demo (fictional)']);
   });
 });
 
@@ -147,6 +230,7 @@ describe('Channel numbering across sources', () => {
     const repo = new SourcesRepository(manager, new DemoRepository({ latency: 0, fail: false }));
     const s = await manager.add({ type: 'm3u-file', name: 'P', text: '#EXTM3U\n#EXTINF:-1 tvg-chno="1",Mine One\nhttp://a/1.m3u8\n#EXTINF:-1 tvg-chno="2",Mine Two\nhttp://a/2.m3u8\n', declaredAuthorized: true });
     await manager.sync(s.id);
+    await manager.update('demo', { enabled: true }); // the user turned the demo back on
     const channels = await repo.channels();
     const numbers = channels.map((c) => c.number);
     expect(new Set(numbers).size).toBe(numbers.length);
@@ -194,5 +278,28 @@ describe('Provenance in the player', () => {
     setup(`/player/live/${encodeURIComponent(demo.key)}`);
     await screen.findByLabelText(`${demo.name} video`, undefined, { timeout: 4000 });
     expect(screen.getByText(/^Demo stream:/)).toBeInTheDocument();
+  });
+});
+
+describe('Adding a source from the link the provider sent', () => {
+  const LINK = 'http://tv.example:8080/get.php?username=ana&password=s3cret&type=m3u_plus&output=ts';
+
+  it('pasting the full link into the Xtream server field fills server, username and password', async () => {
+    setup('/sources/new');
+    fireEvent.change(screen.getByLabelText('Server'), { target: { value: LINK } });
+    expect(screen.getByLabelText('Server')).toHaveValue('http://tv.example:8080');
+    expect(screen.getByLabelText('Username')).toHaveValue('ana');
+    expect(screen.getByLabelText('Password')).toHaveValue('s3cret');
+    expect(screen.getByRole('status')).toHaveTextContent(/taken from the link/);
+  });
+
+  it('an Xtream link in the M3U tab offers to switch to Xtream Codes', async () => {
+    const user = userEvent.setup();
+    setup('/sources/new');
+    await user.click(screen.getByRole('tab', { name: 'M3U link' }));
+    fireEvent.change(screen.getByLabelText('Playlist address'), { target: { value: LINK } });
+    await user.click(screen.getByRole('button', { name: 'Use as Xtream Codes' }));
+    expect(screen.getByRole('tab', { name: 'Xtream Codes', selected: true })).toBeInTheDocument();
+    expect(screen.getByLabelText('Username')).toHaveValue('ana');
   });
 });

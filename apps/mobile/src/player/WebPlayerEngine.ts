@@ -1,7 +1,7 @@
 import Hls, { type ErrorData, type HlsConfig, type MediaPlaylist } from 'hls.js';
 import type Mpegts from 'mpegts.js';
 import {
-  DEFAULT_RECOVERY, INITIAL_SNAPSHOT, RecoveryPolicy, classifyHttpStatus, detectStreamKind,
+  DEFAULT_RECOVERY, INITIAL_SNAPSHOT, RecoveryPolicy, detectStreamKind,
   type PlaybackErrorKind, type PlayerEngine, type PlayerSnapshot, type QualityLevel, type Track,
 } from '@nexus/core';
 
@@ -42,7 +42,74 @@ export interface EngineDeps {
   loadMpegts: () => Promise<MpegtsModule>;
   /** Healthy playback time before the retry budget resets. */
   healthyAfterMs: number;
+  /** A stream that has not started playing after this long is treated as a (retried) slow start. */
+  startTimeoutMs: number;
 }
+
+/**
+ * Why playback failed, attributed honestly (mirrors PlaybackCause in the Android player):
+ * provider/server problems are never blamed on the player, and only player-side causes say "this device".
+ */
+export type FailureCause =
+  | 'access-denied' | 'not-found' | 'server' | 'bad-manifest' | 'stream-ended'
+  | 'network' | 'slow-start' | 'decoder' | 'unsupported' | 'unknown';
+export type FailureSource = 'provider' | 'network' | 'player' | 'unknown';
+
+export const FAILURE_SOURCE: Record<FailureCause, FailureSource> = {
+  'access-denied': 'provider', 'not-found': 'provider', server: 'provider', 'bad-manifest': 'provider', 'stream-ended': 'provider',
+  network: 'network', 'slow-start': 'network', decoder: 'player', unsupported: 'player', unknown: 'unknown',
+};
+
+/** Causes that are retried with backoff; the others stop with a final message and a Retry button. */
+export const isRecoverable = (c: FailureCause) => c !== 'access-denied' && c !== 'not-found' && c !== 'unsupported';
+
+/** HTTP status of a failed manifest/segment request: cause (0 / missing = no HTTP answer = network). */
+export function causeFromHttpStatus(status: number | undefined): FailureCause {
+  if (!status) return 'network';
+  if (status === 401 || status === 403) return 'access-denied';
+  if (status === 404 || status === 410) return 'not-found';
+  return 'server'; // 5xx and unexpected 4xx: the provider's server
+}
+
+/** Classifies a fatal hls.js error (type/details are hls.js ErrorTypes / ErrorDetails string values). */
+export function classifyHlsFailure(type: string, details: string, status: number | undefined): FailureCause {
+  if (details === 'bufferIncompatibleCodecsError' || details === 'manifestIncompatibleCodecsError') return 'unsupported';
+  if (type === 'mediaError') return 'decoder';
+  if (type === 'muxError') return 'unsupported';
+  if (type === 'networkError') {
+    if (details === 'manifestParsingError' || details === 'levelEmptyError' || details === 'levelParsingError') return 'bad-manifest';
+    return causeFromHttpStatus(status);
+  }
+  return 'unknown';
+}
+
+/** The RecoveryPolicy kind for a cause (decoder: in-place media recovery first). */
+export function kindOfCause(c: FailureCause): PlaybackErrorKind {
+  switch (c) {
+    case 'access-denied': return 'forbidden';
+    case 'not-found': return 'not-found';
+    case 'unsupported': return 'unsupported';
+    case 'decoder': return 'media';
+    case 'unknown': return 'unknown';
+    default: return 'network';
+  }
+}
+
+const causeOfKind = (k: PlaybackErrorKind): FailureCause =>
+  k === 'forbidden' ? 'access-denied' : k === 'not-found' ? 'not-found' : k === 'unsupported' ? 'unsupported' : k === 'media' ? 'decoder' : k === 'network' ? 'network' : 'unknown';
+
+/** Snapshot with the classified cause of the last failure. */
+export interface WebPlayerSnapshot extends PlayerSnapshot { cause?: FailureCause }
+
+export interface LoadOptions {
+  startAt?: number;
+  live?: boolean;
+  /** Preferred audio / subtitle language (ISO 639, e.g. "pt"), from Settings, Player. */
+  audioLanguage?: string;
+  subtitleLanguage?: string;
+}
+
+const langMatches = (track?: string, wanted?: string) => !!track && !!wanted && track.toLowerCase().split('-')[0] === wanted.toLowerCase().split('-')[0];
 
 const languageName = (code?: string) => {
   if (!code) return undefined;
@@ -68,25 +135,27 @@ export class WebPlayerEngine implements PlayerEngine {
   private ts?: Mpegts.Player;
   /** Increments on every (re)start so late async work for an old stream is ignored. */
   private generation = 0;
-  private snap: PlayerSnapshot = INITIAL_SNAPSHOT;
+  private snap: WebPlayerSnapshot = INITIAL_SNAPSHOT;
   private readonly listeners = new Set<() => void>();
   private readonly policy = new RecoveryPolicy();
   private readonly deps: EngineDeps;
   private url = '';
-  private opts: { startAt?: number; live?: boolean } = {};
+  private opts: LoadOptions = {};
+  /** The current stream reached 'playing' at least once since the last (re)start. */
+  private started = false;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private healthyTimer?: ReturnType<typeof setTimeout>;
   private readonly unbind: () => void;
 
   constructor(private readonly video: HTMLVideoElement, deps: Partial<EngineDeps> = {}) {
-    this.deps = { Hls, healthyAfterMs: 8000, loadMpegts: () => import('mpegts.js').then((m) => m.default), ...deps };
+    this.deps = { Hls, healthyAfterMs: 8000, startTimeoutMs: 30_000, loadMpegts: () => import('mpegts.js').then((m) => m.default), ...deps };
     const unbindVideo = this.bindVideo();
     const unbindNet = this.bindNetwork();
     this.unbind = () => { unbindVideo(); unbindNet(); };
   }
 
   // ---------- public API ----------
-  load(url: string, opts: { startAt?: number; live?: boolean } = {}): void {
+  load(url: string, opts: LoadOptions = {}): void {
     this.url = url;
     this.opts = opts;
     this.policy.reset();
@@ -137,7 +206,7 @@ export class WebPlayerEngine implements PlayerEngine {
     this.start();
   }
 
-  getSnapshot = (): PlayerSnapshot => this.snap;
+  getSnapshot = (): WebPlayerSnapshot => this.snap;
 
   subscribe = (l: () => void): (() => void) => {
     this.listeners.add(l);
@@ -155,7 +224,7 @@ export class WebPlayerEngine implements PlayerEngine {
   }
 
   // ---------- internals ----------
-  private update(patch: Partial<PlayerSnapshot>) {
+  private update(patch: Partial<WebPlayerSnapshot>) {
     this.snap = { ...this.snap, ...patch };
     this.listeners.forEach((l) => l());
   }
@@ -180,10 +249,16 @@ export class WebPlayerEngine implements PlayerEngine {
     this.generation++;
     this.clearTimers();
     this.teardownHls();
+    this.started = false;
     this.update({
       ...INITIAL_SNAPSHOT, status: 'loading', isLive: !!this.opts.live, offline: this.snap.offline,
       currentTime: this.opts.startAt ?? 0,
     });
+    // Slow-starting stream: retried like a drop, with a clear message once the budget is spent.
+    const gen = this.generation;
+    this.timers.push(setTimeout(() => {
+      if (gen === this.generation && !this.started && this.snap.status !== 'error') this.recover('slow-start', 'start timeout');
+    }, this.deps.startTimeoutMs));
 
     const kind = detectStreamKind(this.url);
     const { Hls: H } = this.deps;
@@ -222,9 +297,17 @@ export class WebPlayerEngine implements PlayerEngine {
       const l = hls.levels[data.level];
       if (l) this.update({ activeQuality: { id: data.level, height: l.height, bitrate: l.bitrate, label: l.height ? `${l.height}p` : `${Math.round(l.bitrate / 1000)} kbps` } });
     });
-    hls.on(E.AUDIO_TRACKS_UPDATED, (_e, data) => this.update({ audioTracks: data.audioTracks.map(toAudioTrack), audioTrack: hls.audioTrack }));
+    hls.on(E.AUDIO_TRACKS_UPDATED, (_e, data) => {
+      const wanted = data.audioTracks.findIndex((t) => langMatches(t.lang, this.opts.audioLanguage));
+      if (wanted >= 0 && wanted !== hls.audioTrack) hls.audioTrack = wanted;
+      this.update({ audioTracks: data.audioTracks.map(toAudioTrack), audioTrack: hls.audioTrack });
+    });
     hls.on(E.AUDIO_TRACK_SWITCHED, (_e, data) => this.update({ audioTrack: data.id }));
-    hls.on(E.SUBTITLE_TRACKS_UPDATED, (_e, data) => this.update({ subtitleTracks: data.subtitleTracks.map(toSubtitleTrack), subtitleTrack: hls.subtitleTrack }));
+    hls.on(E.SUBTITLE_TRACKS_UPDATED, (_e, data) => {
+      this.update({ subtitleTracks: data.subtitleTracks.map(toSubtitleTrack), subtitleTrack: hls.subtitleTrack });
+      const wanted = data.subtitleTracks.findIndex((t) => langMatches(t.lang, this.opts.subtitleLanguage));
+      if (wanted >= 0 && hls.subtitleTrack < 0) this.setSubtitleTrack(wanted);
+    });
     hls.on(E.SUBTITLE_TRACK_SWITCH, (_e, data) => this.update({ subtitleTrack: data.id }));
     hls.on(E.ERROR, (_e, data) => this.onHlsError(data));
 
@@ -251,11 +334,11 @@ export class WebPlayerEngine implements PlayerEngine {
     this.ts = player;
     player.on(M.Events.ERROR, (type: string, detail: string, info?: { code?: number; msg?: string }) => {
       if (this.ts !== player) return;
-      let errKind: PlaybackErrorKind = 'unknown';
-      if (type === M.ErrorTypes.NETWORK_ERROR) errKind = detail === M.ErrorDetails.NETWORK_STATUS_CODE_INVALID ? classifyHttpStatus(info?.code) : 'network';
-      else if (type === M.ErrorTypes.MEDIA_ERROR) errKind = detail === M.ErrorDetails.MEDIA_CODEC_UNSUPPORTED || detail === M.ErrorDetails.MEDIA_FORMAT_UNSUPPORTED ? 'unsupported' : 'network';
-      // mpegts.js has no in-place media recovery: media errors restart the stream through the retry path.
-      this.recover(errKind === 'media' ? 'network' : errKind, `${detail}${info?.msg ? `: ${info.msg}` : ''}`);
+      let cause: FailureCause = 'unknown';
+      if (type === M.ErrorTypes.NETWORK_ERROR) cause = detail === M.ErrorDetails.NETWORK_STATUS_CODE_INVALID ? causeFromHttpStatus(info?.code) : 'network';
+      else if (type === M.ErrorTypes.MEDIA_ERROR) cause = detail === M.ErrorDetails.MEDIA_CODEC_UNSUPPORTED || detail === M.ErrorDetails.MEDIA_FORMAT_UNSUPPORTED ? 'unsupported' : 'decoder';
+      // mpegts.js has no in-place media recovery: decoder errors restart the stream through the retry path.
+      this.recover(cause, `${detail}${info?.msg ? `: ${info.msg}` : ''}`, { restartOnly: true });
     });
     player.attachMediaElement(this.video);
     player.load();
@@ -270,15 +353,11 @@ export class WebPlayerEngine implements PlayerEngine {
 
   private onHlsError(data: ErrorData) {
     if (!data.fatal) return;
-    const { ErrorTypes } = this.deps.Hls;
-    let kind: PlaybackErrorKind = 'unknown';
-    if (data.type === ErrorTypes.NETWORK_ERROR) kind = classifyHttpStatus(data.response?.code);
-    else if (data.type === ErrorTypes.MEDIA_ERROR) kind = 'media';
-    else if (data.type === ErrorTypes.MUX_ERROR) kind = 'unsupported';
-    this.recover(kind, data.details);
+    this.recover(classifyHlsFailure(data.type, data.details, data.response?.code), data.details);
   }
 
-  private recover(kind: PlaybackErrorKind, detail: string) {
+  private recover(cause: FailureCause, detail: string, opts: { restartOnly?: boolean } = {}) {
+    const kind: PlaybackErrorKind = cause === 'decoder' && opts.restartOnly ? 'network' : kindOfCause(cause);
     const action = this.policy.next(kind);
     if (action.type === 'recover-media' && this.hls) {
       this.update({ status: 'recovering' });
@@ -289,11 +368,11 @@ export class WebPlayerEngine implements PlayerEngine {
       const delayMs = action.type === 'retry' ? action.delayMs : 0;
       const attempt = action.type === 'retry' ? action.attempt : this.policy.attempts;
       this.teardownHls();
-      this.update({ status: 'recovering', retry: { attempt, max: DEFAULT_RECOVERY.maxRetries, inMs: delayMs }, error: { kind, message: detail } });
+      this.update({ status: 'recovering', retry: { attempt, max: DEFAULT_RECOVERY.maxRetries, inMs: delayMs }, error: { kind, message: detail }, cause });
       this.timers.push(setTimeout(() => this.restartKeepingBudget(), delayMs));
       return;
     }
-    this.fail(action.reason, detail);
+    this.fail(action.reason, detail, cause);
   }
 
   /** Restart without resetting the retry budget; resume VOD where we were. */
@@ -303,7 +382,7 @@ export class WebPlayerEngine implements PlayerEngine {
     this.start();
   }
 
-  private fail(kind: PlaybackErrorKind, detail: string) {
+  private fail(kind: PlaybackErrorKind, detail: string, cause: FailureCause = causeOfKind(kind)) {
     this.clearTimers();
     this.teardownHls();
     const message = {
@@ -314,7 +393,7 @@ export class WebPlayerEngine implements PlayerEngine {
       'not-found': 'The stream was not found at the source (404).',
       unknown: 'Playback failed unexpectedly.',
     }[kind];
-    this.update({ status: 'error', retry: undefined, error: { kind, message: kind === 'unsupported' && /planned|browser/.test(detail) ? detail : message } });
+    this.update({ status: 'error', retry: undefined, cause, error: { kind, message: kind === 'unsupported' && /planned|browser/.test(detail) ? detail : message } });
   }
 
   /**
@@ -341,13 +420,15 @@ export class WebPlayerEngine implements PlayerEngine {
     const v = this.video;
     const on: [keyof HTMLMediaElementEventMap, () => void][] = [
       ['playing', () => {
-        this.update({ status: 'playing', error: undefined, retry: undefined });
+        this.started = true;
+        this.update({ status: 'playing', error: undefined, retry: undefined, cause: undefined });
         clearTimeout(this.healthyTimer);
         this.healthyTimer = setTimeout(() => this.policy.reset(), this.deps.healthyAfterMs);
       }],
       ['pause', () => { if (this.snap.status !== 'error' && !v.ended) this.update({ status: 'paused' }); }],
       ['waiting', () => { if (this.snap.status !== 'error') this.update({ status: 'buffering' }); }],
-      ['ended', () => this.update({ status: 'ended' })],
+      // A live stream has no end: treat it as a drop and reconnect.
+      ['ended', () => { if (this.snap.isLive && this.url) this.recover('stream-ended', 'live stream ended'); else this.update({ status: 'ended' }); }],
       ['durationchange', () => this.update({ duration: v.duration, isLive: this.snap.isLive || v.duration === Infinity })],
       ['timeupdate', () => {
         let ahead = 0;
@@ -359,8 +440,8 @@ export class WebPlayerEngine implements PlayerEngine {
       ['error', () => {
         if (this.hls || this.ts) return; // hls.js / mpegts.js report their own errors
         const code = v.error?.code;
-        const kind: PlaybackErrorKind = code === 2 ? 'network' : code === 3 ? 'media' : code === 4 ? 'unsupported' : 'unknown';
-        this.recover(kind, v.error?.message || 'media element error');
+        const cause: FailureCause = code === 2 ? 'network' : code === 3 ? 'decoder' : code === 4 ? 'unsupported' : 'unknown';
+        this.recover(cause, v.error?.message || 'media element error');
       }],
     ];
     on.forEach(([e, h]) => v.addEventListener(e, h));

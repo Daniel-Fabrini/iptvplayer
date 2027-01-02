@@ -1,10 +1,12 @@
-# NEXUS
+# PIPO IPTV
 
 A premium, multiplatform IPTV and media player: Android, Android TV, Google TV, Fire TV, iPhone, iPad, Apple TV and Web. Luxury-dark identity: Obsidian Black, Champagne Gold, Manrope and Inter.
 
-NEXUS is a **player**. It ships no channels, films or series. Users add sources they are authorised to use.
+> Formerly developed as "NEXUS". Internal identifiers (applicationId `app.nexus.player`, Kotlin packages, bridge and storage keys) intentionally keep the old name.
 
-> **Status: Sprint 2A.** Live TV works with the user's own sources: Xtream Codes, M3U (link, file or paste) and XMLTV guides, organised by country and category, stored encrypted on the device. The web player plays HLS, MPEG-TS/FLV and progressive streams. Cinema, NEXUS AI, DVR, accounts and native apps are still demo, mockup or design only. [`docs/feature-status.md`](docs/feature-status.md) lists exactly what is implemented and what is not.
+PIPO IPTV is a **player**. It ships no channels, films or series. Users add sources they are authorised to use.
+
+> **Status: Sprint 2A.** Live TV works with the user's own sources: Xtream Codes, M3U (link, file or paste) and XMLTV guides, organised by country and category, stored encrypted on the device. The web player plays HLS, MPEG-TS/FLV and progressive streams. Cinema, PIPO AI, DVR, accounts and native apps are still demo, mockup or design only. [`docs/feature-status.md`](docs/feature-status.md) lists exactly what is implemented and what is not.
 
 ## Quick start
 

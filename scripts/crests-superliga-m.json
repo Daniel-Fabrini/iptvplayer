@@ -1,0 +1,213 @@
+{
+ "_note": "Superliga Masculina de Vôlei 2026/27 club logos the app owner supplied (one poster of the 12 on white cards; trademarks of the clubs, shown only to identify them; \"Arte ilustrativa\": may be stylised redraws). scripts/build-crests.py cuts each logo out of its card (the paper around it made transparent; white the logo encloses stays); a logo too small and text-heavy to cut out cleanly (\"mode\": \"tile\") is kept on its card colour, squared with rounded corners. The poster is not kept in git. Matched for volleyball events only; a listing that says the other gender uses the other Superliga set; when it does not say, a club both sets have takes the women's set's logo (the sets' fixed order).",
+ "league": "superliga-m",
+ "sport": "volleyball",
+ "folder": "volleyball-m",
+ "cards": {
+  "xs": [
+   [
+    38,
+    131
+   ],
+   [
+    146,
+    240
+   ],
+   [
+    254,
+    349
+   ]
+  ],
+  "ys": [
+   [
+    135,
+    219
+   ],
+   [
+    222,
+    306
+   ],
+   [
+    310,
+    394
+   ],
+   [
+    398,
+    482
+   ]
+  ],
+  "logo": [
+   3,
+   3,
+   71
+  ],
+  "white": 232
+ },
+ "teams": [
+  {
+   "card": [
+    1,
+    1
+   ],
+   "name": "Sesi Vôlei",
+   "short": "Sesi",
+   "country": "BR",
+   "file": "sesi-volei",
+   "aliases": [
+    "Sesi",
+    "Sesi Bauru"
+   ]
+  },
+  {
+   "card": [
+    1,
+    2
+   ],
+   "name": "Norde Vôlei",
+   "short": "Norde",
+   "country": "BR",
+   "file": "norde-volei",
+   "aliases": [
+    "Norde"
+   ]
+  },
+  {
+   "card": [
+    1,
+    3
+   ],
+   "name": "Sada Cruzeiro",
+   "short": "Cruzeiro",
+   "country": "BR",
+   "file": "sada-cruzeiro",
+   "aliases": [
+    "Cruzeiro",
+    "Sada Cruzeiro Vôlei"
+   ]
+  },
+  {
+   "card": [
+    2,
+    1
+   ],
+   "name": "Praia Clube",
+   "short": "Praia",
+   "country": "BR",
+   "file": "praia-clube",
+   "aliases": [
+    "Praia"
+   ],
+   "mode": "tile"
+  },
+  {
+   "card": [
+    2,
+    2
+   ],
+   "name": "Vôlei Guarulhos",
+   "short": "Guarulhos",
+   "country": "BR",
+   "file": "volei-guarulhos",
+   "aliases": [
+    "Guarulhos"
+   ]
+  },
+  {
+   "card": [
+    2,
+    3
+   ],
+   "name": "Suzano Vôlei",
+   "short": "Suzano",
+   "country": "BR",
+   "file": "suzano-volei",
+   "aliases": [
+    "Suzano"
+   ]
+  },
+  {
+   "card": [
+    3,
+    1
+   ],
+   "name": "Minas Tênis Clube",
+   "short": "Minas",
+   "country": "BR",
+   "file": "minas-tenis-clube",
+   "aliases": [
+    "Minas"
+   ]
+  },
+  {
+   "card": [
+    3,
+    2
+   ],
+   "name": "Montes Claros Vôlei",
+   "short": "Montes Claros",
+   "country": "BR",
+   "file": "montes-claros-volei",
+   "aliases": [
+    "Montes Claros"
+   ]
+  },
+  {
+   "card": [
+    3,
+    3
+   ],
+   "name": "Azulim Sicoob Aracool Monte Carmelo",
+   "short": "Monte Carmelo",
+   "country": "BR",
+   "file": "azulim-sicoob-aracool-monte-carmelo",
+   "aliases": [
+    "Monte Carmelo",
+    "Azulim Monte Carmelo",
+    "Aracool Monte Carmelo"
+   ],
+   "bottom": 66
+  },
+  {
+   "card": [
+    4,
+    1
+   ],
+   "name": "Goiás Vôlei",
+   "short": "Goiás",
+   "country": "BR",
+   "file": "goias-volei",
+   "aliases": [
+    "Goiás"
+   ]
+  },
+  {
+   "card": [
+    4,
+    2
+   ],
+   "name": "Vôlei Renata",
+   "short": "Renata",
+   "country": "BR",
+   "file": "volei-renata",
+   "aliases": [
+    "Renata"
+   ]
+  },
+  {
+   "card": [
+    4,
+    3
+   ],
+   "name": "Viapol Vôlei São José",
+   "short": "São José",
+   "country": "BR",
+   "file": "viapol-volei-sao-jose",
+   "aliases": [
+    "São José",
+    "Viapol São José",
+    "Vôlei São José",
+    "São José dos Campos"
+   ]
+  }
+ ]
+}

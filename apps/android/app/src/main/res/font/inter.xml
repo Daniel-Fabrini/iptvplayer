@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Inter (the design system's sans, as in the WebView UI), bundled for the native player: Latin + Latin Extended
+  subset of Inter 4.1 (SIL Open Font License 1.1, see apps/android/fonts/OFL.txt), regular and bold (textStyle="bold").
+  Glyphs outside the subset (Cyrillic, Greek, Arabic … channel names) fall back to the system font.
+  android: attributes for API 26+, app: attributes for AppCompat below it (minSdk 24).
+-->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <font android:font="@font/inter_400" android:fontStyle="normal" android:fontWeight="400"
+        app:font="@font/inter_400" app:fontStyle="normal" app:fontWeight="400" />
+    <font android:font="@font/inter_700" android:fontStyle="normal" android:fontWeight="700"
+        app:font="@font/inter_700" app:fontStyle="normal" app:fontWeight="700" />
+</font-family>

@@ -7,12 +7,34 @@ import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { library } from '../state/library';
 import { health } from '../state/health';
+import { localeStore } from '../i18n';
+import { resetParentalSession } from '../state/parentalPin';
+import { organize } from '../state/organize';
+import { channelPrefs } from '../state/channelPrefs';
+import { reminders } from '../state/reminders';
+import { mediaLists } from '../state/mediaLists';
+import { _resetIncognito } from '../state/incognito';
+import { reloadRecentSearches } from '../state/recentSearches';
+import { resetSearchSession } from '../screens/search/searchSession';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
+  // Before the per-profile stores reload (they ask which profile is active: the default main profile now).
+  resetParentalSession();
   library.reload();
   health.reload();
+  localeStore.reload();
+  organize.reload();
+  channelPrefs.reload();
+  reminders.replace([]);
+  mediaLists.reload();
+  _resetIncognito(); // a fresh app start: incognito off (it is never stored)
+  reloadRecentSearches();
+  resetSearchSession();
+  // Every test starts with no cached parental snapshot (the reloads above read it; a test may change storage directly).
+  resetParentalSession();
   window.location.hash = '';
   // Fresh, empty IndexedDB per test.
   idb._reset();

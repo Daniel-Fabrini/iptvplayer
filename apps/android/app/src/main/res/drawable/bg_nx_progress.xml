@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Programme progress (info bar, mini-guide, preview): a rounded track with the live red fill — the Live module's
+     "on now" progress. Used as progressDrawable; ProgressBar max stays 1000 as the code sets it. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape><corners android:radius="999dp" /><solid android:color="@color/nx_track" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip><shape><corners android:radius="999dp" /><solid android:color="@color/nx_live" /></shape></clip>
+    </item>
+</layer-list>

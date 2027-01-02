@@ -1,0 +1,71 @@
+/* Organisation screens (custom groups, rules, cleanup) and reminders (Module 9: built on settings/settings.css). */
+.organize-list { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
+.organize-list > li + li, .reminders-list > li + li { border-top: 1px solid rgba(244,240,231,.065); }
+.reminders-list { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
+.reminders-list > .reminder-row { flex-wrap: wrap; border-bottom: 0; }
+.reminder-row .reminder-control { flex-basis: 100%; margin-top: 0; padding: 0 0 6px; }
+.reminder-row__lead { color: var(--nx-color-semantic-accent); }
+.reminder-row__status { font-style: italic; }
+.reminder-row.is-removed .reminder-row__main strong { text-decoration: line-through; opacity: .7; }
+.reminders-page__note .reminder-note, .reminders-page__note p { margin: 0; padding: 0 4px; font-size: 13px; line-height: 1.45; color: var(--nx-color-semantic-text-secondary); }
+.organize__create { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.organize__criteria { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.organize__criterion { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.organize__select { appearance: none; background-color: #141414; color: #F4F0E7; }
+.organize__select:focus-visible, .organize__criterion input:focus-visible { outline: 2px solid var(--nx-color-semantic-focus-ring); outline-offset: 2px; }
+.organize__count { min-width: 44px; text-align: end; font-weight: 700; color: var(--nx-color-semantic-accent); font-variant-numeric: tabular-nums; }
+.organize__count.is-zero { color: var(--nx-color-semantic-text-tertiary); }
+.organize__review { display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.organize__editor { display: grid; gap: 14px; }
+.organize-undo .nx-btn { min-height: 34px; }
+@media (max-width: 520px) {
+  .organize__create { grid-template-columns: 1fr; }
+  .organize__criterion { grid-template-columns: 1fr auto; }
+  .organize__criterion > :nth-child(2) { grid-column: 1; }
+  .organize-check { flex-wrap: wrap; }
+}
+@media (min-width: 760px) and (orientation: landscape) {
+  .organize__create { gap: calc(10 * var(--u)); }
+  .organize__criterion { gap: calc(10 * var(--u)); }
+  .organize__count { min-width: calc(40 * var(--u)); font-size: calc(14 * var(--u)); }
+  .reminders-page__note .reminder-note, .reminders-page__note p { font-size: calc(12 * var(--u)); }
+  .organize__editor { gap: calc(12 * var(--u)); }
+}
+
+/* Rules and suggestions: names and conditions are read whole (they wrap); on a phone the controls go under the text
+   instead of squeezing it to a few letters (device test). */
+.organize .set-list-row__name, .organize .organize__criteria { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .organize .organize-list > .set-list-row { flex-wrap: wrap; row-gap: 4px; padding-top: 10px; padding-bottom: 10px; }
+  .organize .organize-list > .set-list-row > .set-list-row__main { flex: 1 1 100%; }
+  .organize .organize-list > .set-list-row > .set-list-row__actions { margin-left: auto; }
+  .organize .organize-list > .set-list-row > .nx-btn { margin-left: auto; }
+}
+
+
+/* List cleanup: an intro line, then rows of label (+ hint) and either "Nothing to fix" or count + action — on one line
+   where it fits; on a phone the end part goes under the label, aligned to the start in every row. */
+.cleanup__intro { margin: 0 4px; font-size: 14px; line-height: 1.5; color: var(--nx-color-semantic-text-secondary); }
+.cleanup-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; min-height: 60px; padding: 10px 10px 10px 14px; }
+.cleanup-row__text { display: grid; gap: 3px; min-width: 0; }
+.cleanup-row__name { font-size: 14.5px; font-weight: 650; overflow-wrap: anywhere; }
+.cleanup-row__hint { font-size: 12px; line-height: 1.4; color: var(--nx-color-semantic-text-secondary); }
+.cleanup-row__end { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+.cleanup-row__ok { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--nx-color-semantic-text-secondary); white-space: nowrap; }
+.cleanup-row__ok svg { color: var(--nx-color-semantic-accent); flex: none; }
+.cleanup-row.is-clean .cleanup-row__name { font-weight: 550; color: var(--nx-color-semantic-text-secondary); }
+.cleanup-versions { max-height: 60vh; overflow-y: auto; }
+@media (max-width: 599px) {
+  .cleanup-row { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 12px 14px; }
+  .cleanup-row__end { justify-content: flex-start; }
+  .cleanup-row__count { min-width: 0; text-align: start; }
+}
+@media (min-width: 760px) and (orientation: landscape) {
+  .cleanup__intro { margin: 0 calc(4 * var(--u)); font-size: calc(12.5 * var(--u)); }
+  .cleanup-row { gap: calc(6 * var(--u)) calc(16 * var(--u)); min-height: calc(50 * var(--u)); padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(6 * var(--u)) calc(12 * var(--u)); }
+  .cleanup-row__text { gap: calc(2 * var(--u)); }
+  .cleanup-row__name { font-size: calc(13.5 * var(--u)); }
+  .cleanup-row__hint { font-size: calc(11 * var(--u)); }
+  .cleanup-row__end { gap: calc(12 * var(--u)); }
+  .cleanup-row__ok { gap: calc(6 * var(--u)); font-size: calc(12 * var(--u)); }
+}

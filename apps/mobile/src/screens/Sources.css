@@ -1,0 +1,6 @@
+/* Sources (Module 9): list cards and the refresh banner, on top of settings/settings.css. */
+.refresh-banner { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--nx-fill-subtle); font-size: 13px; min-width: 0; }
+.refresh-banner__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.refresh-banner__error { color: var(--nx-color-functional-danger); }
+.refresh-banner__kept { margin: 0; color: var(--nx-color-semantic-accent); }
+.refresh-banner .nx-progress { width: 100%; }

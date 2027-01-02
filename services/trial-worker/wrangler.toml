@@ -1,0 +1,9 @@
+# Reference config (deployment is done via the Cloudflare REST API; see README.md).
+name = "nexus-trial"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "TRIAL"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"

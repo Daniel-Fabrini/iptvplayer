@@ -79,7 +79,7 @@ function cssValue(t) {
     case 'dimension': return `${v}px`;
     case 'duration': return `${v}ms`;
     case 'cubicBezier': return `cubic-bezier(${v.join(', ')})`;
-    case 'fontFamily': return `"${v}", ${t.path.includes('heading') ? '"Inter", ' : ''}system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    case 'fontFamily': return `"${v}", ${v !== 'Inter' ? '"Inter", ' : ''}system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
     default: return String(v);
   }
 }
@@ -151,7 +151,7 @@ function buildKotlin() {
   L.push('}', '', 'object NexusMotion {');
   for (const t of group('motion.duration')) L.push(`    const val ${pascal(t.path.slice(2))}Millis = ${t.resolved}`);
   L.push('}', '',
-    '/** Font families (Manrope headings, Inter body) are bound in NexusTheme via res/font. */',
+    '/** Font families (Inter for the whole UI, Manrope for the wordmark only) are bound in NexusTheme via res/font. */',
     'object NexusTypeScale {');
   for (const t of ofType('typography')) {
     const v = t.resolved;
@@ -186,7 +186,7 @@ function buildSwift() {
     '    public let weight: Font.Weight',
     '    public let lineHeight: CGFloat',
     '    public let tracking: CGFloat',
-    '    /// Uses the bundled Manrope/Inter variable fonts and scales with Dynamic Type.',
+    '    /// Uses the bundled Inter variable font (Manrope: wordmark only) and scales with Dynamic Type.',
     '    public var font: Font { .custom(fontName, size: size).weight(weight) }',
     '}', '', 'public enum NexusTypeScale {');
   const weight = (w) => ({ 400: '.regular', 500: '.medium', 600: '.semibold', 700: '.bold', 800: '.heavy' })[w] ?? '.regular';

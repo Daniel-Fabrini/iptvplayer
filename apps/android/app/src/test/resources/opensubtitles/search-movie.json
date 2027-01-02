@@ -1,0 +1,106 @@
+{
+  "total_pages": 1,
+  "total_count": 6,
+  "per_page": 60,
+  "page": 1,
+  "data": [
+    {
+      "id": "7316123",
+      "type": "subtitle",
+      "attributes": {
+        "subtitle_id": "7316123",
+        "language": "en",
+        "download_count": 120345,
+        "new_download_count": 120,
+        "hearing_impaired": false,
+        "hd": true,
+        "fps": 23.976,
+        "votes": 4,
+        "ratings": 8.5,
+        "from_trusted": true,
+        "foreign_parts_only": false,
+        "upload_date": "2021-05-02T12:00:00Z",
+        "ai_translated": false,
+        "machine_translated": false,
+        "release": "The.Matrix.1999.1080p.BluRay.x264",
+        "comments": "",
+        "legacy_subtitle_id": 3212345,
+        "uploader": { "uploader_id": 47, "name": "mock-uploader", "rank": "trusted" },
+        "feature_details": { "feature_id": 3510, "feature_type": "Movie", "year": 1999, "title": "The Matrix", "movie_name": "1999 - The Matrix", "imdb_id": 133093, "tmdb_id": 603 },
+        "url": "https://www.opensubtitles.com/en/subtitles/legacy/3212345",
+        "related_links": [{ "label": "All subtitles for The Matrix", "url": "https://www.opensubtitles.com/en/movies/1999-the-matrix", "img_url": null }],
+        "files": [{ "file_id": 1001, "cd_number": 1, "file_name": "The.Matrix.1999.1080p.BluRay.x264.srt" }]
+      }
+    },
+    {
+      "id": "7316124",
+      "type": "subtitle",
+      "attributes": {
+        "subtitle_id": "7316124",
+        "language": "pt-BR",
+        "download_count": 5400,
+        "hearing_impaired": true,
+        "ai_translated": false,
+        "machine_translated": false,
+        "release": "The.Matrix.1999.720p.WEB",
+        "uploader": { "uploader_id": 48, "name": "mock-uploader-2", "rank": "member" },
+        "feature_details": { "feature_id": 3510, "feature_type": "Movie", "year": 1999, "title": "The Matrix", "imdb_id": 133093, "tmdb_id": 603 },
+        "files": [{ "file_id": 1002, "cd_number": 1, "file_name": "matrix.pt-br.srt" }]
+      }
+    },
+    {
+      "id": "7316125",
+      "type": "subtitle",
+      "attributes": {
+        "subtitle_id": "7316125",
+        "language": "pt-BR",
+        "download_count": 5400,
+        "hearing_impaired": false,
+        "ai_translated": false,
+        "machine_translated": false,
+        "release": "The.Matrix.1999.1080p.BluRay",
+        "feature_details": { "feature_id": 3510, "feature_type": "Movie", "year": 1999, "title": "The Matrix", "tmdb_id": 603 },
+        "files": [{ "file_id": 1003, "cd_number": 1, "file_name": "matrix.1080p.pt-br.srt" }]
+      }
+    },
+    {
+      "id": "7316126",
+      "type": "subtitle",
+      "attributes": {
+        "subtitle_id": "7316126",
+        "language": "pt-BR",
+        "download_count": 900000,
+        "hearing_impaired": false,
+        "ai_translated": true,
+        "machine_translated": false,
+        "release": "The.Matrix.1999.AI",
+        "files": [{ "file_id": 1004, "cd_number": 1, "file_name": "matrix.ai.pt-br.srt" }]
+      }
+    },
+    {
+      "id": "7316127",
+      "type": "subtitle",
+      "attributes": {
+        "subtitle_id": "7316127",
+        "language": "pt-PT",
+        "download_count": 70,
+        "hearing_impaired": null,
+        "ai_translated": false,
+        "machine_translated": false,
+        "release": null,
+        "files": [{ "file_id": 1005, "cd_number": 1, "file_name": "matrix.pt-pt.srt" }]
+      }
+    },
+    {
+      "id": "7316128",
+      "type": "subtitle",
+      "attributes": {
+        "subtitle_id": "7316128",
+        "language": "es",
+        "download_count": 10,
+        "release": "No files: skipped",
+        "files": []
+      }
+    }
+  ]
+}

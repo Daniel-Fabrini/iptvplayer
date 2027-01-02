@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Overrides media3-ui's option row (a speed, an audio track, a subtitle track, "Off"): same ids (exo_check,
+  exo_text) and view types; Media3 still shows the check on the selected option. Module 8: Inter, Ivory text,
+  a Champagne check, the rounded Ivory focus ring of the player's lists.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:override="true"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minWidth="220dp"
+    android:minHeight="52dp"
+    android:background="@drawable/bg_nx_settings_item"
+    android:gravity="center_vertical"
+    android:layoutDirection="locale"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingEnd="20dp">
+
+    <ImageView
+        android:id="@+id/exo_check"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="14dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_nx_check"
+        android:visibility="invisible" />
+
+    <TextView
+        android:id="@+id/exo_text"
+        style="@style/NexusText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical|start"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:textDirection="locale"
+        android:textSize="15sp" />
+
+</LinearLayout>

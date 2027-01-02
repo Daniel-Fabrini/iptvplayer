@@ -1,0 +1,90 @@
+/* Profile panel (Module 7): a floating Carbon panel anchored under the header avatar. M0 tokens only; Ivory focus ring
+   (TV: scale 1.04 on rows is replaced by a fill, the panel is narrow), Champagne for the active profile and incognito. */
+.profile-panel {
+  position: fixed; inset: auto; margin: 0; padding: 0; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: auto;
+  border: 0; border-radius: 20px; background: linear-gradient(180deg, #171615 0%, #101010 100%); color: var(--nx-color-semantic-text-primary);
+  box-shadow: 0 0 0 1px rgba(214,181,110,.16), 0 24px 64px rgba(0,0,0,.6); scrollbar-width: none;
+}
+.profile-panel::-webkit-scrollbar { display: none; }
+.profile-panel::backdrop { background: rgba(0,0,0,.42); }
+.profile-panel__inner { display: grid; gap: 4px; padding: 14px; }
+
+.profile-panel__current { display: flex; align-items: center; gap: 12px; padding: 6px 6px 12px; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.profile-panel__avatar { position: relative; flex: none; display: inline-grid; padding: 4px; }
+.profile-panel__mark, .app-header__incognito {
+  position: absolute; right: -1px; bottom: -1px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: #090909; color: var(--nx-color-semantic-accent); box-shadow: 0 0 0 2px var(--nx-color-semantic-background), inset 0 0 0 1px rgba(214,181,110,.5);
+}
+.profile-panel__who { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.profile-panel__name { font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-panel__kind { font-size: 12.5px; color: var(--nx-color-semantic-text-secondary); }
+.profile-panel__status {
+  display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 8px 12px; border-radius: 12px;
+  background: rgba(214,181,110,.10); color: var(--nx-color-semantic-accent); font-size: 13px; font-weight: 650;
+}
+.profile-panel__error { margin: 8px 0 0; }
+
+.profile-panel__group { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--nx-color-semantic-border); }
+.profile-panel__group:last-child { border-bottom: 0; padding-bottom: 0; }
+.profile-panel__label { margin: 2px 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--nx-color-semantic-text-secondary); }
+.profile-panel__item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 7px 10px; border: 0; border-radius: 12px;
+  background: none; color: var(--nx-color-semantic-text-primary); font: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--nx-motion-duration-fast), box-shadow var(--nx-motion-duration-fast);
+}
+.profile-panel__item:hover:not(:disabled) { background: var(--nx-fill-subtle); }
+.profile-panel__item:focus-visible { outline: none; background: var(--nx-fill-strong); box-shadow: inset 0 0 0 2px var(--nx-color-semantic-focus-ring); }
+.profile-panel__item:disabled { cursor: default; }
+.profile-panel__item:disabled .profile-panel__icon, .profile-panel__item:disabled .profile-panel__item-title { opacity: .55; }
+.profile-panel__icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--nx-fill-subtle); color: var(--nx-color-semantic-accent); }
+.profile-panel__text { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.profile-panel__item-title { font-size: 14.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-panel__item-sub { font-size: 12px; line-height: 1.35; color: var(--nx-color-semantic-text-secondary); }
+.profile-panel__pin-tag {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: var(--nx-radius-pill);
+  background: var(--nx-fill-subtle); color: var(--nx-color-semantic-text-secondary); font-size: 11px; font-weight: 700;
+}
+.profile-panel__incognito.is-on .profile-panel__icon { background: var(--nx-gold-gradient); color: var(--nx-color-semantic-text-on-accent); }
+.profile-panel__switch { pointer-events: none; }
+
+.profile-panel__pin { display: grid; gap: 12px; padding: 12px 4px 4px; }
+.profile-panel__prompt { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 14px; line-height: 1.45; color: var(--nx-color-semantic-text-primary); }
+.profile-panel__prompt svg { flex: none; margin-top: 2px; color: var(--nx-color-semantic-accent); }
+.profile-panel__actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* Header avatar: a button now (opens the panel); the incognito mark sits on its lower right. */
+.app-header__profile { position: relative; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.app-header__incognito { right: 0; bottom: 0; width: 17px; height: 17px; }
+
+@media (min-width: 760px) and (orientation: landscape) {
+  .profile-panel { --u: clamp(1px, .10417vw, 2px); width: calc(300 * var(--u)); border-radius: calc(18 * var(--u)); max-height: calc(100vh - 90 * var(--u)); }
+  .profile-panel__inner { gap: calc(4 * var(--u)); padding: calc(12 * var(--u)); }
+  .profile-panel__current { gap: calc(12 * var(--u)); padding: calc(4 * var(--u)) calc(4 * var(--u)) calc(10 * var(--u)); }
+  .profile-panel__current .nx-avatar { width: calc(46 * var(--u)) !important; height: calc(46 * var(--u)) !important; font-size: calc(20 * var(--u)) !important; }
+  .profile-panel__mark { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+  .profile-panel__mark svg { width: calc(12 * var(--u)); height: calc(12 * var(--u)); }
+  .profile-panel__name { font-size: calc(15.5 * var(--u)); }
+  .profile-panel__kind { font-size: calc(11.5 * var(--u)); }
+  .profile-panel__current .nx-badge { font-size: calc(10 * var(--u)); padding: calc(2 * var(--u)) calc(7 * var(--u)); }
+  .profile-panel__status { gap: calc(8 * var(--u)); margin: calc(6 * var(--u)) 0 0; padding: calc(7 * var(--u)) calc(10 * var(--u)); border-radius: calc(10 * var(--u)); font-size: calc(12 * var(--u)); }
+  .profile-panel__status svg { width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+  .profile-panel__group { gap: calc(2 * var(--u)); padding: calc(6 * var(--u)) 0; }
+  .profile-panel__label { margin: calc(2 * var(--u)) calc(8 * var(--u)) calc(3 * var(--u)); font-size: calc(10 * var(--u)); }
+  .profile-panel__item { gap: calc(10 * var(--u)); min-height: calc(40 * var(--u)); padding: calc(5 * var(--u)) calc(8 * var(--u)); border-radius: calc(10 * var(--u)); }
+  .profile-panel__item .nx-avatar { width: calc(28 * var(--u)) !important; height: calc(28 * var(--u)) !important; font-size: calc(12.5 * var(--u)) !important; }
+  .profile-panel__icon { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+  .profile-panel__icon svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
+  .profile-panel__item-title { font-size: calc(13 * var(--u)); }
+  .profile-panel__item-sub { font-size: calc(10.5 * var(--u)); }
+  .profile-panel__pin-tag { gap: calc(4 * var(--u)); padding: calc(2 * var(--u)) calc(7 * var(--u)); font-size: calc(10 * var(--u)); }
+  .profile-panel__pin-tag svg { width: calc(12 * var(--u)); height: calc(12 * var(--u)); }
+  .profile-panel .nx-switch { width: calc(38 * var(--u)); height: calc(22 * var(--u)); border-radius: calc(11 * var(--u)); }
+  .profile-panel .nx-switch__thumb { top: calc(2.5 * var(--u)); left: calc(2.5 * var(--u)); width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+  .profile-panel .nx-switch.is-on .nx-switch__thumb { transform: translateX(calc(16 * var(--u))); }
+  .profile-panel__pin { gap: calc(10 * var(--u)); padding: calc(10 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u)); }
+  .profile-panel__prompt { gap: calc(8 * var(--u)); font-size: calc(13 * var(--u)); }
+  .profile-panel__actions { gap: calc(8 * var(--u)); }
+  .profile-panel__actions .nx-btn { min-height: calc(36 * var(--u)); padding: 0 calc(14 * var(--u)); font-size: calc(13 * var(--u)); }
+  .app-header__incognito { width: clamp(15px, 1vw, 20px); height: clamp(15px, 1vw, 20px); right: clamp(-2px, -.1vw, 0px); bottom: clamp(-2px, -.1vw, 0px); }
+  .app-header__incognito svg { width: clamp(10px, .65vw, 13px); height: clamp(10px, .65vw, 13px); }
+}

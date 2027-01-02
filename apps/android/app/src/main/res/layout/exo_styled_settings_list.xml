@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Overrides media3-ui's layout of the same name (resource merging: the app's copy wins) to restyle the audio /
+  subtitles / speed lists that PlayerControlView opens from exo_settings and exo_subtitle. Presentation only:
+  the root stays the RecyclerView Media3 inflates and casts, with the same id; Media3 still sizes and places
+  the popup itself. Module 8: a rounded Carbon panel (drawable/bg_nx_card.xml) instead of a 70 % black box.
+  RecyclerView is a runtime dependency of media3-ui (not on the app's compile classpath): hence MissingClass.
+-->
+<androidx.recyclerview.widget.RecyclerView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/exo_settings_listview"
+    tools:ignore="MissingClass"
+    tools:override="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_nx_card"
+    android:clipToPadding="false"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
+    android:scrollbars="vertical" />

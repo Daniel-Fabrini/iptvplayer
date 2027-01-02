@@ -1,0 +1,383 @@
+{
+ "count": 20,
+ "filters": {
+  "season": "2026",
+  "limit": 20
+ },
+ "competition": {
+  "id": 2017,
+  "name": "Primeira Liga",
+  "code": "PPL",
+  "type": "LEAGUE",
+  "emblem": "https://crests.football-data.org/PPL.png"
+ },
+ "season": {
+  "id": 2526,
+  "startDate": "2026-08-08",
+  "endDate": "2027-05-16",
+  "currentMatchday": 17,
+  "winner": null
+ },
+ "scorers": [
+  {
+   "player": {
+    "id": 67299,
+    "name": "Vangelis Pavlidis",
+    "nationality": "Greece"
+   },
+   "team": {
+    "id": 1903,
+    "name": "Sport Lisboa e Benfica",
+    "shortName": "SL Benfica",
+    "tla": "BEN",
+    "crest": "https://crests.football-data.org/1903.png"
+   },
+   "playedMatches": 16,
+   "goals": 19,
+   "assists": 5,
+   "penalties": 6
+  },
+  {
+   "player": {
+    "id": 146109,
+    "name": "Georgios Koutsias",
+    "nationality": "Greece"
+   },
+   "team": {
+    "id": 5531,
+    "name": "FC Famalicão",
+    "shortName": "Famalicão",
+    "tla": "FAM",
+    "crest": "https://crests.football-data.org/5531.png"
+   },
+   "playedMatches": 16,
+   "goals": 9,
+   "assists": 1,
+   "penalties": 3
+  },
+  {
+   "player": {
+    "id": 182123,
+    "name": "Gianluca Prestianni",
+    "nationality": "Argentina"
+   },
+   "team": {
+    "id": 1903,
+    "name": "Sport Lisboa e Benfica",
+    "shortName": "SL Benfica",
+    "tla": "BEN",
+    "crest": "https://crests.football-data.org/1903.png"
+   },
+   "playedMatches": 16,
+   "goals": 9,
+   "assists": 5,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 127034,
+    "name": "Borja Sainz",
+    "nationality": "Spain"
+   },
+   "team": {
+    "id": 503,
+    "name": "FC Porto",
+    "shortName": "Porto",
+    "tla": "FCP",
+    "crest": "https://crests.football-data.org/503.png"
+   },
+   "playedMatches": 16,
+   "goals": 9,
+   "assists": 2,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 32386,
+    "name": "Luis Suárez",
+    "nationality": "Colombia"
+   },
+   "team": {
+    "id": 498,
+    "name": "Sporting Clube de Portugal",
+    "shortName": "Sporting CP",
+    "tla": "SPO",
+    "crest": "https://crests.football-data.org/498.png"
+   },
+   "playedMatches": 16,
+   "goals": 9,
+   "assists": 2,
+   "penalties": 2
+  },
+  {
+   "player": {
+    "id": 81391,
+    "name": "Barbero",
+    "nationality": "Spain"
+   },
+   "team": {
+    "id": 712,
+    "name": "FC Arouca",
+    "shortName": "Arouca",
+    "tla": "FCA",
+    "crest": "https://crests.football-data.org/712.png"
+   },
+   "playedMatches": 16,
+   "goals": 8,
+   "assists": 1,
+   "penalties": 3
+  },
+  {
+   "player": {
+    "id": 121007,
+    "name": "Rodrigo Zalazar",
+    "nationality": "Uruguay"
+   },
+   "team": {
+    "id": 498,
+    "name": "Sporting Clube de Portugal",
+    "shortName": "Sporting CP",
+    "tla": "SPO",
+    "crest": "https://crests.football-data.org/498.png"
+   },
+   "playedMatches": 14,
+   "goals": 7,
+   "assists": 2,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 150519,
+    "name": "Gabriel Veiga",
+    "nationality": "Spain"
+   },
+   "team": {
+    "id": 503,
+    "name": "FC Porto",
+    "shortName": "Porto",
+    "tla": "FCP",
+    "crest": "https://crests.football-data.org/503.png"
+   },
+   "playedMatches": 16,
+   "goals": 7,
+   "assists": 7,
+   "penalties": 1
+  },
+  {
+   "player": {
+    "id": 144579,
+    "name": "Pau Victor Delgado",
+    "nationality": "Spain"
+   },
+   "team": {
+    "id": 5613,
+    "name": "Sporting Clube de Braga",
+    "shortName": "Braga",
+    "tla": "SCB",
+    "crest": "https://crests.football-data.org/5613.png"
+   },
+   "playedMatches": 16,
+   "goals": 7,
+   "assists": 2,
+   "penalties": 1
+  },
+  {
+   "player": {
+    "id": 182080,
+    "name": "Leandro Antonetti",
+    "nationality": "Spain"
+   },
+   "team": {
+    "id": 9136,
+    "name": "CF Estrela da Amadora",
+    "shortName": "Amadora",
+    "tla": "AMA",
+    "crest": "https://crests.football-data.org/9136.png"
+   },
+   "playedMatches": 16,
+   "goals": 6,
+   "assists": 1,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 45366,
+    "name": "André Clovis",
+    "nationality": "Brazil"
+   },
+   "team": {
+    "id": 5527,
+    "name": "Académico de Viseu FC",
+    "shortName": "Acad. Viseu",
+    "tla": "ACV",
+    "crest": "https://crests.football-data.org/5527.png"
+   },
+   "playedMatches": 15,
+   "goals": 6,
+   "assists": 1,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 175723,
+    "name": "Dawda Camara",
+    "nationality": "Mali"
+   },
+   "team": {
+    "id": 7822,
+    "name": "FC Alverca",
+    "shortName": "Alverca",
+    "tla": "ALV",
+    "crest": "https://crests.football-data.org/7822.png"
+   },
+   "playedMatches": 12,
+   "goals": 6,
+   "assists": null,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 154741,
+    "name": "Óscar Aranda",
+    "nationality": "Spain"
+   },
+   "team": {
+    "id": 5531,
+    "name": "FC Famalicão",
+    "shortName": "Famalicão",
+    "tla": "FAM",
+    "crest": "https://crests.football-data.org/5531.png"
+   },
+   "playedMatches": 15,
+   "goals": 6,
+   "assists": 1,
+   "penalties": 1
+  },
+  {
+   "player": {
+    "id": 553,
+    "name": "Yanis Begraoui",
+    "nationality": "France"
+   },
+   "team": {
+    "id": 582,
+    "name": "GD Estoril Praia",
+    "shortName": "Estoril Praia",
+    "tla": "EST",
+    "crest": "https://crests.football-data.org/582.png"
+   },
+   "playedMatches": 12,
+   "goals": 5,
+   "assists": null,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 15919,
+    "name": "Gonçalo Paciência",
+    "nationality": "Portugal"
+   },
+   "team": {
+    "id": 5530,
+    "name": "CD Santa Clara",
+    "shortName": "Santa Clara",
+    "tla": "CD ",
+    "crest": "https://crests.football-data.org/5530.png"
+   },
+   "playedMatches": 14,
+   "goals": 5,
+   "assists": 1,
+   "penalties": 1
+  },
+  {
+   "player": {
+    "id": 81357,
+    "name": "Ianis Stoica",
+    "nationality": "Romania"
+   },
+   "team": {
+    "id": 9136,
+    "name": "CF Estrela da Amadora",
+    "shortName": "Amadora",
+    "tla": "AMA",
+    "crest": "https://crests.football-data.org/9136.png"
+   },
+   "playedMatches": 16,
+   "goals": 5,
+   "assists": 2,
+   "penalties": 1
+  },
+  {
+   "player": {
+    "id": 221262,
+    "name": "Victor Froholdt",
+    "nationality": "Denmark"
+   },
+   "team": {
+    "id": 503,
+    "name": "FC Porto",
+    "shortName": "Porto",
+    "tla": "FCP",
+    "crest": "https://crests.football-data.org/503.png"
+   },
+   "playedMatches": 15,
+   "goals": 5,
+   "assists": 2,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 215434,
+    "name": "Samu Aghehowa",
+    "nationality": "Spain"
+   },
+   "team": {
+    "id": 503,
+    "name": "FC Porto",
+    "shortName": "Porto",
+    "tla": "FCP",
+    "crest": "https://crests.football-data.org/503.png"
+   },
+   "playedMatches": 10,
+   "goals": 5,
+   "assists": 1,
+   "penalties": null
+  },
+  {
+   "player": {
+    "id": 1760,
+    "name": "André Silva",
+    "nationality": "Portugal"
+   },
+   "team": {
+    "id": 503,
+    "name": "FC Porto",
+    "shortName": "Porto",
+    "tla": "FCP",
+    "crest": "https://crests.football-data.org/503.png"
+   },
+   "playedMatches": 16,
+   "goals": 4,
+   "assists": 2,
+   "penalties": 1
+  },
+  {
+   "player": {
+    "id": 32309,
+    "name": "Héctor Hernández",
+    "nationality": "Spain"
+   },
+   "team": {
+    "id": 5533,
+    "name": "Gil Vicente FC",
+    "shortName": "Gil Vicente",
+    "tla": "GIL",
+    "crest": "https://crests.football-data.org/5533.png"
+   },
+   "playedMatches": 12,
+   "goals": 4,
+   "assists": 1,
+   "penalties": 2
+  }
+ ]
+}

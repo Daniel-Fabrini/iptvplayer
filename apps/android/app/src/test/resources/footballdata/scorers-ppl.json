@@ -1,0 +1,116 @@
+{
+ "count": 3,
+ "filters": {
+  "season": "2026",
+  "limit": 20
+ },
+ "competition": {
+  "id": 2017,
+  "name": "Primeira Liga",
+  "code": "PPL",
+  "type": "LEAGUE",
+  "emblem": "https://crests.football-data.org/PPL.png"
+ },
+ "season": {
+  "id": 2526,
+  "startDate": "2026-08-08",
+  "endDate": "2027-05-16",
+  "currentMatchday": 17,
+  "winner": null
+ },
+ "scorers": [
+  {
+   "player": {
+    "id": 67299,
+    "name": "Vangelis Pavlidis",
+    "firstName": "Vangelis",
+    "lastName": "Pavlidis",
+    "dateOfBirth": "2000-01-01",
+    "nationality": "Greece",
+    "section": "Offence",
+    "position": null,
+    "shirtNumber": null,
+    "lastUpdated": "2023-07-30T23:06:57Z"
+   },
+   "team": {
+    "id": 1903,
+    "name": "Sport Lisboa e Benfica",
+    "shortName": "SL Benfica",
+    "tla": "BEN",
+    "crest": "https://crests.football-data.org/1903.png",
+    "address": "Trimmed from fixture",
+    "website": "https://www.slbenfica.pt",
+    "founded": 1904,
+    "clubColors": null,
+    "venue": "Estádio do Sport Lisboa e Benfica",
+    "lastUpdated": "2024-11-06T20:07:52Z"
+   },
+   "playedMatches": 16,
+   "goals": 19,
+   "assists": 5,
+   "penalties": 6
+  },
+  {
+   "player": {
+    "id": 146109,
+    "name": "Georgios Koutsias",
+    "firstName": "Georgios",
+    "lastName": "Koutsias",
+    "dateOfBirth": "2000-01-01",
+    "nationality": "Greece",
+    "section": "Offence",
+    "position": null,
+    "shirtNumber": null,
+    "lastUpdated": "2025-10-22T09:45:30Z"
+   },
+   "team": {
+    "id": 5531,
+    "name": "FC Famalicão",
+    "shortName": "Famalicão",
+    "tla": "FAM",
+    "crest": "https://crests.football-data.org/5531.png",
+    "address": "Trimmed from fixture",
+    "website": "http://www.fcfamalicao.pt",
+    "founded": 1931,
+    "clubColors": "Blue / White",
+    "venue": "Estádio Municipal 22 de Junho",
+    "lastUpdated": "2022-08-07T11:37:24Z"
+   },
+   "playedMatches": 16,
+   "goals": 9,
+   "assists": 1,
+   "penalties": 3
+  },
+  {
+   "player": {
+    "id": 182123,
+    "name": "Gianluca Prestianni",
+    "firstName": "Gianluca",
+    "lastName": "Prestianni",
+    "dateOfBirth": "2000-01-01",
+    "nationality": "Argentina",
+    "section": "Offence",
+    "position": null,
+    "shirtNumber": null,
+    "lastUpdated": "2026-07-14T18:17:01Z"
+   },
+   "team": {
+    "id": 1903,
+    "name": "Sport Lisboa e Benfica",
+    "shortName": "SL Benfica",
+    "tla": "BEN",
+    "crest": "https://crests.football-data.org/1903.png",
+    "address": "Trimmed from fixture",
+    "website": "https://www.slbenfica.pt",
+    "founded": 1904,
+    "clubColors": null,
+    "venue": "Estádio do Sport Lisboa e Benfica",
+    "lastUpdated": "2024-11-06T20:07:52Z"
+   },
+   "playedMatches": 16,
+   "goals": 9,
+   "assists": 5,
+   "penalties": null
+  }
+ ]
+}

@@ -1,0 +1,351 @@
+{
+ "_note": "NBB club logos (Novo Basquete Brasil 2025/26) the app owner supplied (one image of all 20 on a patterned blue background; trademarks of the clubs, shown only to identify them). scripts/build-crests.py --nbb <image> cuts each one out around its centre (\"at\"), taking off the two blues of the background (flood fill from the crop border, stopped by the logo outline); every piece of a logo (its lettering, stars) stays. The image is not kept in git. Aliases: how guides write the club in basketball listings; matched for basketball events only (never for a football club of the same name), never for another league (NBA, LBF / women's, college…).",
+ "league": "nbb",
+ "sport": "basketball",
+ "folder": "nbb",
+ "spots": {
+  "half": [
+   50,
+   50
+  ],
+  "dy": -1,
+  "cut": {
+   "marks": "none",
+   "ground": [
+    [
+     0,
+     32,
+     156
+    ],
+    [
+     0,
+     27,
+     142
+    ]
+   ],
+   "thresh": 30
+  }
+ },
+ "teams": [
+  {
+   "at": [
+    141,
+    400
+   ],
+   "name": "Bauru Basket",
+   "short": "Bauru",
+   "country": "BR",
+   "file": "bauru-basket",
+   "aliases": [
+    "Bauru",
+    "Bauru Basket"
+   ]
+  },
+  {
+   "at": [
+    249,
+    400
+   ],
+   "name": "Botafogo",
+   "short": "Botafogo",
+   "country": "BR",
+   "file": "botafogo",
+   "aliases": [
+    "Botafogo",
+    "Botafogo Basquete"
+   ]
+  },
+  {
+   "at": [
+    344,
+    400
+   ],
+   "name": "Caixa Brasília Basquete",
+   "short": "Brasília",
+   "country": "BR",
+   "file": "caixa-brasilia-basquete",
+   "aliases": [
+    "Brasília",
+    "Caixa Brasília",
+    "Brasília Basquete"
+   ]
+  },
+  {
+   "at": [
+    447,
+    400
+   ],
+   "name": "Caxias do Sul Basquete",
+   "short": "Caxias do Sul",
+   "country": "BR",
+   "file": "caxias-do-sul-basquete",
+   "aliases": [
+    "Caxias do Sul",
+    "Caxias",
+    "Caxias Basquete"
+   ]
+  },
+  {
+   "at": [
+    550,
+    400
+   ],
+   "name": "Corinthians",
+   "short": "Corinthians",
+   "country": "BR",
+   "file": "corinthians",
+   "aliases": [
+    "Corinthians",
+    "Corinthians Basquete"
+   ]
+  },
+  {
+   "at": [
+    650,
+    400
+   ],
+   "name": "Cruzeiro",
+   "short": "Cruzeiro",
+   "country": "BR",
+   "file": "cruzeiro",
+   "aliases": [
+    "Cruzeiro",
+    "Cruzeiro Basquete"
+   ],
+   "cut": {
+    "marks": "default"
+   }
+  },
+  {
+   "at": [
+    756,
+    400
+   ],
+   "name": "Flamengo",
+   "short": "Flamengo",
+   "country": "BR",
+   "file": "flamengo",
+   "aliases": [
+    "Flamengo",
+    "Flamengo Basquete"
+   ]
+  },
+  {
+   "at": [
+    855,
+    400
+   ],
+   "name": "Fortaleza Basquete Cearense",
+   "short": "Fortaleza",
+   "country": "BR",
+   "file": "fortaleza-basquete-cearense",
+   "aliases": [
+    "Fortaleza",
+    "Basquete Cearense",
+    "Fortaleza Basquete",
+    "Fortaleza BC"
+   ]
+  },
+  {
+   "at": [
+    957,
+    400
+   ],
+   "name": "Sesi Franca",
+   "short": "Franca",
+   "country": "BR",
+   "file": "sesi-franca",
+   "aliases": [
+    "Franca",
+    "Sesi Franca Basquete",
+    "Franca Basquete"
+   ]
+  },
+  {
+   "at": [
+    1058,
+    400
+   ],
+   "name": "KTO Minas",
+   "short": "Minas",
+   "country": "BR",
+   "file": "kto-minas",
+   "aliases": [
+    "Minas",
+    "Minas Tênis Clube",
+    "Minas Tênis",
+    "Minas Basquete"
+   ]
+  },
+  {
+   "at": [
+    141,
+    512
+   ],
+   "name": "Basket Osasco",
+   "short": "Osasco",
+   "country": "BR",
+   "file": "basket-osasco",
+   "aliases": [
+    "Osasco",
+    "Osasco Basquete"
+   ]
+  },
+  {
+   "at": [
+    249,
+    512
+   ],
+   "name": "Mogi Basquete",
+   "short": "Mogi",
+   "country": "BR",
+   "file": "mogi-basquete",
+   "aliases": [
+    "Mogi",
+    "Mogi das Cruzes",
+    "Mogi Basquete"
+   ]
+  },
+  {
+   "at": [
+    344,
+    512
+   ],
+   "name": "Pato Basquete",
+   "short": "Pato",
+   "country": "BR",
+   "file": "pato-basquete",
+   "aliases": [
+    "Pato",
+    "Pato Branco"
+   ]
+  },
+  {
+   "at": [
+    447,
+    512
+   ],
+   "name": "Paulistano",
+   "short": "Paulistano",
+   "country": "BR",
+   "file": "paulistano",
+   "aliases": [
+    "Paulistano",
+    "Club Athletico Paulistano",
+    "Athletico Paulistano",
+    "Paulistano Basquete"
+   ],
+   "opaque": [
+    [
+     0.75,
+     0.55
+    ]
+   ]
+  },
+  {
+   "at": [
+    550,
+    512
+   ],
+   "name": "Pinheiros",
+   "short": "Pinheiros",
+   "country": "BR",
+   "file": "pinheiros",
+   "aliases": [
+    "Pinheiros",
+    "E.C. Pinheiros",
+    "EC Pinheiros",
+    "Esporte Clube Pinheiros"
+   ],
+   "opaque": [
+    [
+     0.42,
+     0.71
+    ]
+   ]
+  },
+  {
+   "at": [
+    650,
+    512
+   ],
+   "name": "Rio Claro Basquete",
+   "short": "Rio Claro",
+   "country": "BR",
+   "file": "rio-claro-basquete",
+   "aliases": [
+    "Rio Claro"
+   ]
+  },
+  {
+   "at": [
+    756,
+    512
+   ],
+   "name": "São José dos Campos Basketball",
+   "short": "São José dos Campos",
+   "country": "BR",
+   "file": "sao-jose-dos-campos-basketball",
+   "aliases": [
+    "São José dos Campos",
+    "São José Basketball",
+    "São José"
+   ]
+  },
+  {
+   "at": [
+    855,
+    512
+   ],
+   "name": "União Corinthians",
+   "short": "União Corinthians",
+   "country": "BR",
+   "file": "uniao-corinthians",
+   "aliases": [
+    "União Corinthians",
+    "Esporte Clube União Corinthians",
+    "EC União Corinthians"
+   ]
+  },
+  {
+   "at": [
+    957,
+    512
+   ],
+   "name": "Unifacisa",
+   "short": "Unifacisa",
+   "country": "BR",
+   "file": "unifacisa",
+   "aliases": [
+    "Unifacisa",
+    "Unifacisa Basquete"
+   ],
+   "opaque": [
+    [
+     0.51,
+     0.23
+    ]
+   ]
+  },
+  {
+   "at": [
+    1058,
+    512
+   ],
+   "name": "Vasco da Gama",
+   "short": "Vasco",
+   "country": "BR",
+   "file": "vasco-da-gama",
+   "aliases": [
+    "Vasco",
+    "Vasco Basquete"
+   ],
+   "opaque": [
+    [
+     0.27,
+     0.63
+    ]
+   ]
+  }
+ ]
+}

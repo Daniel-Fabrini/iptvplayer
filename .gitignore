@@ -16,3 +16,5 @@ coverage/
 *.mobileprovision
 google-services.json
 GoogleService-Info.plist
+validation-out/
+.claude/worktrees/

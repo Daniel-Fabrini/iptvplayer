@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NEXUS "N" monogram: champagne strokes on the obsidian background, within the 66dp safe zone. -->
+<!-- PIPO "P" monogram in the diamond frame: champagne strokes on the obsidian background, within the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#D6B56E" android:pathData="M38,36h6v36h-6z" />
-    <path android:fillColor="#D6B56E" android:pathData="M64,36h6v36h-6z" />
-    <path android:fillColor="#D6B56E" android:pathData="M38,36h6.6l25.4,32.2v3.8h-6.6l-25.4,-32.2z" />
+    <path android:strokeColor="#D6B56E" android:strokeWidth="1.6" android:fillColor="#00000000"
+        android:pathData="M54,23 L85,54 L54,85 L23,54Z" />
+    <path android:strokeColor="#D6B56E" android:strokeWidth="6.4" android:fillColor="#00000000"
+        android:strokeLineCap="square" android:strokeLineJoin="miter"
+        android:pathData="M45,71 L45,37 L57,37 A10,10 0 0,1 57,57 L45,57" />
 </vector>

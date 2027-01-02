@@ -1,0 +1,163 @@
+/* Series ("Séries"), Module 4. The catalogue and the details page reuse the Movies styles (the screen carries both
+   .screen--movies and .screen--series; the page is a .movie-page): this file only adds what a series has — the
+   synopsis under the title, where the viewer is, the seasons and the episodes. Design system M0 only (Obsidian /
+   Carbon, Champagne accent, Ivory ring; Live TV's row focus: an Ivory ring inside the row, the still grows by the
+   focus scale). TV sizes are designed at 960×540 CSS px and scale with --mu up to 1920×1080 at DPR 1. */
+
+/* ============================== phones (base) ============================== */
+.series-page__teaser {
+  margin: 0; color: var(--nx-color-semantic-text-primary); opacity: .88; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+.series-page__teaser-lines { display: grid; gap: 8px; max-width: 520px; }
+.series-page__next { min-height: 18px; }
+.series-page__next > span { color: var(--nx-color-semantic-text-primary); }
+/* Phones: the line first, its progress under it across the column. */
+.series-page__next.movie-page__progress { flex-wrap: wrap; gap: 8px 12px; }
+.series-page__next.movie-page__progress > span { order: -1; }
+.series-page__next.movie-page__progress .nx-progress { flex: 1 1 100%; }
+.series-page__more { padding: 0 var(--nx-space-lg); }
+.series-page__more > .movie-page__info { margin-top: 28px; }
+
+/* ---------- seasons and episodes ---------- */
+.series-episodes { position: relative; display: grid; gap: 12px; min-width: 0; margin-top: 28px; padding: 0 var(--nx-space-lg); }
+.series-episodes__top { display: grid; gap: 10px; min-width: 0; }
+.series-episodes__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+.series-episodes__title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.025em; color: var(--nx-color-semantic-text-primary); }
+.series-episodes__count { color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.series-episodes__spacer { flex: 1 1 auto; }
+.series-episodes__mark.nx-btn { flex: none; min-height: 36px; margin-inline-start: -12px; padding: 0 12px; font-size: 13px; }
+
+.series-episodes__mark[aria-pressed="true"] { color: var(--nx-color-semantic-accent); }
+.series-episodes__status { margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; }
+.series-episodes__hint { margin: 2px 0 0; color: var(--nx-color-semantic-text-tertiary); font-size: 12px; }
+.series-episodes__more { display: flex; justify-content: center; padding: 4px 0; }
+.series-episodes__empty {
+  display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--nx-radius-md);
+  background: var(--nx-color-semantic-surface); box-shadow: inset 0 0 0 1px rgba(244,240,231,.08); color: var(--nx-color-semantic-text-secondary);
+}
+.series-episodes__empty > svg { flex: none; margin-top: 1px; color: var(--nx-color-semantic-accent); }
+.series-episodes__empty p { display: grid; gap: 4px; margin: 0; font-size: 13.5px; line-height: 1.45; }
+.series-episodes__empty strong { color: var(--nx-color-semantic-text-primary); font-size: 15px; font-weight: 650; }
+
+/* Season pills: a rail (touch scrolls it; the remote moves along it). The selected season in Champagne. */
+.nx-rail.series-seasons { gap: 8px; margin: 0 calc(-1 * var(--nx-space-lg)); padding: 4px var(--nx-space-lg) 6px; scroll-padding-inline: var(--nx-space-lg); }
+.series-season {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border: 0; border-radius: var(--nx-radius-pill);
+  background: var(--nx-fill-subtle); color: var(--nx-color-semantic-text-secondary); font: inherit; font-size: 14px; font-weight: 650; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--nx-motion-duration-fast), transform var(--nx-motion-duration-focus) var(--nx-ease);
+}
+.series-season:hover { background: var(--nx-fill-strong); color: var(--nx-color-semantic-text-primary); }
+.series-season__count {
+  min-width: 22px; padding: 1px 7px; border-radius: var(--nx-radius-pill); background: rgba(244,240,231,.08);
+  color: var(--nx-color-semantic-text-tertiary); font-size: 11.5px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums;
+}
+.series-season.is-active { background: var(--nx-gold-gradient); color: var(--nx-color-semantic-text-on-accent); }
+.series-season.is-active .series-season__count { background: rgba(9,9,9,.16); color: var(--nx-color-semantic-text-on-accent); }
+.series-season:focus-visible { outline: none; box-shadow: var(--nx-focus-ring-gap); transform: scale(var(--nx-focus-scale)); }
+
+/* Episode rows: still · "E3 · Title" · duration / time left · plot; the watched tick at the end of the row. */
+.series-episodes__list { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.series-ep-item { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.series-ep {
+  flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: start; gap: 12px;
+  padding: 8px; border: 0; border-radius: 14px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--nx-motion-duration-fast);
+}
+.series-ep:hover { background: var(--nx-state-hover); }
+.series-ep:focus-visible { outline: none; background: #201e1a; box-shadow: inset 0 0 0 2px var(--nx-color-semantic-focus-ring); }
+.series-ep__media {
+  position: relative; display: block; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 10px; background: var(--nx-color-semantic-surface-high);
+  box-shadow: 0 0 0 1px rgba(244,240,231,.07); transition: transform var(--nx-motion-duration-focus) var(--nx-ease); transform-origin: 0 50%;
+}
+.series-ep__media > .nx-art { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.series-ep__thumb .nx-art__mono { font-size: 22px; letter-spacing: .06em; }
+.series-ep__play {
+  position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+  background: rgba(9,9,9,.66); color: #fff; opacity: 0; transition: opacity var(--nx-motion-duration-fast);
+}
+.series-ep:hover .series-ep__play, .series-ep:focus-visible .series-ep__play { opacity: 1; }
+.series-ep__progress.nx-progress { position: absolute; left: 8px; right: 8px; bottom: 6px; }
+.series-ep__text { display: grid; gap: 3px; min-width: 0; padding-top: 1px; }
+.series-ep__title {
+  color: var(--nx-color-semantic-text-primary); font-size: 14.5px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.series-ep__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--nx-color-semantic-text-secondary); font-size: 12.5px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.series-ep__next {
+  padding: 1px 7px; border-radius: 6px; background: rgba(214,181,110,.16); color: var(--nx-color-semantic-accent);
+  font-size: 10.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase;
+}
+.series-ep__synopsis {
+  color: var(--nx-color-semantic-text-secondary); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.series-ep-item.is-watched .series-ep__title { color: var(--nx-color-semantic-text-secondary); }
+.series-ep__tick {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: transparent; color: var(--nx-color-semantic-text-tertiary); box-shadow: inset 0 0 0 1.5px rgba(244,240,231,.2);
+  transition: transform var(--nx-motion-duration-focus) var(--nx-ease), background-color var(--nx-motion-duration-fast);
+}
+.series-ep__tick:hover { color: var(--nx-color-semantic-text-primary); }
+.series-ep__tick.is-on { background: var(--nx-gold-gradient); color: var(--nx-color-semantic-text-on-accent); box-shadow: none; }
+.series-ep__tick:focus-visible { outline: none; box-shadow: var(--nx-focus-ring-gap); transform: scale(var(--nx-focus-scale)); }
+.series-ep--skeleton { cursor: default; }
+.series-ep--skeleton .series-ep__media { width: 100%; height: auto; }
+.series-ep--skeleton .series-ep__text { gap: 8px; padding-top: 4px; }
+.series-ep-sheet__actions { display: grid; gap: 10px; padding-bottom: 8px; }
+.series-ep-sheet__actions .nx-btn:focus-visible { transform: none; }
+
+/* ============================== TV / landscape ============================== */
+@media (min-width: 760px) and (orientation: landscape) {
+  .series-page__teaser { font-size: clamp(13.5px, 1.05vw, 20px); line-height: 1.5; -webkit-line-clamp: 3; }
+  .series-page__next.movie-page__progress { flex-wrap: nowrap; }
+  .series-page__next.movie-page__progress > span { order: 0; }
+  .series-page__next.movie-page__progress .nx-progress { flex: 0 1 clamp(180px, 16vw, 320px); }
+  .series-page__more { padding: 0 var(--nx-gutter); }
+  .series-page__more > .movie-page__info { max-width: min(80%, 1500px); margin-top: clamp(26px, 4.2vh, 56px); }
+  .series-page__more > .movie-page__info[tabindex] { margin-left: -12px; }
+
+  .series-episodes { gap: calc(10 * var(--mu)); margin-top: clamp(22px, 4vh, 48px); padding: 0 var(--nx-gutter); }
+  /* The page's text column (as the movie page's): never under the poster key art shown on the right without a backdrop. */
+  .series-episodes > * { max-width: min(68%, calc(760 * var(--mu))); }
+  .series-episodes__top { gap: calc(8 * var(--mu)); }
+  .series-episodes__head { gap: calc(4 * var(--mu)) calc(14 * var(--mu)); }
+  .series-episodes__title { font-size: clamp(18px, 1.45vw, 28px); line-height: 1.25; }
+  .series-episodes__count { font-size: calc(13 * var(--mu)); }
+  .series-episodes__mark.nx-btn { min-height: calc(34 * var(--mu)); padding: 0 calc(14 * var(--mu)); gap: calc(7 * var(--mu)); font-size: calc(13 * var(--mu)); }
+  .series-episodes__mark.nx-btn svg { width: calc(16 * var(--mu)); height: calc(16 * var(--mu)); }
+  .series-episodes__status, .series-episodes__hint { font-size: calc(12.5 * var(--mu)); }
+  .series-episodes__empty { gap: calc(12 * var(--mu)); padding: calc(14 * var(--mu)) calc(16 * var(--mu)); }
+  .series-episodes__empty p { font-size: calc(13.5 * var(--mu)); }
+  .series-episodes__empty strong { font-size: calc(15 * var(--mu)); }
+
+  .nx-rail.series-seasons { gap: calc(8 * var(--mu)); margin: 0 calc(-8 * var(--mu)); padding: calc(5 * var(--mu)) calc(8 * var(--mu)) calc(7 * var(--mu)); scroll-padding-inline: calc(8 * var(--mu)); scroll-behavior: auto; }
+  .series-season { min-height: calc(34 * var(--mu)); gap: calc(8 * var(--mu)); padding: 0 calc(14 * var(--mu)); font-size: calc(13.5 * var(--mu)); }
+  .series-season__count { min-width: calc(22 * var(--mu)); padding: calc(1 * var(--mu)) calc(7 * var(--mu)); font-size: calc(11 * var(--mu)); }
+
+  .series-episodes__list { gap: 0; }
+  /* A little room around every row: a row revealed at the bottom of the screen keeps its ring off the edge. */
+  .series-ep-item { gap: calc(6 * var(--mu)); padding-block: calc(2 * var(--mu)); }
+  .series-ep { grid-template-columns: calc(136 * var(--mu)) minmax(0, 1fr); align-items: center; gap: calc(14 * var(--mu)); padding: calc(7 * var(--mu)); border-radius: calc(13 * var(--mu)); }
+  .series-ep:focus-visible { box-shadow: inset 0 0 0 calc(2.5 * var(--mu)) var(--nx-color-semantic-focus-ring); }
+  .series-ep:focus-visible .series-ep__media { transform: scale(var(--nx-focus-scale)); }
+  .series-ep:focus-visible .series-ep__title { color: #FFFFFF; }
+  .series-ep__media { border-radius: calc(9 * var(--mu)); }
+  .series-ep__thumb .nx-art__mono { font-size: calc(24 * var(--mu)); }
+  .series-ep__play { width: calc(34 * var(--mu)); height: calc(34 * var(--mu)); margin: calc(-17 * var(--mu)) 0 0 calc(-17 * var(--mu)); }
+  .series-ep__play svg { width: calc(16 * var(--mu)); height: calc(16 * var(--mu)); }
+  .series-ep__progress.nx-progress { left: calc(8 * var(--mu)); right: calc(8 * var(--mu)); bottom: calc(6 * var(--mu)); }
+  .series-ep__text { gap: calc(3 * var(--mu)); }
+  .series-ep__title { font-size: calc(14.5 * var(--mu)); -webkit-line-clamp: 1; }
+  .series-ep__meta { gap: calc(4 * var(--mu)) calc(8 * var(--mu)); font-size: calc(12.5 * var(--mu)); }
+  .series-ep__next { padding: calc(1 * var(--mu)) calc(7 * var(--mu)); border-radius: calc(6 * var(--mu)); font-size: calc(10.5 * var(--mu)); }
+  .series-ep__synopsis { font-size: calc(12 * var(--mu)); }
+  .series-ep__tick { width: calc(36 * var(--mu)); height: calc(36 * var(--mu)); }
+  .series-ep__tick svg { width: calc(16 * var(--mu)); height: calc(16 * var(--mu)); }
+  .series-ep-sheet__actions .nx-btn { justify-content: flex-start; }
+  /* Full-width rows of the options sheet: the ring without the growth (it would reach past the sheet's edges). */
+  .series-ep-sheet__actions .nx-btn:focus-visible { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .series-ep__media, .series-season, .series-ep__tick { transition: none; }
+}

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Live EPG info bar (cable-box banner): channel number + logo, channel name, current programme with
+  times, progress and minutes left, then the next programme. Included twice: inside the controls'
+  bottom bar (fades with them) and as a standalone overlay after a channel change (activity_player).
+  Rows without guide data are hidden by PlayerActivity.bindInfoBar (PlayerInfoBarLogic.kt).
+  Module 8 look (Google TV-style banner in PIPO black + gold): gold tabular number, the logo on a dark plate,
+  Inter, the programme title as the largest line, secondary text #A9A39A, red progress (on air = live).
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/nx_info_number"
+        style="@style/NexusText.Number"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginEnd="16dp"
+        android:textSize="@dimen/nx_info_number_size" />
+
+    <ImageView
+        android:id="@+id/nx_info_logo"
+        android:layout_width="@dimen/nx_info_logo_size" android:layout_height="@dimen/nx_info_logo_size"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/bg_nx_logo_plate"
+        android:contentDescription="@string/player_logo"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView
+            android:id="@+id/nx_info_name"
+            style="@style/NexusText.Title"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1"
+            android:textColor="#EBF4F0E7" android:textSize="@dimen/nx_info_name_size" />
+        <LinearLayout
+            android:id="@+id/nx_info_now_row"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:baselineAligned="true" android:orientation="horizontal">
+            <TextView
+                android:id="@+id/nx_info_now"
+                style="@style/NexusText"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:ellipsize="end" android:maxLines="1"
+                android:letterSpacing="-0.01"
+                android:textSize="@dimen/nx_info_now_size" android:textStyle="bold" />
+            <TextView
+                android:id="@+id/nx_info_now_time"
+                style="@style/NexusText.Secondary"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:fontFeatureSettings="tnum"
+                android:textSize="@dimen/nx_info_meta_size" />
+        </LinearLayout>
+        <ProgressBar
+            android:id="@+id/nx_info_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="@dimen/nx_info_progress_height"
+            android:layout_marginTop="10dp"
+            android:max="1000"
+            android:progressDrawable="@drawable/bg_nx_progress" />
+        <TextView
+            android:id="@+id/nx_info_next"
+            style="@style/NexusText.Secondary"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end" android:maxLines="1"
+            android:textSize="@dimen/nx_info_meta_size" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Side panels (channels, guide): narrower on phones, wider on tablets and TVs (values-w720dp). -->
+    <dimen name="nx_panel_width">340dp</dimen>
+    <dimen name="nx_title_size">17sp</dimen>
+    <dimen name="nx_number_size">44sp</dimen>
+    <!-- Live EPG info bar (bottom banner): readable from the sofa on TV, compact in phone landscape. -->
+    <dimen name="nx_info_number_size">24sp</dimen>
+    <dimen name="nx_info_logo_size">44dp</dimen>
+    <dimen name="nx_info_name_size">13sp</dimen>
+    <dimen name="nx_info_now_size">18sp</dimen>
+    <dimen name="nx_info_meta_size">13sp</dimen>
+    <!-- Module 8 type scale for the player overlays (TV values in values-w720dp: secondary text never under 13sp,
+         i.e. 26 px on a 1080p panel, readable at 3 m). -->
+    <dimen name="nx_text_title">17sp</dimen>
+    <dimen name="nx_text_body">15sp</dimen>
+    <dimen name="nx_text_meta">13sp</dimen>
+    <dimen name="nx_text_overline">11sp</dimen>
+    <dimen name="nx_panel_title">20sp</dimen>
+    <dimen name="nx_row_min_height">60dp</dimen>
+    <dimen name="nx_info_progress_height">4dp</dimen>
+</resources>

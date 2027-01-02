@@ -1,0 +1,25 @@
+/* Settings screens (Module 9). The shared look lives in settings/settings.css (SettingsKit); this file keeps only
+   what belongs to one screen. */
+
+/* About: credits of the bundled sports photographs (Module 6). */
+.about-credits { display: grid; gap: 4px; margin: 0; padding: 10px 12px 12px 30px; }
+.about-credits li { line-height: 1.45; color: var(--nx-color-semantic-text-secondary); font-size: 12.5px; }
+.about-text { margin: 0; padding: 10px 12px; font-size: 14px; line-height: 1.55; color: var(--nx-color-semantic-text-primary); }
+.about-text + .about-text { padding-top: 0; }
+
+/* The licence block (layout/License.tsx, Module 10) drawn as a settings card inside About. */
+.set-page .settings-section {
+  display: grid; gap: 8px; margin: 0; padding: 14px 16px 16px; border-radius: 18px;
+  background: linear-gradient(180deg, #161616 0%, #111 100%); box-shadow: inset 0 0 0 1px rgba(244,240,231,.06);
+}
+.set-page .settings-section > .nx-overline { margin: 0 0 2px; font-size: 11.5px; font-weight: 700; letter-spacing: .12em; color: var(--nx-color-semantic-text-secondary); }
+.set-page .settings-section > p { margin: 0; font-size: 14px; line-height: 1.5; }
+
+@media (min-width: 760px) and (orientation: landscape) {
+  .about-credits { gap: calc(3 * var(--u)); padding: calc(8 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u)) calc(28 * var(--u)); }
+  .about-credits li { font-size: calc(11.5 * var(--u)); }
+  .about-text { padding: calc(8 * var(--u)) calc(12 * var(--u)); font-size: calc(13 * var(--u)); }
+  .set-page .settings-section { gap: calc(8 * var(--u)); padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); border-radius: calc(16 * var(--u)); }
+  .set-page .settings-section > .nx-overline { font-size: calc(10.5 * var(--u)); }
+  .set-page .settings-section > p { font-size: calc(13 * var(--u)); }
+}

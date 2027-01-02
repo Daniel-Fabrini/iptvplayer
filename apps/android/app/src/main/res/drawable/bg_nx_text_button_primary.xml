@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Primary text button (Retry, Play now): the Champagne gradient with Obsidian text (contrast above 7:1); focused:
+     Ivory ring with a dark gap. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33090909">
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <layer-list>
+                    <item><shape><corners android:radius="999dp" /><solid android:color="@color/ivory" /></shape></item>
+                    <item android:bottom="3dp" android:left="3dp" android:right="3dp" android:top="3dp"><shape><corners android:radius="999dp" /><solid android:color="@color/obsidian" /></shape></item>
+                    <item android:bottom="5dp" android:left="5dp" android:right="5dp" android:top="5dp"><shape><corners android:radius="999dp" /><gradient android:angle="270" android:startColor="#FFE4C886" android:centerColor="@color/champagne" android:endColor="#FFC3A05A" /></shape></item>
+                </layer-list>
+            </item>
+            <item>
+                <inset android:inset="5dp"><shape><corners android:radius="999dp" /><gradient android:angle="270" android:startColor="#FFE4C886" android:centerColor="@color/champagne" android:endColor="#FFC3A05A" /></shape></inset>
+            </item>
+        </selector>
+    </item>
+</ripple>

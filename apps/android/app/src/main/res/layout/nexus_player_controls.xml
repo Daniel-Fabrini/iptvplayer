@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NEXUS player controls (PlayerView app:controller_layout_id). Ids prefixed exo_ are bound by Media3's
+  PlayerControlView (play/pause, seek, time, subtitles, settings); nx_ ids are bound by PlayerActivity.
+  Live channels hide seek/time (unless the stream has a real DVR window) and show previous/next channel;
+  VOD hides channel buttons. Top bar: Back, (VOD) logo + title (never under Back), guide, channels.
+  Live: the EPG info bar (layout/nx_info_bar.xml) sits at the top of the bottom bar, below the centre controls.
+  Module 8 look: Obsidian scrims, Inter, Ivory focus ring + 1.04 lift on every control, Champagne play/pause and
+  VOD progress with an Ivory playhead, the red LIVE badge. Ids, order and focus behaviour are unchanged.
+  nx_variants ("Qualidade · FHD", live channels with several versions only) sits before the tool buttons, a text
+  button like Go live, reached with the remote like every control of the row. nx_subtitles (VOD, online subtitles
+  available) takes exo_subtitle's place.
+-->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <View
+        android:id="@id/exo_controls_background"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#4D000000" />
+
+    <LinearLayout
+        android:id="@+id/nx_top"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_nx_scrim_top"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="12dp" android:paddingTop="12dp" android:paddingEnd="12dp" android:paddingBottom="40dp">
+
+        <ImageButton
+            android:id="@+id/nx_back"
+            style="@style/NexusPlayerIcon"
+            android:contentDescription="@string/player_back"
+            android:src="@drawable/ic_nx_back" />
+
+        <ImageView
+            android:id="@+id/nx_logo"
+            android:layout_width="44dp" android:layout_height="44dp"
+            android:layout_marginStart="14dp"
+            android:background="@drawable/bg_nx_logo_plate"
+            android:contentDescription="@string/player_logo"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <!-- VOD title; live channels show channel and programme in the bottom info bar instead. -->
+        <LinearLayout
+            android:id="@+id/nx_title_box"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="12dp" android:layout_marginEnd="8dp"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/nx_title"
+                style="@style/NexusText.Title"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:ellipsize="end" android:maxLines="1"
+                android:textSize="@dimen/nx_title_size" />
+            <TextView
+                android:id="@+id/nx_subtitle"
+                style="@style/NexusText.Secondary"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end" android:maxLines="1" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/nx_pip_guide"
+            style="@style/NexusPlayerIcon"
+            android:layout_marginEnd="8dp"
+            android:visibility="gone"
+            android:contentDescription="@string/player_pip_guide"
+            android:src="@drawable/ic_nx_pip" />
+        <ImageButton
+            android:id="@+id/nx_guide"
+            style="@style/NexusPlayerIcon"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/player_guide"
+            android:src="@drawable/ic_nx_guide" />
+        <ImageButton
+            android:id="@+id/nx_channels"
+            style="@style/NexusPlayerIcon"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/player_channels"
+            android:src="@drawable/ic_nx_list" />
+    </LinearLayout>
+
+    <!-- Vertical padding: PlayerControlView (the merge parent, not settable here) clips this row to its bounds, and the
+         row is exactly as tall as play / pause, so the lifted (1.04) focus ring lost its top and bottom. 6dp leaves room
+         for the lift; the row stays centred and its controls do not move. -->
+    <LinearLayout
+        android:id="@id/exo_center_controls"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:clipChildren="false" android:clipToPadding="false"
+        android:paddingTop="6dp" android:paddingBottom="6dp"
+        android:gravity="center" android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/nx_prev"
+            style="@style/NexusPlayerIcon.Large"
+            android:contentDescription="@string/player_prev_channel"
+            android:src="@drawable/ic_nx_prev" />
+        <ImageButton
+            android:id="@id/exo_rew"
+            style="@style/NexusPlayerIcon.Large"
+            android:contentDescription="@string/player_rewind"
+            android:src="@drawable/ic_nx_rewind" />
+        <ImageButton
+            android:id="@id/exo_play_pause"
+            style="@style/NexusPlayerIcon.Large"
+            android:layout_width="80dp" android:layout_height="80dp"
+            android:layout_marginStart="28dp" android:layout_marginEnd="28dp"
+            android:background="@drawable/bg_nx_round_primary"
+            android:padding="20dp"
+            app:tint="@color/champagne" />
+        <ImageButton
+            android:id="@id/exo_ffwd"
+            style="@style/NexusPlayerIcon.Large"
+            android:contentDescription="@string/player_forward"
+            android:src="@drawable/ic_nx_forward" />
+        <ImageButton
+            android:id="@+id/nx_next"
+            style="@style/NexusPlayerIcon.Large"
+            android:contentDescription="@string/player_next_channel"
+            android:src="@drawable/ic_nx_next" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@id/exo_bottom_bar"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:clipChildren="false"
+        android:background="@drawable/bg_nx_scrim_bottom"
+        android:orientation="vertical"
+        android:paddingStart="16dp" android:paddingTop="32dp" android:paddingEnd="12dp" android:paddingBottom="12dp">
+
+        <!-- Live: EPG info bar (channel, now with progress, next), above the timeline and buttons. -->
+        <include
+            android:id="@+id/nx_info_ctrl"
+            layout="@layout/nx_info_bar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:layout_marginEnd="4dp"
+            android:visibility="gone" />
+
+        <!-- Champagne played part, lighter buffered part, Ivory playhead (Media3 enlarges it while focused or dragged). -->
+        <androidx.media3.ui.DefaultTimeBar
+            android:id="@id/exo_progress"
+            android:layout_width="match_parent" android:layout_height="26dp"
+            android:background="@drawable/bg_nx_timebar"
+            app:bar_height="4dp"
+            app:buffered_color="#59F4F0E7"
+            app:played_color="@color/champagne"
+            app:scrubber_color="@color/ivory"
+            app:scrubber_dragged_size="20dp"
+            app:scrubber_enabled_size="12dp"
+            app:unplayed_color="#29F4F0E7" />
+
+        <LinearLayout
+            android:id="@+id/nx_buttons_row"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:clipChildren="false" android:clipToPadding="false"
+            android:gravity="center_vertical" android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/nx_live_badge"
+                style="@style/NexusText.LiveBadge"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:text="@string/player_live" />
+            <Button
+                android:id="@+id/nx_go_live"
+                style="@style/NexusTextButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
+                android:text="@string/player_go_live"
+                android:visibility="gone" />
+            <TextView
+                android:id="@id/exo_position"
+                style="@style/NexusText.Title"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:fontFeatureSettings="tnum"
+                android:textSize="@dimen/nx_text_meta" />
+            <TextView
+                android:id="@+id/nx_time_separator"
+                style="@style/NexusText.Secondary"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:paddingStart="6dp" android:paddingEnd="6dp" android:text="@string/player_time_separator" />
+            <TextView
+                android:id="@id/exo_duration"
+                style="@style/NexusText.Secondary"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum" />
+            <TextView
+                android:id="@+id/nx_list_name"
+                style="@style/NexusText.Secondary"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:ellipsize="end" android:maxLines="1" />
+            <!-- Live channels with several versions: "Qualidade · FHD" opens the channel's versions (side panel). -->
+            <Button
+                android:id="@+id/nx_variants"
+                style="@style/NexusTextButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:layout_marginEnd="4dp"
+                android:maxLines="1"
+                android:visibility="gone" />
+            <ImageButton
+                android:id="@id/exo_subtitle"
+                style="@style/NexusPlayerIcon"
+                android:contentDescription="@string/player_subtitles"
+                android:src="@drawable/ic_nx_subtitles" />
+            <!-- VOD with online subtitles (OpenSubtitles.com key in the build): the app's own CC, shown instead of exo_subtitle,
+                 even when the file has no subtitles; it opens the subtitles side panel (PlayerActivity.showSubtitlesPanel). -->
+            <ImageButton
+                android:id="@+id/nx_subtitles"
+                style="@style/NexusPlayerIcon"
+                android:contentDescription="@string/player_subtitles"
+                android:src="@drawable/ic_nx_subtitles"
+                android:visibility="gone" />
+            <ImageButton
+                android:id="@id/exo_settings"
+                style="@style/NexusPlayerIcon"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/player_audio_settings"
+                android:src="@drawable/ic_nx_audio" />
+            <ImageButton
+                android:id="@+id/nx_quality"
+                style="@style/NexusPlayerIcon"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/player_quality"
+                android:src="@drawable/ic_nx_quality" />
+            <ImageButton
+                android:id="@+id/nx_aspect"
+                style="@style/NexusPlayerIcon"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/player_aspect"
+                android:src="@drawable/ic_nx_aspect" />
+            <ImageButton
+                android:id="@+id/nx_external"
+                style="@style/NexusPlayerIcon"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/player_open_external"
+                android:src="@drawable/ic_nx_external" />
+        </LinearLayout>
+    </LinearLayout>
+</merge>

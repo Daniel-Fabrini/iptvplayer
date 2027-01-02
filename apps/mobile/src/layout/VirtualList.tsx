@@ -5,24 +5,30 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
  * Uniform rows: `rowHeight` is an estimate, replaced by the measured height of the first row so
  * the design's spacing is never clipped. Renders only rows near the viewport of the nearest scroller.
  */
-export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 8, label, getKey }: {
+export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 8, label, getKey, scrollKey }: {
   items: readonly T[];
   rowHeight: number;
   render: (item: T, index: number) => ReactNode;
   getKey: (item: T) => string;
   overscan?: number;
   label: string;
+  /** Changes when the list moves to another scroller (e.g. the phone Live TV list with a preview): found again. */
+  scrollKey?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [win, setWin] = useState({ start: 0, end: 40 });
   const [measured, setMeasured] = useState<number>();
   const rowHeight = measured ?? estimate;
 
-  // Measure the natural height of a rendered row (fonts, EPG lines) once per list.
+  // Measure the natural row height (fonts, EPG lines) ONCE, as the tallest of the first rendered rows.
+  // Rows differ (with / without now-next and progress), and re-measuring whichever row happened to be
+  // first on every render made the height flip while scrolling: every row moved and the focus
+  // highlight jumped up and down. Rows are then laid out at that fixed height (content clipped).
   useLayoutEffect(() => {
-    const first = ref.current?.querySelector<HTMLElement>('.vlist__row > *');
-    const h = first ? Math.ceil(first.scrollHeight + first.offsetHeight - first.clientHeight) : 0; // + borders
-    if (h > 0 && h !== measured) setMeasured(h);
+    if (measured !== undefined) return;
+    const rows = [...(ref.current?.querySelectorAll<HTMLElement>('.vlist__row > *') ?? [])];
+    const h = Math.max(0, ...rows.map((r) => Math.ceil(r.scrollHeight + r.offsetHeight - r.clientHeight))); // + borders
+    if (h > 0) setMeasured(Math.max(h, estimate));
   });
 
   useLayoutEffect(() => {
@@ -43,7 +49,7 @@ export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 
     target.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     return () => { target.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
-  }, [rowHeight, overscan, items.length]);
+  }, [rowHeight, overscan, items.length, scrollKey]);
 
   // Scrolled far past a shortened list (filter changed): pull the window back.
   useEffect(() => { if (win.start > items.length) setWin({ start: 0, end: 40 }); }, [items.length, win.start]);
@@ -51,9 +57,9 @@ export function VirtualList<T>({ items, rowHeight: estimate, render, overscan = 
   const end = Math.min(items.length, win.end);
   const start = Math.min(win.start, end);
   return (
-    <div ref={ref} role="list" aria-label={label} aria-rowcount={items.length} className="vlist" style={{ height: items.length * rowHeight }}>
+    <div ref={ref} role="list" data-nav-zone="grid" aria-label={label} className="vlist" style={{ height: items.length * rowHeight }}>
       {items.slice(start, end).map((item, i) => (
-        <div role="listitem" key={getKey(item)} className="vlist__row" style={{ transform: `translateY(${(start + i) * rowHeight}px)`, height: rowHeight }}>
+        <div role="listitem" aria-setsize={items.length} aria-posinset={start + i + 1} key={getKey(item)} className="vlist__row" style={{ transform: `translateY(${(start + i) * rowHeight}px)`, height: rowHeight }}>
           {render(item, start + i)}
         </div>
       ))}

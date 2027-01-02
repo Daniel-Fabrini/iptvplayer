@@ -1,0 +1,45 @@
+/* Guide mapping (Module 9: built on settings/settings.css). Rows sit in a virtual list (fixed heights, clipped rows):
+   focus is drawn inside the row (inset ring), never scaled. */
+.epgmap__summary { gap: 10px; padding: 12px 14px; }
+.epgmap__meter { height: 6px; border-radius: 3px; background: var(--nx-fill-subtle); overflow: hidden; }
+.epgmap__meter > span { display: block; height: 100%; border-radius: 3px; background: var(--nx-gold-gradient); }
+.epgmap__count { margin: 0; font-size: 14px; font-weight: 650; }
+.epgmap__controls { align-items: center; }
+.epgmap__list { padding: 4px; }
+.epgmap-row {
+  width: 100%; height: 100%; min-height: 60px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 0; border-radius: 12px;
+  background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.epgmap-row:hover { background: var(--nx-state-hover); }
+.epgmap-row:focus-visible, .epgmap-option:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--nx-focus-width, 2px) var(--nx-color-semantic-focus-ring); }
+.epgmap-row__main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.epgmap-row__name { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.epgmap-row__guide { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; font-size: 12.5px; color: var(--nx-color-semantic-text-secondary); }
+.epgmap-row__guide svg { flex: none; color: var(--nx-color-semantic-accent); }
+.epgmap-row.is-unmatched .epgmap-row__guide { color: var(--nx-color-functional-danger); }
+.epgmap-row.is-unmatched .epgmap-row__guide svg { color: var(--nx-color-functional-danger); }
+.epgmap-row__chevron { flex: none; color: var(--nx-color-semantic-text-tertiary); }
+.epgmap-picker { display: grid; gap: 12px; padding-bottom: 6px; }
+.epgmap-picker__list { list-style: none; margin: 0; }
+.epgmap-option {
+  width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px;
+  border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.epgmap-option__text { display: grid; gap: 1px; min-width: 0; }
+.epgmap-option__text small { font-size: 11.5px; color: var(--nx-color-semantic-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.epgmap-option.is-selected { color: var(--nx-color-semantic-accent); }
+.epgmap-option svg { flex: none; }
+@media (min-width: 760px) and (orientation: landscape) {
+  .epgmap__summary { gap: calc(8 * var(--u)); padding: calc(10 * var(--u)) calc(14 * var(--u)); }
+  .epgmap__meter { height: calc(5 * var(--u)); }
+  .epgmap__count { font-size: calc(13 * var(--u)); }
+  .epgmap__list { padding: calc(4 * var(--u)); }
+  .epgmap-row { min-height: calc(52 * var(--u)); gap: calc(10 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); border-radius: calc(11 * var(--u)); }
+  .epgmap-row__name { font-size: calc(13.5 * var(--u)); }
+  .epgmap-row__guide { gap: calc(6 * var(--u)); font-size: calc(11.5 * var(--u)); }
+  .epgmap-row__guide svg { width: calc(13 * var(--u)); height: calc(13 * var(--u)); }
+  .epgmap-row__chevron { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
+  .epgmap-picker { gap: calc(10 * var(--u)); }
+  .epgmap-option { min-height: calc(42 * var(--u)); gap: calc(10 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); border-radius: calc(11 * var(--u)); font-size: calc(13 * var(--u)); }
+  .epgmap-option__text small { font-size: calc(10.5 * var(--u)); }
+}

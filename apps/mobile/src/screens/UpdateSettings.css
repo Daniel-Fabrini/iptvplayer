@@ -1,0 +1,2 @@
+/* Settings → Automatic updates (Module 9: built on settings/settings.css). The refresh banner lives in Sources.css. */
+.updates-page .refresh-banner .refresh-banner__row { justify-content: flex-start; }

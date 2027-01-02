@@ -1,0 +1,177 @@
+/* Home ("For you" / "Para si"), Module 1. Design system M0 only: Obsidian / Carbon surfaces, Champagne accent and
+   gold primary, Ivory text and focus ring (TV: 3px + scale 1.04), Inter, radii 8/12/16/24. TV WebView friendly:
+   no backdrop-filter, no blur filters, only opacity / transform animate. Fixed hero height: no layout shift. */
+
+/* ---------- hero (phones first) ---------- */
+.home-hero {
+  --hero-gutter: var(--nx-gutter);
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  height: min(128vw, 580px); padding: 0 var(--hero-gutter) 40px;
+  background: linear-gradient(160deg, var(--nx-color-semantic-surface-high), var(--nx-color-semantic-background) 70%);
+}
+.home-hero--loading { padding: 0; }
+.home-hero--loading .nx-skeleton { width: 100%; }
+.home-hero__art, .home-hero__art > *, .home-hero__scrim { position: absolute; inset: 0; }
+.home-hero__art { z-index: -2; animation: home-hero-in 420ms var(--nx-motion-easing-decelerate) both; }
+.home-hero__scrim { z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(9,9,9,.55) 0%, rgba(9,9,9,0) 18%),
+    linear-gradient(0deg, var(--nx-color-semantic-background) 0%, rgba(9,9,9,.86) 30%, rgba(9,9,9,.35) 55%, rgba(9,9,9,0) 72%);
+}
+@keyframes home-hero-in { from { opacity: 0; } }
+/* Phones: the hero takes sideways swipes (next / previous title); up and down still scroll the page. */
+.home-hero { touch-action: pan-y pinch-zoom; cursor: pointer; }
+.home-hero[data-swiped="next"] .home-hero__copy { animation-name: home-hero-from-right; }
+.home-hero[data-swiped="prev"] .home-hero__copy { animation-name: home-hero-from-left; }
+@keyframes home-hero-from-right { from { opacity: 0; transform: translateX(32px); } }
+@keyframes home-hero-from-left { from { opacity: 0; transform: translateX(-32px); } }
+.home-hero__ambient img, .home-hero__backdrop img {
+  width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 480ms var(--nx-ease);
+}
+.home-hero__ambient img.is-loaded, .home-hero__backdrop img.is-loaded { opacity: 1; }
+/* Phones: the poster (portrait, like the screen) fills the hero; a 16:9 backdrop would be cropped to a sliver. */
+.home-hero__ambient, .home-hero__backdrop { display: none; }
+.home-hero__keyart .nx-art { height: 100%; aspect-ratio: auto; }
+/* Phones: the poster's top (its key art), its billing block at the bottom stays below the hero. */
+.home-hero__keyart .nx-art__img { bottom: auto; height: 136%; object-position: 50% 0; }
+.home-hero__keyart .nx-art__mono { font-size: clamp(56px, 22vw, 120px); letter-spacing: .08em; }
+
+.home-hero__body { position: relative; display: grid; gap: 10px; min-width: 0; }
+/* The text of a title fades in (slides in after a swipe) each time; the buttons stay, so they fade in once. */
+.home-hero__copy { display: grid; gap: inherit; min-width: 0; }
+.home-hero__copy, .home-hero__actions { animation: home-hero-in 360ms var(--nx-motion-easing-decelerate) both; }
+.home-hero__overline {
+  margin: 0; color: var(--nx-color-semantic-accent); font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase;
+}
+.home-hero__title {
+  margin: 0; font-family: var(--nx-typography-display-family); font-weight: 700; font-size: clamp(28px, 8.4vw, 40px); line-height: 1.04;
+  letter-spacing: -0.03em; color: var(--nx-color-semantic-text-primary); text-wrap: balance; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.home-hero__meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0;
+  color: var(--nx-color-semantic-text-secondary); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums;
+}
+.home-hero__meta > span + span::before { content: '·'; margin: 0 .6em; color: rgba(214,181,110,.7); }
+.home-hero__rating { color: var(--nx-color-semantic-accent); font-weight: 650; }
+.home-hero__cert {
+  padding: 1px 7px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(244,240,231,.38);
+  color: var(--nx-color-semantic-text-primary); font-size: .86em; font-weight: 650; line-height: 1.4;
+}
+.home-hero__meta > span + .home-hero__cert { margin-left: .9em; }
+.home-hero__meta > span + .home-hero__cert::before { content: none; }
+.home-hero__synopsis {
+  margin: 0; max-width: 60ch; color: var(--nx-color-semantic-text-primary); opacity: .82; font-size: 14px; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.home-hero__actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.home-hero__actions > .nx-btn--primary { flex: 1 1 auto; min-width: 0; }
+.home-hero__actions > .nx-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Phones: Favourite and Details as round icon buttons (their accessible names stay). */
+.home-hero__actions > .nx-btn--secondary { flex: 0 0 auto; width: 52px; padding: 0; justify-content: center; }
+.home-hero__actions > .nx-btn--secondary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.home-hero__dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 2px; }
+.home-hero__dot {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--nx-radius-pill);
+  background: none; cursor: pointer; transition: transform var(--nx-motion-duration-focus) var(--nx-ease);
+}
+.home-hero__dot-mark {
+  display: block; width: 7px; height: 7px; border-radius: var(--nx-radius-pill); background: rgba(244,240,231,.34);
+  transition: width var(--nx-motion-duration-base) var(--nx-ease), background-color var(--nx-motion-duration-base);
+}
+.home-hero__dot.is-active .home-hero__dot-mark { width: 22px; background: var(--nx-color-semantic-accent); }
+.home-hero__dot:hover .home-hero__dot-mark { background: rgba(244,240,231,.6); }
+.home-hero__dot.is-active:hover .home-hero__dot-mark { background: var(--nx-color-semantic-accent); }
+.home-hero__dot:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); transform: scale(var(--nx-focus-scale)); }
+
+/* ---------- hero (TV / landscape): full-width cinematic banner, text on the left, art on the right ---------- */
+@media (min-width: 760px) and (orientation: landscape) {
+  .shell__content > .screen--home { max-width: none; }
+  .home-hero {
+    --hero-bottom: clamp(20px, 4.2vh, 56px);
+    --hero-actions-h: clamp(46px, 3.3vw, 64px);
+    display: block; padding: 0;
+    height: clamp(300px, calc(100vh - var(--app-header-h, 60px) - 124px), 820px);
+  }
+  .home-hero__scrim {
+    background:
+      linear-gradient(90deg, #090909 0%, rgba(9,9,9,.95) 22%, rgba(9,9,9,.78) 38%, rgba(9,9,9,.3) 58%, rgba(9,9,9,0) 76%),
+      linear-gradient(0deg, var(--nx-color-semantic-background) 0%, rgba(9,9,9,.55) 14%, rgba(9,9,9,0) 40%),
+      linear-gradient(180deg, rgba(9,9,9,.6) 0%, rgba(9,9,9,0) 16%);
+  }
+  /* Poster only: a dim enlargement on the right as ambience, the poster itself sharp as key art. */
+  .home-hero__ambient { display: block; left: 28%; opacity: .42;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%); mask-image: linear-gradient(90deg, transparent, #000 45%); }
+  .home-hero__ambient img { object-position: 50% 30%; transform: scale(1.08); }
+  .home-hero__keyart {
+    inset: 7% var(--hero-gutter) calc(var(--hero-bottom) + var(--hero-actions-h) + 14px) auto;
+    aspect-ratio: 2 / 3; height: auto; border-radius: var(--nx-radius-lg); overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(244,240,231,.08), 0 24px 64px rgba(0,0,0,.55);
+  }
+  .home-hero__keyart .nx-art__mono { font-size: clamp(40px, 6vw, 120px); }
+  .home-hero__keyart .nx-art__img { height: 100%; object-position: 50% 50%; }
+  /* With a backdrop: full-bleed, anchored right, over the poster composition. */
+  .home-hero__backdrop { display: block; }
+  .home-hero__backdrop img { object-position: 70% 30%; }
+
+  .home-hero__body {
+    position: absolute; left: var(--hero-gutter); bottom: var(--hero-bottom); width: min(48%, 860px);
+    gap: clamp(8px, 1.15vh, 16px);
+  }
+  .home-hero__overline { font-size: clamp(11px, .88vw, 16px); }
+  .home-hero__title { font-size: clamp(30px, 4.3vw, 84px); line-height: 1.02; }
+  .home-hero__meta { font-size: clamp(13px, 1.12vw, 21px); }
+  .home-hero__synopsis { font-size: clamp(13px, 1.08vw, 20px); -webkit-line-clamp: 3; }
+  .home-hero__actions { gap: clamp(10px, .9vw, 16px); margin-top: clamp(4px, .8vh, 10px); }
+  .home-hero__actions > .nx-btn { flex: 0 0 auto; min-height: var(--hero-actions-h); padding-inline: clamp(18px, 1.5vw, 30px); font-size: clamp(14px, 1.05vw, 19px); }
+  .home-hero__actions > .nx-btn--primary { max-width: 22vw; }
+  .home-hero__actions > .nx-btn--secondary { width: auto; }
+  .home-hero__actions > .nx-btn--secondary > span { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .home-hero__actions .nx-btn svg { width: clamp(18px, 1.25vw, 24px); height: clamp(18px, 1.25vw, 24px); }
+  /* Indicators: at the right end of the action row (same line: Right from the actions reaches them). */
+  .home-hero__dots {
+    left: auto; right: var(--hero-gutter); bottom: var(--hero-bottom); height: var(--hero-actions-h); align-items: center; gap: 4px;
+  }
+  .home-hero__dot { width: clamp(30px, 2.2vw, 44px); height: clamp(30px, 2.2vw, 44px); }
+  .home-hero__dot-mark { width: clamp(7px, .5vw, 10px); height: clamp(7px, .5vw, 10px); }
+  .home-hero__dot.is-active .home-hero__dot-mark { width: clamp(20px, 1.5vw, 30px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-hero__art, .home-hero__copy, .home-hero__actions, .home-hero[data-swiped] .home-hero__copy { animation: none; }
+  .home-hero__ambient img, .home-hero__backdrop img { transition: none; }
+}
+
+/* ---------- rails ---------- */
+.screen--home .home-sections { padding-top: 14px; }
+.screen--home .home-sections .nx-section-header { align-items: center; }
+.home-rail--continue .nx-art__img { object-position: 50% 22%; }
+.home-skeleton-poster { flex: 0 0 auto; width: var(--nx-size-poster-width); aspect-ratio: 2 / 3; border-radius: var(--nx-radius-md); }
+@media (min-width: 760px) and (orientation: landscape) {
+  .screen--home .home-sections { padding-top: clamp(12px, 2.2vh, 28px); gap: clamp(26px, 4.2vh, 56px); }
+  /* "Remove" on a card: shown with its card (focus or hover), never as a row of buttons; no blur on TV GPUs. */
+  .screen--home .vod-rail-remove {
+    opacity: 0; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(9,9,9,.82);
+    transition: opacity var(--nx-motion-duration-fast) var(--nx-ease);
+  }
+  .screen--home .vod-rail-item:hover .vod-rail-remove, .screen--home .vod-rail-item:focus-within .vod-rail-remove { opacity: 1; }
+  .screen--home .vod-rail-remove:focus-visible { outline: none; box-shadow: var(--nx-focus-ring); transform: scale(var(--nx-focus-scale)); }
+  .screen--home .nx-section-header .nx-title2 { font-size: clamp(18px, 1.45vw, 28px); line-height: 1.25; }
+  .home-skeleton-poster { width: clamp(150px, 12.5vw, 202px); }
+  /* Instant sideways scroll (as in Movies and Series): with the remote's auto-repeat a smooth scroll lagged behind
+     the focus and the focused card went off screen for a moment while Right was pressed quickly. */
+  .screen--home .nx-rail { scroll-behavior: auto; }
+}
+
+/* ---------- no list yet / load error: the welcome, framed like the hero ---------- */
+.home-state { display: grid; align-content: start; }
+.home-welcome {
+  position: relative; margin: clamp(12px, 3vh, 36px) var(--nx-gutter) 0; border-radius: var(--nx-radius-xl); overflow: hidden;
+  background:
+    radial-gradient(ellipse at 82% 18%, rgba(214,181,110,.16), transparent 42%),
+    radial-gradient(ellipse at 12% 92%, rgba(214,181,110,.06), transparent 46%),
+    linear-gradient(120deg, #17140f 0%, #0d0d0d 58%, #14110c 100%);
+  box-shadow: inset 0 0 0 1px rgba(214,181,110,.14);
+}
+/* .home-welcome .welcome: layout/libraryStates.css (Module 10). */

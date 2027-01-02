@@ -16,12 +16,12 @@ export interface DemoStream {
 
 export const STREAMS = {
   unifiedLive: {
-    url: 'https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8',
+    url: 'https://demo.unified-streaming.com/k8s/live/trunk/live.isml/.m3u8',
     live: true,
     credit: 'Unified Streaming public live demo stream',
   },
   unifiedLive2: {
-    url: 'https://demo.unified-streaming.com/k8s/live/stable/scte35.isml/.m3u8',
+    url: 'https://demo.unified-streaming.com/k8s/live/trunk/scte35.isml/.m3u8',
     live: true,
     credit: 'Unified Streaming public live demo stream (SCTE-35)',
   },

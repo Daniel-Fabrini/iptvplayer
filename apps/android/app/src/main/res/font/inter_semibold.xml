@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inter SemiBold (600): names, titles and buttons, as in the WebView UI (see font/inter.xml). Not for textStyle="bold". -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <font android:font="@font/inter_600" android:fontStyle="normal" android:fontWeight="600"
+        app:font="@font/inter_600" app:fontStyle="normal" app:fontWeight="600" />
+</font-family>

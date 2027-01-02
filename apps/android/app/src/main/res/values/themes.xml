@@ -9,9 +9,118 @@
         <item name="android:textColorPrimary">@color/ivory</item>
         <item name="android:textColorSecondary">@color/muted</item>
     </style>
+    <!-- The player speaks the design system's sans (Inter, res/font) like the WebView UI, in every overlay, panel,
+         Media3 list and dialog it shows. -->
     <style name="Theme.Nexus.Player">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28" xmlns:tools="http://schemas.android.com/tools">shortEdges</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:textColorSecondary">@color/nx_text_secondary</item>
+    </style>
+    <!-- Player controls: 48dp round icon buttons, 60dp for the centre controls; Ivory ring + 1.04 lift on focus. -->
+    <style name="NexusPlayerIcon">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/bg_nx_round</item>
+        <item name="android:stateListAnimator">@animator/nx_focus_scale</item>
+        <item name="android:focusable">true</item>
+    </style>
+    <style name="NexusPlayerIcon.Large">
+        <item name="android:layout_width">60dp</item>
+        <item name="android:layout_height">60dp</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:layout_marginEnd">6dp</item>
+    </style>
+    <!-- Secondary text button: neutral pill, Ivory label (Inter SemiBold); primary below: Champagne gradient. -->
+    <style name="NexusTextButton" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:textColor">@color/nx_text_button</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="fontFamily">@font/inter_semibold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:background">@drawable/bg_nx_text_button</item>
+        <item name="android:stateListAnimator">@animator/nx_focus_scale</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:minWidth">88dp</item>
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:focusable">true</item>
+    </style>
+    <style name="NexusTextButton.Primary">
+        <item name="android:textColor">@color/obsidian</item>
+        <item name="android:background">@drawable/bg_nx_text_button_primary</item>
+    </style>
+
+    <!-- Text roles of the player overlays (Module 8), from the design system's type scale. -->
+    <style name="NexusText">
+        <item name="android:textColor">@color/ivory</item>
+        <item name="android:textSize">@dimen/nx_text_body</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="NexusText.Title">
+        <item name="android:textSize">@dimen/nx_text_title</item>
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="fontFamily">@font/inter_semibold</item>
+        <item name="android:letterSpacing">-0.005</item>
+    </style>
+    <style name="NexusText.Secondary">
+        <item name="android:textColor">@color/nx_text_secondary</item>
+        <item name="android:textSize">@dimen/nx_text_meta</item>
+    </style>
+    <style name="NexusText.Overline">
+        <item name="android:textColor">@color/nx_text_secondary</item>
+        <item name="android:textSize">@dimen/nx_text_overline</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+    <style name="NexusText.Number">
+        <item name="android:textColor">@color/champagne</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+    <style name="NexusText.PanelTitle">
+        <item name="android:textSize">@dimen/nx_panel_title</item>
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="fontFamily">@font/inter_semibold</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+    <!-- LIVE badge: white on the live red, 11sp bold, tracked caps (the WebView's live badge). -->
+    <style name="NexusText.LiveBadge">
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.1</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:background">@drawable/bg_nx_live</item>
+        <item name="android:drawableStart">@drawable/bg_nx_live_dot</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <!-- Dialogs (quality, open in another app) in the Luxury Dark palette and Inter instead of the system grey. -->
+    <style name="ThemeOverlay.Nexus.Dialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_nx_dialog</item>
+        <item name="colorAccent">@color/champagne</item>
+        <item name="colorControlActivated">@color/champagne</item>
+        <item name="android:textColorPrimary">@color/ivory</item>
+        <item name="android:textColorSecondary">@color/nx_text_secondary</item>
+        <item name="android:textColorAlertDialogListItem">@color/ivory</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="buttonBarButtonStyle">@style/NexusTextButton</item>
+        <!-- Rows of Media3's quality list (TrackSelectionView takes this attribute): the rounded Ivory focus ring. -->
+        <item name="android:selectableItemBackground">@drawable/bg_nx_settings_item</item>
+        <item name="selectableItemBackground">@drawable/bg_nx_settings_item</item>
     </style>
 </resources>

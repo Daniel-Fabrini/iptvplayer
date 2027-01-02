@@ -1,4 +1,5 @@
-import { EpgIndex, type Channel, type MediaItem } from '@nexus/core';
+import { EpgIndex, applyChannelPrefs, type Channel, type ChannelPrefs, type MediaItem } from '@nexus/core';
+import { channelPrefs } from '../state/channelPrefs';
 import { DEMO_SOURCE_ID, type SourceManager } from '../sources/SourceManager';
 import { DEMO_CHANNELS, DEMO_MEDIA, generateDemoEpg } from './demo';
 
@@ -14,6 +15,10 @@ export interface ContentRepository {
   readonly sources?: SourceManager;
   /** Notifies when underlying data changed (source added, synced, removed). */
   subscribe?(listener: () => void): () => void;
+  /** Notifies when only the channel customisation changed (channels must be re-read; guide and VOD unchanged). */
+  subscribeChannelPrefs?(listener: () => void): () => void;
+  /** Notifies when only the movie / series catalogue changed (e.g. a series' episodes arrived). */
+  subscribeMedia?(listener: () => void): () => void;
 }
 
 export class RepositoryError extends Error {
@@ -58,9 +63,11 @@ export function demoOptionsFromLocation(search: string = window.location.search)
  * A failing source doesn't hide the others; only when every source fails is an error shown.
  */
 export class SourcesRepository implements ContentRepository {
-  constructor(readonly sources: SourceManager, private readonly demo: ContentRepository) {}
+  constructor(readonly sources: SourceManager, private readonly demo: ContentRepository, private readonly prefs: () => ChannelPrefs = channelPrefs.get) {}
 
   subscribe = (l: () => void) => this.sources.subscribe(l);
+  subscribeChannelPrefs = (l: () => void) => channelPrefs.subscribe(l);
+  subscribeMedia = (l: () => void) => this.sources.subscribeMedia(l);
 
   /** User sources first (they keep their provider numbering); the fictional demo comes last. */
   private async enabled() {
@@ -68,22 +75,19 @@ export class SourcesRepository implements ContentRepository {
     return [...recs.filter((r) => r.type !== 'demo'), ...recs.filter((r) => r.type === 'demo')];
   }
 
+  /**
+   * THE channel list every screen uses (Live TV, Home, search, favourites, recents, guide, zapping):
+   * every enabled source, with the user's customisation applied once here (`applyChannelPrefs`):
+   * hidden groups/channels removed, custom order, favourite groups first, duplicates collapsed on
+   * request, manual guide mappings, and unique channel numbers (user numbers win, then provider
+   * numbers in source order; the rest are numbered after the highest).
+   */
   async channels(): Promise<Channel[]> {
     const recs = await this.enabled();
     const results = await Promise.allSettled(recs.map((r) => (r.type === 'demo' ? this.demo.channels() : this.sources.channels(r.id))));
     const ok = results.filter((r): r is PromiseFulfilledResult<Channel[]> => r.status === 'fulfilled');
     if (recs.length > 0 && ok.length === 0) throw (results[0] as PromiseRejectedResult).reason;
-    const all = ok.flatMap((r) => r.value);
-    // Numbers must be unique for numeric zapping. Keep each first claim (user sources come first);
-    // channels without a number, or whose number is taken, get one after the highest.
-    let next = all.reduce((m, c) => Math.max(m, c.number ?? 0), 0);
-    const used = new Set<number>();
-    return all.map((c) => {
-      if (c.number && !used.has(c.number)) { used.add(c.number); return c; }
-      const n = ++next;
-      used.add(n);
-      return { ...c, number: n };
-    });
+    return applyChannelPrefs(ok.flatMap((r) => r.value), this.prefs(), DEMO_SOURCE_ID);
   }
 
   async epg(): Promise<EpgIndex> {

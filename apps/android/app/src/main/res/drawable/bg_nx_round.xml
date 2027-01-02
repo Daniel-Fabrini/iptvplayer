@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round icon button: translucent Obsidian disc with a hairline; focused (D-pad / remote): the design system's
+     Ivory ring (3dp) on a lighter disc, plus the 1.04 lift (animator/nx_focus_scale.xml). -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33F4F0E7">
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <shape android:shape="oval">
+                    <solid android:color="#47F4F0E7" />
+                    <stroke android:width="3dp" android:color="@color/ivory" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="oval">
+                    <solid android:color="#9E090909" />
+                    <stroke android:width="1dp" android:color="@color/nx_hairline" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

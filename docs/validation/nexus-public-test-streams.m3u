@@ -1,8 +1,8 @@
 #EXTM3U
 #EXTINF:-1 tvg-id="test.unified.live" tvg-chno="1" group-title="Test streams",Test · Unified Streaming live (HLS)
-https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8
+https://demo.unified-streaming.com/k8s/live/trunk/live.isml/.m3u8
 #EXTINF:-1 tvg-id="test.unified.scte35" tvg-chno="2" group-title="Test streams",Test · Unified Streaming live SCTE-35 (HLS)
-https://demo.unified-streaming.com/k8s/live/stable/scte35.isml/.m3u8
+https://demo.unified-streaming.com/k8s/live/trunk/scte35.isml/.m3u8
 #EXTINF:-1 tvg-id="test.apple.bipbop" tvg-chno="3" group-title="Test streams",Test · Apple bipbop fMP4 (HLS, multi-audio)
 https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
 #EXTINF:-1 tvg-id="test.mux.hls" tvg-chno="4" group-title="Test streams",Test · Mux test stream (HLS, TS segments)

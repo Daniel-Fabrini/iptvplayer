@@ -1,0 +1,525 @@
+{
+ "_note": "NFL team logos the app owner supplied (one poster of all 32, coloured tiles with long flat shadows; trademarks of the teams, shown only to identify them). scripts/build-crests.py --nfl <poster> cuts each tile out like the NHL poster. The poster is not kept in git. Aliases: nicknames unique in American football, city forms, the Spanish forms Latin American guides use; matched for American football events only, never for another league (college, CFL, UFL…). A logo that is mostly white (Jets, Giants) is drawn on its tile's colour. \"opaque\": points (fractions of the logo) that must stay opaque.",
+ "league": "nfl",
+ "sport": "americanfootball",
+ "folder": "american-football",
+ "tiles": {
+  "xs": [
+   0,
+   161,
+   326,
+   491,
+   656
+  ],
+  "ys": [
+   0,
+   121,
+   248,
+   374,
+   498,
+   622,
+   746,
+   873,
+   982
+  ]
+ },
+ "teams": [
+  {
+   "tile": [
+    1,
+    1
+   ],
+   "name": "Buffalo Bills",
+   "short": "Bills",
+   "country": "US",
+   "file": "buffalo-bills",
+   "aliases": [
+    "Bills",
+    "Bills de Búfalo"
+   ]
+  },
+  {
+   "tile": [
+    1,
+    2
+   ],
+   "name": "Miami Dolphins",
+   "short": "Dolphins",
+   "country": "US",
+   "file": "miami-dolphins",
+   "aliases": [
+    "Dolphins",
+    "Delfines de Miami"
+   ]
+  },
+  {
+   "tile": [
+    1,
+    3
+   ],
+   "name": "New England Patriots",
+   "short": "Patriots",
+   "country": "US",
+   "file": "new-england-patriots",
+   "aliases": [
+    "Patriots",
+    "Pats",
+    "Patriotas de Nueva Inglaterra"
+   ]
+  },
+  {
+   "tile": [
+    1,
+    4
+   ],
+   "name": "New York Jets",
+   "short": "Jets",
+   "country": "US",
+   "file": "new-york-jets",
+   "aliases": [
+    "Jets",
+    "NY Jets",
+    "Jets de Nueva York"
+   ]
+  },
+  {
+   "tile": [
+    2,
+    1
+   ],
+   "name": "Baltimore Ravens",
+   "short": "Ravens",
+   "country": "US",
+   "file": "baltimore-ravens",
+   "aliases": [
+    "Ravens",
+    "Cuervos de Baltimore"
+   ]
+  },
+  {
+   "tile": [
+    2,
+    2
+   ],
+   "name": "Cincinnati Bengals",
+   "short": "Bengals",
+   "country": "US",
+   "file": "cincinnati-bengals",
+   "aliases": [
+    "Bengals",
+    "Bengalíes de Cincinnati"
+   ]
+  },
+  {
+   "tile": [
+    2,
+    3
+   ],
+   "name": "Cleveland Browns",
+   "short": "Browns",
+   "country": "US",
+   "file": "cleveland-browns",
+   "aliases": [
+    "Browns",
+    "Cafés de Cleveland"
+   ],
+   "opaque": [
+    [
+     0.74,
+     0.75
+    ]
+   ]
+  },
+  {
+   "tile": [
+    2,
+    4
+   ],
+   "name": "Pittsburgh Steelers",
+   "short": "Steelers",
+   "country": "US",
+   "file": "pittsburgh-steelers",
+   "aliases": [
+    "Steelers",
+    "Acereros de Pittsburgh"
+   ],
+   "opaque": [
+    [
+     0.25,
+     0.35
+    ]
+   ]
+  },
+  {
+   "tile": [
+    3,
+    1
+   ],
+   "name": "Houston Texans",
+   "short": "Texans",
+   "country": "US",
+   "file": "houston-texans",
+   "aliases": [
+    "Texans",
+    "Texanos de Houston"
+   ]
+  },
+  {
+   "tile": [
+    3,
+    2
+   ],
+   "name": "Indianapolis Colts",
+   "short": "Colts",
+   "country": "US",
+   "file": "indianapolis-colts",
+   "aliases": [
+    "Colts",
+    "Potros de Indianápolis"
+   ]
+  },
+  {
+   "tile": [
+    3,
+    3
+   ],
+   "name": "Jacksonville Jaguars",
+   "short": "Jaguars",
+   "country": "US",
+   "file": "jacksonville-jaguars",
+   "aliases": [
+    "Jaguars",
+    "Jags",
+    "Jaguares de Jacksonville"
+   ]
+  },
+  {
+   "tile": [
+    3,
+    4
+   ],
+   "name": "Tennessee Titans",
+   "short": "Titans",
+   "country": "US",
+   "file": "tennessee-titans",
+   "aliases": [
+    "Titans",
+    "Titanes de Tennessee"
+   ]
+  },
+  {
+   "tile": [
+    4,
+    1
+   ],
+   "name": "Denver Broncos",
+   "short": "Broncos",
+   "country": "US",
+   "file": "denver-broncos",
+   "aliases": [
+    "Broncos",
+    "Broncos de Denver"
+   ]
+  },
+  {
+   "tile": [
+    4,
+    2
+   ],
+   "name": "Kansas City Chiefs",
+   "short": "Chiefs",
+   "country": "US",
+   "file": "kansas-city-chiefs",
+   "aliases": [
+    "Chiefs",
+    "KC Chiefs",
+    "Jefes de Kansas City"
+   ],
+   "opaque": [
+    [
+     0.16,
+     0.48
+    ]
+   ]
+  },
+  {
+   "tile": [
+    4,
+    3
+   ],
+   "name": "Las Vegas Raiders",
+   "short": "Raiders",
+   "country": "US",
+   "file": "las-vegas-raiders",
+   "aliases": [
+    "Raiders",
+    "Oakland Raiders",
+    "Raiders de Las Vegas"
+   ]
+  },
+  {
+   "tile": [
+    4,
+    4
+   ],
+   "name": "Los Angeles Chargers",
+   "short": "Chargers",
+   "country": "US",
+   "file": "los-angeles-chargers",
+   "aliases": [
+    "Chargers",
+    "LA Chargers",
+    "L.A. Chargers",
+    "Cargadores de Los Ángeles"
+   ]
+  },
+  {
+   "tile": [
+    5,
+    1
+   ],
+   "name": "Dallas Cowboys",
+   "short": "Cowboys",
+   "country": "US",
+   "file": "dallas-cowboys",
+   "aliases": [
+    "Cowboys",
+    "Vaqueros de Dallas"
+   ],
+   "opaque": [
+    [
+     0.2,
+     0.45
+    ]
+   ]
+  },
+  {
+   "tile": [
+    5,
+    2
+   ],
+   "name": "New York Giants",
+   "short": "Giants",
+   "country": "US",
+   "file": "new-york-giants",
+   "aliases": [
+    "Giants",
+    "NY Giants",
+    "Gigantes de Nueva York"
+   ]
+  },
+  {
+   "tile": [
+    5,
+    3
+   ],
+   "name": "Philadelphia Eagles",
+   "short": "Eagles",
+   "country": "US",
+   "file": "philadelphia-eagles",
+   "aliases": [
+    "Eagles",
+    "Águilas de Filadelfia"
+   ]
+  },
+  {
+   "tile": [
+    5,
+    4
+   ],
+   "name": "Washington Commanders",
+   "short": "Commanders",
+   "country": "US",
+   "file": "washington-commanders",
+   "aliases": [
+    "Commanders",
+    "Washington Football Team",
+    "Comandantes de Washington"
+   ]
+  },
+  {
+   "tile": [
+    6,
+    1
+   ],
+   "name": "Chicago Bears",
+   "short": "Bears",
+   "country": "US",
+   "file": "chicago-bears",
+   "aliases": [
+    "Bears",
+    "Osos de Chicago"
+   ]
+  },
+  {
+   "tile": [
+    6,
+    2
+   ],
+   "name": "Detroit Lions",
+   "short": "Lions",
+   "country": "US",
+   "file": "detroit-lions",
+   "aliases": [
+    "Lions",
+    "Leones de Detroit"
+   ]
+  },
+  {
+   "tile": [
+    6,
+    3
+   ],
+   "name": "Green Bay Packers",
+   "short": "Packers",
+   "country": "US",
+   "file": "green-bay-packers",
+   "aliases": [
+    "Packers",
+    "Empacadores de Green Bay"
+   ],
+   "opaque": [
+    [
+     0.77,
+     0.58
+    ]
+   ]
+  },
+  {
+   "tile": [
+    6,
+    4
+   ],
+   "name": "Minnesota Vikings",
+   "short": "Vikings",
+   "country": "US",
+   "file": "minnesota-vikings",
+   "aliases": [
+    "Vikings",
+    "Vikingos de Minnesota"
+   ]
+  },
+  {
+   "tile": [
+    7,
+    1
+   ],
+   "name": "Atlanta Falcons",
+   "short": "Falcons",
+   "country": "US",
+   "file": "atlanta-falcons",
+   "aliases": [
+    "Falcons",
+    "Halcones de Atlanta"
+   ]
+  },
+  {
+   "tile": [
+    7,
+    2
+   ],
+   "name": "Carolina Panthers",
+   "short": "Panthers",
+   "country": "US",
+   "file": "carolina-panthers",
+   "aliases": [
+    "Panthers",
+    "Panteras de Carolina"
+   ]
+  },
+  {
+   "tile": [
+    7,
+    3
+   ],
+   "name": "New Orleans Saints",
+   "short": "Saints",
+   "country": "US",
+   "file": "new-orleans-saints",
+   "aliases": [
+    "Saints",
+    "Santos de Nueva Orleans"
+   ]
+  },
+  {
+   "tile": [
+    7,
+    4
+   ],
+   "name": "Tampa Bay Buccaneers",
+   "short": "Buccaneers",
+   "country": "US",
+   "file": "tampa-bay-buccaneers",
+   "aliases": [
+    "Buccaneers",
+    "Bucs",
+    "Bucaneros de Tampa Bay"
+   ]
+  },
+  {
+   "tile": [
+    8,
+    1
+   ],
+   "name": "Arizona Cardinals",
+   "short": "Cardinals",
+   "country": "US",
+   "file": "arizona-cardinals",
+   "aliases": [
+    "Cardinals",
+    "Cardenales de Arizona"
+   ]
+  },
+  {
+   "tile": [
+    8,
+    2
+   ],
+   "name": "Los Angeles Rams",
+   "short": "Rams",
+   "country": "US",
+   "file": "los-angeles-rams",
+   "aliases": [
+    "Rams",
+    "LA Rams",
+    "L.A. Rams",
+    "Carneros de Los Ángeles"
+   ]
+  },
+  {
+   "tile": [
+    8,
+    3
+   ],
+   "name": "San Francisco 49ers",
+   "short": "49ers",
+   "country": "US",
+   "file": "san-francisco-49ers",
+   "aliases": [
+    "49ers",
+    "Niners",
+    "SF 49ers"
+   ],
+   "opaque": [
+    [
+     0.35,
+     0.38
+    ]
+   ]
+  },
+  {
+   "tile": [
+    8,
+    4
+   ],
+   "name": "Seattle Seahawks",
+   "short": "Seahawks",
+   "country": "US",
+   "file": "seattle-seahawks",
+   "aliases": [
+    "Seahawks",
+    "Halcones Marinos de Seattle"
+   ]
+  }
+ ]
+}
