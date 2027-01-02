@@ -1,0 +1,302 @@
+{
+ "count": 6,
+ "filters": {
+  "season": "2026"
+ },
+ "competition": {
+  "id": 2017,
+  "name": "Primeira Liga",
+  "code": "PPL",
+  "type": "LEAGUE",
+  "emblem": "https://crests.football-data.org/PPL.png"
+ },
+ "season": {
+  "id": 2526,
+  "startDate": "2026-08-08",
+  "endDate": "2027-05-16",
+  "currentMatchday": 17,
+  "winner": null
+ },
+ "teams": [
+  {
+   "area": {
+    "id": 2187,
+    "name": "Portugal",
+    "code": "POR",
+    "flag": "https://crests.football-data.org/765.svg"
+   },
+   "id": 498,
+   "name": "Sporting Clube de Portugal",
+   "shortName": "Sporting CP",
+   "tla": "SPO",
+   "crest": "https://crests.football-data.org/498.png",
+   "address": "Trimmed from fixture",
+   "website": "http://www.sporting.pt",
+   "founded": 1906,
+   "clubColors": "Green / White",
+   "venue": "Estádio José Alvalade",
+   "runningCompetitions": [
+    {
+     "id": 2017,
+     "name": "Primeira Liga",
+     "code": "PPL",
+     "type": "LEAGUE",
+     "emblem": "https://crests.football-data.org/PPL.png"
+    },
+    {
+     "id": 2001,
+     "name": "UEFA Champions League",
+     "code": "CL",
+     "type": "CUP",
+     "emblem": "https://crests.football-data.org/CL.png"
+    }
+   ],
+   "coach": {
+    "id": 1,
+    "name": "Trimmed from fixture"
+   },
+   "squad": [
+    {
+     "id": 1,
+     "name": "Trimmed from fixture",
+     "position": "Midfield",
+     "dateOfBirth": "2000-01-01",
+     "nationality": "Portugal"
+    }
+   ],
+   "staff": [],
+   "lastUpdated": "2022-07-26T17:38:53Z"
+  },
+  {
+   "area": {
+    "id": 2187,
+    "name": "Portugal",
+    "code": "POR",
+    "flag": "https://crests.football-data.org/765.svg"
+   },
+   "id": 503,
+   "name": "FC Porto",
+   "shortName": "Porto",
+   "tla": "FCP",
+   "crest": "https://crests.football-data.org/503.png",
+   "address": "Trimmed from fixture",
+   "website": "http://www.fcporto.pt",
+   "founded": 1893,
+   "clubColors": "Blue / White",
+   "venue": "Estádio Do Dragão",
+   "runningCompetitions": [
+    {
+     "id": 2017,
+     "name": "Primeira Liga",
+     "code": "PPL",
+     "type": "LEAGUE",
+     "emblem": "https://crests.football-data.org/PPL.png"
+    },
+    {
+     "id": 2001,
+     "name": "UEFA Champions League",
+     "code": "CL",
+     "type": "CUP",
+     "emblem": "https://crests.football-data.org/CL.png"
+    }
+   ],
+   "coach": {
+    "id": 1,
+    "name": "Trimmed from fixture"
+   },
+   "squad": [
+    {
+     "id": 1,
+     "name": "Trimmed from fixture",
+     "position": "Midfield",
+     "dateOfBirth": "2000-01-01",
+     "nationality": "Portugal"
+    }
+   ],
+   "staff": [],
+   "lastUpdated": "2022-02-10T19:26:43Z"
+  },
+  {
+   "area": {
+    "id": 2187,
+    "name": "Portugal",
+    "code": "POR",
+    "flag": "https://crests.football-data.org/765.svg"
+   },
+   "id": 1903,
+   "name": "Sport Lisboa e Benfica",
+   "shortName": "SL Benfica",
+   "tla": "BEN",
+   "crest": "https://crests.football-data.org/1903.png",
+   "address": "Trimmed from fixture",
+   "website": "https://www.slbenfica.pt",
+   "founded": 1904,
+   "clubColors": null,
+   "venue": "Estádio do Sport Lisboa e Benfica",
+   "runningCompetitions": [
+    {
+     "id": 2017,
+     "name": "Primeira Liga",
+     "code": "PPL",
+     "type": "LEAGUE",
+     "emblem": "https://crests.football-data.org/PPL.png"
+    },
+    {
+     "id": 2146,
+     "name": "UEFA Europa League",
+     "code": "EL",
+     "type": "CUP",
+     "emblem": "https://crests.football-data.org/EL.png"
+    }
+   ],
+   "coach": {
+    "id": 1,
+    "name": "Trimmed from fixture"
+   },
+   "squad": [
+    {
+     "id": 1,
+     "name": "Trimmed from fixture",
+     "position": "Midfield",
+     "dateOfBirth": "2000-01-01",
+     "nationality": "Portugal"
+    }
+   ],
+   "staff": [],
+   "lastUpdated": "2024-11-06T20:07:52Z"
+  },
+  {
+   "area": {
+    "id": 2187,
+    "name": "Portugal",
+    "code": "POR",
+    "flag": "https://crests.football-data.org/765.svg"
+   },
+   "id": 5529,
+   "name": "CD Nacional",
+   "shortName": "CD Nacional",
+   "tla": "CDN",
+   "crest": "https://crests.football-data.org/5529.png",
+   "address": "Trimmed from fixture",
+   "website": "http://www.cdnacional.pt",
+   "founded": 1910,
+   "clubColors": "Black / White",
+   "venue": "Estádio da Madeira",
+   "runningCompetitions": [
+    {
+     "id": 2017,
+     "name": "Primeira Liga",
+     "code": "PPL",
+     "type": "LEAGUE",
+     "emblem": "https://crests.football-data.org/PPL.png"
+    }
+   ],
+   "coach": {
+    "id": 1,
+    "name": "Trimmed from fixture"
+   },
+   "squad": [
+    {
+     "id": 1,
+     "name": "Trimmed from fixture",
+     "position": "Midfield",
+     "dateOfBirth": "2000-01-01",
+     "nationality": "Portugal"
+    }
+   ],
+   "staff": [],
+   "lastUpdated": "2023-06-02T09:42:46Z"
+  },
+  {
+   "area": {
+    "id": 2187,
+    "name": "Portugal",
+    "code": "POR",
+    "flag": "https://crests.football-data.org/765.svg"
+   },
+   "id": 5530,
+   "name": "CD Santa Clara",
+   "shortName": "Santa Clara",
+   "tla": "CD ",
+   "crest": "https://crests.football-data.org/5530.png",
+   "address": "Trimmed from fixture",
+   "website": "http://www.cdsantaclara.pt",
+   "founded": 1921,
+   "clubColors": "Red / White",
+   "venue": "Cidade do Futebol",
+   "runningCompetitions": [
+    {
+     "id": 2017,
+     "name": "Primeira Liga",
+     "code": "PPL",
+     "type": "LEAGUE",
+     "emblem": "https://crests.football-data.org/PPL.png"
+    }
+   ],
+   "coach": {
+    "id": 1,
+    "name": "Trimmed from fixture"
+   },
+   "squad": [
+    {
+     "id": 1,
+     "name": "Trimmed from fixture",
+     "position": "Midfield",
+     "dateOfBirth": "2000-01-01",
+     "nationality": "Portugal"
+    }
+   ],
+   "staff": [],
+   "lastUpdated": "2022-02-20T08:40:31Z"
+  },
+  {
+   "area": {
+    "id": 2187,
+    "name": "Portugal",
+    "code": "POR",
+    "flag": "https://crests.football-data.org/765.svg"
+   },
+   "id": 5613,
+   "name": "Sporting Clube de Braga",
+   "shortName": "Braga",
+   "tla": "SCB",
+   "crest": "https://crests.football-data.org/5613.png",
+   "address": "Trimmed from fixture",
+   "website": "http://www.scbraga.pt",
+   "founded": 1921,
+   "clubColors": "Red / White",
+   "venue": "Estádio Municipal de Braga",
+   "runningCompetitions": [
+    {
+     "id": 2017,
+     "name": "Primeira Liga",
+     "code": "PPL",
+     "type": "LEAGUE",
+     "emblem": "https://crests.football-data.org/PPL.png"
+    },
+    {
+     "id": 2154,
+     "name": "UEFA Conference League",
+     "code": "UCL",
+     "type": "CUP",
+     "emblem": "https://crests.football-data.org/UCL.png"
+    }
+   ],
+   "coach": {
+    "id": 1,
+    "name": "Trimmed from fixture"
+   },
+   "squad": [
+    {
+     "id": 1,
+     "name": "Trimmed from fixture",
+     "position": "Midfield",
+     "dateOfBirth": "2000-01-01",
+     "nationality": "Portugal"
+    }
+   ],
+   "staff": [],
+   "lastUpdated": "2022-02-19T08:44:56Z"
+  }
+ ]
+}

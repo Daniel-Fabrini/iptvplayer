@@ -74,6 +74,9 @@ jobs:
           # OpenSubtitles.com key for the player's online subtitles (BuildConfig only; never echoed). Empty without the secret
           # (forks): the feature is then hidden in the app.
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          # football-data.org key for the Sports hub's official football data (BuildConfig only; never echoed). Empty without
+          # the secret: the feature is hidden in the app.
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
       - name: Verify package id and signature
         run: |
@@ -108,6 +111,7 @@ jobs:
           NEXUS_UPLOAD_PASSWORD: ${{ secrets.NEXUS_UPLOAD_PASSWORD }}
           NEXUS_UPLOAD_ALIAS: ${{ secrets.NEXUS_UPLOAD_ALIAS }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
         run: |
           KS="$RUNNER_TEMP/nexus-upload.jks"
           printf %s "$NEXUS_UPLOAD_KEYSTORE" | tr -d '\r\n ' | base64 -d > "$KS"

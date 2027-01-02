@@ -27,5 +27,6 @@ export * from './trackMemory';
 export * from './castPhotos';
 export * from './sportsNames';
 export * from './sportsCrests';
+export * from './footballData';
 export * from './langVersions';
 export * from './subtitles';

@@ -1,0 +1,188 @@
+{
+ "competition": {
+  "code": "PPL",
+  "name": "Primeira Liga"
+ },
+ "teams": [
+  {
+   "id": 496,
+   "name": "Rio Ave FC",
+   "shortName": "Rio Ave",
+   "tla": "RIO",
+   "crest": "https://crests.football-data.org/496.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 498,
+   "name": "Sporting Clube de Portugal",
+   "shortName": "Sporting CP",
+   "tla": "SPO",
+   "crest": "https://crests.football-data.org/498.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 503,
+   "name": "FC Porto",
+   "shortName": "Porto",
+   "tla": "FCP",
+   "crest": "https://crests.football-data.org/503.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 582,
+   "name": "GD Estoril Praia",
+   "shortName": "Estoril Praia",
+   "tla": "EST",
+   "crest": "https://crests.football-data.org/582.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 583,
+   "name": "Moreirense FC",
+   "shortName": "Moreirense",
+   "tla": "MOR",
+   "crest": "https://crests.football-data.org/583.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 712,
+   "name": "FC Arouca",
+   "shortName": "Arouca",
+   "tla": "FCA",
+   "crest": "https://crests.football-data.org/712.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 1903,
+   "name": "Sport Lisboa e Benfica",
+   "shortName": "SL Benfica",
+   "tla": "BEN",
+   "crest": "https://crests.football-data.org/1903.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 5527,
+   "name": "Académico de Viseu FC",
+   "shortName": "Acad. Viseu",
+   "tla": "ACV",
+   "crest": "https://crests.football-data.org/5527.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 5529,
+   "name": "CD Nacional",
+   "shortName": "CD Nacional",
+   "tla": "CDN",
+   "crest": "https://crests.football-data.org/5529.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 5530,
+   "name": "CD Santa Clara",
+   "shortName": "Santa Clara",
+   "tla": "CD ",
+   "crest": "https://crests.football-data.org/5530.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 5531,
+   "name": "FC Famalicão",
+   "shortName": "Famalicão",
+   "tla": "FAM",
+   "crest": "https://crests.football-data.org/5531.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 5533,
+   "name": "Gil Vicente FC",
+   "shortName": "Gil Vicente",
+   "tla": "GIL",
+   "crest": "https://crests.football-data.org/5533.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 5543,
+   "name": "Vitória SC",
+   "shortName": "Vitória SC",
+   "tla": "GUI",
+   "crest": "https://crests.football-data.org/5543.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 5575,
+   "name": "CS Marítimo",
+   "shortName": "Marítimo",
+   "tla": "CSM",
+   "crest": "https://crests.football-data.org/5575.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 5613,
+   "name": "Sporting Clube de Braga",
+   "shortName": "Braga",
+   "tla": "SCB",
+   "crest": "https://crests.football-data.org/5613.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 6618,
+   "name": "Casa Pia AC",
+   "shortName": "Casa Pia",
+   "tla": "CAS",
+   "crest": "https://crests.football-data.org/6618.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 7822,
+   "name": "FC Alverca",
+   "shortName": "Alverca",
+   "tla": "ALV",
+   "crest": "https://crests.football-data.org/7822.png",
+   "area": {
+    "code": "POR"
+   }
+  },
+  {
+   "id": 9136,
+   "name": "CF Estrela da Amadora",
+   "shortName": "Amadora",
+   "tla": "AMA",
+   "crest": "https://crests.football-data.org/9136.png",
+   "area": {
+    "code": "POR"
+   }
+  }
+ ]
+}

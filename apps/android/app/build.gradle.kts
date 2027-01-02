@@ -28,6 +28,14 @@ val openSubtitlesKey = (System.getenv("OPENSUBTITLES_API_KEY") ?: "").trim().let
     if (key.isEmpty() || Regex("^[A-Za-z0-9_-]{8,128}$").matches(key)) key
     else { logger.warn("OPENSUBTITLES_API_KEY ignored (unexpected characters): online subtitles are off in this build."); "" }
 }
+// football-data.org API key for the Sports hub's official football data (fixtures, scores, tables, crests): from the
+// environment only, like the OpenSubtitles key — the CI secret FOOTBALL_DATA_API_KEY, given to the steps that build the
+// APKs / bundles. Never in git and never printed. Absent or malformed: empty, and the app hides the feature. It stays
+// native (BuildConfig): the web layer only learns whether the feature is available (NexusBridge.footballDataAvailable).
+val footballDataKey = (System.getenv("FOOTBALL_DATA_API_KEY") ?: "").trim().let { key ->
+    if (key.isEmpty() || Regex("^[A-Za-z0-9]{16,64}$").matches(key)) key
+    else { logger.warn("FOOTBALL_DATA_API_KEY ignored (unexpected characters): official football data is off in this build."); "" }
+}
 // Player layout renders (src/testRender: PlayerLayoutRenderTest, Robolectric native graphics), CI only, with
 // -PnexusRenders. Without the property none of it is compiled, resolved or run; with it, it is still test code only
 // and never reaches an APK or bundle.
@@ -48,6 +56,7 @@ android {
         buildConfigField("String", "NEXUS_TRIAL_URL", "\"$nexusTrialUrl\"")
         buildConfigField("String", "NEXUS_PLAY_LICENSE_KEY", "\"$nexusPlayLicenseKey\"")
         buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"$openSubtitlesKey\"")
+        buildConfigField("String", "FOOTBALL_DATA_API_KEY", "\"$footballDataKey\"")
     }
 
     signingConfigs {

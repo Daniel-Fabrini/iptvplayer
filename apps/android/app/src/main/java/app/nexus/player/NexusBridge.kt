@@ -7,7 +7,8 @@ import org.json.JSONObject
 /**
  * JavaScript interface exposed as `window.NexusAndroid` (see apps/mobile/src/native/bridge.ts).
  * Only the bundled app can call it: MainActivity refuses to navigate to any other origin.
- * Kept deliberately small: version, play, setLocale, saveDocument (backups), programme reminders and the encrypted settings store. Every input is
+ * Kept deliberately small: version, play, setLocale, saveDocument (backups), programme reminders, online subtitles, official
+ * football data (an allow-list of football-data.org requests; the key stays native) and the encrypted settings store. Every input is
  * size-limited and validated; malformed input returns false instead of throwing (except secureGet,
  * which fails closed on undecryptable values). Source downloads do not go through this interface:
  * see NativeHttp (streamed, same-origin fetch). Nothing here logs request contents.
@@ -247,6 +248,32 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
                 is DownloadOutcome.Failed -> OpenSubtitlesLogic.failureAnswer(id, r.failure)
             }
             deliverSubtitles(answer)
+        }
+        return true
+    }
+
+    /**
+     * Official football data (football-data.org): true only when this build has the API key (BuildConfig, CI secret). The
+     * key itself never crosses this interface: the page gets this flag and the answers.
+     */
+    @JavascriptInterface
+    fun footballDataAvailable(): Boolean = FootballData.available
+
+    /**
+     * One football-data request for the Sports hub. JSON {id, path, query?}: an allow-listed path and its parameters
+     * (FootballDataLogic.call); anything else is refused here. Runs off this thread; the answer arrives through
+     * window.__nexusFootballData({id, ok, body | error, available?, reset?}). False when the feature is off or the request
+     * is invalid.
+     */
+    @JavascriptInterface
+    fun footballDataRequest(json: String?): Boolean {
+        if (json == null || json.length > FootballDataLogic.MAX_REQUEST_CHARS || !FootballData.available) return false
+        val (id, call) = FootballDataLogic.parseRequest(json) ?: return false
+        val client = FootballData.client()
+        FootballData.background {
+            val answer = runCatching { client.fetch(id, call) }.getOrElse { FootballDataLogic.failure(id, "server") }
+            val script = "window.__nexusFootballData && window.__nexusFootballData(${JSONObject.quote(answer.toString())})"
+            activity.runOnUiThread { if (!activity.isDestroyed) activity.evaluateScript(script) }
         }
         return true
     }
