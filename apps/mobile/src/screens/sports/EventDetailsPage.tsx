@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigationType } from 'react-router-dom';
-import { findReminder, type EpgIndex, type Programme } from '@nexus/core';
+import { LISTING_SOURCES, findReminder, type EpgIndex, type Programme } from '@nexus/core';
 import { Badge, Button, ChannelLogo, Icon, ProgressBar, Rail, SectionHeader, Sheet } from '@nexus/ui';
 import { useT } from '../../i18n';
 import { remoteLikely, reveal } from '../../layout/remoteNavigation';
@@ -13,6 +13,7 @@ import { competitionKey, crestSportOf, eventProgress, eventStatus, eventOccurren
 import { EventArt, EventCard, SideBadge, StatusChip, airingOf as airingOfEvent, archiveAiring, archiveState, isBundledCrest, isFootballDataCrest, useEventChannels, sideLook, useEventText, type CardActions } from './SportsParts';
 import { FdAttribution, OfficialPanel } from './SportsOfficial';
 import { FollowButtons } from './SportsSheets';
+import { ListingsCredit } from './SportsListingsCredit';
 import { runtime } from '../vodModel';
 import '../live/live.css';
 
@@ -214,8 +215,11 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
         </div>
         <section className="sports-page__about" aria-label={t('sports.about')}>
           <h2 className="sports-page__label">{t('sports.about')}</h2>
-          <p className={event.description ? 'sports-page__synopsis' : 'sports-page__note'}>{event.description ?? t('sports.noDescription')}</p>
-          {rawDiffers && <p className="sports-page__raw">{t('sports.guideTitle', { title: event.rawTitle })}</p>}
+          {(event.description || event.source !== 'listing') && <p className={event.description ? 'sports-page__synopsis' : 'sports-page__note'}>{event.description ?? t('sports.noDescription')}</p>}
+          {rawDiffers && event.source !== 'listing' && <p className="sports-page__raw">{t('sports.guideTitle', { title: event.rawTitle })}</p>}
+          {event.source === 'listing' && event.listing && (
+            <p className="sports-page__raw">{t('sports.listings.notInGuide', { sources: event.listing.sources.map((x) => LISTING_SOURCES[x].name).join(' · ') })}</p>
+          )}
           {crests.some((u) => !isBundledCrest(u) && !isFootballDataCrest(u)) && <p className="sports-page__raw">{t('sports.crestsCredit')}</p>}
           {crests.some((u) => isBundledCrest(u) || isFootballDataCrest(u)) && <p className="sports-page__raw">{t('sports.crestsMarks')}</p>}
           {(!event.official || event.replay) && crests.some(isFootballDataCrest) && <FdAttribution className="sports-page__raw" />}
@@ -229,20 +233,27 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
           {list.map((c) => {
             const p = airingOf(c);
             const q = qualityOf(c.name);
+            // A channel the TV listing named (not its own guide) says so: "Trivela".
+            const from = event.airings.find((a) => a.channelKey === c.key)?.listing;
+            const source = from ? LISTING_SOURCES[from].name : '';
             return (
-              <div role="listitem" key={c.key} className="sports-where__row" data-channel-key={c.key}>
+              <div role="listitem" key={c.key} className={`sports-where__row${from ? ' is-listing' : ''}`} data-channel-key={c.key}>
                 {s === 'live' || !p ? (
                   <LiveRow channel={c} epg={epg} now={now} variant={tv ? 'tv' : 'card'} favorite={favourites.has(c.key)} recent={false}
-                    unavailable={false} locked={false} tag={[q, p && p.start !== event.start ? text.time(p.start) : ''].filter(Boolean).join(' · ') || undefined}
+                    unavailable={false} locked={false} tag={[q, p && p.start !== event.start ? text.time(p.start) : '', source].filter(Boolean).join(' · ') || undefined}
                     guideLoading={guideLoading} primary={false} selection={selection} actions={rowActions} />
                 ) : (
-                  <AiringRow channel={c} programme={p} finished={s === 'finished'} now={now} tv={tv} tag={q} reminderOn={!!findReminder(reminders, c.key, p.start)}
-                    onPlay={playArchive} onRemind={setRemindOn} onOptions={onChannelOptions} />
+                  <AiringRow channel={c} programme={p} finished={s === 'finished'} now={now} tv={tv} tag={[q, source].filter(Boolean).join(' · ') || undefined}
+                    reminderOn={!!findReminder(reminders, c.key, p.start)} onPlay={playArchive} onRemind={setRemindOn} onOptions={onChannelOptions} />
                 )}
               </div>
             );
           })}
         </div>
+        {!!event.listing?.also.length && (
+          <p className="sports-where__also"><span className="sports-where__also-label">{t('sports.listings.alsoOn')}</span> {event.listing.also.join(', ')}</p>
+        )}
+        {event.listing && <ListingsCredit sources={event.listing.sources} className="sports-where__credit" />}
       </section>
 
       {others.length > 0 && (

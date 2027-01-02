@@ -271,6 +271,18 @@ export const en = {
   'sports.fd.minutes': '{n} min',
   'sports.fd.hours': '{n} h',
   'sports.fd.days': '{n} d',
+  'sports.listings.credit': 'Channels: {sources}',
+  'sports.listings.open': 'Open {site}',
+  'sports.listings.noBrowser': 'No browser on this device: open {url} on another one.',
+  'sports.listings.alsoOn': 'Also on:',
+  'sports.listings.notInGuide': 'Not in your list\'s guide: time and channels from {sources}.',
+  'sportsSettings.title': 'Sports',
+  'sportsSettings.hint': 'Channels of the football broadcasts (Trivela, Onde Dá?)',
+  'sportsSettings.channels': 'Broadcast channels',
+  'sportsSettings.channelsHint': 'Which of your channels show each football game, from two public TV listings: Trivela (Brazil) and Onde Dá? (Portugal).',
+  'sportsSettings.listings': 'Broadcast channels (Trivela, Onde Dá?)',
+  'sportsSettings.listingsHint': 'While Sports is open, the app reads these two public pages at most every 3 hours (only games, times and channel names). Nothing about you is sent; as with any site, they see the request\'s IP address. Off: nothing is requested.',
+  'sportsSettings.listingsUnavailable': 'Available in the Android app.',
 } satisfies Record<string, Msg>;
 
 type Keys = keyof typeof en;
@@ -542,6 +554,18 @@ export const ptPT: Record<Keys, Msg> = {
   'sports.fd.minutes': '{n} min',
   'sports.fd.hours': '{n} h',
   'sports.fd.days': '{n} d',
+  'sports.listings.credit': 'Canais: {sources}',
+  'sports.listings.open': 'Abrir {site}',
+  'sports.listings.noBrowser': 'Sem navegador neste aparelho: abra {url} noutro.',
+  'sports.listings.alsoOn': 'Também em:',
+  'sports.listings.notInGuide': 'Não está no guia da sua lista: hora e canais segundo {sources}.',
+  'sportsSettings.title': 'Desporto',
+  'sportsSettings.hint': 'Canais das transmissões de futebol (Trivela, Onde Dá?)',
+  'sportsSettings.channels': 'Canais das transmissões',
+  'sportsSettings.channelsHint': 'Em que canais da sua lista passa cada jogo de futebol, segundo duas grelhas públicas: Trivela (Brasil) e Onde Dá? (Portugal).',
+  'sportsSettings.listings': 'Canais das transmissões (Trivela, Onde Dá?)',
+  'sportsSettings.listingsHint': 'Com o Desporto aberto, a aplicação lê estas duas páginas públicas no máximo de 3 em 3 horas (só jogos, horas e nomes de canais). Nada sobre si é enviado; como em qualquer site, veem o endereço IP do pedido. Desligado: nada é pedido.',
+  'sportsSettings.listingsUnavailable': 'Disponível na aplicação Android.',
 };
 
 export const ptBR: Record<Keys, Msg> = {
@@ -682,6 +706,12 @@ export const ptBR: Record<Keys, Msg> = {
   'sports.fd.season': 'Temporada {season}',
   'sports.fd.position': '{pos}º · {points} pts',
   'sports.fd.openCompetition': 'Classificação e artilharia',
+  'sports.listings.noBrowser': 'Sem navegador neste aparelho: abra {url} em outro.',
+  'sports.listings.notInGuide': 'Não está no guia da sua lista: horário e canais segundo {sources}.',
+  'sportsSettings.title': 'Esportes',
+  'sportsSettings.channelsHint': 'Em quais canais da sua lista passa cada jogo de futebol, segundo duas grades públicas: Trivela (Brasil) e Onde Dá? (Portugal).',
+  'sportsSettings.listingsHint': 'Com Esportes aberto, o app lê estas duas páginas públicas no máximo a cada 3 horas (só jogos, horários e nomes de canais). Nada sobre você é enviado; como em qualquer site, elas veem o endereço IP do pedido. Desligado: nada é pedido.',
+  'sportsSettings.listingsUnavailable': 'Disponível no app Android.',
 };
 
 export const es: Record<Keys, Msg> = {
@@ -951,4 +981,16 @@ export const es: Record<Keys, Msg> = {
   'sports.fd.minutes': '{n} min',
   'sports.fd.hours': '{n} h',
   'sports.fd.days': '{n} d',
+  'sports.listings.credit': 'Canales: {sources}',
+  'sports.listings.open': 'Abrir {site}',
+  'sports.listings.noBrowser': 'No hay navegador en este dispositivo: abre {url} en otro.',
+  'sports.listings.alsoOn': 'También en:',
+  'sports.listings.notInGuide': 'No está en la guía de tu lista: hora y canales según {sources}.',
+  'sportsSettings.title': 'Deportes',
+  'sportsSettings.hint': 'Canales de las retransmisiones de fútbol (Trivela, Onde Dá?)',
+  'sportsSettings.channels': 'Canales de las retransmisiones',
+  'sportsSettings.channelsHint': 'En qué canales de tu lista se ve cada partido de fútbol, según dos guías públicas: Trivela (Brasil) y Onde Dá? (Portugal).',
+  'sportsSettings.listings': 'Canales de las retransmisiones (Trivela, Onde Dá?)',
+  'sportsSettings.listingsHint': 'Con Deportes abierto, la app lee estas dos páginas públicas como mucho cada 3 horas (solo partidos, horas y nombres de canales). No se envía nada sobre ti; como en cualquier sitio, ven la dirección IP de la petición. Desactivado: no se pide nada.',
+  'sportsSettings.listingsUnavailable': 'Disponible en la app de Android.',
 };

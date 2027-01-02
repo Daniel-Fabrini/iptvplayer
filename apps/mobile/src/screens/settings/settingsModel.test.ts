@@ -10,7 +10,7 @@ const src = (type: string, enabled = true, status = 'ok') => ({ type, enabled, s
 
 describe('settings hub model (Module 9)', () => {
   it('lists every settings area once, in four groups, each with a page except the language (a sheet)', () => {
-    expect(HUB_ENTRIES.map((e) => e.id)).toEqual(['sources', 'updates', 'channels', 'organize', 'cleanup', 'player', 'reminders', 'language', 'parental', 'backup', 'diagnostics', 'about']);
+    expect(HUB_ENTRIES.map((e) => e.id)).toEqual(['sources', 'updates', 'channels', 'organize', 'cleanup', 'sports', 'player', 'reminders', 'language', 'parental', 'backup', 'diagnostics', 'about']);
     expect(new Set(HUB_ENTRIES.map((e) => e.group))).toEqual(new Set(HUB_GROUPS.map((g) => g.id)));
     for (const e of HUB_ENTRIES) expect(!!e.to, e.id).toBe(e.id !== 'language');
     expect(HUB_ENTRIES.find((e) => e.id === 'parental')!.to).toBe('/settings/parental');

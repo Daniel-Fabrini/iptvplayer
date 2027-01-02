@@ -69,6 +69,6 @@ describe('Settings hub (Module 9)', () => {
 });
 
 const LABELS: Record<string, string> = {
-  sources: 'Sources', updates: 'Automatic updates', channels: 'Manage channels', organize: 'Organization', cleanup: 'List cleanup', player: 'Player',
+  sources: 'Sources', updates: 'Automatic updates', channels: 'Manage channels', organize: 'Organization', cleanup: 'List cleanup', sports: 'Sports', player: 'Player',
   reminders: 'Reminders', parental: 'Parental controls & profiles', backup: 'Backup & restore', diagnostics: 'Test my list', about: 'About & privacy',
 };

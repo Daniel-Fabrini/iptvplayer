@@ -20,6 +20,7 @@ import { EpgMapping } from './screens/EpgMapping';
 import { Diagnostics } from './screens/Diagnostics';
 import { Settings } from './screens/Settings';
 import { About } from './screens/About';
+import { SportsSettings } from './screens/SportsSettings';
 import { ParentalSettings } from './screens/ParentalSettings';
 import { Backup } from './screens/Backup';
 import { PlayerSettings } from './screens/PlayerSettings';
@@ -129,6 +130,7 @@ export const routes: RouteObject[] = [
       { path: '/search', element: <SearchScreen /> },
       { path: '/settings', element: <Settings /> },
       { path: '/settings/about', element: <About /> },
+      { path: '/settings/sports', element: <SportsSettings /> },
       { path: '/settings/parental', element: <ParentalSettings /> },
       { path: '/settings/backup', element: <Backup /> },
       { path: '/settings/player', element: <PlayerSettings /> },

@@ -8,7 +8,7 @@ import type { MessageKey } from '../../i18n';
  */
 
 export type HubGroup = 'content' | 'playback' | 'profiles' | 'system';
-export type HubEntryId = 'sources' | 'updates' | 'channels' | 'organize' | 'cleanup' | 'player' | 'reminders' | 'language' | 'parental' | 'backup' | 'diagnostics' | 'about';
+export type HubEntryId = 'sources' | 'updates' | 'channels' | 'organize' | 'cleanup' | 'sports' | 'player' | 'reminders' | 'language' | 'parental' | 'backup' | 'diagnostics' | 'about';
 export interface HubEntry { id: HubEntryId; to?: string; icon: IconName; title: MessageKey; hint: MessageKey; group: HubGroup }
 
 /** Every settings area, in hub order. `to` is the area's own page (the language is chosen in a sheet on the hub). */
@@ -18,6 +18,7 @@ export const HUB_ENTRIES: readonly HubEntry[] = [
   { id: 'channels', to: '/settings/channels', icon: 'grid', title: 'manage.title', hint: 'manage.settingsHint', group: 'content' },
   { id: 'organize', to: '/settings/organize', icon: 'folder', title: 'organize.title', hint: 'organize.settingsHint', group: 'content' },
   { id: 'cleanup', to: '/settings/organize/cleanup', icon: 'filter', title: 'organize.cleanup', hint: 'organize.cleanupHint', group: 'content' },
+  { id: 'sports', to: '/settings/sports', icon: 'sports', title: 'sportsSettings.title', hint: 'sportsSettings.hint', group: 'content' },
   { id: 'player', to: '/settings/player', icon: 'play', title: 'settings.player', hint: 'settings.playerHint', group: 'playback' },
   { id: 'reminders', to: '/settings/reminders', icon: 'bell', title: 'reminders.title', hint: 'reminders.settingsHint', group: 'playback' },
   { id: 'language', icon: 'globe', title: 'settings.language', hint: 'settingsHub.languageHint', group: 'playback' },

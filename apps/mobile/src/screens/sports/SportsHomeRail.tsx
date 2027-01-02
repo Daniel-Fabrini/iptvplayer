@@ -6,6 +6,7 @@ import { whenIdle } from '../../state/playbackGate';
 import { followIndex, useSportsFollows } from '../../state/sportsFollows';
 import { useSportsData } from './sportsData';
 import { useFootballDataRefresh } from '../../data/footballData';
+import { useListingsRefresh } from '../../data/listings';
 import { HOUR, eventStatus, importance, isFollowedEvent, isMarkedLive, oneCardPerEvent, type SportsEvent } from './sportsModel';
 import { EventCard, useEventChannels, type CardActions } from './SportsParts';
 import type { LiveChannel } from '../live/liveModel';
@@ -56,6 +57,8 @@ export function SportsHomeRail({ ready }: { ready: boolean }) {
       })
       .slice(0, 16);
   }, [data, now, index]);
+  // The TV listings' channels: each page at most every 3 h, only while the rail is on screen (setting on).
+  useListingsRefresh(enabled && items.length > 0);
   const actions = useMemo<CardActions>(() => ({
     open: (e) => navigate(`/sports?event=${encodeURIComponent(e.id)}`),
     options: (e) => navigate(`/sports?event=${encodeURIComponent(e.id)}`),

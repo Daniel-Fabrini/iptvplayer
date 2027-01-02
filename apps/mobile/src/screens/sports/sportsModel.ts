@@ -1,4 +1,4 @@
-import { formatFdScore, isSportsCategory, isSportsChannelName, looksLikeKidsChannel, teamNameKey, type Channel, type CrestSport, type FdState, type Programme } from '@nexus/core';
+import { formatFdScore, isSportsCategory, isSportsChannelName, looksLikeKidsChannel, teamNameKey, type Channel, type CrestSport, type FdState, type ListingSource, type Programme } from '@nexus/core';
 import { nationalTeams } from './sportsCountries';
 
 /**
@@ -691,6 +691,11 @@ export interface EventCrests { sides?: [string | undefined, string | undefined];
 export interface Airing {
   channelKey: string;
   programme: Programme;
+  /**
+   * Added from a TV listing (core listings.ts: Trivela, Onde Dá?), not from this channel's guide: `programme` is then the
+   * listing's game on that channel (its kick-off, 115 minutes), for "Onde ver", reminders and the archive.
+   */
+  listing?: ListingSource;
 }
 
 export interface SportsEvent {
@@ -730,6 +735,14 @@ export interface SportsEvent {
   airings: Airing[];
   /** The official fixture it is (football-data.org, data/footballData.ts), when matched surely: kick-off, state, score. */
   official?: OfficialMatch;
+  /**
+   * Built from the TV listings alone (no guide of the list has the game, but it is on one of the viewer's channels): it
+   * starts at the listing's kick-off and lasts 115 minutes; it is live only by its official state (football-data), else
+   * "on air" during that time.
+   */
+  source?: 'listing';
+  /** What the TV listings add: which listings said so, and where else it is shown that the viewer's list has no channel for. */
+  listing?: { sources: ListingSource[]; also: string[] };
 }
 
 /** What the official fixture of a matched football event says (sides in the EVENT's order, whatever the API's). */
@@ -752,7 +765,8 @@ export interface OfficialMatch {
   at: number;
 }
 
-function hash36(s: string): string {
+/** A short stable hash (FNV-1a, base 36): event ids. */
+export function hash36(s: string): string {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);
@@ -1077,6 +1091,9 @@ const COMPETITION_COUNTRIES: readonly [RegExp, string][] = [
   [words(['saudi pro league', 'campeonato saudita']), 'SA'],
   [words(['campeonato argentino', 'liga profesional']), 'AR'],
 ];
+/** Whether a competition's name says it is international (UEFA, CONMEBOL, World Cup, Champions League, a friendly…). */
+export const isInternationalCompetition = (name: string | undefined): boolean => !!name && INTERNATIONAL.test(fold(name));
+
 /** The country a competition's name says ("Brasileirão Série A" → BR, "Taça de Portugal" → PT), if any. */
 export function competitionCountry(name: string | undefined): string | undefined {
   if (!name) return undefined;

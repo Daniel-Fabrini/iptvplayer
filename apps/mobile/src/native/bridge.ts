@@ -9,6 +9,7 @@ import { receiveVariantChoice } from '../state/variantChoice';
 import { receiveSubtitleChoice } from '../state/onlineSubtitles';
 import { receiveSubtitlesResult } from './subtitles';
 import { receiveFootballData } from './footballData';
+import { receiveListing } from './listings';
 
 /**
  * Bridge to the PIPO Android shell (apps/android). The shell injects `window.NexusAndroid`
@@ -106,6 +107,12 @@ export interface NexusAndroidBridge {
   footballDataAvailable?(): boolean;
   /** JSON {id, path, query?}: one allow-listed request. Result via window.__nexusFootballData. */
   footballDataRequest?(request: string): boolean;
+  /** The Sports hub's TV listings (Trivela, Onde Dá?; see native/listings.ts) can be fetched by this shell. */
+  listingsAvailable?(): boolean;
+  /** JSON {id, source}: one allow-listed listing page, trimmed by the shell. Result via window.__nexusListings. */
+  listingsRequest?(request: string): boolean;
+  /** Opens a listing's own page in the browser (its attribution). False when no browser can. */
+  openListingSource?(source: string): boolean;
 }
 
 /** One channel for the native Live TV preview. */
@@ -246,6 +253,8 @@ declare global {
     __nexusSubtitleChoice?: (json: string) => void;
     /** Called by the Android shell with the answer to footballDataRequest (JSON {id, ok, body | error, available?, reset?}). */
     __nexusFootballData?: (json: string) => void;
+    /** Called by the Android shell with the answer to listingsRequest (JSON {id, source, ok, body | error, status?}). */
+    __nexusListings?: (json: string) => void;
   }
 }
 
@@ -431,6 +440,7 @@ export function installNativeHooks(): void {
   window.__nexusSubtitleChoice = (json) => { receiveSubtitleChoice(json); };
   window.__nexusSubtitles = (json) => { receiveSubtitlesResult(json); };
   window.__nexusFootballData = (json) => { receiveFootballData(json); };
+  window.__nexusListings = (json) => { receiveListing(json); };
   syncNativeLocale();
 }
 

@@ -19,7 +19,9 @@ import {
   DAY, EventCollector, HOUR, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, carries, channelDedication, channelHints, classifyProgramme, competitionBase, competitionCountry, crestSportOf,
   eventStatus, isSportsChannel, teamSportCandidates, type CollectorOptions, type EventCrests, type SportsEvent,
 } from './sportsModel';
-import { fdIndexCrests, type CrestQuery, type FdTeam } from '@nexus/core';
+import { addToBroadcasterIndex, fdIndexCrests, type BroadcasterIndex, type CrestQuery, type FdTeam, type ListingRow } from '@nexus/core';
+import { listingsSnapshot, subscribeListings } from '../../data/listings';
+import { withListings } from './sportsListings';
 
 /**
  * The Sports hub's events, built from the channel list and the guide only when Sports (or Home's "Desporto em direto"
@@ -171,7 +173,11 @@ export async function buildSportsData(
 // ---------------------------------------------------------------- shared cache
 
 const NO_GROUPS: readonly VariantGroup[] = [];
-interface Entry { channels: unknown; epg: unknown; sig: string; groups: unknown; state: SportsState; token: number }
+interface Entry {
+  channels: readonly Channel[]; epg: unknown; sig: string; groups: readonly VariantGroup[]; state: SportsState; token: number;
+  /** Channels the viewer may see (parental rules): the TV listings' channels are looked for among them. */
+  keep: (c: Channel) => boolean;
+}
 let entry: Entry | null = null;
 let token = 0;
 const listeners = new Set<() => void>();
@@ -329,13 +335,83 @@ export function collectorOptions(groups: readonly VariantGroup[]): CollectorOpti
   };
 }
 
+// ---------------------------------------------------------------- TV listings (Trivela, Onde Dá?)
+
+/** The listing rows the shared events were last given (only a change of rows applies them again). */
+let appliedRows: readonly ListingRow[] | undefined;
+/** The viewer's channels by broadcaster name, for one build (entry token): built in slices the first time listings need it. */
+let broadcasters: { token: number; index?: BroadcasterIndex<LiveChannel>; pending?: Promise<void> } | undefined;
+let groupsOf: { groups: readonly VariantGroup[]; of: (key: string) => string } | undefined;
+const groupOfFor = (groups: readonly VariantGroup[]) => {
+  if (groupsOf?.groups !== groups) { const index = variantIndex(groups); groupsOf = { groups, of: (key) => index.get(key)?.id ?? key }; }
+  return groupsOf.of;
+};
+
+/** Builds the broadcaster index of the current build's visible channels (sliced: 20 000 channels never freeze the TV). */
+function ensureBroadcasters(mine: number): void {
+  if (!entry || entry.token !== mine || (broadcasters?.token === mine && (broadcasters.index || broadcasters.pending))) return;
+  const { channels: all, keep } = entry;
+  const byKey: BroadcasterIndex<LiveChannel>['byKey'] = new Map();
+  const slot: { token: number; index?: BroadcasterIndex<LiveChannel>; pending?: Promise<void> } = { token: mine };
+  broadcasters = slot;
+  slot.pending = (async () => {
+    let sliceStart = now();
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i]!;
+      if (keep(c)) addToBroadcasterIndex(byKey, toLive(c));
+      if ((i & 255) === 255 && now() - sliceStart >= 8) {
+        await defaultYield();
+        if (entry?.token !== mine) return;
+        sliceStart = now();
+      }
+    }
+    slot.index = { byKey };
+    slot.pending = undefined;
+    if (entry?.token === mine) onListings(true);
+  })().catch(() => { slot.pending = undefined; });
+}
+
+/**
+ * The data with the TV listings' channels and listing-made events (sportsListings.ts), when the setting is on and the
+ * broadcaster index is ready (else it is started and the listings follow). New events get their crests here; the caller
+ * adds the official fixtures. The same object when nothing changed.
+ */
+function applyListings(data: SportsData, mine: number): SportsData {
+  const rows = listingsSnapshot().rows;
+  const index = broadcasters?.token === mine ? broadcasters.index : undefined;
+  if (rows.length && !index) { ensureBroadcasters(mine); return data; }
+  appliedRows = rows;
+  if (!entry || entry.token !== mine) return data;
+  const { events, channels } = withListings(data.events, index ? rows : [], { index: index ?? { byKey: new Map() }, groupOf: groupOfFor(entry.groups), sameTeam, now: Date.now() });
+  if (events === data.events) return data;
+  let map = data.channels;
+  const missing = channels.filter((c) => !map.has(c.key));
+  if (missing.length) { const m = new Map(map); for (const c of missing) m.set(c.key, c); map = m; }
+  return { ...data, channels: map, events: events.map((e) => (e.source === 'listing' && !e.crests ? { ...e, crests: crestsOf(e, crestIndex) } : e)) };
+}
+
+/** New listing rows (or the index just built, `force`): the shared events are given them again (nothing is rebuilt). */
+function onListings(force = false): void {
+  const rows = listingsSnapshot().rows;
+  if (!force && rows === appliedRows) return;
+  const current = entry?.state.data;
+  if (!entry || !current) { appliedRows = undefined; return; }
+  const listed = applyListings(current, entry.token);
+  if (listed === current) return;
+  const next = { ...listed, events: officialize(listed.events) };
+  entry = { ...entry, state: { ...entry.state, data: next } } as Entry;
+  emit();
+  fetchCrests(entry.token);
+}
+subscribeListings(() => onListings());
+
 function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string, keep: (c: Channel) => boolean, groups: readonly VariantGroup[]): void {
   if (entry && entry.channels === rawChannels && entry.epg === epgData && entry.sig === sig && entry.groups === groups) return;
   const mine = ++token;
   // A refreshed guide / list keeps showing the last events meanwhile; a parental change never does (a channel locked
   // a moment ago must not stay on a card while the hub is rebuilt).
   const previous = entry?.sig === sig ? entry.state.data : undefined;
-  entry = { channels: rawChannels, epg: epgData, sig, groups, token: mine, state: { status: 'loading', data: previous, progress: 0 } };
+  entry = { channels: rawChannels, epg: epgData, sig, groups, keep, token: mine, state: { status: 'loading', data: previous, progress: 0 } };
   const collect = collectorOptions(groups);
   emit();
   const at = Date.now();
@@ -352,6 +428,7 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
     ]).then(async ([partial, index]) => {
       if (!partial) return undefined;
       resolveCrests(partial.events, index);
+      partial = applyListings(partial, mine);
       partial.events = officialize(partial.events);
       await preloadImages(firstCrests(partial.events, Date.now()), PRELOAD_CAP_MS);
       return partial;
@@ -368,10 +445,12 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
       isCancelled: () => token !== mine,
       onProgress: (progress) => { if (entry?.token === mine && entry.state.status === 'loading') { entry = { ...entry, state: { ...entry.state, progress } }; emit(); } },
     }) : undefined;
-  }).then(async (data) => {
+  }).then(async (built) => {
+    let data = built;
     if (!data || entry?.token !== mine) return;
     resolveCrests(data.events, await within(indexP, INDEX_CAP_MS, crestIndex));
     if (entry?.token !== mine) return;
+    data = applyListings(data, mine);
     data.events = officialize(data.events);
     entry = { ...entry, state: { status: 'ready', data, progress: 1 } };
     emit();
@@ -436,7 +515,7 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 const snapshot = () => entry?.state ?? IDLE;
 
 /** Tests. */
-export function _resetSportsData(): void { entry = null; token++; crestIndex = undefined; appliedFd = undefined; emit(); }
+export function _resetSportsData(): void { entry = null; token++; crestIndex = undefined; appliedFd = undefined; appliedRows = undefined; broadcasters = undefined; groupsOf = undefined; emit(); }
 
 /**
  * The hub's data for the current channel list, guide and parental state. `enabled` false (Home before it is idle)

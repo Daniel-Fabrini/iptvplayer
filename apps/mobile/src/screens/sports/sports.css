@@ -257,6 +257,19 @@
 .sports-airing__state svg { flex: none; }
 .sports-airing__state.is-archive, .sports-airing__state.is-reminder { color: var(--nx-color-semantic-accent); }
 .sports-airing.is-static .live-row__main { cursor: default; }
+/* The TV listings (Trivela, Onde Dá?): "Também em" names the viewer has no channel for, then the attribution with the way
+   to each site. A channel the listing named carries its source in its tag. */
+.sports-where__also { margin: 12px var(--nx-gutter) 0; color: var(--nx-color-semantic-text-secondary); font-size: 13.5px; line-height: 1.45; }
+.sports-where__also-label { color: var(--nx-color-semantic-accent); font-weight: 650; letter-spacing: .01em; }
+.sports-listings-credit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; }
+.sports-listings-credit__text { margin: 0; color: var(--nx-color-semantic-text-tertiary); font-size: 12px; }
+.sports-listings-credit__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sports-listings-credit__open.nx-btn { min-height: 32px; padding: 0 12px; font-size: 12.5px; color: var(--nx-color-semantic-accent); }
+.sports-listings-credit__note { flex-basis: 100%; margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 12px; word-break: break-all; }
+.sports-where__credit { margin: 8px var(--nx-gutter) 0; }
+.sports-listings-credit--footer { padding: 4px var(--nx-gutter) 0; }
+.sports-settings__note { margin: 4px 16px; color: var(--nx-color-semantic-text-tertiary); font-size: 12.5px; }
+.sports-settings__credit { padding: 8px 16px 4px; }
 .sports-sheet__note { margin: 0; }
 
 /* ---------- follow toggles ---------- */
@@ -450,6 +463,12 @@
   .sports-page__raw { font-size: calc(11.5 * var(--u, 1px)); }
   .sports-page__section { margin-top: calc(28 * var(--u, 1px)); }
   .sports-where__hint { margin: calc(-4 * var(--u, 1px)) var(--g) calc(10 * var(--u, 1px)); font-size: calc(12 * var(--u, 1px)); }
+  .sports-where__also { margin: calc(10 * var(--u, 1px)) var(--g) 0; font-size: calc(13 * var(--u, 1px)); }
+  .sports-where__credit { margin: calc(6 * var(--u, 1px)) var(--g) 0; }
+  .sports-listings-credit { gap: calc(4 * var(--u, 1px)) calc(10 * var(--u, 1px)); }
+  .sports-listings-credit__text, .sports-listings-credit__note { font-size: calc(11.5 * var(--u, 1px)); }
+  .sports-listings-credit__open.nx-btn { min-height: calc(30 * var(--u, 1px)); padding: 0 calc(12 * var(--u, 1px)); font-size: calc(12 * var(--u, 1px)); }
+  .sports-listings-credit--footer { padding: calc(4 * var(--u, 1px)) var(--g) 0; }
   .sports-where__rows { gap: calc(6 * var(--u, 1px)); padding: 0 var(--g); grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sports-where__row .live-row--tv { height: calc(70 * var(--u, 1px)); background: var(--nx-color-semantic-surface); }
   /* A channel's airing (finished / still to come) has no channel-number column. */

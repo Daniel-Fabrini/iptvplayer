@@ -30,6 +30,8 @@ import { EventSheet, ManageFollowsSheet } from './sports/SportsSheets';
 import { CompetitionPage } from './sports/CompetitionPage';
 import { CompetitionsRail, FdAttribution } from './sports/SportsOfficial';
 import { useFootballData, useFootballDataRefresh } from '../data/footballData';
+import { useListingsRefresh } from '../data/listings';
+import { ListingsCredit, listingSourcesOf } from './sports/SportsListingsCredit';
 import { ReminderControl } from './live/ProgrammeDetails';
 import './vod.css';
 import './home/home.css';
@@ -128,6 +130,8 @@ export function Sports() {
   const competition = fd.available ? params.get('competition') : null;
   const liveMatched = useMemo(() => events.some((e) => { const c = officialChip(e, now); return c === 'live' || c === 'halftime'; }), [events, now]);
   useFootballDataRefresh(true, { live: liveMatched, focused: true });
+  // The TV listings' channels (Trivela, Onde Dá?): each page at most every 3 h while Sports is open (setting on).
+  useListingsRefresh(true);
 
   // ---------------------------------------------------------------- highlights
   const hero = useMemo(() => heroEvent(cards, now, isFollowed), [cards, now, isFollowed]);
@@ -154,6 +158,9 @@ export function Sports() {
   const days = useMemo(() => calendarDays(filtered, now, data?.catchupDays ?? 0), [filtered, now, data?.catchupDays]);
   const dayStart = days.some((d) => d.start === day) ? day : startOfDay(now);
   const dayEvents = useMemo(() => oneCardPerEvent(eventsOnDay(calendarPool, dayStart, now), now), [calendarPool, dayStart, now]);
+  // The listings whose channels the hub / the day shows (their attribution in the footer).
+  const listedSources = useMemo(() => listingSourcesOf(events), [events]);
+  const dayListedSources = useMemo(() => listingSourcesOf(dayEvents), [dayEvents]);
 
   // ---------------------------------------------------------------- actions
   const setFilter = (f: SportFilter) => setFilterState(f);
@@ -403,6 +410,7 @@ export function Sports() {
         <SportsCalendar days={days} day={dayStart} onDay={setDay} events={dayEvents} now={now} channels={channels} followedIds={followedIds}
           favouritesOnly={favouritesOnly} onFavouritesOnly={setFavouritesOnly} actions={cardActions} tv={tv} />
         {fd.available && dayEvents.some((e) => e.official) && <FdAttribution className="sports-fd-credit--footer" />}
+        <ListingsCredit sources={dayListedSources} className="sports-listings-credit--footer" />
       </>
     );
   } else if (!filtered.length) {
@@ -447,6 +455,7 @@ export function Sports() {
           {finished.length > 0 && rail('finished', t('sports.rail.finished'), finished, undefined, finished.some((e) => e.official?.score) ? undefined : t('sports.rail.finishedNote'))}
           {data.sportsChannels.length > 0 && <ChannelsRail channels={data.sportsChannels} now={now} onPlay={(c) => play(c, data.sportsChannels.map((x) => x.key), t('sports.rail.channels'))} />}
           {fd.available && <FdAttribution className="sports-fd-credit--footer" />}
+          <ListingsCredit sources={listedSources} className="sports-listings-credit--footer" />
         </div>
       </>
     );
