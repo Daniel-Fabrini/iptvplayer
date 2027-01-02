@@ -121,8 +121,7 @@ const AgendaRow = memo(function AgendaRow({ event: e, prev, now, channels, follo
   const s = shownStatus(e, now);
   const open = useCallback(() => actions.options(e), [actions, e]);
   const handlers = useMemo(() => ({ ...longPress(open), ...remoteRowKeys(open, 'sports-row') }), [open]);
-  const shownStart = (x: SportsEvent) => (x.official && !x.replay ? x.official.kickoff : x.start);
-  const sameSlot = !!prev && text.time(shownStart(prev)) === text.time(shownStart(e));
+  const sameSlot = !!prev && text.time(prev.start) === text.time(e.start);
   // Red "live" only when the guide marks it live; on now without that mark: the neutral "on air".
   const chip = officialChip(e, now);
   const score = officialScore(e, now);
@@ -135,7 +134,7 @@ const AgendaRow = memo(function AgendaRow({ event: e, prev, now, channels, follo
   return (
     <div className={`sports-row-wrap is-${s}`} {...handlers}>
       <button type="button" className={`sports-row is-${s}${e.replay ? ' is-replay' : ''}`} data-restore-key={`agenda:${e.id}`} data-nav-primary={primary ? '' : undefined} onClick={() => actions.open(e)} aria-label={followed ? `${label}, ${t('sports.followed')}` : label}>
-        <span className={`sports-row__time${sameSlot ? ' is-same' : ''}`} aria-hidden="true">{text.time(shownStart(e))}</span>
+        <span className={`sports-row__time${sameSlot ? ' is-same' : ''}`} aria-hidden="true">{text.time(e.start)}</span>
         <span className="sports-row__status" aria-hidden="true">{status}</span>
         <span className="sports-row__main">
           <span className="sports-row__comp">{status && <span className="sports-row__inline-status" aria-hidden="true">{status}</span>}<span>{text.overline(e)}{e.phase && e.participants.length === 2 ? ` · ${e.phase}` : ''}</span></span>

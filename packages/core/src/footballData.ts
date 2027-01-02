@@ -506,13 +506,14 @@ export function fdZonesOf(code: string, table: Pick<FdTable, 'stage' | 'rows' | 
 /** A table's columns, beyond position, crest and team (always shown). */
 export type FdColumn = 'played' | 'won' | 'draw' | 'lost' | 'goalDifference' | 'points' | 'form';
 /**
- * The columns that fit a table `width` CSS px wide: played and points always; won / drawn / lost from ~400 px; goal
- * difference from ~480 px; the form (only when the table has it) from ~640 px. A phone's table never scrolls sideways.
+ * The columns that fit a table `width` CSS px wide: played and points always; won / drawn / lost from ~360 px (a phone
+ * held upright); goal difference from ~460 px; the form (only when the table has it) from ~640 px. A phone's table never
+ * scrolls sideways.
  */
 export function fdTableColumns(width: number, hasForm = false): FdColumn[] {
   const out: FdColumn[] = ['played'];
-  if (width >= 400) out.push('won', 'draw', 'lost');
-  if (width >= 480) out.push('goalDifference');
+  if (width >= 360) out.push('won', 'draw', 'lost');
+  if (width >= 460) out.push('goalDifference');
   out.push('points');
   if (hasForm && width >= 640) out.push('form');
   return out;

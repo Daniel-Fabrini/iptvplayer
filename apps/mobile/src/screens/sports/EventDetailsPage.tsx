@@ -146,7 +146,8 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   }, [event.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const duration = Math.round((event.stop - event.start) / 60_000);
-  const until = Math.max(0, Math.ceil((event.start - now) / 60_000));
+  // A matched game counts down to its official kick-off (the airing may start with the build-up).
+  const until = Math.max(0, Math.ceil(((event.official && !event.replay ? event.official.kickoff : event.start) - now) / 60_000));
   const kind = text.kind(event);
   const competition = event.competition ?? (event.official ? text.competitionName(event.official.code, event.official.competition) : undefined);
   const overline = [kind, competition && competition !== kind ? competition : '', event.international ? t('sports.sport.international') : ''].filter(Boolean);

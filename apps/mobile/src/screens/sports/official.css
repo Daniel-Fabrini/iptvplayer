@@ -6,7 +6,7 @@
 .sports-sides__score {
   min-width: 44px; padding: 3px 9px; border-radius: 8px; background: rgba(9,9,9,.78); box-shadow: inset 0 0 0 1px rgba(214,181,110,.5);
   color: var(--nx-color-semantic-text-primary); font-family: var(--nx-typography-display-family, inherit); font-size: 17px; font-weight: 800;
-  letter-spacing: .02em; text-align: center; font-variant-numeric: tabular-nums; line-height: 1.2; text-shadow: 0 1px 6px rgba(0,0,0,.6);
+  letter-spacing: .02em; text-align: center; font-variant-numeric: tabular-nums; line-height: 1.2; text-shadow: 0 1px 6px rgba(0,0,0,.6); white-space: nowrap; flex: none;
 }
 .sports-hero__sides .sports-sides__score { font-size: 22px; padding: 4px 12px; }
 .sports-chip.is-official.is-halftime { color: #f3c969; box-shadow: inset 0 0 0 1px rgba(243,201,105,.6); }
@@ -78,7 +78,7 @@
 .sports-comp__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: var(--nx-color-semantic-text-secondary); font-size: 13px; }
 .sports-comp__age { color: var(--nx-color-semantic-text-tertiary); }
 .sports-comp__tabs {
-  position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; margin: 0 var(--nx-gutter); padding: 4px; border-radius: var(--nx-radius-pill, 999px);
+  position: relative; display: flex; gap: 6px; margin: 0 var(--nx-gutter); padding: 4px; border-radius: var(--nx-radius-pill, 999px);
   background: rgba(20,19,16,.94); box-shadow: inset 0 0 0 1px rgba(244,240,231,.1); backdrop-filter: blur(8px);
 }
 .sports-comp__tab {
@@ -97,7 +97,7 @@
 .sports-table-block__title { margin: 0; color: var(--nx-color-semantic-accent); font-size: 12px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
 .sports-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .sports-table th {
-  position: sticky; top: 48px; z-index: 2; height: 34px; padding: 0 4px; background: var(--nx-color-semantic-background, #090909);
+  position: sticky; top: 0; z-index: 2; height: 34px; padding: 0 4px; background: var(--nx-color-semantic-background, #090909);
   color: var(--nx-color-semantic-text-tertiary); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; text-align: center;
   border-bottom: 1px solid rgba(214,181,110,.22);
 }
@@ -139,7 +139,7 @@
 /* top scorers */
 .sports-scorers { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .sports-scorers > li { display: grid; grid-template-columns: 36px minmax(0, 1fr) repeat(var(--cols, 1), auto); align-items: center; gap: 10px; }
-.sports-scorers__head { position: sticky; top: 48px; z-index: 2; height: 34px; background: var(--nx-color-semantic-background, #090909); border-bottom: 1px solid rgba(214,181,110,.22);
+.sports-scorers__head { position: sticky; top: 0; z-index: 2; height: 34px; background: var(--nx-color-semantic-background, #090909); border-bottom: 1px solid rgba(214,181,110,.22);
   color: var(--nx-color-semantic-text-tertiary); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
 .sports-scorers__head abbr { text-decoration: none; }
 .sports-scorer { min-height: 58px; padding: 6px 0; border-bottom: 1px solid rgba(244,240,231,.06); outline: none; }
@@ -213,7 +213,7 @@ button.sports-game__main { cursor: pointer; }
   .sports-comp__tabs { max-width: calc(520 * var(--u, 1px)); }
   .sports-comp__tab { min-height: calc(38 * var(--u, 1px)); font-size: calc(14 * var(--u, 1px)); }
   .sports-comp__panel { max-width: calc(900 * var(--u, 1px)); }
-  .sports-table th { top: calc(46 * var(--u, 1px)); height: calc(32 * var(--u, 1px)); font-size: calc(11 * var(--u, 1px)); }
+  .sports-table th { height: calc(32 * var(--u, 1px)); font-size: calc(11 * var(--u, 1px)); }
   .sports-table .is-pos { width: calc(44 * var(--u, 1px)); }
   .sports-table .is-num { width: calc(44 * var(--u, 1px)); }
   .sports-table .is-points, .sports-table .is-goalDifference { width: calc(52 * var(--u, 1px)); }
@@ -222,7 +222,6 @@ button.sports-game__main { cursor: pointer; }
   .sports-table td.is-points { font-size: calc(15 * var(--u, 1px)); }
   .sports-table__crest.sports-badge { --b: calc(26 * var(--u, 1px)); }
   .sports-table__legend { font-size: calc(12 * var(--u, 1px)); }
-  .sports-scorers__head { top: calc(46 * var(--u, 1px)); }
   .sports-scorer { min-height: calc(50 * var(--u, 1px)); }
   .sports-scorer__name { font-size: calc(14.5 * var(--u, 1px)); }
   .sports-scorer__team { font-size: calc(12 * var(--u, 1px)); }

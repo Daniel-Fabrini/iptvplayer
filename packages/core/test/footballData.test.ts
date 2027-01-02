@@ -223,8 +223,8 @@ describe('standings and top scorers', () => {
 
   it('a phone\'s table keeps position, team, games and points; wider screens add W/D/L, goal difference and form', () => {
     expect(fdTableColumns(340)).toEqual(['played', 'points']);
-    expect(fdTableColumns(412)).toEqual(['played', 'won', 'draw', 'lost', 'points']);
-    expect(fdTableColumns(520)).toEqual(['played', 'won', 'draw', 'lost', 'goalDifference', 'points']);
+    expect(fdTableColumns(380)).toEqual(['played', 'won', 'draw', 'lost', 'points']);
+    expect(fdTableColumns(470)).toEqual(['played', 'won', 'draw', 'lost', 'goalDifference', 'points']);
     expect(fdTableColumns(900)).toEqual(['played', 'won', 'draw', 'lost', 'goalDifference', 'points']);
     expect(fdTableColumns(900, true)).toEqual(['played', 'won', 'draw', 'lost', 'goalDifference', 'points', 'form']);
     expect(fdTableColumns(600, true)).not.toContain('form');

@@ -76,7 +76,7 @@ export function CompetitionPage({ code, events, now, channelsOf, follows, tv, on
   const scorers = fd.scorers[code];
   const matches = useMemo(() => (fd.matches?.data ?? []).filter((m) => m.competition.code === code), [fd.matches, code]);
   const name = text.competitionName(code, standings?.data.name ?? scorers?.data.name);
-  const emblem = standings?.data.emblem ?? scorers?.data.emblem ?? matches[0]?.competition.emblem ?? `https://crests.football-data.org/${code}.png`;
+  const emblem = standings?.data.emblem ?? scorers?.data.emblem ?? matches[0]?.competition.emblem;
   const season = fdSeasonLabel(standings?.data.season ?? scorers?.data.season);
   const matchday = standings?.data.season?.currentMatchday ?? scorers?.data.season?.currentMatchday;
   const shownAt = tab === 'scorers' ? scorers?.at : tab === 'games' ? fd.matches?.at : standings?.at;
@@ -294,7 +294,8 @@ function GameRow({ match: m, event, now, channelsOf, index, onOpenEvent }: {
   const channel = event ? channelsOf(event)[0] : undefined;
   const home = m.home.shortName ?? m.home.name, away = m.away.shortName ?? m.away.name;
   const chip = m.state === 'scheduled' ? undefined : m.state;
-  const mid = m.score && chip !== 'postponed' && chip !== 'cancelled' ? formatFdScore(m.score) : text.time(m.kickoff);
+  // The result once played; before, "vs" (the kick-off is already in the row's first column).
+  const mid = m.score && chip !== 'postponed' && chip !== 'cancelled' ? formatFdScore(m.score) : 'vs';
   const where = channel ? t('sports.fd.onChannel', { channel: channel.name }) : t('sports.fd.noChannel');
   const label = [`${home} – ${away}`, chip ? text.officialLabel(chip) : '', m.score ? t('sports.fd.score', { score: formatFdScore(m.score) }) : '', `${text.dayName(m.kickoff, now)} ${text.time(m.kickoff)}`, text.stageLabel(m), where].filter(Boolean).join(', ');
   const body = (

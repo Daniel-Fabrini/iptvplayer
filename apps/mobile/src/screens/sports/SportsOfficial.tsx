@@ -6,7 +6,7 @@ import { loadCrestIndex } from '../../data/crestIndex';
 import { ensureCompetition, useFootballData } from '../../data/footballData';
 import { competitionLogo, type CrestIndex } from './sportsCrestIndex';
 import { officialChip, type SportsEvent } from './sportsModel';
-import { OfficialChipView, SideBadge, useEventText } from './SportsParts';
+import { SideBadge, useEventText } from './SportsParts';
 
 /**
  * The Sports hub's official football data (football-data.org, see data/footballData.ts): the attribution its terms
@@ -82,7 +82,6 @@ export function OfficialPanel({ event, now, onCompetition }: { event: SportsEven
         {onCompetition && <Button variant="secondary" icon="sort" className="sports-official__link" onClick={() => onCompetition(o.code)}>{t('sports.fd.openCompetition')}</Button>}
       </div>
       <p className="sports-official__when">
-        {chip && <OfficialChipView chip={chip} />}
         <span>{t('sports.fd.officialKickoff', { when: kickoff(o.kickoff) })}</span>
         {chip && o.penalties && <span className="sports-official__pens">{t('sports.fd.penalties', { score: formatFdScore({ home: o.penalties[0], away: o.penalties[1] }) })}</span>}
       </p>
@@ -108,8 +107,7 @@ export function CompetitionsRail({ onOpen }: { onOpen: (code: string) => void })
   const text = useEventText();
   const index = useCrestIndex();
   const fd = useFootballData();
-  const emblemOf = (code: string) => fd.standings[code]?.data.emblem ?? fd.scorers[code]?.data.emblem ?? fd.matches?.data.find((m) => m.competition.code === code)?.competition.emblem
-    ?? `https://crests.football-data.org/${code}.png`;
+  const emblemOf = (code: string) => fd.standings[code]?.data.emblem ?? fd.scorers[code]?.data.emblem ?? fd.matches?.data.find((m) => m.competition.code === code)?.competition.emblem;
   const title = t('sports.fd.competitions');
   return (
     <section className="vod-rail sports-rail sports-comps" data-nav-section="" data-rail="competitions" aria-label={title}>

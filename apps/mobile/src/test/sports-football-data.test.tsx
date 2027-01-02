@@ -127,7 +127,7 @@ describe('Sports hub with official football data', () => {
     const row = await screen.findByRole('list', { name: 'Competitions' });
     const tiles = within(row).getAllByRole('button');
     expect(tiles).toHaveLength(12);
-    expect(tiles.map((b) => b.textContent)).toContain('Brasileirão Série A');
+    expect(tiles.map((b) => b.querySelector('.sports-comp-tile__name')!.textContent)).toContain('Brasileirão Série A');
     await user.click(within(row).getByRole('button', { name: /^Liga Portugal/ }));
     expect(router.state.location.search).toBe('?competition=PPL');
   });

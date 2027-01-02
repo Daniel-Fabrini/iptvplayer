@@ -444,7 +444,7 @@ export function Sports() {
             )}
           {sportRails.map((r) => rail(r.id, r.title, r.items, () => seeAll(r.filter)))}
           {fd.available && (activeFilter === 'all' || activeFilter === 'football') && <CompetitionsRail onOpen={openCompetition} />}
-          {finished.length > 0 && rail('finished', t('sports.rail.finished'), finished, undefined, t('sports.rail.finishedNote'))}
+          {finished.length > 0 && rail('finished', t('sports.rail.finished'), finished, undefined, finished.some((e) => e.official?.score) ? undefined : t('sports.rail.finishedNote'))}
           {data.sportsChannels.length > 0 && <ChannelsRail channels={data.sportsChannels} now={now} onPlay={(c) => play(c, data.sportsChannels.map((x) => x.key), t('sports.rail.channels'))} />}
           {fd.available && <FdAttribution className="sports-fd-credit--footer" />}
         </div>
