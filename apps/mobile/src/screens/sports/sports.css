@@ -466,3 +466,8 @@
   .sports-page__art { animation: none; }
   .sports-art__photo img, .sports-art__icon img { transition: none; }
 }
+
+/* Calendar state filter (Todos · Ao vivo · A seguir · Reprises · Encerrados): its own row under the days, on phones and TV. */
+.sports-calendar__tools { flex-wrap: wrap; row-gap: 8px; }
+.sports-states { order: 10; flex: 1 0 100%; }
+.sports-state.is-live .sports-day__count { color: var(--nx-live, #ff4d4f); }

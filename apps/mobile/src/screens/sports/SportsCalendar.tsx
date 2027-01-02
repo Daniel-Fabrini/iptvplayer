@@ -1,11 +1,22 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, ChannelLogo, Icon, StateView } from '@nexus/ui';
 import { formatDate, useLocale, useT } from '../../i18n';
 import { VirtualList } from '../../layout/VirtualList';
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
-import { nowIndex, officialChip, officialScore, shownStatus, type CalendarDay, type SportsEvent } from './sportsModel';
+import { nowIndex, officialChip, officialScore, shownStatus, type CalendarDay, type ShownStatus, type SportsEvent } from './sportsModel';
 import { OfficialChipView, useEventChannels, useEventText, type CardActions } from './SportsParts';
+
+/** The calendar's state filter (device test: "filtros de encerrado, reprise, ao vivo…"): live includes "on air". */
+export type StateFilter = 'all' | 'live' | 'upcoming' | 'replay' | 'finished';
+export const STATE_FILTERS: readonly StateFilter[] = ['all', 'live', 'upcoming', 'replay', 'finished'];
+export function stateOf(s: ShownStatus): Exclude<StateFilter, 'all'> {
+  return s === 'onair' ? 'live' : s;
+}
+/** The events of one state (all: every event). */
+export function byState<E extends Pick<SportsEvent, 'start' | 'stop' | 'liveFlag' | 'replay' | 'official'>>(events: readonly E[], filter: StateFilter, now: number): E[] {
+  return filter === 'all' ? [...events] : events.filter((e) => stateOf(shownStatus(e, now)) === filter);
+}
 
 /**
  * "Calendário" of the Sports hub (Module 6, `/sports?view=calendar`): day chips (Hoje, Amanhã, weekdays, as far as
@@ -14,13 +25,22 @@ import { OfficialChipView, useEventChannels, useEventText, type CardActions } fr
  * the time (once per time slot), status, competition, the sides, the channels' logos. OK opens the event's page; holding
  * OK / Menu opens its options. Today opens on the first event live or still to come.
  */
-export function SportsCalendar({ days, day, onDay, events, now, channels, followedIds, favouritesOnly, onFavouritesOnly, actions, tv }: {
+export function SportsCalendar({ days, day, onDay, events: all, now, channels, followedIds, favouritesOnly, onFavouritesOnly, actions, tv }: {
   days: readonly CalendarDay[]; day: number; onDay: (start: number) => void;
   events: readonly SportsEvent[]; now: number; channels: ReadonlyMap<string, LiveChannel>;
   followedIds: ReadonlySet<string>; favouritesOnly: boolean; onFavouritesOnly: (on: boolean) => void; actions: CardActions; tv: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
+  const [stateFilter, setStateFilter] = useState<StateFilter>('all');
+  const counts = useMemo(() => {
+    const m = new Map<StateFilter, number>([['all', all.length]]);
+    for (const e of all) { const k = stateOf(shownStatus(e, now)); m.set(k, (m.get(k) ?? 0) + 1); }
+    return m;
+  }, [all, now]);
+  // A state with nothing left (a live game ended) falls back to every event.
+  const activeState = stateFilter !== 'all' && !counts.get(stateFilter) ? 'all' : stateFilter;
+  const events = useMemo(() => byState(all, activeState, now), [all, activeState, now]);
   const channelsOf = useEventChannels(channels);
   const text = useEventText();
   const listRef = useRef<HTMLDivElement>(null);
@@ -82,6 +102,15 @@ export function SportsCalendar({ days, day, onDay, events, now, channels, follow
               onClick={() => onDay(d.start)}>
               <span>{label(d.start)}</span>
               {d.count > 0 && <span className="sports-day__count" aria-hidden="true">{d.count}</span>}
+            </button>
+          ))}
+        </div>
+        <div className="sports-days sports-states" role="group" aria-label={t('sports.stateFilter.label')}>
+          {STATE_FILTERS.filter((f) => f === 'all' || (counts.get(f) ?? 0) > 0).map((f) => (
+            <button key={f} type="button" className={`sports-day sports-state is-${f}${f === activeState ? ' is-active' : ''}`} aria-pressed={f === activeState}
+              onClick={() => setStateFilter(f)}>
+              <span>{t(`sports.stateFilter.${f}`)}</span>
+              {f !== 'all' && <span className="sports-day__count" aria-hidden="true">{counts.get(f)}</span>}
             </button>
           ))}
         </div>
