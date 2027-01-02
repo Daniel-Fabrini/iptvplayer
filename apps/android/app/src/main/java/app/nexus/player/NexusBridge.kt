@@ -8,7 +8,8 @@ import org.json.JSONObject
  * JavaScript interface exposed as `window.NexusAndroid` (see apps/mobile/src/native/bridge.ts).
  * Only the bundled app can call it: MainActivity refuses to navigate to any other origin.
  * Kept deliberately small: version, play, setLocale, saveDocument (backups), programme reminders, online subtitles, official
- * football data (an allow-list of football-data.org requests; the key stays native) and the encrypted settings store. Every input is
+ * football data (an allow-list of football-data.org requests; the key stays native), the Sports hub's two TV listings (two
+ * allow-listed pages, fetched and trimmed natively) and the encrypted settings store. Every input is
  * size-limited and validated; malformed input returns false instead of throwing (except secureGet,
  * which fails closed on undecryptable values). Source downloads do not go through this interface:
  * see NativeHttp (streamed, same-origin fetch). Nothing here logs request contents.
@@ -276,6 +277,40 @@ class NexusBridge(private val activity: MainActivity, private val secure: Secure
             activity.runOnUiThread { if (!activity.isDestroyed) activity.evaluateScript(script) }
         }
         return true
+    }
+
+    /** The TV listings (Trivela, Onde Dá?: which channels show a football game) can be asked for in this shell. */
+    @JavascriptInterface
+    fun listingsAvailable(): Boolean = true
+
+    /**
+     * One listing page for the Sports hub. JSON {id, source}: "trivela" or "ondeda" only (ListingsLogic.SOURCES — the page
+     * never hands over a URL); at most one request per source every 10 minutes, whatever the page asks. Runs off this
+     * thread; the trimmed page arrives through window.__nexusListings({id, source, ok, body | error, status?}). False when
+     * the request is invalid.
+     */
+    @JavascriptInterface
+    fun listingsRequest(json: String?): Boolean {
+        val (id, source) = ListingsLogic.parseRequest(json) ?: return false
+        val client = Listings.client()
+        Listings.background {
+            val answer = runCatching { client.fetch(id, source) }.getOrElse { ListingsLogic.failure(id, source, "network") }
+            val script = "window.__nexusListings && window.__nexusListings(${JSONObject.quote(answer.toString())})"
+            activity.runOnUiThread { if (!activity.isDestroyed) activity.evaluateScript(script) }
+        }
+        return true
+    }
+
+    /**
+     * Opens a listing's page in the browser (its attribution's button): only the allow-listed pages, by source id. False
+     * when the id is unknown or no app can open a web page (many TVs have no browser: the page then shows the address).
+     */
+    @JavascriptInterface
+    fun openListingSource(source: String?): Boolean {
+        val url = ListingsLogic.urlOf(source) ?: return false
+        if (!ListingsLogic.isAllowedUrl(url)) return false
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+        return runCatching { activity.startActivity(intent) }.isSuccess
     }
 
     private fun deliverSubtitles(answer: JSONObject) {
