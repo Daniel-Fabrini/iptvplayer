@@ -28,5 +28,6 @@ export * from './castPhotos';
 export * from './sportsNames';
 export * from './sportsCrests';
 export * from './footballData';
+export * from './listings';
 export * from './langVersions';
 export * from './subtitles';

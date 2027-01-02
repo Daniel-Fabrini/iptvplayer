@@ -42,6 +42,18 @@ function toCode(token: string | undefined): string | undefined {
 /** Matches "PT |", "PT:", "[PT]", "|PT|", "PT -", "(PT)", "PT▎" at the start of a label. */
 const PREFIX = /^\s*[[(|]?\s*([A-Za-z]{2,3})\s*(?:[\])|:▎•]|\s[|\-–])\s*/;
 
+/** An ISO 3166-1 alpha-2 code for a playlist's country token ("PT", "BRA", "UK" → "GB"), or undefined. */
+export const countryCode = (token: string | undefined): string | undefined => toCode(token);
+
+/** A label's leading country marker ("PT |", "[BR]", "US:", "BR -"), written in capitals: its code and the rest of the label. */
+export function splitCountryPrefix(label: string): { country: string; rest: string } | undefined {
+  const m = label.match(PREFIX);
+  if (!m || m[1] !== m[1]!.toUpperCase()) return undefined;
+  const country = toCode(m[1]);
+  const rest = label.slice(m[0].length).trim();
+  return country && rest ? { country, rest } : undefined;
+}
+
 export interface CountrySignals {
   name: string;
   group?: string;

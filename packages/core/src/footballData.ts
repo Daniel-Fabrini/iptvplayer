@@ -203,7 +203,7 @@ export const FD_MATCH_WINDOW = 3 * 3600_000;
 /** Words after a shorter name that make another team (B side, youth, women's), not a longer spelling of the same one. */
 const VARIANT = /^(?:b|c|ii|iii|sub|u|u\d{2}|f|w|fem|feminino|feminina|femenino|femenina|women|womens|reservas|reserves|juniores|juvenil|youth|academy|primavera|\d{1,2})$/;
 /** A listing of a women's, youth or reserve game: never a first-team fixture of these leagues. */
-const NOT_FIRST_TEAM = /\b(?:feminin[oa]|femenin[oa]|women'?s?|woman|ladies|frauen|femminile|feminine|sub-?\d{2}|u-?\d{2}|juniores|juvenil|youth|reservas|reserves|primavera|next gen)\b/i;
+const NOT_FIRST_TEAM = /\b(?:feminin[oa]|femenin[oa]|women'?s?|woman|ladies|frauen|femminile|feminine|sub-?\d{2}|u-?\d{2}|juniores|juvenil|youth|reservas|reserves|primavera|next gen)\b|\((?:f|fem)\)/i;
 
 /** "Sporting Clube de Braga" and "Sporting Braga" alike: a key without joiners, for a second comparison. */
 const loose = (key: string) => key.split(' ').filter((w) => !/^(?:de|da|do|dos|das|del|di|and|e|y|of|the)$/.test(w)).join(' ');
@@ -239,6 +239,11 @@ export function fdSideAgreement(guideName: string, t: FdTeam, sameTeam?: (name: 
   return 0;
 }
 
+/** A women's, youth or reserve game by its competition, title or sides ("Liga BPI Feminina", "Sporting U23", "… (F)"). */
+export function isNotFirstTeam(e: { competition?: string; rawTitle?: string; participants: readonly string[] }): boolean {
+  return NOT_FIRST_TEAM.test(e.competition ?? '') || NOT_FIRST_TEAM.test(e.rawTitle ?? '') || e.participants.some((p) => NOT_FIRST_TEAM.test(p));
+}
+
 /** What matching needs of a Sports event. */
 export interface FdEventLike {
   participants: readonly string[];
@@ -252,13 +257,25 @@ export interface FdEventLike {
 
 export interface FdFound { match: FdMatch; /** The guide names the away team first. */ swapped: boolean }
 
-/** Matches sorted by kick-off (parseFdMatches' order) within ±window of `t`. */
-function near(matches: readonly FdMatch[], t: number, window: number): FdMatch[] {
+/** Matches sorted by kick-off (parseFdMatches' order) from `from` to `to`. */
+function near(matches: readonly FdMatch[], from: number, to: number): FdMatch[] {
   let lo = 0, hi = matches.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (matches[mid]!.kickoff < t - window) lo = mid + 1; else hi = mid; }
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (matches[mid]!.kickoff < from) lo = mid + 1; else hi = mid; }
   const out: FdMatch[] = [];
-  for (let i = lo; i < matches.length && matches[i]!.kickoff <= t + window; i++) out.push(matches[i]!);
+  for (let i = lo; i < matches.length && matches[i]!.kickoff <= to; i++) out.push(matches[i]!);
   return out;
+}
+
+export interface FdMatchOptions {
+  /** The app's own team identity (the bundled crest index: "Inter de Milão" = "FC Internazionale Milano"). */
+  sameTeam?: (name: string, team: FdTeam) => boolean;
+  /** The kick-off may be this far from the guide's start, either way (default FD_MATCH_WINDOW). */
+  window?: number;
+  /** …or, instead, from `before` before the guide's start to `after` after it (a TV listing's kick-off). */
+  before?: number;
+  after?: number;
+  /** The caller compares women's or youth games with their own kind (core listings.ts): not refused here. */
+  anyTeam?: boolean;
 }
 
 /**
@@ -271,12 +288,13 @@ function near(matches: readonly FdMatch[], t: number, window: number): FdMatch[]
  *  - one candidate only: two fixtures that fit equally well give none.
  * `matches` must be in kick-off order (parseFdMatches).
  */
-export function findFdMatch(e: FdEventLike, matches: readonly FdMatch[], opts: { sameTeam?: (name: string, team: FdTeam) => boolean; window?: number } = {}): FdFound | undefined {
+export function findFdMatch(e: FdEventLike, matches: readonly FdMatch[], opts: FdMatchOptions = {}): FdFound | undefined {
   if (e.sport !== 'football' || e.discipline !== 'football' || e.participants.length !== 2 || e.replay) return undefined;
-  if (NOT_FIRST_TEAM.test(e.competition ?? '') || NOT_FIRST_TEAM.test(e.rawTitle ?? '') || e.participants.some((p) => NOT_FIRST_TEAM.test(p))) return undefined;
+  if (!opts.anyTeam && isNotFirstTeam(e)) return undefined;
   const [a, b] = e.participants as [string, string];
   let best: FdFound | undefined, bestScore = 0, tie = false;
-  for (const m of near(matches, e.start, opts.window ?? FD_MATCH_WINDOW)) {
+  const window = opts.window ?? FD_MATCH_WINDOW;
+  for (const m of near(matches, e.start - (opts.before ?? window), e.start + (opts.after ?? window))) {
     for (const swapped of [false, true]) {
       const x = fdSideAgreement(a, swapped ? m.away : m.home, opts.sameTeam);
       const y = fdSideAgreement(b, swapped ? m.home : m.away, opts.sameTeam);

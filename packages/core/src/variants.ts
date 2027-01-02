@@ -32,6 +32,11 @@ const COUNTRY_PREFIX = /^\s*[[(|]?\s*[a-z]{2,3}\s*(?:[\])|:▎•]|\s[|\-–])\s
 const COUNTRY_SUFFIX = /[([]\s*[a-z]{2,3}\s*[)\]]\s*$/i;
 
 const HAS_DUP_MARKER = /[¹²³⁴⁵⁶⁷⁸⁹⁰]|[([]\s*\d\s*[)\]]|#\s*\d\b/;
+
+/** A name without the provider's duplicate markers ("²", "(2)", "[3]", "#2"; a plain " 2" stays: "RTP 2"). */
+export const stripDuplicateMarkers = (name: string): string => name.replace(DUP_MARKERS, ' ');
+/** A name without quality tokens, codecs and copy labels ("HD", "FHD", "4K", "1080p", "HEVC", "backup"…). */
+export const stripQualityTokens = (name: string): string => name.replace(QUALITY_TOKENS, ' ').replace(QUALITY_TOKENS, ' ');
 /**
  * The version played when the viewer never chose one (owner's choice): FHD first, then HD, SD, UHD, 4K, then an
  * unlabelled one; in each tier the provider's marked copy ("²", "(2)", "#2" — usually its backup server) comes before

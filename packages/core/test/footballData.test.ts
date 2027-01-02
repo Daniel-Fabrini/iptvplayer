@@ -103,12 +103,22 @@ describe('matching a guide listing to an official fixture', () => {
     for (const replay of ['replay', 'highlights', 'delayed']) expect(findFdMatch(ev('Cagliari', 'Genoa', k + H, { replay }), matches)).toBeUndefined();
   });
 
+  it('an uneven window when asked (a TV listing\'s kick-off: 45 min before to 3 h after the start)', () => {
+    const k = at('2027-01-02T11:30:00Z');
+    const uneven = { before: 45 * 60_000, after: 3 * H };
+    expect(findFdMatch(ev('Cagliari', 'Genoa', k - 2.9 * H), matches, uneven)).toBeDefined(); // kick-off 2.9 h after the start
+    expect(findFdMatch(ev('Cagliari', 'Genoa', k + 40 * 60_000), matches, uneven)).toBeDefined();
+    expect(findFdMatch(ev('Cagliari', 'Genoa', k + 50 * 60_000), matches, uneven)).toBeUndefined();
+  });
+
   it('is conservative: football only, first teams only, both sides needed, no guess between two fixtures', () => {
     const k = at('2027-01-02T11:30:00Z');
     expect(findFdMatch(ev('Cagliari', 'Genoa', k, { sport: 'other', discipline: 'other' }), matches)).toBeUndefined();
     expect(findFdMatch(ev('Cagliari', 'Genoa', k, { discipline: 'futsal' }), matches)).toBeUndefined();
     expect(findFdMatch(ev('Cagliari Primavera', 'Genoa Primavera', k), matches)).toBeUndefined();
     expect(findFdMatch(ev('Cagliari', 'Genoa', k, { competition: 'Serie A Femminile' }), matches)).toBeUndefined();
+    // A TV listing's women's marker ("… (F)") too.
+    expect(findFdMatch(ev('Cagliari', 'Genoa', k, { rawTitle: 'Cagliari x Genoa (F)' }), matches)).toBeUndefined();
     expect(findFdMatch(ev('Cagliari B', 'Genoa', k), matches)).toBeUndefined();
     expect(findFdMatch(ev('Cagliari', 'Sampdoria', k), matches)).toBeUndefined();
     expect(findFdMatch({ ...ev('Cagliari', 'Genoa', k), participants: ['Cagliari'] }, matches)).toBeUndefined();
