@@ -12,8 +12,9 @@ import { usePreferredVariants, variantGroupsFor } from '../../state/channelVaria
 import { useChannels } from '../../data/DataContext';
 import { useChannelPrefs } from '../../state/channelPrefs';
 import { useOrganize } from '../../state/organize';
-import { channelDedication, competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, shownStatus, type FollowKind, type SportFilter, type SportsEvent } from './sportsModel';
+import { channelDedication, competitionNamesSport, crestSportOf, dayOffset, eventProgress, eventStatus, isAthleteEvent, isMarkedLive, normWords, officialChip, officialScore, shownStatus, type FollowKind, type OfficialChip, type OfficialMatch, type SportFilter, type SportsEvent } from './sportsModel';
 import { nationalFlags } from './sportsCountries';
+import './official.css';
 
 /**
  * Pieces shared by the Sports hub, its calendar, an event's page and Home's "Desporto em direto" rail (Module 6):
@@ -69,11 +70,22 @@ export function useEventText() {
      * "Futsal · Liga Placard", "Ténis · Roland Garros"), so every card says which sport it is.
      */
     const overline = (e: SportsEvent) => {
+      if (!e.competition && e.official) return competitionNameOf(e.official);
       if (!e.competition || e.title.startsWith(e.competition)) return kind(e);
       return e.sport !== 'football' && e.discipline !== 'other' && !competitionNamesSport(e) ? `${kind(e)} · ${e.competition}` : e.competition;
     };
+    const competitionNameOf = (o: Pick<OfficialMatch, 'code' | 'competition'>) => {
+      const key = `sports.fd.comp.${o.code}` as MessageKey;
+      return t(key) === key ? o.competition : t(key);
+    };
     /** When, in words, for a card's meta line / an accessible name. */
     const when = (e: SportsEvent, now: number) => {
+      const chip = officialChip(e, now);
+      if (chip) {
+        const score = officialScore(e, now);
+        return [officialLabel(chip), score ? t('sports.fd.score', { score }) : '', `${dayName(e.official!.kickoff, now)} ${time(e.official!.kickoff)}`].filter(Boolean).join(' · ');
+      }
+      if (e.official && !e.replay && eventStatus(e, now) !== 'finished') return t('sports.fd.kickoff', { time: startLabel(e.official.kickoff, now) });
       const s = eventStatus(e, now);
       const shown = shownStatus(e, now);
       if (s === 'live') return `${shown === 'replay' ? replayLabel(e) : shown === 'live' ? t('home.live') : t('sports.status.onAir')} · ${time(e.start)}–${time(e.stop)}`;
@@ -83,13 +95,35 @@ export function useEventText() {
     /** The time part of a card's meta line (the chip already says live / finished / replay). */
     const metaTime = (e: SportsEvent, now: number) => {
       const s = eventStatus(e, now);
+      // A matched game: its official kick-off ("Início 20:45" on now / over, "Hoje 20:45" to come), not the airing's times.
+      if (e.official && !e.replay) {
+        const k = e.official.kickoff;
+        if (officialChip(e, now) === 'finished' || s === 'finished') return `${dayName(k, now)} ${time(k)}`;
+        return k <= now || s === 'live' ? t('sports.fd.kickoff', { time: time(k) }) : startLabel(k, now);
+      }
       if (s === 'live') return `${time(e.start)}–${time(e.stop)}`;
       if (s === 'finished') return `${dayName(e.start, now)} ${time(e.start)}–${time(e.stop)}`;
       return startLabel(e.start, now);
     };
     const sportLabel = (s: SportFilter) => (s === 'all' ? t('sports.filter.all') : t(`sports.sport.${s}` as MessageKey));
     const kindLabel = (k: FollowKind) => t(`sports.kind.${k}` as MessageKey);
-    return { time, dayName, startLabel, replayLabel, kind, overline, when, metaTime, sportLabel, kindLabel };
+    /** A covered competition's name as the viewer says it ("Brasileirão", "Liga dos Campeões"), else the API's. */
+    const competitionName = (code: string, fallback = code) => {
+      const key = `sports.fd.comp.${code}` as MessageKey;
+      const name = t(key);
+      return name === key ? fallback : name;
+    };
+    /** An official state in words: Direto / Intervalo / Terminado / Adiado / Cancelado / Suspenso. */
+    const officialLabel = (c: OfficialChip) => (c === 'live' ? t('home.live') : c === 'finished' ? t('sports.status.finished') : t(`sports.fd.${c}` as MessageKey));
+    /** "Jornada 17", "Oitavos de final", "Fase de grupos · Grupo A". */
+    const stageLabel = (o: Pick<OfficialMatch, 'stage' | 'matchday' | 'group'>) => {
+      const group = o.group && /^GROUP_[A-Z0-9]{1,2}$/.test(o.group) ? t('sports.fd.group', { g: o.group.slice(6) }) : '';
+      if (!o.stage || o.stage === 'REGULAR_SEASON') return [o.matchday ? t('sports.fd.matchday', { n: o.matchday }) : '', group].filter(Boolean).join(' · ');
+      const key = `sports.fd.stage.${o.stage}` as MessageKey;
+      const stage = t(key) === key ? o.stage.charAt(0) + o.stage.slice(1).toLowerCase().replace(/_/g, ' ') : t(key);
+      return [stage, group, o.stage === 'LEAGUE_STAGE' && o.matchday ? t('sports.fd.matchday', { n: o.matchday }) : ''].filter(Boolean).join(' · ');
+    };
+    return { time, dayName, startLabel, replayLabel, kind, overline, when, metaTime, sportLabel, kindLabel, competitionName, officialLabel, stageLabel };
   }, [t, locale]);
 }
 
@@ -177,14 +211,15 @@ export function sideLook(event: Pick<SportsEvent, 'sport' | 'discipline' | 'part
 }
 
 /** The sides of a team sport's event as badges ("vs" between two), or its competition's badge without sides; nothing otherwise. */
-export function EventSides({ event, className = '' }: { event: SportsEvent; className?: string }) {
+export function EventSides({ event, now, className = '' }: { event: SportsEvent; /** Shows a matched game's score instead of "vs". */ now?: number; className?: string }) {
   const look = sideLook(event);
   if (event.participants.length === 2) {
     if (!look.badges) return null;
+    const score = now === undefined ? undefined : officialScore(event, now);
     return (
-      <span className={`sports-sides ${className}`} aria-hidden="true">
+      <span className={`sports-sides${score ? ' has-score' : ''} ${className}`} aria-hidden="true">
         <SideBadge name={event.participants[0]!} src={event.crests?.sides?.[0]} flag={look.flags?.[0]} />
-        <span className="sports-sides__vs">{event.separator === '@' ? '@' : 'vs'}</span>
+        {score ? <span className="sports-sides__score">{score}</span> : <span className="sports-sides__vs">{event.separator === '@' ? '@' : 'vs'}</span>}
         <SideBadge name={event.participants[1]!} src={event.crests?.sides?.[1]} flag={look.flags?.[1]} />
       </span>
     );
@@ -206,6 +241,8 @@ export function EventSides({ event, className = '' }: { event: SportsEvent; clas
 export function StatusChip({ event, now }: { event: SportsEvent; now: number }) {
   const t = useT();
   const text = useEventText();
+  const chip = officialChip(event, now);
+  if (chip) return <OfficialChipView chip={chip} />;
   const s = shownStatus(event, now);
   if (s === 'replay') return <span className="sports-chip is-replay">{text.replayLabel(event)}</span>;
   if (s === 'live') return <Badge tone="live">{t('home.live')}</Badge>;
@@ -213,6 +250,16 @@ export function StatusChip({ event, now }: { event: SportsEvent; now: number }) 
   if (s === 'finished') return <span className="sports-chip is-finished">{t('sports.status.finished')}</span>;
   return <span className="sports-chip">{text.startLabel(event.start, now)}</span>;
 }
+
+/** An official state's chip (football-data.org): Direto in red as in Live, Intervalo in amber, the others neutral. */
+export function OfficialChipView({ chip }: { chip: OfficialChip }) {
+  const text = useEventText();
+  if (chip === 'live') return <Badge tone="live">{text.officialLabel(chip)}</Badge>;
+  return <span className={`sports-chip is-official is-${chip}`}>{text.officialLabel(chip)}</span>;
+}
+
+/** A crest served by football-data.org (a matched game's teams, or the covered leagues' crest index). */
+export const isFootballDataCrest = (url: string): boolean => url.startsWith('https://crests.football-data.org/');
 
 /** The first channel's logo and "+2" for the others. */
 export function ChannelStack({ channels, className = '' }: { channels: readonly LiveChannel[]; className?: string }) {
@@ -323,7 +370,7 @@ export const EventCard = memo(function EventCard({ event, now, channels, followe
           <EventArt event={event} />
           <span className="sports-card__shade" aria-hidden="true" />
           <span className="sports-card__top"><StatusChip event={event} now={now} />{followed && <Icon name="star" size={14} filled className="sports-card__fav" />}</span>
-          <EventSides event={event} className="sports-card__sides" />
+          <EventSides event={event} now={now} className="sports-card__sides" />
           <ChannelStack channels={channels} className="sports-card__logos" />
           {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone={isMarkedLive(event, now) ? 'live' : 'default'} className="sports-card__progress" label={t('common.progress')} />}
         </span>

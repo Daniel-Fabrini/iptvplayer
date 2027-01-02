@@ -25,13 +25,14 @@ export function SportsHero({ event, now, channels, followed, onWatch, onRemind, 
   const reminder = first ? findReminder(reminders, first.key, event.airings.find((a) => a.channelKey === first.key)?.programme.start ?? event.start) : undefined;
   const intl = event.international ? t('sports.sport.international') : '';
   const kind = text.kind(event);
-  const overline = [kind, event.competition && event.competition !== kind ? event.competition : '', intl].filter(Boolean);
+  const competition = event.competition ?? (event.official ? text.competitionName(event.official.code, event.official.competition) : undefined);
+  const overline = [kind, competition && competition !== kind ? competition : '', intl].filter(Boolean);
   return (
     <section className={`home-hero sports-hero is-${s}`} aria-label={event.title} data-nav-scroll-top="" data-nav-entry="">
       <div className="home-hero__art sports-hero__art" aria-hidden="true"><EventArt event={event} /></div>
       <div className="home-hero__scrim sports-hero__scrim" aria-hidden="true" />
       <div className="sports-hero__duel" aria-hidden="true">
-        <EventSides event={event} className="sports-hero__sides" />
+        <EventSides event={event} now={now} className="sports-hero__sides" />
         <ChannelStack channels={channels} className="sports-hero__logos" />
       </div>
       <div className="home-hero__body sports-hero__body">
@@ -39,7 +40,7 @@ export function SportsHero({ event, now, channels, followed, onWatch, onRemind, 
         <h1 className="home-hero__title sports-hero__title">{event.title}</h1>
         <p className="sports-hero__meta">
           <StatusChip event={event} now={now} />
-          <span className="sports-hero__time">{`${text.time(event.start)}–${text.time(event.stop)}`}</span>
+          <span className="sports-hero__time">{event.official && !event.replay ? t('sports.fd.kickoff', { time: text.time(event.official.kickoff) }) : `${text.time(event.start)}–${text.time(event.stop)}`}</span>
           {event.phase && event.participants.length === 2 && <span className="sports-hero__fact">{event.phase}</span>}
           {first && <span className="sports-hero__fact sports-hero__channels">{first.name}{channels.length > 1 ? ` ${t('sports.moreChannels', { count: channels.length - 1 })}` : ''}</span>}
         </p>

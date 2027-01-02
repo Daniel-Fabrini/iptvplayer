@@ -4,8 +4,8 @@ import { formatDate, useLocale, useT } from '../../i18n';
 import { VirtualList } from '../../layout/VirtualList';
 import { longPress, remoteRowKeys } from '../live/LiveRow';
 import type { LiveChannel } from '../live/liveModel';
-import { nowIndex, shownStatus, type CalendarDay, type SportsEvent } from './sportsModel';
-import { useEventChannels, useEventText, type CardActions } from './SportsParts';
+import { nowIndex, officialChip, officialScore, shownStatus, type CalendarDay, type SportsEvent } from './sportsModel';
+import { OfficialChipView, useEventChannels, useEventText, type CardActions } from './SportsParts';
 
 /**
  * "Calendário" of the Sports hub (Module 6, `/sports?view=calendar`): day chips (Hoje, Amanhã, weekdays, as far as
@@ -121,9 +121,13 @@ const AgendaRow = memo(function AgendaRow({ event: e, prev, now, channels, follo
   const s = shownStatus(e, now);
   const open = useCallback(() => actions.options(e), [actions, e]);
   const handlers = useMemo(() => ({ ...longPress(open), ...remoteRowKeys(open, 'sports-row') }), [open]);
-  const sameSlot = !!prev && text.time(prev.start) === text.time(e.start);
+  const shownStart = (x: SportsEvent) => (x.official && !x.replay ? x.official.kickoff : x.start);
+  const sameSlot = !!prev && text.time(shownStart(prev)) === text.time(shownStart(e));
   // Red "live" only when the guide marks it live; on now without that mark: the neutral "on air".
-  const status = s === 'replay' ? <span className="sports-chip is-replay">{text.replayLabel(e)}</span>
+  const chip = officialChip(e, now);
+  const score = officialScore(e, now);
+  const status = chip ? <OfficialChipView chip={chip} />
+    : s === 'replay' ? <span className="sports-chip is-replay">{text.replayLabel(e)}</span>
     : s === 'live' ? <Badge tone="live">{t('home.live')}</Badge>
       : s === 'onair' ? <span className="sports-chip is-onair">{t('sports.status.onAir')}</span>
         : s === 'finished' ? <span className="sports-chip is-finished">{t('sports.status.finished')}</span> : null;
@@ -131,11 +135,11 @@ const AgendaRow = memo(function AgendaRow({ event: e, prev, now, channels, follo
   return (
     <div className={`sports-row-wrap is-${s}`} {...handlers}>
       <button type="button" className={`sports-row is-${s}${e.replay ? ' is-replay' : ''}`} data-restore-key={`agenda:${e.id}`} data-nav-primary={primary ? '' : undefined} onClick={() => actions.open(e)} aria-label={followed ? `${label}, ${t('sports.followed')}` : label}>
-        <span className={`sports-row__time${sameSlot ? ' is-same' : ''}`} aria-hidden="true">{text.time(e.start)}</span>
+        <span className={`sports-row__time${sameSlot ? ' is-same' : ''}`} aria-hidden="true">{text.time(shownStart(e))}</span>
         <span className="sports-row__status" aria-hidden="true">{status}</span>
         <span className="sports-row__main">
           <span className="sports-row__comp">{status && <span className="sports-row__inline-status" aria-hidden="true">{status}</span>}<span>{text.overline(e)}{e.phase && e.participants.length === 2 ? ` · ${e.phase}` : ''}</span></span>
-          <span className="sports-row__title">{e.title}</span>
+          <span className="sports-row__title">{score && e.participants.length === 2 ? <>{e.participants[0]} <span className="sports-row__score">{score}</span> {e.participants[1]}</> : e.title}</span>
         </span>
         {followed && <Icon name="star" size={15} filled className="sports-row__fav" />}
         <span className="sports-row__logos" aria-hidden="true">

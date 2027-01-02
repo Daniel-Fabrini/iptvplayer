@@ -255,3 +255,15 @@ export function eventCrests(index: CrestIndex, e: Pick<SportsEvent, 'participant
   }
   return out.comp || out.sides ? out : undefined;
 }
+
+/** The bundled logo of each football-data competition (by its code): the owner's files come first, as for teams. */
+const FD_COMP_KEYS: Readonly<Record<string, string>> = {
+  BSA: 'L:BRA:0', PPL: 'L:POR:0', PL: 'L:ENG:0', ELC: 'L:ENG:1', PD: 'L:ESP:0', SA: 'L:ITA:0', BL1: 'L:GER:0', FL1: 'L:FRA:0', DED: 'L:NED:0',
+  CL: 'UCL', EC: 'i:euro', WC: 'i:wc',
+};
+/** A covered competition's logo: the bundled one, else football-data's emblem (`fallback`). */
+export function competitionLogo(index: CrestIndex | undefined, code: string, fallback?: string): string | undefined {
+  const key = FD_COMP_KEYS[code];
+  const c = key && index ? index.comps.find((x) => x.key === key) : undefined;
+  return c ? index!.base + c.file : fallback;
+}

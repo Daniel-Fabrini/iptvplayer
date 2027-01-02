@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { useT, type MessageKey } from '../i18n';
 import { LicenseAboutSection } from '../layout/License';
 import { SPORT_PHOTO_CREDITS } from '../assets/sports/photos';
+import { FD_ATTRIBUTION } from '@nexus/core';
 import { SettingsPage, SettingsRow, SettingsSection } from './settings/SettingsKit';
 import './Settings.css';
 
@@ -15,8 +16,9 @@ const SECTIONS: [MessageKey, MessageKey][] = [
 
 /**
  * Transparency: what PIPO is, where data lives, ads and payments (licence status), how to tell provider from player problems,
- * the credits of the bundled sports photographs (Module 6; CC BY ones must be credited) and of the online subtitles
- * (OpenSubtitles.com, searched from the player).
+ * the credits of the bundled sports photographs (Module 6; CC BY ones must be credited), of the official football data
+ * (football-data.org: its terms require the attribution) and of the online subtitles (OpenSubtitles.com, searched from the
+ * player).
  */
 export function About() {
   const t = useT();
@@ -39,6 +41,12 @@ export function About() {
       </SettingsSection>
       <SettingsSection title={t('about.crests')}>
         <p className="about-text">{t('about.crestsBody')}</p>
+      </SettingsSection>
+      <SettingsSection title={t('about.footballData')}>
+        <p className="about-text">{t('about.footballDataBody')}</p>
+        <ul className="about-credits">
+          <li lang="en">{FD_ATTRIBUTION}</li>
+        </ul>
       </SettingsSection>
       <SettingsSection title={t('about.subtitles')}>
         <ul className="about-credits">

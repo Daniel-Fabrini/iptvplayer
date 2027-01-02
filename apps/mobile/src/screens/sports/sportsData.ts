@@ -7,7 +7,9 @@ import { DEMO_SOURCE_ID } from '../../sources/SourceManager';
 import { lookupTeamSports, sportOfTeam } from '../../data/teamSports';
 import { loadCrestIndex, preloadImages, within } from '../../data/crestIndex';
 import { cachedCrest, lookupCrests, warmCrestCache } from '../../data/sportsCrests';
-import { eventCrests, knowsTeam, sportsKnowing, teamIdentity, teamSetsFor, type CrestIndex } from './sportsCrestIndex';
+import { eventCrests, knowsTeam, matchTeam, sportsKnowing, teamIdentity, teamSetsFor, type CrestIndex } from './sportsCrestIndex';
+import { fdSnapshot, fdTeamIndex, subscribeFd, type FdSnapshot } from '../../data/footballData';
+import { withOfficial } from './sportsOfficial';
 import { variantGroupsFor } from '../../state/channelVariants';
 import { useChannelPrefs } from '../../state/channelPrefs';
 import { useOrganize } from '../../state/organize';
@@ -17,7 +19,7 @@ import {
   DAY, EventCollector, HOUR, MAX_PAST_DAYS, PAST_WINDOW, applyTeamSports, carries, channelDedication, channelHints, classifyProgramme, competitionBase, competitionCountry, crestSportOf,
   eventStatus, isSportsChannel, teamSportCandidates, type CollectorOptions, type EventCrests, type SportsEvent,
 } from './sportsModel';
-import type { CrestQuery } from '@nexus/core';
+import { fdIndexCrests, type CrestQuery, type FdTeam } from '@nexus/core';
 
 /**
  * The Sports hub's events, built from the channel list and the guide only when Sports (or Home's "Desporto em direto"
@@ -201,12 +203,40 @@ function wikidataQueries(e: SportsEvent, index = crestIndex): { at: 'a' | 'b' | 
   return out;
 }
 
-/** An event's crests: the bundled set first, then Wikidata answers already known. Undefined when it has none. */
+/**
+ * The football-data crests of a football event's sides, for sides without a bundled crest: its matched fixture's teams
+ * (the same teams surely), else the covered leagues' crest index under its context rules — never for a side the bundled
+ * set knows but could not pick among namesakes (it keeps its initials).
+ */
+function footballDataCrests(e: SportsEvent, index: CrestIndex | undefined): [string | undefined, string | undefined] {
+  if (e.discipline !== 'football' || e.participants.length !== 2) return [undefined, undefined];
+  const official = e.official?.teams;
+  const fd = fdTeamIndex();
+  const ctx = e.country ? { country: e.country } : {};
+  const known = (name: string) => !!index && knowsTeam(index, name);
+  const fromIndex = fd && (!official?.[0]?.crest || !official[1]?.crest)
+    ? fdIndexCrests(fd, { participants: e.participants, discipline: e.discipline, country: e.country, competition: e.competition ?? e.official?.competition },
+      (name) => (index ? matchTeam(index, name, ctx)?.country : undefined))
+    : undefined;
+  return [0, 1].map((i) => official?.[i]?.crest ?? (known(e.participants[i]!) ? undefined : fromIndex?.[i])) as [string | undefined, string | undefined];
+}
+
+/**
+ * An event's crests: the bundled set first (the owner's choice), then football-data's (see footballDataCrests), then
+ * Wikidata answers already known. Undefined when it has none.
+ */
 function crestsOf(e: SportsEvent, index: CrestIndex | undefined): EventCrests | undefined {
-  const bundled = index ? eventCrests(index, e) : undefined;
+  // A competition named only by football-data still gives the bundled set its context (country, division).
+  const bundled = index ? eventCrests(index, e.competition || !e.official ? e : { ...e, competition: e.official.competition }) : undefined;
   const sides: [string | undefined, string | undefined] = [bundled?.sides?.[0], bundled?.sides?.[1]];
+  if (!sides[0] || !sides[1]) {
+    const fd = footballDataCrests(e, index);
+    sides[0] ??= fd[0];
+    sides[1] ??= fd[1];
+  }
   let comp = bundled?.comp;
-  for (const { at, q } of wikidataQueries({ ...e, crests: bundled }, index)) {
+  const known: EventCrests | undefined = sides[0] || sides[1] || comp ? { ...(sides[0] || sides[1] ? { sides: [sides[0], sides[1]] } : {}), ...(comp ? { comp } : {}) } : undefined;
+  for (const { at, q } of wikidataQueries({ ...e, crests: known }, index)) {
     const url = cachedCrest(q);
     if (!url) continue;
     if (at === 'a') sides[0] = url; else if (at === 'b') sides[1] = url; else comp = url;
@@ -218,6 +248,57 @@ function crestsOf(e: SportsEvent, index: CrestIndex | undefined): EventCrests | 
 function resolveCrests(events: SportsEvent[], index: CrestIndex | undefined): void {
   for (const e of events) { const c = crestsOf(e, index); if (c) e.crests = c; else delete e.crests; }
 }
+
+/** The app's own identity of an official team (the bundled crest index): "Inter de Milão" = "FC Internazionale Milano". */
+function sameTeam(name: string, t: FdTeam): boolean {
+  if (!crestIndex) return false;
+  const ctx = t.country ? { country: t.country } : {};
+  const a = matchTeam(crestIndex, name, ctx);
+  if (!a) return false;
+  return a === (matchTeam(crestIndex, t.name, ctx) ?? (t.shortName ? matchTeam(crestIndex, t.shortName, ctx) : undefined));
+}
+
+/** The football data the events were last enriched with (only a change of fixtures or teams re-enriches them). */
+let appliedFd: Pick<FdSnapshot, 'matches' | 'teams' | 'available'> | undefined;
+
+/**
+ * The events with their official fixtures (football-data.org, when this build has the key) and, where that changed
+ * something, their crests again. Returns the same array when nothing changed.
+ */
+function officialize(events: SportsEvent[], s: FdSnapshot = fdSnapshot()): SportsEvent[] {
+  appliedFd = { matches: s.matches, teams: s.teams, available: s.available };
+  const matches = s.available ? s.matches?.data ?? [] : [];
+  const { events: out, changed } = withOfficial(events, matches, s.matches?.at ?? 0, sameTeam);
+  if (!changed.length) return events;
+  const fresh = new Set(changed);
+  return out.map((e) => (fresh.has(e) ? { ...e, crests: crestsOf(e, crestIndex) } : e));
+}
+
+/** New fixtures or teams: the shared events are enriched again (their cards update; nothing is rebuilt). */
+function onFootballData(): void {
+  const s = fdSnapshot();
+  if (appliedFd && appliedFd.matches === s.matches && appliedFd.teams === s.teams && appliedFd.available === s.available) return;
+  const current = entry?.state.data;
+  if (!entry || !current) { appliedFd = undefined; return; }
+  const teamsChanged = appliedFd?.teams !== s.teams;
+  let events = officialize(current.events, s);
+  // New crests of the covered leagues' teams: every football event may have some now.
+  if (teamsChanged) {
+    let changed = false;
+    const next = events.map((e) => {
+      if (e.discipline !== 'football') return e;
+      const c = crestsOf(e, crestIndex);
+      if (JSON.stringify(c) === JSON.stringify(e.crests)) return e;
+      changed = true;
+      return { ...e, crests: c };
+    });
+    if (changed) events = next;
+  }
+  if (events === current.events) return;
+  entry = { ...entry, state: { ...entry.state, data: { ...current, events } } } as Entry;
+  emit();
+}
+subscribeFd(onFootballData);
 
 /**
  * The crests of the cards the viewer sees first, to decode before they are revealed: what is on now, then the events
@@ -271,6 +352,7 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
     ]).then(async ([partial, index]) => {
       if (!partial) return undefined;
       resolveCrests(partial.events, index);
+      partial.events = officialize(partial.events);
       await preloadImages(firstCrests(partial.events, Date.now()), PRELOAD_CAP_MS);
       return partial;
     });
@@ -290,6 +372,7 @@ function ensure(rawChannels: readonly Channel[], epgData: EpgIndex, sig: string,
     if (!data || entry?.token !== mine) return;
     resolveCrests(data.events, await within(indexP, INDEX_CAP_MS, crestIndex));
     if (entry?.token !== mine) return;
+    data.events = officialize(data.events);
     entry = { ...entry, state: { status: 'ready', data, progress: 1 } };
     emit();
     enrich(mine, data);
@@ -315,7 +398,7 @@ function enrich(mine: number, data: SportsData): void {
     const events = applyTeamSports(current.events, (team) => (multi(team) ? undefined : known(team)));
     if (events === current.events) return;
     // A match that now has its sport may have crests (football: the bundled set).
-    const next = events.map((e) => (e.guessedSport || current.events.includes(e) ? e : { ...e, crests: crestsOf(e, crestIndex) }));
+    const next = officialize(events.map((e) => (e.guessedSport || current.events.includes(e) ? e : { ...e, crests: crestsOf(e, crestIndex) })));
     entry = { ...entry, state: { ...entry.state, data: { ...current, events: next } } };
     emit();
     fetchCrests(mine);
@@ -353,7 +436,7 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 const snapshot = () => entry?.state ?? IDLE;
 
 /** Tests. */
-export function _resetSportsData(): void { entry = null; token++; crestIndex = undefined; emit(); }
+export function _resetSportsData(): void { entry = null; token++; crestIndex = undefined; appliedFd = undefined; emit(); }
 
 /**
  * The hub's data for the current channel list, guide and parental state. `enabled` false (Home before it is idle)

@@ -17,7 +17,7 @@ import { guidePath } from './guide/guideScope';
 import type { LiveChannel } from './live/liveModel';
 import { useSportsData } from './sports/sportsData';
 import {
-  PAST_WINDOW, calendarDays, dominantLeague, eventsOnDay, featuredEvents, heroEvent, isFollowedEvent, matchesFilter, oneCardPerEvent, recentlyFinished, sectionOf, sectionOrder,
+  PAST_WINDOW, calendarDays, dominantLeague, eventsOnDay, featuredEvents, heroEvent, isFollowedEvent, matchesFilter, officialChip, oneCardPerEvent, recentlyFinished, sectionOf, sectionOrder,
   startOfDay, upcomingOf,
   type SportFilter, type SportsEvent,
 } from './sports/sportsModel';
@@ -27,6 +27,9 @@ import { SportsHero } from './sports/SportsHero';
 import { SportsCalendar } from './sports/SportsCalendar';
 import { EventDetailsPage } from './sports/EventDetailsPage';
 import { EventSheet, ManageFollowsSheet } from './sports/SportsSheets';
+import { CompetitionPage } from './sports/CompetitionPage';
+import { CompetitionsRail, FdAttribution } from './sports/SportsOfficial';
+import { useFootballData, useFootballDataRefresh } from '../data/footballData';
 import { ReminderControl } from './live/ProgrammeDetails';
 import './vod.css';
 import './home/home.css';
@@ -60,6 +63,8 @@ const isDemoChannel = (c: LiveChannel) => !c.sourceId || c.sourceId === DEMO_SOU
  * An event opens its page (`?event=<id>`; Back closes it and focus returns to what opened it). Toolbar: the view
  * switch, the sport chips (only sports that have events) and "Gerir favoritos". Adult / PIN-locked channels never
  * appear (Live's parental rules). "Últimos resultados" is not shown: the guide carries no results (see the report).
+ * In a build with the football-data.org key, matched football games also show their official kick-off, state and score,
+ * a "Competições" row opens each covered competition's page (table, top scorers, games), and the attribution is shown.
  */
 export function Sports() {
   const t = useT();
@@ -117,6 +122,12 @@ export function Sports() {
   const view = params.get('view') === 'calendar' ? 'calendar' : 'highlights';
   const eventId = params.get('event');
   const selected = eventId ? events.find((e) => e.id === eventId) : undefined;
+  // Official football data (football-data.org; only in a build with the key): fixtures kept fresh while Sports is open —
+  // every 2 min only while a matched game is on now — and each covered competition's page (`?competition=<code>`).
+  const fd = useFootballData();
+  const competition = fd.available ? params.get('competition') : null;
+  const liveMatched = useMemo(() => events.some((e) => { const c = officialChip(e, now); return c === 'live' || c === 'halftime'; }), [events, now]);
+  useFootballDataRefresh(true, { live: liveMatched, focused: true });
 
   // ---------------------------------------------------------------- highlights
   const hero = useMemo(() => heroEvent(cards, now, isFollowed), [cards, now, isFollowed]);
@@ -159,12 +170,23 @@ export function Sports() {
     rememberOpener(key ? restoreSelector(key) : '', document.getElementById('main')?.scrollTop ?? 0);
     setSheet(null);
     const next = new URLSearchParams(params);
+    next.delete('competition');
     next.set('event', e.id);
     setParams(next);
   }, [params, setParams]);
   const openRef = useRef(openEvent);
   openRef.current = openEvent;
   const cardActions = useMemo<CardActions>(() => ({ open: (e) => openRef.current(e), options: (e) => setSheet({ event: e, followOnly: false }) }), []);
+  const openCompetition = useCallback((code: string) => {
+    const a = document.activeElement as HTMLElement | null;
+    const key = a?.closest<HTMLElement>('[data-restore-key]')?.dataset.restoreKey;
+    if (!params.get('event')) rememberOpener(key ? restoreSelector(key) : '', document.getElementById('main')?.scrollTop ?? 0);
+    setSheet(null);
+    const next = new URLSearchParams(params);
+    next.delete('event');
+    next.set('competition', code);
+    setParams(next);
+  }, [params, setParams]);
   const closeEvent = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx;
     if (typeof idx === 'number' && idx > 0) { navigate(-1); return; }
@@ -187,12 +209,13 @@ export function Sports() {
     navigate('/live');
   };
 
-  // Back from an event's page: the hub as it was, focus on what opened it.
-  const lastEvent = useRef(eventId);
+  // Back from an event's (or a competition's) page: the hub as it was, focus on what opened it.
+  const pageId = eventId ?? competition;
+  const lastEvent = useRef(pageId);
   useLayoutEffect(() => {
     const prev = lastEvent.current;
-    lastEvent.current = eventId;
-    if (!prev || eventId) return;
+    lastEvent.current = pageId;
+    if (!prev || pageId) return;
     const o = takeOpener();
     const main = document.getElementById('main');
     if (!o || !main) return;
@@ -201,7 +224,7 @@ export function Sports() {
     // The mark sits on a card's list item or on the control itself (agenda rows, hero buttons).
     const el = marked && (marked.matches('button, a[href]') ? marked : marked.querySelector<HTMLElement>('button, a[href]'));
     if (el) { el.focus({ preventScroll: true }); reveal(main, el); }
-  }, [eventId]);
+  }, [pageId]);
 
   // ---------------------------------------------------------------- states
   const ownSources = (sources ?? []).filter((s) => s.enabled && s.id !== DEMO_SOURCE_ID);
@@ -213,7 +236,7 @@ export function Sports() {
   const sheets = (
     <>
       <EventSheet event={sheet?.event ?? null} followOnly={sheet?.followOnly} now={now} channels={channels} onClose={() => setSheet(null)} onWatch={watch}
-        onArchive={(c, p) => { setSheet(null); archive(c, p); }} onDetails={openEvent} onNote={setNote} />
+        onArchive={(c, p) => { setSheet(null); archive(c, p); }} onDetails={openEvent} onNote={setNote} onCompetition={fd.available ? openCompetition : undefined} />
       <ManageFollowsSheet open={manage} onClose={() => setManage(false)} onNote={setNote} />
       <Sheet open={!!remindFor} title={remindFor?.title ?? ''} closeLabel={t('common.close')} onClose={() => setRemindFor(null)}>
         {remindFor && (() => {
@@ -248,6 +271,17 @@ export function Sports() {
   const rootClass = `screen screen--sports sports${tv ? ' sports--tv' : ' sports--phone'}`;
   const rootStyle = tv ? { ['--u' as string]: `${unit}px` } : undefined;
 
+  // ---------------------------------------------------------------- competition page (football-data.org)
+  if (competition) {
+    return (
+      <div className={`${rootClass} is-detail is-competition`} style={rootStyle}>
+        <CompetitionPage key={competition} code={competition} events={events} now={now} channelsOf={channelsOf} follows={index} tv={tv}
+          onClose={closeEvent} onOpenEvent={openEvent} />
+        {sheets}
+      </div>
+    );
+  }
+
   // ---------------------------------------------------------------- event page
   if (eventId) {
     return (
@@ -255,7 +289,7 @@ export function Sports() {
         {selected ? (
           <EventDetailsPage key={selected.id} event={selected} events={events} now={now} channels={channels} epg={epg.data} guideLoading={epg.status === 'loading'} followedIds={followedIds} tv={tv}
             onClose={closeEvent} onOpen={openEvent} onOptions={(e) => setSheet({ event: e, followOnly: false })} onWatch={watch} onArchive={archive}
-            onChannelOptions={setChannelFor} onGuide={(c) => navigate(guidePath(c.key, false))} onNote={setNote} />
+            onChannelOptions={setChannelFor} onGuide={(c) => navigate(guidePath(c.key, false))} onNote={setNote} onCompetition={fd.available ? openCompetition : undefined} />
         ) : loading || sports.status !== 'ready' ? (
           <div className="sports-page sports-page--loading" role="status" aria-label={t('sports.loading')} aria-busy="true">
             <div className="sports-page__top"><Skeleton height={14} width={120} /><Skeleton height={44} width="52%" /><Skeleton height={16} width="34%" />
@@ -365,8 +399,11 @@ export function Sports() {
     );
   } else if (view === 'calendar') {
     body = (
-      <SportsCalendar days={days} day={dayStart} onDay={setDay} events={dayEvents} now={now} channels={channels} followedIds={followedIds}
-        favouritesOnly={favouritesOnly} onFavouritesOnly={setFavouritesOnly} actions={cardActions} tv={tv} />
+      <>
+        <SportsCalendar days={days} day={dayStart} onDay={setDay} events={dayEvents} now={now} channels={channels} followedIds={followedIds}
+          favouritesOnly={favouritesOnly} onFavouritesOnly={setFavouritesOnly} actions={cardActions} tv={tv} />
+        {fd.available && dayEvents.some((e) => e.official) && <FdAttribution className="sports-fd-credit--footer" />}
+      </>
     );
   } else if (!filtered.length) {
     body = <StateView kind="empty" icon="filter" title={t('sports.filterEmptyTitle')} message={t('sports.filterEmptyText')} action={<Button icon="sports" data-nav-primary="" onClick={() => setFilter('all')}>{t('sports.showAll')}</Button>} />;
@@ -406,8 +443,10 @@ export function Sports() {
               </section>
             )}
           {sportRails.map((r) => rail(r.id, r.title, r.items, () => seeAll(r.filter)))}
+          {fd.available && (activeFilter === 'all' || activeFilter === 'football') && <CompetitionsRail onOpen={openCompetition} />}
           {finished.length > 0 && rail('finished', t('sports.rail.finished'), finished, undefined, t('sports.rail.finishedNote'))}
           {data.sportsChannels.length > 0 && <ChannelsRail channels={data.sportsChannels} now={now} onPlay={(c) => play(c, data.sportsChannels.map((x) => x.key), t('sports.rail.channels'))} />}
+          {fd.available && <FdAttribution className="sports-fd-credit--footer" />}
         </div>
       </>
     );

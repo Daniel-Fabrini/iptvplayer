@@ -9,8 +9,9 @@ import { useReminders } from '../../state/reminders';
 import { LiveRow, longPress, remoteRowKeys, type RowActions } from '../live/LiveRow';
 import { ReminderControl } from '../live/ProgrammeDetails';
 import { Selection, type LiveChannel } from '../live/liveModel';
-import { competitionKey, crestSportOf, eventProgress, eventStatus, eventOccurrences, isMarkedLive, oneCardPerEvent, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
-import { EventArt, EventCard, SideBadge, StatusChip, airingOf as airingOfEvent, archiveAiring, archiveState, isBundledCrest, useEventChannels, sideLook, useEventText, type CardActions } from './SportsParts';
+import { competitionKey, crestSportOf, eventProgress, eventStatus, eventOccurrences, isMarkedLive, officialChip, officialScore, oneCardPerEvent, qualityOf, startOfDay, type SportsEvent } from './sportsModel';
+import { EventArt, EventCard, SideBadge, StatusChip, airingOf as airingOfEvent, archiveAiring, archiveState, isBundledCrest, isFootballDataCrest, useEventChannels, sideLook, useEventText, type CardActions } from './SportsParts';
+import { FdAttribution, OfficialPanel } from './SportsOfficial';
 import { FollowButtons } from './SportsSheets';
 import { runtime } from '../vodModel';
 import '../live/live.css';
@@ -76,7 +77,7 @@ function AiringRow({ channel: c, programme: p, finished, now, tv, tag, reminderO
  * it: Live's rows while it is on air, otherwise each channel's own airing — archive or reminder) and the rails "Mais de
  * <competição>" / "Também hoje". Nothing here is a score, a standing or a result: the guide has none.
  */
-export function EventDetailsPage({ event, events, now, channels, epg, guideLoading, followedIds, tv, onClose, onOpen, onOptions, onWatch, onArchive, onChannelOptions, onGuide, onNote }: {
+export function EventDetailsPage({ event, events, now, channels, epg, guideLoading, followedIds, tv, onClose, onOpen, onOptions, onWatch, onArchive, onChannelOptions, onGuide, onNote, onCompetition }: {
   event: SportsEvent; events: readonly SportsEvent[]; now: number; channels: ReadonlyMap<string, LiveChannel>; epg?: EpgIndex; guideLoading: boolean;
   followedIds: ReadonlySet<string>;
   /** TV / wide landscape layout (Live's TV rows in "Onde ver"). */
@@ -84,6 +85,8 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   onClose: () => void; onOpen: (e: SportsEvent) => void; onOptions: (e: SportsEvent) => void;
   onWatch: (e: SportsEvent, c: LiveChannel) => void; onArchive: (c: LiveChannel, p: Programme) => void;
   onChannelOptions: (c: LiveChannel) => void; onGuide: (c: LiveChannel) => void; onNote: (text: string) => void;
+  /** A covered competition's page (football-data.org: table and scorers); absent without the feature. */
+  onCompetition?: (code: string) => void;
 }) {
   const t = useT();
   const text = useEventText();
@@ -145,7 +148,10 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
   const duration = Math.round((event.stop - event.start) / 60_000);
   const until = Math.max(0, Math.ceil((event.start - now) / 60_000));
   const kind = text.kind(event);
-  const overline = [kind, event.competition && event.competition !== kind ? event.competition : '', event.international ? t('sports.sport.international') : ''].filter(Boolean);
+  const competition = event.competition ?? (event.official ? text.competitionName(event.official.code, event.official.competition) : undefined);
+  const overline = [kind, competition && competition !== kind ? competition : '', event.international ? t('sports.sport.international') : ''].filter(Boolean);
+  const score = officialScore(event, now);
+  const chip = officialChip(event, now);
   const look = sideLook(event);
   // The crests drawn on this page (team sports only), for their credit lines.
   const crests = look.badges || (event.participants.length !== 2 && crestSportOf(event)) ? [...(event.crests?.sides ?? []), event.crests?.comp].filter((u): u is string => !!u) : [];
@@ -168,7 +174,9 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
           <h1 id="sports-page-title" className={`sports-page__title sports-page__title--duel${look.badges ? '' : ' is-plain'}`}>
             <span className="sports-page__side">{look.badges && <SideBadge name={event.participants[0]!} src={event.crests?.sides?.[0]} flag={look.flags?.[0]} className="sports-page__badge" />}<span className="sports-page__name">{event.participants[0]}</span></span>
             <span className="sports-page__second">
-              <span className="sports-page__vs">{event.separator === '@' ? '@' : 'vs'}</span>
+              {score
+                ? <span className="sports-page__score" aria-label={t('sports.fd.score', { score })}>{score}</span>
+                : <span className="sports-page__vs">{event.separator === '@' ? '@' : 'vs'}</span>}
               <span className="sports-page__side">{look.badges && <SideBadge name={event.participants[1]!} src={event.crests?.sides?.[1]} flag={look.flags?.[1]} className="sports-page__badge" />}<span className="sports-page__name">{event.participants[1]}</span></span>
             </span>
           </h1>
@@ -178,7 +186,7 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
           </h1>
         )}
         <p className="sports-page__meta">
-          {s === 'upcoming' && !event.replay ? (until < 24 * 60 && <span className="sports-chip">{until < 60 ? t('guide.startsIn', { count: Math.max(1, until) }) : t('guide.startsInTime', { time: runtime(until * 60, t) })}</span>)
+          {s === 'upcoming' && !event.replay && !chip ? (until < 24 * 60 && <span className="sports-chip">{until < 60 ? t('guide.startsIn', { count: Math.max(1, until) }) : t('guide.startsInTime', { time: runtime(until * 60, t) })}</span>)
             : <StatusChip event={event} now={now} />}
           <span className="sports-page__fact">{t('live.timeRange', { day: text.dayName(event.start, now), start: text.time(event.start), end: text.time(event.stop) })}</span>
           <span className="sports-page__fact">{t('live.durationMin', { count: duration })}</span>
@@ -186,6 +194,7 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
           {event.liveFlag && !event.replay && s !== 'finished' && <Badge tone="neutral">{t('sports.liveBroadcast')}</Badge>}
         </p>
         {s === 'live' && !event.replay && <ProgressBar value={eventProgress(event, now)} tone={isMarkedLive(event, now) ? 'live' : 'default'} className="sports-page__progress" label={t('common.progress')} />}
+        {event.official && !event.replay && <OfficialPanel event={event} now={now} onCompetition={onCompetition} />}
         <div className="sports-page__actions" data-nav-scroll-top="">
           {s === 'live' && first && <Button size="lg" icon="play" data-nav-primary="" onClick={() => onWatch(event, first)}>{t('live.watchNowShort')}</Button>}
           {s === 'live' && archive && <Button size="lg" variant="secondary" icon="rewind" onClick={() => onArchive(archive.c, archive.p!)}>{t('live.watchArchive')}</Button>}
@@ -206,8 +215,9 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
           <h2 className="sports-page__label">{t('sports.about')}</h2>
           <p className={event.description ? 'sports-page__synopsis' : 'sports-page__note'}>{event.description ?? t('sports.noDescription')}</p>
           {rawDiffers && <p className="sports-page__raw">{t('sports.guideTitle', { title: event.rawTitle })}</p>}
-          {crests.some((u) => !isBundledCrest(u)) && <p className="sports-page__raw">{t('sports.crestsCredit')}</p>}
-          {crests.some(isBundledCrest) && <p className="sports-page__raw">{t('sports.crestsMarks')}</p>}
+          {crests.some((u) => !isBundledCrest(u) && !isFootballDataCrest(u)) && <p className="sports-page__raw">{t('sports.crestsCredit')}</p>}
+          {crests.some((u) => isBundledCrest(u) || isFootballDataCrest(u)) && <p className="sports-page__raw">{t('sports.crestsMarks')}</p>}
+          {(!event.official || event.replay) && crests.some(isFootballDataCrest) && <FdAttribution className="sports-page__raw" />}
         </section>
       </div>
 
@@ -260,7 +270,8 @@ export function EventDetailsPage({ event, events, now, channels, epg, guideLoadi
 
       {more.length > 0 && (
         <section className="sports-page__section vod-rail sports-rail" data-nav-section="" aria-label={t('sports.rail.moreOf', { name: event.competition ?? '' })}>
-          <SectionHeader title={t('sports.rail.moreOf', { name: event.competition ?? '' })} />
+          <SectionHeader title={t('sports.rail.moreOf', { name: event.competition ?? '' })}
+            action={event.official && onCompetition ? <Button variant="ghost" onClick={() => onCompetition(event.official!.code)}>{t('sports.fd.openCompetition')}</Button> : undefined} />
           <Rail label={t('sports.rail.moreOf', { name: event.competition ?? '' })}>
             {more.map((e) => <EventCard key={e.id} event={e} now={now} channels={channelsOf(e)} followed={followedIds.has(e.id)} restoreKey={`more:${e.id}`} actions={cardActions} />)}
           </Rail>

@@ -1,4 +1,4 @@
-import { isSportsCategory, isSportsChannelName, looksLikeKidsChannel, teamNameKey, type Channel, type CrestSport, type Programme } from '@nexus/core';
+import { formatFdScore, isSportsCategory, isSportsChannelName, looksLikeKidsChannel, teamNameKey, type Channel, type CrestSport, type FdState, type Programme } from '@nexus/core';
 import { nationalTeams } from './sportsCountries';
 
 /**
@@ -728,6 +728,28 @@ export interface SportsEvent {
   crests?: EventCrests;
   /** Every channel that carries it (first airing first). */
   airings: Airing[];
+  /** The official fixture it is (football-data.org, data/footballData.ts), when matched surely: kick-off, state, score. */
+  official?: OfficialMatch;
+}
+
+/** What the official fixture of a matched football event says (sides in the EVENT's order, whatever the API's). */
+export interface OfficialMatch {
+  id: number;
+  kickoff: number;
+  state: FdState;
+  score?: [number, number];
+  penalties?: [number, number];
+  /** The competition's code ("PPL") and the API's name ("Primeira Liga"). */
+  code: string;
+  competition: string;
+  emblem?: string;
+  matchday?: number;
+  stage?: string;
+  group?: string;
+  /** The two teams as the API knows them (ids for the standings, crests), in the event's order. */
+  teams: [{ id: number; name: string; crest?: string }, { id: number; name: string; crest?: string }];
+  /** When the fixtures were fetched: a live state older than OFFICIAL_STALE is not trusted. */
+  at: number;
 }
 
 function hash36(s: string): string {
@@ -1161,6 +1183,35 @@ export function eventStatus(e: Pick<SportsEvent, 'start' | 'stop'>, now: number)
   return e.start <= now ? 'live' : 'upcoming';
 }
 
+/** A live / half-time state fetched longer ago than this is not shown (the fixtures could not be refreshed). */
+export const OFFICIAL_STALE = 20 * MINUTE;
+/** The official state that can be trusted now: live / half-time only while fresh, the others always. */
+export function officialState(e: Pick<SportsEvent, 'official'>, now: number): FdState | undefined {
+  const o = e.official;
+  if (!o) return undefined;
+  return (o.state === 'live' || o.state === 'halftime') && now - o.at > OFFICIAL_STALE ? undefined : o.state;
+}
+export type OfficialChip = Exclude<FdState, 'scheduled'>;
+/**
+ * The official state a matched event's chip shows (Direto / Intervalo / Terminado / Adiado / Cancelado / Suspenso), or
+ * none: not matched, a replay, not started, stale — or over while this airing has not started yet (a later broadcast:
+ * its result is not given away).
+ */
+export function officialChip(e: Pick<SportsEvent, 'official' | 'replay' | 'start' | 'stop'>, now: number): OfficialChip | undefined {
+  if (e.replay) return undefined;
+  const o = officialState(e, now);
+  if (!o || o === 'scheduled') return undefined;
+  if (o === 'finished' && eventStatus(e, now) === 'upcoming') return undefined;
+  return o;
+}
+/** "2–1" in the event's order of sides, when its chip may show a result (live, half-time, over, suspended). */
+export function officialScore(e: Pick<SportsEvent, 'official' | 'replay' | 'start' | 'stop'>, now: number): string | undefined {
+  const chip = officialChip(e, now);
+  const s = e.official?.score;
+  if (!s || !chip || chip === 'postponed' || chip === 'cancelled') return undefined;
+  return formatFdScore({ home: s[0], away: s[1] });
+}
+
 /**
  * What the hub may claim about an event's state. "live" only when the guide marks the airing live (XMLTV `<live/>`,
  * "AO VIVO", "(Direto)", "EN VIVO", "LIVE", "🔴") and it is not a replay: an old match replayed now is not live just
@@ -1168,15 +1219,22 @@ export function eventStatus(e: Pick<SportsEvent, 'start' | 'stop'>, now: number)
  * "replay" until it ends.
  */
 export type ShownStatus = 'live' | 'onair' | 'replay' | 'upcoming' | 'finished';
-export function shownStatus(e: Pick<SportsEvent, 'start' | 'stop' | 'liveFlag' | 'replay'>, now: number): ShownStatus {
+export function shownStatus(e: Pick<SportsEvent, 'start' | 'stop' | 'liveFlag' | 'replay' | 'official'>, now: number): ShownStatus {
   const s = eventStatus(e, now);
+  // A matched football game follows its official state: live only while it is being played, over once it is over, never
+  // "live" before its kick-off (a build-up on air) or when it is postponed / cancelled / suspended.
+  const chip = officialChip(e, now);
+  if (chip === 'live' || chip === 'halftime') return 'live';
+  if (chip === 'finished') return 'finished';
+  if (chip) return s === 'live' ? 'onair' : s;
+  if (e.official && !e.replay && s === 'live' && e.official.state === 'scheduled' && now < e.official.kickoff) return 'onair';
   if (s === 'finished') return 'finished';
   if (e.replay) return 'replay';
   if (s === 'live') return e.liveFlag ? 'live' : 'onair';
   return 'upcoming';
 }
 /** On now and marked live by the guide (the red live badge and progress). */
-export const isMarkedLive = (e: Pick<SportsEvent, 'start' | 'stop' | 'liveFlag' | 'replay'>, now: number): boolean => shownStatus(e, now) === 'live';
+export const isMarkedLive = (e: Pick<SportsEvent, 'start' | 'stop' | 'liveFlag' | 'replay' | 'official'>, now: number): boolean => shownStatus(e, now) === 'live';
 
 /** 0..1 through an event on air. */
 export function eventProgress(e: Pick<SportsEvent, 'start' | 'stop'>, now: number): number {

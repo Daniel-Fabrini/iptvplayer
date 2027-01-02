@@ -5,6 +5,7 @@ import { useT } from '../../i18n';
 import { whenIdle } from '../../state/playbackGate';
 import { followIndex, useSportsFollows } from '../../state/sportsFollows';
 import { useSportsData } from './sportsData';
+import { useFootballDataRefresh } from '../../data/footballData';
 import { HOUR, eventStatus, importance, isFollowedEvent, isMarkedLive, oneCardPerEvent, type SportsEvent } from './sportsModel';
 import { EventCard, useEventChannels, type CardActions } from './SportsParts';
 import type { LiveChannel } from '../live/liveModel';
@@ -33,6 +34,8 @@ export function SportsHomeRail({ ready }: { ready: boolean }) {
     return () => { live = false; clearTimeout(id); };
   }, [ready, enabled]);
   const sports = useSportsData(enabled);
+  // Official football data (only with the key): the fixtures at most every 10 min while the rail is wanted.
+  useFootballDataRefresh(enabled);
   const follows = useSportsFollows();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(id); }, []);

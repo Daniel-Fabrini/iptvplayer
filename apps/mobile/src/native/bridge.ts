@@ -8,6 +8,7 @@ import { remoteBack } from '../layout/remoteNavigation';
 import { receiveVariantChoice } from '../state/variantChoice';
 import { receiveSubtitleChoice } from '../state/onlineSubtitles';
 import { receiveSubtitlesResult } from './subtitles';
+import { receiveFootballData } from './footballData';
 
 /**
  * Bridge to the PIPO Android shell (apps/android). The shell injects `window.NexusAndroid`
@@ -98,6 +99,13 @@ export interface NexusAndroidBridge {
    * (DNS only; never a connection to the stream), so the start does not wait for them. Newer shells only.
    */
   prewarm?(key: string, url: string): boolean;
+  /**
+   * Official football data from football-data.org (see native/footballData.ts): true only when this shell was built with
+   * an API key. The key stays in the shell; the page only ever sees this flag and the answers.
+   */
+  footballDataAvailable?(): boolean;
+  /** JSON {id, path, query?}: one allow-listed request. Result via window.__nexusFootballData. */
+  footballDataRequest?(request: string): boolean;
 }
 
 /** One channel for the native Live TV preview. */
@@ -236,6 +244,8 @@ declare global {
     __nexusSubtitles?: (json: string) => void;
     /** Called by the Android shell when the viewer picks (or turns off) an online subtitle for an item (JSON {item, …}). */
     __nexusSubtitleChoice?: (json: string) => void;
+    /** Called by the Android shell with the answer to footballDataRequest (JSON {id, ok, body | error, available?, reset?}). */
+    __nexusFootballData?: (json: string) => void;
   }
 }
 
@@ -420,6 +430,7 @@ export function installNativeHooks(): void {
   window.__nexusVariantChoice = (json) => { receiveVariantChoice(json); };
   window.__nexusSubtitleChoice = (json) => { receiveSubtitleChoice(json); };
   window.__nexusSubtitles = (json) => { receiveSubtitlesResult(json); };
+  window.__nexusFootballData = (json) => { receiveFootballData(json); };
   syncNativeLocale();
 }
 

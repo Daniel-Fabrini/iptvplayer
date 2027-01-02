@@ -50,10 +50,12 @@ export function FollowButtons({ event, onNote, autoFocus = false, primary = fals
  * Remind me (still to come) or Watch (archive) (over, when a channel keeps it in its archive — never what the channel
  * shows now), Details, and the follow toggles. `followOnly`: just the follow toggles.
  */
-export function EventSheet({ event, now, channels, followOnly, onClose, onWatch, onArchive, onDetails, onNote }: {
+export function EventSheet({ event, now, channels, followOnly, onClose, onWatch, onArchive, onDetails, onNote, onCompetition }: {
   event: SportsEvent | null; now: number; channels: ReadonlyMap<string, LiveChannel>; followOnly?: boolean;
   onClose: () => void; onWatch: (e: SportsEvent, c?: LiveChannel) => void; onArchive: (c: LiveChannel, p: Programme) => void;
   onDetails: (e: SportsEvent) => void; onNote: (text: string) => void;
+  /** A matched football game's competition page (table and scorers: football-data.org). */
+  onCompetition?: (code: string) => void;
 }) {
   const t = useT();
   const text = useEventText();
@@ -68,7 +70,7 @@ export function EventSheet({ event, now, channels, followOnly, onClose, onWatch,
       {event && (
         <div className="sports-sheet__body">
           <div className="sports-sheet__head">
-            <EventSides event={event} className="sports-sheet__sides" />
+            <EventSides event={event} now={now} className="sports-sheet__sides" />
             <div className="sports-sheet__text">
               <p className="sports-sheet__comp">{text.overline(event)}</p>
               {followOnly && <p className="sports-sheet__title">{event.title}</p>}
@@ -81,6 +83,7 @@ export function EventSheet({ event, now, channels, followOnly, onClose, onWatch,
               {s === 'live' && first && <Button icon="play" data-autofocus="" onClick={() => onWatch(event, first)}>{t('live.watchNowShort')}</Button>}
               {archive && <Button icon="rewind" data-autofocus="" onClick={() => onArchive(archive.c, archive.p)}>{t('guide.watchArchive')}</Button>}
               <Button variant={s === 'live' || archive ? 'secondary' : 'primary'} icon="info" data-autofocus={s === 'live' || archive ? undefined : ''} onClick={() => onDetails(event)}>{t('home.details')}</Button>
+              {event.official && onCompetition && <Button variant="secondary" icon="sort" onClick={() => onCompetition(event.official!.code)}>{t('sports.fd.openCompetition')}</Button>}
             </div>
           )}
           {!followOnly && s === 'finished' && !archive && list.length > 0 && (
